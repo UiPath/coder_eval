@@ -1276,12 +1276,14 @@ Have an LLM grade the task against a rubric written in the task YAML. **Continuo
 | `model` | `anthropic.claude-sonnet-4-6` | Judge model id (vendor-prefixed; auto-translated per backend) |
 | `temperature` | `0.0` | Sampling temperature (0.0 = deterministic) |
 | `max_tokens` | `2000` | Maximum tokens in the judge's response |
-| `samples` | `1` | Number of independent judge invocations (1–9). `1` = single call, unchanged behavior. With N > 1 the criterion scores the **median** of N sampled verdicts; rationale/findings come from the sample closest to the median (earliest on ties); per-sample scores land in `details`; token usage sums across samples. |
+| `samples` | `1` | Number of independent judge invocations (1–9). `1` = single call, unchanged behavior. With N > 1 the criterion scores the **median** of N sampled verdicts; rationale/findings come from the sample closest to the median (earliest on ties); per-sample scores land in `details`; token usage sums across samples. Samples run concurrently; judge spend can grow with N and is not gated by `max_usd`. |
 | `max_file_chars` | `20000` | Per-file (and agent_output) truncation applied before building the prompt |
 | `capture_transcript` | `true` | Persist a `JudgeTranscript` (raw verdict + rendered prompts + token usage) to a sibling `judge-<idx>.yaml`. Set `false` to drop it when on-disk size matters (e.g. 1000-row datasets); the `findings` on the result persist regardless. |
 | `max_transcript_chars` | `100000` | Aggregate cap on captured transcript text (verdict + prompt + system, split 60/30/10). Exceeding it marks the transcript `truncated=True`. |
 
 **Sampling the judge.** Even at `temperature: 0.0`, judge verdicts are not perfectly repeatable — the same artifacts can draw a strict or a lenient reading of the rubric on different calls. Set `samples: 3` (odd values recommended) to invoke the judge three times over the same rendered prompt and score the median verdict, damping a single outlier reading. Because every sample grades identical artifacts, the spread across samples is pure judge variance — unlike experiment-level `replicates`, which re-run the whole agent and mix agent variance into the same number. A sample that returns no verdict degrades to the median of the remaining valid samples (with a note in `details`) rather than scoring the criterion 0.0; only when every sample fails does the single-sample failure behavior apply.
+
+**Cost and latency.** The N samples are dispatched concurrently, but provider rate limits, retries, and the slowest response can increase elapsed time. Judge usage is excluded from `run_limits.max_usd` (that cap meters the *agent's* bill): on a dataset-fanned suite, `samples: 9` can incur roughly nine times the judge spend per row. Size N with that in mind. `samples` is deliberately `llm_judge`-only: an `agent_judge` verdict costs a full tool-using agent run, so multi-sampling it would multiply a larger bill — `agent_judge` does not accept the key (strict YAML validation rejects it at load time).
 
 **Transport selection.** The judge call is routed by the active `API_BACKEND`:
 

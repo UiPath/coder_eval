@@ -1117,10 +1117,6 @@ class LLMJudgeCriterion(BaseSuccessCriterion):
     Continuous scoring. LLM error or a "did not call submit_verdict" diagnostic
     -> 0.0 with error. Score is clamped to [0.0, 1.0] by the ``JudgeVerdict``
     validator. Non-numeric / non-finite score -> 0.0 with error.
-
-    Set ``samples`` > 1 to invoke the judge several times over the same rendered
-    prompt and score the median verdict (see the field description for the
-    aggregation semantics).
     """
 
     # Strict YAML-key validation: a typo becomes a load-time error rather than a
@@ -1244,7 +1240,11 @@ class LLMJudgeCriterion(BaseSuccessCriterion):
             "a sample that produces no verdict degrades to the median of the valid samples "
             "(with a note in ``details``); when every sample fails, single-sample failure "
             "semantics apply unchanged. Odd N recommended — an even-N median averages the two "
-            "middle scores."
+            "middle scores. Samples run concurrently; provider rate limits and the slowest "
+            "response determine latency. Judge SPEND can grow with N and is not gated by "
+            "``run_limits.max_usd``. Capped at 9 to bound concurrent calls per criterion. "
+            "Unrelated to the dataset-level ``sample_per_stratum`` / CLI ``--sample`` (those "
+            "subsample dataset ROWS; this re-samples the judge's verdict on one row)."
         ),
     )
     max_file_chars: int = Field(
