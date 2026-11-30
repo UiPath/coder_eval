@@ -5,6 +5,7 @@ line as a line the agent wrote after its required final option, docking a correc
 """
 
 import re
+import time
 from datetime import datetime
 
 import pytest
@@ -16,6 +17,7 @@ from coder_eval.evaluation.judge_context import (
     FileBlock,
     JudgeContextBuilder,
     build_judge_transcript,
+    neutralize_agent_tags,
     render_harness_boundary,
 )
 from coder_eval.models import CommandTelemetry, SandboxConfig, TokenUsage, TurnRecord
@@ -177,3 +179,10 @@ def test_agent_written_truncation_marker_stays_inside_the_span(renderer):
     reply = "3. Stop here\n... (truncated, orig 90000 chars)"
     inside, _ = delimited(renderer("Grade.", build(reply)))
     assert inside == f"\n{reply}\n"
+
+
+def test_defanging_stays_linear_on_long_whitespace_runs():
+    start = time.perf_counter()
+    neutralize_agent_tags("<" + " " * 200_000)
+    neutralize_agent_tags("<" + "\n" * 200_000 + "/")
+    assert time.perf_counter() - start < 1.0
