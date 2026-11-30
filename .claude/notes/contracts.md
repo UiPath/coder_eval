@@ -318,9 +318,9 @@ the text after it, so it never tells the judge to disregard the blocks above it.
 
 The span holds agent text only: a real truncation marker is rendered after the closing tag, and a
 crashed latest attempt is called failed-attempt evidence, not the reply. Tag and sentinel
-look-alikes (any case, any inner whitespace, with attributes or a self-closing slash) are defanged in every untrusted channel — reply,
-dialog turns, sandbox FILE blocks, tool-call summary — so agent text cannot forge the span or the
-boundary. Host `$TASK_DIR`/`$REFERENCE_DIR` files are harness-authored and left verbatim:
+look-alikes (any case, any inner whitespace, with attributes or a self-closing slash) are defanged
+in every untrusted channel — reply, dialog turns, sandbox FILE blocks, tool-call summary — so agent
+text cannot forge the span or the boundary. A tag keeps its text with only `<`/`>` escaped. Host `$TASK_DIR`/`$REFERENCE_DIR` files are harness-authored and left verbatim:
 defanging them would rewrite rubric text and break the exact-substring reference scrub.
 `system_one_judge` is exempt: it sends a typed JSON state where `agent_output` is its own field.
 

@@ -186,3 +186,8 @@ def test_defanging_stays_linear_on_long_whitespace_runs():
     neutralize_agent_tags("<" + " " * 200_000)
     neutralize_agent_tags("<" + "\n" * 200_000 + "/")
     assert time.perf_counter() - start < 1.0
+
+
+def test_defanging_keeps_the_matched_text():
+    assert neutralize_agent_tags("in <agent_output so\nx > 1") == "in &lt;agent_output so\nx &gt; 1"
+    assert neutralize_agent_tags('<agent_output id="2"/>') == '&lt;agent_output id="2"/&gt;'

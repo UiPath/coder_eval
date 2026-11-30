@@ -391,7 +391,7 @@ class JudgeContext:
 AGENT_OUTPUT_OPEN = "<agent_output>"
 AGENT_OUTPUT_CLOSE = "</agent_output>"
 # Rationale: .claude/notes/contracts.md § Agent output is delimited
-_AGENT_TAG_RE = re.compile(r"<\s*(?:(/)\s*)?agent_output\b[^<>]*>", re.IGNORECASE)
+_AGENT_TAG_RE = re.compile(r"<\s*(?:/\s*)?agent_output\b[^<>]*>", re.IGNORECASE)
 _BOUNDARY_SENTINEL = "END OF AGENT MATERIAL"
 _BOUNDARY_RE = re.compile(r"END\s+OF\s+AGENT\s+MATERIAL", re.IGNORECASE)
 _TRUNCATION_MARKER_RE = re.compile(r"\n\.\.\. \(truncated, orig \d+ chars\)\Z")
@@ -400,10 +400,11 @@ _TRUNCATION_MARKER_RE = re.compile(r"\n\.\.\. \(truncated, orig \d+ chars\)\Z")
 def neutralize_agent_tags(text: str) -> str:
     """Defang ``<agent_output>`` tag and boundary-sentinel look-alikes in untrusted text.
 
-    Case- and whitespace-tolerant, so agent text in any channel (reply, dialog,
-    FILE block, tool-call summary) cannot forge or close the real delimited span.
+    Case-, whitespace-, attribute- and self-closing-tolerant; only the angle brackets are
+    escaped, so agent text in any channel (reply, dialog, FILE block, tool-call summary) keeps
+    its wording but cannot forge or close the real delimited span.
     """
-    text = _AGENT_TAG_RE.sub(lambda m: f"&lt;{m.group(1) or ''}agent_output&gt;", text)
+    text = _AGENT_TAG_RE.sub(lambda m: f"&lt;{m.group(0)[1:-1]}&gt;", text)
     return _BOUNDARY_RE.sub("[agent-quoted boundary text]", text)
 
 
