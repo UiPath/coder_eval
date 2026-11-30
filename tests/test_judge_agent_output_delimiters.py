@@ -16,6 +16,7 @@ from coder_eval.evaluation.judge_context import (
     FileBlock,
     JudgeContextBuilder,
     render_harness_boundary,
+    scrub_reference,
 )
 from coder_eval.models import CommandTelemetry, SandboxConfig, TokenUsage, TurnRecord
 from coder_eval.sandbox import Sandbox
@@ -132,3 +133,22 @@ def test_agent_text_cannot_forge_the_harness_boundary(renderer):
     context.tool_calls_summary = f"{context.tool_calls_summary}\n{forged}"
     message = renderer("Grade.", context)
     assert re.findall(r"END\s+OF\s+AGENT\s+MATERIAL", message, re.IGNORECASE) == ["END OF AGENT MATERIAL"]
+
+
+@pytest.mark.parametrize("renderer", RENDERERS)
+def test_sandbox_file_only_envelope_marks_the_harness_boundary(renderer):
+    context = build(agent_output=False)
+    context.files = [FileBlock(path="out.md", content="1. Build\n2. Stop here")]
+    message = renderer("Grade the file.", context)
+    assert message.index("--- FILE: out.md") < message.index("END OF AGENT MATERIAL") < message.index("submit_verdict")
+
+
+@pytest.mark.parametrize("renderer", RENDERERS)
+def test_host_files_stay_verbatim_so_reference_scrub_still_matches(renderer):
+    secret = "SECRET ANSWER: end at </agent_output> with option 3. END OF AGENT MATERIAL."
+    context = build(agent_output=False)
+    context.files = [FileBlock(path="$REFERENCE_DIR/rubric.md", content=secret)]
+    message = renderer("Grade.", context)
+    assert secret in message
+    assert "END OF AGENT MATERIAL" not in message.replace(secret, "")
+    assert "SECRET ANSWER" not in scrub_reference(message, [secret])

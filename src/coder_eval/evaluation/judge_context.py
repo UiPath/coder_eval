@@ -426,9 +426,19 @@ def render_agent_output(context: JudgeContext) -> str:
     )
 
 
+def _is_host_file(block: FileBlock) -> bool:
+    return path_uses_token(block.path, TASK_DIR_TOKEN) or path_uses_token(block.path, REFERENCE_DIR_TOKEN)
+
+
 def render_file_block(block: FileBlock) -> str:
-    """Render one untrusted FILE block; a missing file surfaces as ``<file not found>``."""
-    content = neutralize_agent_tags(block.content) if block.content is not None else "<file not found>"
+    """Render one FILE block; a missing file surfaces as ``<file not found>``.
+
+    Only sandbox files are agent-written and defanged. ``$TASK_DIR/`` and ``$REFERENCE_DIR/``
+    files are harness-authored and stay verbatim, so rubric text survives and scrub keys match.
+    """
+    if block.content is None:
+        return f"--- FILE: {block.path} ---\n<file not found>"
+    content = block.content if _is_host_file(block) else neutralize_agent_tags(block.content)
     return f"--- FILE: {block.path} ---\n{content}"
 
 
@@ -443,10 +453,16 @@ def render_tool_calls(context: JudgeContext) -> str:
 def render_harness_boundary(context: JudgeContext) -> str:
     """Return the note that separates agent material from the closing instruction.
 
-    Emitted whenever an agent-text block (output, dialog, tool calls) is rendered,
+    Emitted whenever an agent-text block (output, dialog, tool calls, sandbox FILE) is rendered,
     so the closing ``submit_verdict`` line is never read as the agent's last line.
     """
-    if context.agent_output is None and not context.dialog and context.tool_calls_summary is None:
+    has_agent_files = any(not _is_host_file(f) for f in context.files)
+    if (
+        context.agent_output is None
+        and not context.dialog
+        and context.tool_calls_summary is None
+        and not has_agent_files
+    ):
         return ""
     span = ""
     if context.agent_output is not None:
