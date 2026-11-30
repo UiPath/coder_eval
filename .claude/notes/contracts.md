@@ -310,17 +310,19 @@ because judges run outside the agent's turn — the directory sits at mode 000 f
 ### Agent output is delimited
 
 `llm_judge` and `agent_judge` wrap the agent's latest output in `<agent_output>` … `</agent_output>`
-and end every envelope that carries agent text (output, dialog, tool calls, sandbox FILE blocks) with an
-`END OF AGENT MATERIAL` boundary before the `submit_verdict` instruction. Without it the
+and end every envelope that carries agent text (output, dialog, tool calls, sandbox FILE blocks)
+with an `END OF AGENT MATERIAL` boundary before the `submit_verdict` instruction. Without it the
 harness's closing instruction read as the agent's last line: a rubric that grades "nothing after
-the final option" docked a correct reply for text the agent never wrote. The boundary names the
-FILE, DIALOG and TOOL CALLS blocks as agent evidence, so it never tells the judge to disregard them.
+the final option" docked a correct reply for text the agent never wrote. The boundary claims only
+the text after it, so it never tells the judge to disregard the blocks above it.
 
-The span holds agent text only: the truncation marker is rendered after the closing tag, and a
-crashed latest attempt is called failed-attempt evidence, not the reply. Tag look-alikes (any case,
-any inner whitespace) are defanged in every untrusted channel — reply, dialog turns, sandbox FILE
-blocks, tool-call summary — so agent text cannot forge or close the span. The `END OF AGENT MATERIAL` sentinel is defanged the same way, so agent text cannot forge the boundary. `system_one_judge` is exempt: it
-sends a typed JSON state where `agent_output` is already its own field. Host `$TASK_DIR`/`$REFERENCE_DIR` files are harness-authored and left verbatim: defanging them would rewrite rubric text and break the exact-substring reference scrub.
+The span holds agent text only: a real truncation marker is rendered after the closing tag, and a
+crashed latest attempt is called failed-attempt evidence, not the reply. Tag and sentinel
+look-alikes (any case, any inner whitespace) are defanged in every untrusted channel — reply,
+dialog turns, sandbox FILE blocks, tool-call summary — so agent text cannot forge the span or the
+boundary. Host `$TASK_DIR`/`$REFERENCE_DIR` files are harness-authored and left verbatim:
+defanging them would rewrite rubric text and break the exact-substring reference scrub.
+`system_one_judge` is exempt: it sends a typed JSON state where `agent_output` is its own field.
 
 ### Scrub before truncate
 
