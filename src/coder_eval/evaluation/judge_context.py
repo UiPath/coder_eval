@@ -471,7 +471,7 @@ def render_harness_boundary(context: JudgeContext) -> str:
         what = (
             "the agent's failed latest attempt (partial evidence, not a final answer)"
             if crashed
-            else ("the agent's latest reply")
+            else "the agent's latest reply"
         )
         span = f"The text between {AGENT_OUTPUT_OPEN} and {AGENT_OUTPUT_CLOSE} is {what}. "
     return (

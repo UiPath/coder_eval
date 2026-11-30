@@ -1282,7 +1282,7 @@ The `direct`-mode transport is resolved once at startup, logged on the `API rout
 
 **Security**
 
-- The opt-in context blocks (`files`, `include_agent_output`, `include_tool_calls`, `include_dialog`) are wrapped with `UNTRUSTED DATA` / "may invent premises" preambles to mitigate prompt-injection via tool output and to flag simulator-generated user turns. The agent's output sits between `<agent_output>` and `</agent_output>`, and an `END OF AGENT MATERIAL` line separates all agent text from the closing `submit_verdict` instruction, so that instruction is never graded as agent text. Tag look-alikes in agent text are defanged.
+- The opt-in context blocks (`files`, `include_agent_output`, `include_tool_calls`, `include_dialog`) are wrapped with `UNTRUSTED DATA` / "may invent premises" preambles to mitigate prompt-injection via tool output and to flag simulator-generated user turns. The agent's output sits between `<agent_output>` and `</agent_output>`, and an `END OF AGENT MATERIAL` line separates all agent text from the closing `submit_verdict` instruction, so that instruction is never graded as agent text. Look-alikes of the tags and of `END OF AGENT MATERIAL` in agent text are defanged; `$TASK_DIR/` and `$REFERENCE_DIR/` files are shown verbatim.
 - The reference solution is shown only to the judge — never to the agent — and any occurrence of the reference is scrubbed from `CriterionResult.details` before persistence.
 
 **Failure modes** — each sets `score=0.0` and populates `error`:
