@@ -391,7 +391,7 @@ class JudgeContext:
 AGENT_OUTPUT_OPEN = "<agent_output>"
 AGENT_OUTPUT_CLOSE = "</agent_output>"
 # Rationale: .claude/notes/contracts.md § Agent output is delimited
-_AGENT_TAG_RE = re.compile(r"<\s*(/?)\s*agent_output\s*>", re.IGNORECASE)
+_AGENT_TAG_RE = re.compile(r"<\s*(/?)\s*agent_output\b[^<>]*>", re.IGNORECASE)
 _BOUNDARY_SENTINEL = "END OF AGENT MATERIAL"
 _BOUNDARY_RE = re.compile(r"END\s+OF\s+AGENT\s+MATERIAL", re.IGNORECASE)
 _TRUNCATION_MARKER_RE = re.compile(r"\n\.\.\. \(truncated, orig \d+ chars\)\Z")
