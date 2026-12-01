@@ -35,7 +35,8 @@ def _json_equals(a: Any, b: Any) -> bool:
     """``==`` with JSON semantics: true/false never equal a number, at any depth.
 
     Python's ``True == 1`` would let ``{"enabled": 1}`` pass ``expected: true``.
-    JMESPath's own ``==`` keeps the two apart as well.
+    This is stricter than JMESPath's ``==``, which keeps the two apart only for
+    top-level values (``[1] == [true]`` is true there).
     """
     if isinstance(a, bool) or isinstance(b, bool):
         return type(a) is type(b) and a == b
@@ -46,18 +47,30 @@ def _json_equals(a: Any, b: Any) -> bool:
     return a == b
 
 
+def _json_contains(actual: Any, expected: Any) -> bool:
+    """List membership uses ``_json_equals``. Strings and dicts keep ``in``."""
+    if isinstance(actual, list):
+        return any(_json_equals(item, expected) for item in actual)
+    return expected in actual
+
+
+def _json_ordered(compare: Callable[[Any, Any], bool]) -> Callable[[Any, Any], bool]:
+    """gt/gte/lt/lte never pass when either side is a JSON boolean."""
+    return lambda actual, expected: (
+        not isinstance(actual, bool) and not isinstance(expected, bool) and compare(actual, expected)
+    )
+
+
 # Operator dispatch table. Each operator takes (actual, expected) and returns bool.
 # All exceptions are caught per-assertion by the caller.
 _OPERATORS: dict[str, Callable[[Any, Any], bool]] = {
     "equals": _json_equals,
     "not_equals": lambda actual, expected: not _json_equals(actual, expected),
-    "contains": lambda actual, expected: (
-        any(_json_equals(item, expected) for item in actual) if isinstance(actual, list) else expected in actual
-    ),
-    "gt": lambda actual, expected: actual > expected,
-    "gte": lambda actual, expected: actual >= expected,
-    "lt": lambda actual, expected: actual < expected,
-    "lte": lambda actual, expected: actual <= expected,
+    "contains": _json_contains,
+    "gt": _json_ordered(lambda actual, expected: actual > expected),
+    "gte": _json_ordered(lambda actual, expected: actual >= expected),
+    "lt": _json_ordered(lambda actual, expected: actual < expected),
+    "lte": _json_ordered(lambda actual, expected: actual <= expected),
     "type": lambda actual, expected: (
         expected in _JSON_TYPE_MAP
         and (

@@ -926,6 +926,8 @@ File existence and valid JSON are implicit — if the file is missing or unparse
 | `operator` | `"equals"` | One of: `equals`, `not_equals`, `contains`, `gt`, `gte`, `lt`, `lte`, `type`, `regex`, `exists` |
 | `expected` | `null` | Expected value (required for all operators except `exists`) |
 
+JSON `true`/`false` never match a number: `equals`, `not_equals` and list `contains` compare them only with booleans (at any depth), and `gt`/`gte`/`lt`/`lte` fail when either side is a boolean. `1` and `1.0` still compare equal.
+
 **Scoring:** Only active categories (schema, assertions) contribute. Schema scoring is binary (1.0/0.0). Assertions score = passed / total. When both are used, final score = average of the two category scores.
 
 ### `run_command`
