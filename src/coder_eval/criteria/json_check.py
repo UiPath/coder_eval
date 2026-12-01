@@ -30,12 +30,30 @@ _JSON_TYPE_MAP: dict[str, type | tuple[type, ...]] = {
     "null": type(None),
 }
 
+
+def _json_equals(a: Any, b: Any) -> bool:
+    """``==`` with JSON semantics: true/false never equal a number, at any depth.
+
+    Python's ``True == 1`` would let ``{"enabled": 1}`` pass ``expected: true``.
+    JMESPath's own ``==`` keeps the two apart as well.
+    """
+    if isinstance(a, bool) or isinstance(b, bool):
+        return type(a) is type(b) and a == b
+    if isinstance(a, list) and isinstance(b, list):
+        return len(a) == len(b) and all(_json_equals(x, y) for x, y in zip(a, b, strict=True))
+    if isinstance(a, dict) and isinstance(b, dict):
+        return a.keys() == b.keys() and all(_json_equals(a[k], b[k]) for k in a)
+    return a == b
+
+
 # Operator dispatch table. Each operator takes (actual, expected) and returns bool.
 # All exceptions are caught per-assertion by the caller.
 _OPERATORS: dict[str, Callable[[Any, Any], bool]] = {
-    "equals": lambda actual, expected: actual == expected,
-    "not_equals": lambda actual, expected: actual != expected,
-    "contains": lambda actual, expected: expected in actual,
+    "equals": _json_equals,
+    "not_equals": lambda actual, expected: not _json_equals(actual, expected),
+    "contains": lambda actual, expected: (
+        any(_json_equals(item, expected) for item in actual) if isinstance(actual, list) else expected in actual
+    ),
     "gt": lambda actual, expected: actual > expected,
     "gte": lambda actual, expected: actual >= expected,
     "lt": lambda actual, expected: actual < expected,

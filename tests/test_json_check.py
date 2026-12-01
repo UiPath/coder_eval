@@ -262,6 +262,23 @@ class TestJsonCheckOperators:
     def test_not_equals_fail(self):
         assert self._check({"s": "ok"}, "s", "not_equals", "ok") == 0.0
 
+    def test_equals_bool_is_not_number(self):
+        """JSON true/false are not 1/0, although Python's True == 1 (JMESPath agrees)."""
+        assert self._check({"b": 1}, "b", "equals", True) == 0.0
+        assert self._check({"b": False}, "b", "equals", 0) == 0.0
+        assert self._check({"b": [1, 0]}, "b", "equals", [True, False]) == 0.0
+        assert self._check({"b": {"on": 1}}, "b", "equals", {"on": True}) == 0.0
+        assert self._check({"b": True}, "b", "equals", True) == 1.0
+        assert self._check({"b": [1, {"x": 2.0}]}, "b", "equals", [1.0, {"x": 2}]) == 1.0
+
+    def test_not_equals_bool_is_not_number(self):
+        assert self._check({"b": 1}, "b", "not_equals", True) == 1.0
+        assert self._check({"b": True}, "b", "not_equals", True) == 0.0
+
+    def test_contains_list_bool_is_not_number(self):
+        assert self._check({"items": [1, 2]}, "items", "contains", True) == 0.0
+        assert self._check({"items": [0, True]}, "items", "contains", True) == 1.0
+
     def test_contains_string(self):
         # Literal must be >=8 chars to satisfy reject_brittle_substring_contains.
         assert self._check({"s": "hello distant world"}, "s", "contains", "distant world") == 1.0
