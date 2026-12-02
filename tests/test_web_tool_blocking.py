@@ -76,6 +76,10 @@ class TestOpenCode:
         config = self._config_content(monkeypatch, inherited, disallowed_tools=["WebFetch"])
         assert config == {"permission": {"bash": "ask", "webfetch": "deny"}, "theme": "x"}
 
+    def test_an_inherited_permission_string_keeps_applying_to_every_other_tool(self, monkeypatch):
+        config = self._config_content(monkeypatch, json.dumps({"permission": "ask"}), disallowed_tools=["WebFetch"])
+        assert config["permission"] == {"*": "ask", "webfetch": "deny"}
+
     def test_no_tool_lists_leave_the_config_alone(self, monkeypatch):
         assert self._config_content(monkeypatch) is None
 

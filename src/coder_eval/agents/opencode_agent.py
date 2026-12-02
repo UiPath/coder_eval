@@ -960,8 +960,13 @@ class OpenCodeAgent(Agent[OpenCodeAgentConfig]):
             skills["paths"] = existing + [path for path in self._skill_dirs if path not in existing]
             config["skills"] = skills
         if denied:
-            permission = config.get("permission")
-            permission = dict(permission) if isinstance(permission, dict) else {}
+            inherited_permission = config.get("permission")
+            if isinstance(inherited_permission, dict):
+                permission = dict(inherited_permission)
+            elif isinstance(inherited_permission, str):
+                permission = {"*": inherited_permission}
+            else:
+                permission = {}
             permission.update(dict.fromkeys(denied, "deny"))
             config["permission"] = permission
         env[_CONFIG_CONTENT_ENV] = json.dumps(config)
