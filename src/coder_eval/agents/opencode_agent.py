@@ -30,7 +30,7 @@ from datetime import datetime
 from typing import Any, ClassVar, Literal, NoReturn
 
 from coder_eval.agent import Agent
-from coder_eval.errors import AgentCrashError, TurnTimeoutError
+from coder_eval.errors import AgentConfigError, AgentCrashError, TurnTimeoutError
 from coder_eval.isolation.docker_runner import STDOUT_LINE_LIMIT_BYTES
 from coder_eval.models import (
     AgentKind,
@@ -74,6 +74,7 @@ logger = logging.getLogger(__name__)
 # Grace period between SIGTERM and SIGKILL when tearing down the CLI subprocess.
 # Doubles as the post-EOF exit grace in _settle_turn when no deadline is set.
 _TERM_GRACE_SECONDS = 5.0
+_MODELS_LIST_TIMEOUT_SECONDS = 30.0
 _WEB_TOOLS: frozenset[str] = frozenset({"WebFetch", "WebSearch"})
 
 # SIGKILL does not exist on Windows (where the process-group sweep is a no-op
@@ -729,6 +730,55 @@ class _OpenCodeTurnState:
         )
 
 
+def _listed_variants(listing: str, model: str) -> list[str] | None:
+    """The variant names ``opencode models --verbose`` lists for ``model``; None when the model is not listed.
+
+    Each model is a ``provider/model`` line followed by a JSON object that closes on a bare ``}`` line.
+    """
+    lines = listing.splitlines()
+    for start, line in enumerate(lines):
+        if line.strip() != model:
+            continue
+        block: list[str] = []
+        for body in lines[start + 1 :]:
+            block.append(body)
+            if body == "}":
+                break
+        try:
+            meta = json.loads("\n".join(block))
+        except json.JSONDecodeError:
+            return None
+        variants = meta.get("variants") if isinstance(meta, dict) else None
+        return list(variants) if isinstance(variants, dict) else []
+    return None
+
+
+async def _list_model_variants(model: str, env: dict[str, str], cwd: str | None) -> list[str] | None:
+    """The variants OpenCode lists for ``model``; None when the listing fails, times out or omits the model."""
+    proc: asyncio.subprocess.Process | None = None
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            "opencode",
+            "models",
+            model.split("/", 1)[0],
+            "--verbose",
+            stdin=asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL,
+            cwd=cwd,
+            env=env,
+            limit=STDOUT_LINE_LIMIT_BYTES,
+        )
+        stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=_MODELS_LIST_TIMEOUT_SECONDS)
+    except (OSError, TimeoutError):
+        if proc is not None and proc.returncode is None:
+            with contextlib.suppress(ProcessLookupError):
+                proc.kill()
+            await proc.wait()
+        return None
+    return _listed_variants(stdout.decode(errors="replace"), model)
+
+
 @AgentRegistry.register(AgentKind.OPENCODE, OpenCodeAgentConfig)
 class OpenCodeAgent(Agent[OpenCodeAgentConfig]):
     """Runs the ``opencode`` CLI as a subprocess, one invocation per turn."""
@@ -813,7 +863,31 @@ class OpenCodeAgent(Agent[OpenCodeAgentConfig]):
         self._env_path_prepend = list(env_path_prepend or [])
         self._plugin_tools_dir = plugin_tools_dir
         self._session_id = None
+        await self._check_variant()
         self._state = AgentState.WORKING
+
+    async def _check_variant(self) -> None:
+        """Reject a ``--variant`` the model does not list: OpenCode ignores an unknown one without a word.
+
+        Raises:
+            AgentConfigError: the model is listed and the variant is not one of its variants.
+        """
+        variant, model = self.config.effective_variant, self.config.model
+        if not variant or not model or "/" not in model:
+            return
+        variants = await _list_model_variants(model, self._build_env(), self.working_directory)
+        if variants is None:
+            logger.warning(
+                "opencode: could not read the variants of %s from `opencode models`; --variant %r is not checked.",
+                model,
+                variant,
+            )
+            return
+        if variant not in variants:
+            raise AgentConfigError(
+                f"opencode: {model} has no variant {variant!r} (its variants: {', '.join(variants) or 'none'}). "
+                + "OpenCode ignores an unknown --variant and runs the model at its default effort."
+            )
 
     async def stop(self) -> None:
         await self.kill()
@@ -866,8 +940,8 @@ class OpenCodeAgent(Agent[OpenCodeAgentConfig]):
             # Recorded per task so a report can confirm the skills reached the
             # agent.
             info["opencode_skill_paths"] = list(self._skill_dirs)
-        if self.config.variant:
-            info["opencode_variant"] = self.config.variant
+        if self.config.effective_variant:
+            info["opencode_variant"] = self.config.effective_variant
         if self._session_id:
             info["opencode_session_id"] = self._session_id
         return info
@@ -880,8 +954,8 @@ class OpenCodeAgent(Agent[OpenCodeAgentConfig]):
             argv += ["-m", self.config.model]
         if self.working_directory:
             argv += ["--dir", self.working_directory]
-        if self.config.variant:
-            argv += ["--variant", self.config.variant]
+        if self.config.effective_variant:
+            argv += ["--variant", self.config.effective_variant]
         if self.config.pure:
             argv.append("--pure")
         # PLAN is the one mode that must not auto-approve side effects; every

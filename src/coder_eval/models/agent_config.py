@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 from collections.abc import Mapping
-from typing import Annotated, Any, ClassVar, Literal, Self, TypedDict
+from typing import Annotated, Any, ClassVar, Literal, Self, TypedDict, get_args
 
 from claude_agent_sdk import ClaudeAgentOptions
 from pydantic import (
@@ -379,10 +379,51 @@ class ClaudeCodeAgentConfig(BaseAgentConfig):
         return self
 
 
+_EFFORT_ONLY_SDK_OPTION_FIELDS: frozenset[str] = frozenset({"effort"})
+# openai_codex.api.ReasoningEffort at the pinned SDK, listed here because base installs load this
+# module without the SDK. A model may accept fewer tiers than Codex knows.
+_CODEX_EFFORT_TIERS: frozenset[str] = frozenset({"none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"})
+
+
+def _validate_effort_only_sdk_options(
+    v: dict[str, Any], *, options: str, tiers: frozenset[str] | None = None
+) -> dict[str, Any]:
+    """Reject every ``sdk_options`` key but ``effort``, and an ``effort`` that is not a string in ``tiers``.
+
+    ``options`` names the keys' owner in the error, e.g. ``"Codex options"``. ``tiers=None``
+    accepts any string.
+    """
+    unknown = sorted(set(v) - _EFFORT_ONLY_SDK_OPTION_FIELDS)
+    if unknown:
+        raise ValueError(
+            f"sdk_options keys {unknown} are not {options} coder_eval forwards "
+            + f"(valid keys: {sorted(_EFFORT_ONLY_SDK_OPTION_FIELDS)})"
+        )
+    if "effort" not in v:
+        return v
+    effort = v["effort"]
+    if not isinstance(effort, str):
+        raise ValueError(f"sdk_options.effort must be a string tier, got {effort!r}")
+    if tiers is not None and effort not in tiers:
+        raise ValueError(f"sdk_options.effort must be one of {sorted(tiers)}, got {effort!r}")
+    return v
+
+
 class CodexAgentConfig(BaseAgentConfig):
     """Codex agent configuration."""
 
     type: Literal[AgentKind.CODEX]  # type: ignore[assignment]
+
+    sdk_options: dict[str, Any] = Field(
+        default_factory=dict,
+        description=(
+            "Pass-through options coder_eval forwards to Codex. Allowed keys: "
+            f"{sorted(_EFFORT_ONLY_SDK_OPTION_FIELDS)}. 'effort' is the reasoning-effort tier, sent "
+            f"as the effort of every turn; one of {sorted(_CODEX_EFFORT_TIERS)}, of which a model "
+            "may accept fewer. Unset leaves the model_reasoning_effort in the host "
+            "$CODEX_HOME/config.toml, or else the model's default."
+        ),
+    )
 
     # Codex clamps the value to the model's catalog maximum itself and compacts at 90% of it.
     # The floor rejects a window too small to work in, such as a dropped "000" or a YAML
@@ -404,6 +445,11 @@ class CodexAgentConfig(BaseAgentConfig):
         ),
     )
 
+    @field_validator("sdk_options")
+    @classmethod
+    def _validate_sdk_options(cls, v: dict[str, Any]) -> dict[str, Any]:
+        return _validate_effort_only_sdk_options(v, options="Codex options", tiers=_CODEX_EFFORT_TIERS)
+
     def egress_hosts(self, env: Mapping[str, str]) -> tuple[str, ...]:
         """The ``CODEX_BASE_URL`` host when it is forwarded, else ``api.openai.com``.
 
@@ -422,6 +468,7 @@ class CodexAgentConfig(BaseAgentConfig):
 # Mirrors google.antigravity.types.ThinkingLevel as a plain Literal so this module
 # imports without the optional SDK -- base installs must load every config class.
 type ThinkingLevel = Literal["minimal", "low", "medium", "high"]
+_ANTIGRAVITY_THINKING_LEVELS: frozenset[str] = frozenset(get_args(ThinkingLevel.__value__))
 
 
 class AntigravityAgentConfig(BaseAgentConfig):
@@ -442,6 +489,36 @@ class AntigravityAgentConfig(BaseAgentConfig):
             "daily-driver default — the API otherwise defaults to the more expensive 'high'."
         ),
     )
+
+    sdk_options: dict[str, Any] = Field(
+        default_factory=dict,
+        description=(
+            "Pass-through options coder_eval forwards to Antigravity. Allowed keys: "
+            f"{sorted(_EFFORT_ONLY_SDK_OPTION_FIELDS)}. 'effort' sets the thinking level, one of "
+            f"{sorted(_ANTIGRAVITY_THINKING_LEVELS)}; setting it and a different thinking_level is an error."
+        ),
+    )
+
+    @field_validator("sdk_options")
+    @classmethod
+    def _validate_sdk_options(cls, v: dict[str, Any]) -> dict[str, Any]:
+        return _validate_effort_only_sdk_options(v, options="Antigravity options", tiers=_ANTIGRAVITY_THINKING_LEVELS)
+
+    @model_validator(mode="after")
+    def check_single_effort_source(self) -> Self:
+        """Reject ``sdk_options.effort`` alongside a different, explicitly set ``thinking_level``."""
+        effort = self.sdk_options.get("effort")
+        if effort is not None and "thinking_level" in self.model_fields_set and effort != self.thinking_level:
+            raise ValueError(
+                f"sdk_options.effort {effort!r} and thinking_level {self.thinking_level!r} both set the "
+                + "thinking level; set only one"
+            )
+        return self
+
+    @property
+    def effective_thinking_level(self) -> ThinkingLevel:
+        """``sdk_options.effort`` when set, else ``thinking_level``."""
+        return self.sdk_options.get("effort", self.thinking_level)
 
     def egress_hosts(self, env: Mapping[str, str]) -> tuple[str, ...]:
         """The Gemini API host, the only one the local harness contacts."""
@@ -470,6 +547,14 @@ class OpenCodeAgentConfig(BaseAgentConfig):
             "(e.g. 'minimal', 'high', 'max'). None leaves the provider default."
         ),
     )
+    sdk_options: dict[str, Any] = Field(
+        default_factory=dict,
+        description=(
+            "Pass-through options coder_eval forwards to OpenCode. Allowed keys: "
+            f"{sorted(_EFFORT_ONLY_SDK_OPTION_FIELDS)}. 'effort' is sent as --variant, so it must be "
+            "one of the model's variants; setting it and a different variant is an error."
+        ),
+    )
     pure: bool = Field(
         default=True,
         description=(
@@ -490,6 +575,26 @@ class OpenCodeAgentConfig(BaseAgentConfig):
             "events still fails), since no provider quirk explains that."
         ),
     )
+
+    @field_validator("sdk_options")
+    @classmethod
+    def _validate_sdk_options(cls, v: dict[str, Any]) -> dict[str, Any]:
+        return _validate_effort_only_sdk_options(v, options="OpenCode options")
+
+    @model_validator(mode="after")
+    def check_single_effort_source(self) -> Self:
+        """Reject ``sdk_options.effort`` alongside a different ``variant``."""
+        effort = self.sdk_options.get("effort")
+        if effort is not None and self.variant is not None and effort != self.variant:
+            raise ValueError(
+                f"sdk_options.effort {effort!r} and variant {self.variant!r} both set --variant; set only one"
+            )
+        return self
+
+    @property
+    def effective_variant(self) -> str | None:
+        """``variant`` when set, else ``sdk_options.effort``."""
+        return self.variant if self.variant is not None else self.sdk_options.get("effort")
 
 
 # A STRICT SUPERSET of ThinkingLevel, so Pi gets its own literal -- reuse would
@@ -539,9 +644,6 @@ class PiAgentConfig(BaseAgentConfig):
         return (_PI_PROVIDER_HOSTS.get(provider if model_id else "", "openrouter.ai:443"),)
 
 
-_DELEGATE_SDK_OPTION_FIELDS: frozenset[str] = frozenset({"effort"})
-
-
 class DelegateAgentConfig(BaseAgentConfig):
     """Delegate agent configuration (UiPath Autopilot's Delegate agent).
 
@@ -566,7 +668,7 @@ class DelegateAgentConfig(BaseAgentConfig):
         default_factory=dict,
         description=(
             "Pass-through dict of delegate-stdio init options that coder_eval does not own "
-            f"directly. Allowed keys: {sorted(_DELEGATE_SDK_OPTION_FIELDS)}. 'effort' is the "
+            f"directly. Allowed keys: {sorted(_EFFORT_ONLY_SDK_OPTION_FIELDS)}. 'effort' is the "
             "reasoning-effort tier (documented values: low/medium/high/xhigh/max): it must be a "
             "string, forwarded as-is, and the host ignores a tier it does not recognize."
         ),
@@ -599,16 +701,8 @@ class DelegateAgentConfig(BaseAgentConfig):
 
     @field_validator("sdk_options")
     @classmethod
-    def _validate_sdk_options_keys(cls, v: dict[str, Any]) -> dict[str, Any]:
-        unknown = sorted(set(v) - _DELEGATE_SDK_OPTION_FIELDS)
-        if unknown:
-            raise ValueError(
-                f"sdk_options keys {unknown} are not delegate-stdio init options coder_eval forwards "
-                + f"(valid keys: {sorted(_DELEGATE_SDK_OPTION_FIELDS)})"
-            )
-        if "effort" in v and not isinstance(v["effort"], str):
-            raise ValueError(f"sdk_options.effort must be a string tier, got {v['effort']!r}")
-        return v
+    def _validate_sdk_options(cls, v: dict[str, Any]) -> dict[str, Any]:
+        return _validate_effort_only_sdk_options(v, options="delegate-stdio init options")
 
 
 class NoneAgentConfig(BaseAgentConfig):

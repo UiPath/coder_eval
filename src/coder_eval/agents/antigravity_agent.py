@@ -475,7 +475,7 @@ class AntigravityAgent(Agent[AntigravityAgentConfig]):
             # Thinking level onto every resolved model's endpoint. The SDK
             # validates the model list in a model_validator, so options are set on
             # the resolved targets after build.
-            level = types.ThinkingLevel(self.config.thinking_level)
+            level = types.ThinkingLevel(self.config.effective_thinking_level)
             for target in cfg.models or []:
                 endpoint = getattr(target, "endpoint", None)
                 if isinstance(endpoint, types.GeminiAPIEndpoint):
@@ -762,7 +762,7 @@ class AntigravityAgent(Agent[AntigravityAgentConfig]):
         return {
             **super().get_environment_info(),
             "antigravity_model": self._effective_model(),
-            "antigravity_thinking_level": self.config.thinking_level,
+            "antigravity_thinking_level": self.config.effective_thinking_level,
         }
 
     def _conversation_or_none(self) -> Any:

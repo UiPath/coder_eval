@@ -75,7 +75,11 @@ def patch_exec(monkeypatch: pytest.MonkeyPatch):
             proc.stderr = proc  # type: ignore[assignment]
             return proc
 
+        async def no_listing(*_args: Any) -> None:
+            return None
+
         monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_exec)
+        monkeypatch.setattr(agent_module, "_list_model_variants", no_listing)
         monkeypatch.setattr("shutil.which", lambda _name: "/usr/local/bin/opencode")
         # raising=False: os.killpg does not exist on Windows, where the sweep is a
         # no-op — the stub must still install so the fixture works on every platform.
