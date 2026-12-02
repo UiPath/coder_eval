@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 from collections.abc import Mapping
-from typing import Annotated, Any, ClassVar, Literal, Self, TypedDict
+from typing import Annotated, Any, ClassVar, Literal, Self, TypedDict, get_args
 
 from claude_agent_sdk import ClaudeAgentOptions
 from pydantic import (
@@ -456,6 +456,7 @@ class CodexAgentConfig(BaseAgentConfig):
 # Mirrors google.antigravity.types.ThinkingLevel as a plain Literal so this module
 # imports without the optional SDK -- base installs must load every config class.
 type ThinkingLevel = Literal["minimal", "low", "medium", "high"]
+_ANTIGRAVITY_THINKING_LEVELS: frozenset[str] = frozenset(get_args(ThinkingLevel.__value__))
 
 
 class AntigravityAgentConfig(BaseAgentConfig):
@@ -476,6 +477,36 @@ class AntigravityAgentConfig(BaseAgentConfig):
             "daily-driver default — the API otherwise defaults to the more expensive 'high'."
         ),
     )
+
+    sdk_options: dict[str, Any] = Field(
+        default_factory=dict,
+        description=(
+            "Pass-through options coder_eval forwards to Antigravity. Allowed keys: "
+            f"{sorted(_EFFORT_ONLY_SDK_OPTION_FIELDS)}. 'effort' sets the thinking level, one of "
+            f"{sorted(_ANTIGRAVITY_THINKING_LEVELS)}; setting it and a different thinking_level is an error."
+        ),
+    )
+
+    @field_validator("sdk_options")
+    @classmethod
+    def _validate_sdk_options(cls, v: dict[str, Any]) -> dict[str, Any]:
+        return _validate_effort_only_sdk_options(v, options="Antigravity options", tiers=_ANTIGRAVITY_THINKING_LEVELS)
+
+    @model_validator(mode="after")
+    def check_single_effort_source(self) -> Self:
+        """Reject ``sdk_options.effort`` alongside a different, explicitly set ``thinking_level``."""
+        effort = self.sdk_options.get("effort")
+        if effort is not None and "thinking_level" in self.model_fields_set and effort != self.thinking_level:
+            raise ValueError(
+                f"sdk_options.effort {effort!r} and thinking_level {self.thinking_level!r} both set the "
+                + "thinking level; set only one"
+            )
+        return self
+
+    @property
+    def effective_thinking_level(self) -> ThinkingLevel:
+        """``sdk_options.effort`` when set, else ``thinking_level``."""
+        return self.sdk_options.get("effort", self.thinking_level)
 
     def egress_hosts(self, env: Mapping[str, str]) -> tuple[str, ...]:
         """The Gemini API host, the only one the local harness contacts."""
@@ -504,6 +535,14 @@ class OpenCodeAgentConfig(BaseAgentConfig):
             "(e.g. 'minimal', 'high', 'max'). None leaves the provider default."
         ),
     )
+    sdk_options: dict[str, Any] = Field(
+        default_factory=dict,
+        description=(
+            "Pass-through options coder_eval forwards to OpenCode. Allowed keys: "
+            f"{sorted(_EFFORT_ONLY_SDK_OPTION_FIELDS)}. 'effort' is sent as --variant, so it must be "
+            "one of the model's variants; setting it and a different variant is an error."
+        ),
+    )
     pure: bool = Field(
         default=True,
         description=(
@@ -524,6 +563,26 @@ class OpenCodeAgentConfig(BaseAgentConfig):
             "events still fails), since no provider quirk explains that."
         ),
     )
+
+    @field_validator("sdk_options")
+    @classmethod
+    def _validate_sdk_options(cls, v: dict[str, Any]) -> dict[str, Any]:
+        return _validate_effort_only_sdk_options(v, options="OpenCode options")
+
+    @model_validator(mode="after")
+    def check_single_effort_source(self) -> Self:
+        """Reject ``sdk_options.effort`` alongside a different ``variant``."""
+        effort = self.sdk_options.get("effort")
+        if effort is not None and self.variant is not None and effort != self.variant:
+            raise ValueError(
+                f"sdk_options.effort {effort!r} and variant {self.variant!r} both set --variant; set only one"
+            )
+        return self
+
+    @property
+    def effective_variant(self) -> str | None:
+        """``variant`` when set, else ``sdk_options.effort``."""
+        return self.variant if self.variant is not None else self.sdk_options.get("effort")
 
 
 # A STRICT SUPERSET of ThinkingLevel, so Pi gets its own literal -- reuse would

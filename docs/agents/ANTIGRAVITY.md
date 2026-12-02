@@ -109,6 +109,11 @@ Antigravity exposes a `thinking_level` field (`minimal` / `low` / `medium` /
 Antigravity-specific — Claude Code and Codex don't take this field. Thinking tokens
 are billed as **output** tokens (see [Telemetry](#telemetry)).
 
+`sdk_options.effort` also sets the thinking level, under the key that the other agent
+types use for effort. It accepts only the four levels above: `xhigh` and `max` are
+validation errors. If you set `sdk_options.effort` and a different `thinking_level`, that
+is also a validation error.
+
 ### `system_prompt`
 
 `agent.system_prompt` is passed to the SDK as `system_instructions`, whose string

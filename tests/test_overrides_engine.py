@@ -30,9 +30,9 @@ from coder_eval.orchestration.overrides import (
 )
 
 
-_NO_SDK_OPTIONS_ON_OPENCODE = (
-    r"sdk_options cannot be used with agent type opencode\. "
-    + r"This option is only supported for claude-code, codex, delegate"
+_NO_SDK_OPTIONS_ON_PI = (
+    r"sdk_options cannot be used with agent type pi\. "
+    + r"This option is only supported for antigravity, claude-code, codex, delegate, opencode"
 )
 
 
@@ -159,12 +159,13 @@ class TestApplyOverrides:
             apply_overrides(task, {"agent.sdk_options.max_thinking_tokens": 1024})
 
     def test_sdk_options_on_a_kind_without_them_raises_friendly(self):
-        task = _make_task(agent=parse_agent_config(type="opencode"))
-        with pytest.raises(OverrideError, match=_NO_SDK_OPTIONS_ON_OPENCODE):
+        task = _make_task(agent=parse_agent_config(type="pi"))
+        with pytest.raises(OverrideError, match=_NO_SDK_OPTIONS_ON_PI):
             apply_overrides(task, {"agent.sdk_options.effort": "high"})
 
-    def test_sdk_options_effort_on_delegate_applies(self):
-        task = _make_task(agent=parse_agent_config(type="delegate"))
+    @pytest.mark.parametrize("kind", ["delegate", "opencode", "antigravity"])
+    def test_sdk_options_effort_applies(self, kind):
+        task = _make_task(agent=parse_agent_config(type=kind))
         apply_overrides(task, {"agent.sdk_options.effort": "high"})
         assert task.agent.sdk_options == {"effort": "high"}
 
@@ -200,8 +201,8 @@ class TestApplyOverrides:
 
     def test_sdk_options_with_agent_type_without_them_raises_friendly(self):
         task = _make_task(agent=parse_agent_config(type="claude-code"))
-        with pytest.raises(OverrideError, match=_NO_SDK_OPTIONS_ON_OPENCODE):
-            apply_overrides(task, {"agent.sdk_options.effort": "high"}, agent_type="opencode")
+        with pytest.raises(OverrideError, match=_NO_SDK_OPTIONS_ON_PI):
+            apply_overrides(task, {"agent.sdk_options.effort": "high"}, agent_type="pi")
 
     def test_unknown_root_raises(self):
         task = _make_task()
