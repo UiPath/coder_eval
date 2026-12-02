@@ -1591,6 +1591,15 @@ def test_disallowed_tools_map_to_disabled_builtins():
     assert [t.value for t in caps.disabled_tools] == ["search_web"]
 
 
+def test_a_scoped_allow_enables_the_tool_and_a_scoped_deny_leaves_it_on():
+    """Scoped entries resolve as permits_tool does on every other harness."""
+    allowed = _capabilities(allowed_tools=["Bash", "WebFetch(domain:example.com)"])
+    denied = _capabilities(disallowed_tools=["WebFetch(domain:example.com)"])
+
+    assert "read_url_content" in {t.value for t in allowed.enabled_tools}
+    assert denied.disabled_tools == []
+
+
 def test_disallowed_tools_are_removed_from_the_allowlist():
     """The SDK takes an allowlist OR a denylist, so with both the denied tools leave the allowlist."""
     caps = _capabilities(allowed_tools=["Bash", "Read", "WebSearch"], disallowed_tools=["WebSearch"])

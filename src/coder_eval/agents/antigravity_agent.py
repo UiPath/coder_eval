@@ -395,7 +395,8 @@ class AntigravityAgent(Agent[AntigravityAgentConfig]):
             return mapped & builtin
 
         if allowed:
-            enabled = ((to_builtin(allowed) & harness_default) - to_builtin(disallowed)) | _ALWAYS_ENABLED_TOOLS
+            unscoped = [name.split("(", 1)[0] for name in allowed]
+            enabled = ((to_builtin(unscoped) & harness_default) - to_builtin(disallowed)) | _ALWAYS_ENABLED_TOOLS
             self._log.debug("Enabled builtin tools: %s", ", ".join(sorted(enabled)))
             return types.CapabilitiesConfig(enabled_tools=[types.BuiltinTools(t) for t in sorted(enabled)])
         disabled = to_builtin(disallowed) - _ALWAYS_ENABLED_TOOLS
@@ -404,12 +405,7 @@ class AntigravityAgent(Agent[AntigravityAgentConfig]):
 
     def _subagents_allowed(self) -> bool:
         """Whether ``allowed_tools`` / ``disallowed_tools`` let the model run subagents (``Task``)."""
-
-        def names_task(names: list[str] | None) -> bool:
-            return any(_CLAUDE_TO_ANTIGRAVITY_TOOL_MAP.get(n, n) == "start_subagent" for n in names or [])
-
-        allowed, disallowed = self.config.allowed_tools, self.config.disallowed_tools
-        return (not allowed or names_task(allowed)) and not names_task(disallowed)
+        return self.config.permits_tool("Task", "start_subagent")
 
     async def start(
         self,

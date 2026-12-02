@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -26,11 +27,36 @@ class TestPermitsTool:
             ([*_NO_WEB, "WebFetch(domain:example.com)"], None, True),
             (None, ["WebFetch"], False),
             ([*_NO_WEB, "WebFetch"], ["WebFetch"], False),
+            (None, ["WebFetch(domain:example.com)"], True),
         ],
     )
     def test_web_fetch(self, allowed, disallowed, permitted):
         config = parse_agent_config(type=AgentKind.CLAUDE_CODE, allowed_tools=allowed, disallowed_tools=disallowed)
         assert config.permits_tool("WebFetch") is permitted
+
+    @pytest.mark.parametrize(
+        ("allowed", "disallowed", "permitted"),
+        [
+            (["shell", "web_search"], None, True),
+            (None, ["WebSearch"], False),
+            (None, ["web_search"], False),
+            (["shell"], None, False),
+        ],
+    )
+    def test_an_alias_names_the_same_tool(self, allowed, disallowed, permitted):
+        config = parse_agent_config(type=AgentKind.CODEX, allowed_tools=allowed, disallowed_tools=disallowed)
+        assert config.permits_tool("WebSearch", "web_search") is permitted
+
+
+class TestRefusedWebTools:
+    def test_canonical_names(self):
+        config = parse_agent_config(type=AgentKind.CLAUDE_CODE, allowed_tools=[*_NO_WEB, "WebSearch"])
+        assert config.refused_web_tools() == ["WebFetch"]
+
+    def test_native_names(self):
+        config = parse_agent_config(type=AgentKind.OPENCODE, model="p/m", allowed_tools=[*_NO_WEB, "webfetch"])
+        native = {"bash": "Bash", "webfetch": "WebFetch", "websearch": "WebSearch"}
+        assert config.refused_web_tools(native) == ["websearch"]
 
 
 class TestCodex:
@@ -52,16 +78,44 @@ class TestCodex:
     def test_an_allowed_web_search_leaves_it_on(self):
         assert "web_search" not in self._config(allowed_tools=[*_NO_WEB, "WebSearch"])
 
+    def test_codex_s_own_name_for_it_leaves_it_on(self):
+        assert "web_search" not in self._config(allowed_tools=["shell", "web_search"])
+
 
 class TestOpenCode:
-    def _config_content(self, monkeypatch: pytest.MonkeyPatch, inherited: str | None = None, **kwargs: Any):
+    def _config_content(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        inherited: str | None = None,
+        skill_dirs: list[str] | None = None,
+        **kwargs: Any,
+    ) -> dict[str, Any] | None:
         if inherited is None:
             monkeypatch.delenv("OPENCODE_CONFIG_CONTENT", raising=False)
         else:
             monkeypatch.setenv("OPENCODE_CONFIG_CONTENT", inherited)
         agent = OpenCodeAgent(parse_agent_config(type=AgentKind.OPENCODE, model="p/m", **kwargs), task_id="t1")
+        agent._skill_dirs = list(skill_dirs or [])
         content = agent._build_env().get("OPENCODE_CONFIG_CONTENT")
         return None if content is None else json.loads(content)
+
+    def test_skills_and_web_denials_are_both_written(self, monkeypatch):
+        config = self._config_content(monkeypatch, skill_dirs=["/skills/a"], allowed_tools=[*_NO_WEB, "Skill"])
+        assert config == {
+            "skills": {"paths": ["/skills/a"]},
+            "permission": {"webfetch": "deny", "websearch": "deny", "codesearch": "deny"},
+        }
+
+    def test_the_denials_are_the_last_rules(self, monkeypatch):
+        """OpenCode applies the last rule that matches, so an inherited later `*` must not win."""
+        inherited = json.dumps({"permission": {"webfetch": "ask", "*": "allow"}})
+        config = self._config_content(monkeypatch, inherited, disallowed_tools=["WebFetch"])
+        assert list(config["permission"].items()) == [("*", "allow"), ("webfetch", "deny")]
+
+    def test_an_inherited_permission_of_another_type_is_dropped_with_a_warning(self, monkeypatch, caplog):
+        config = self._config_content(monkeypatch, json.dumps({"permission": ["x"]}), disallowed_tools=["WebFetch"])
+        assert config["permission"] == {"webfetch": "deny"}
+        assert "is not an object or a string" in caplog.text
 
     def test_an_allowlist_without_web_tools_denies_them(self, monkeypatch):
         config = self._config_content(monkeypatch, allowed_tools=_NO_WEB)
@@ -85,15 +139,19 @@ class TestOpenCode:
 
 
 class TestPi:
-    def _argv(self, tmp_path: Any, **kwargs: Any) -> list[str]:
+    def _argv(self, tmp_path: Path, **kwargs: Any) -> list[str]:
         agent = PiAgent(parse_agent_config(type=AgentKind.PI, **kwargs))
         agent._session_dir = str(tmp_path)
         agent._session_id = "s1"
         return agent._build_argv("go")
 
-    def test_an_allowlist_without_web_fetch_excludes_it(self, tmp_path):
-        argv = self._argv(tmp_path, allowed_tools=_NO_WEB)
+    @pytest.mark.parametrize(("allowed", "disallowed"), [(_NO_WEB, None), (None, ["WebFetch"])])
+    def test_a_refused_web_fetch_is_excluded(self, tmp_path, allowed, disallowed):
+        argv = self._argv(tmp_path, allowed_tools=allowed, disallowed_tools=disallowed)
         assert argv[argv.index("--exclude-tools") + 1] == "webfetch"
 
-    def test_an_allowed_web_fetch_is_kept(self, tmp_path):
-        assert "--exclude-tools" not in self._argv(tmp_path, allowed_tools=[*_NO_WEB, "WebFetch"])
+    @pytest.mark.parametrize(
+        ("allowed", "disallowed"), [([*_NO_WEB, "WebFetch"], None), (None, ["WebFetch(domain:example.com)"])]
+    )
+    def test_a_permitted_web_fetch_is_kept(self, tmp_path, allowed, disallowed):
+        assert "--exclude-tools" not in self._argv(tmp_path, allowed_tools=allowed, disallowed_tools=disallowed)

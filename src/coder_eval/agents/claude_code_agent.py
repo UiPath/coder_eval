@@ -255,7 +255,6 @@ def _turn_usage_slice(
 
 
 _JSON_START_SEARCH_LIMIT = 200
-_WEB_TOOLS: tuple[str, ...] = ("WebSearch", "WebFetch")
 
 AUTO_COMPACT_WINDOW_ENV = "CLAUDE_CODE_AUTO_COMPACT_WINDOW"
 
@@ -1323,10 +1322,12 @@ class ClaudeCodeAgent(Agent[ClaudeCodeAgentConfig]):
         # Do not allow ToolSearch. This is required to keep Bedrock backend in sync with the other backends.
         if "ToolSearch" not in disallowed_tools:
             disallowed_tools.append("ToolSearch")
-        # allowed_tools only pre-approves: a web tool it leaves out stays offered and each call is refused.
-        disallowed_tools += [
-            tool for tool in _WEB_TOOLS if tool not in disallowed_tools and not self.config.permits_tool(tool)
-        ]
+        # allowed_tools only pre-approves, so a web tool it leaves out stays offered: each call is refused,
+        # or under bypassPermissions (the agent_judge default) runs. Removing the tool covers both modes.
+        refused_web = [tool for tool in self.config.refused_web_tools() if tool not in disallowed_tools]
+        if refused_web:
+            self._log.debug("Web tools not permitted, disallowed: %s", ", ".join(refused_web))
+            disallowed_tools += refused_web
 
         # ALWAYS the claude_code preset: the SDK maps `system_prompt=None` to an
         # explicit EMPTY prompt and a plain string to a full replacement, either

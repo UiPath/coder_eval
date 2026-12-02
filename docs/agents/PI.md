@@ -136,7 +136,8 @@ warns at `start()` that they are unenforced. `permission_mode` and
 its skills half (each resolved skills dir → a `--skill <dir>` arg).
 
 One exception: when they do not permit `WebFetch`, the agent passes
-`--exclude-tools webfetch`, which also applies to extension tools.
+`--exclude-tools webfetch`. Pi has no built-in web tool, so this removes only an
+extension tool named exactly `webfetch`. An extension web tool with another name stays on.
 
 ## Permissions
 

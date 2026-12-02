@@ -791,12 +791,20 @@ unset or empty `allowed_tools` permits all tools.
 
 | Harness | Web tools | Switched off with |
 |---|---|---|
-| claude-code | `WebSearch`, `WebFetch` | the SDK's own `allowed_tools` / `disallowed_tools` |
+| claude-code | `WebSearch`, `WebFetch` | the SDK's `disallowed_tools`, also under `bypassPermissions` |
 | codex | the provider-side `web_search` tool | `web_search = "disabled"` in the thread config, when `WebSearch` is not permitted |
 | antigravity | `search_web`, `read_url_content` | the builtin toolset (`CapabilitiesConfig`) |
 | opencode | `webfetch`, `websearch`, `codesearch` | `permission: deny` in `OPENCODE_CONFIG_CONTENT` |
-| pi | `webfetch` | `--exclude-tools` |
+| pi | none built in; an extension tool named `webfetch` | `--exclude-tools` |
 | delegate | runs in the UiPath backend | no switch: the host has no init option for it |
+
+A harness's native name counts as its canonical name, for example `web_search` on Codex. In
+`allowed_tools`, a scoped entry such as `WebFetch(domain:example.com)` permits the tool. In
+`disallowed_tools`, only the bare name refuses it: Claude Code gets a scoped entry as written,
+and a harness that cannot scope a tool leaves it on.
+
+The default `agent_judge` runs Claude Code with `bypassPermissions` and an allowlist without
+web tools, so it has no web tools.
 
 On opencode and pi, the other tools in `allowed_tools` are still not enforced (see above and
 [OpenCode](OPENCODE.md)).

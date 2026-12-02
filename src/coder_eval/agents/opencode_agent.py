@@ -75,7 +75,6 @@ logger = logging.getLogger(__name__)
 # Doubles as the post-EOF exit grace in _settle_turn when no deadline is set.
 _TERM_GRACE_SECONDS = 5.0
 _MODELS_LIST_TIMEOUT_SECONDS = 30.0
-_WEB_TOOLS: frozenset[str] = frozenset({"WebFetch", "WebSearch"})
 
 # SIGKILL does not exist on Windows (where the process-group sweep is a no-op
 # anyway); resolve it dynamically so the module imports and typechecks on every
@@ -730,6 +729,31 @@ class _OpenCodeTurnState:
         )
 
 
+def _merged_skills(inherited: Any, skill_dirs: list[str]) -> dict[str, Any]:
+    """The inherited ``skills`` config with ``skill_dirs`` appended to its ``paths``."""
+    skills = dict(inherited) if isinstance(inherited, dict) else {}
+    existing = [path for path in skills.get("paths", []) if isinstance(path, str)]
+    skills["paths"] = existing + [path for path in skill_dirs if path not in existing]
+    return skills
+
+
+def _merged_permission(inherited: Any, denied: list[str]) -> dict[str, Any]:
+    """The inherited ``permission`` config with each ``denied`` tool set to ``deny`` as the last rules.
+
+    OpenCode applies the last rule that matches, so an inherited ``*`` after a denial would win. An
+    inherited string applies to every tool, so it becomes ``*``.
+    """
+    if isinstance(inherited, dict):
+        permission = {tool: rule for tool, rule in inherited.items() if tool not in denied}
+    elif isinstance(inherited, str):
+        permission = {"*": inherited}
+    else:
+        if inherited is not None:
+            logger.warning("opencode: inherited permission %r is not an object or a string; dropping it.", inherited)
+        permission = {}
+    return permission | dict.fromkeys(denied, "deny")
+
+
 def _listed_variants(listing: str, model: str) -> list[str] | None:
     """The variant names ``opencode models --verbose`` lists for ``model``; None when the model is not listed.
 
@@ -991,14 +1015,6 @@ class OpenCodeAgent(Agent[OpenCodeAgentConfig]):
         self._inject_config(env)
         return env
 
-    def _denied_web_tools(self) -> list[str]:
-        """OpenCode's web tools that ``allowed_tools`` / ``disallowed_tools`` do not permit."""
-        return [
-            native
-            for native, canonical in _TOOL_NAME_MAP.items()
-            if canonical in _WEB_TOOLS and not self.config.permits_tool(canonical)
-        ]
-
     def _inject_config(self, env: dict[str, str]) -> None:
         """Merge the resolved skill directories and the denied web tools into ``OPENCODE_CONFIG_CONTENT``.
 
@@ -1006,7 +1022,7 @@ class OpenCodeAgent(Agent[OpenCodeAgentConfig]):
         value is merged into, never clobbered: the host may legitimately configure
         OpenCode through the same seam.
         """
-        denied = self._denied_web_tools()
+        denied = self.config.refused_web_tools(_TOOL_NAME_MAP)
         if not self._skill_dirs and not denied:
             return
         config: dict[str, Any] = {}
@@ -1028,21 +1044,9 @@ class OpenCodeAgent(Agent[OpenCodeAgentConfig]):
                         _CONFIG_CONTENT_ENV,
                     )
         if self._skill_dirs:
-            skills = config.get("skills")
-            skills = dict(skills) if isinstance(skills, dict) else {}
-            existing = [path for path in skills.get("paths", []) if isinstance(path, str)]
-            skills["paths"] = existing + [path for path in self._skill_dirs if path not in existing]
-            config["skills"] = skills
+            config["skills"] = _merged_skills(config.get("skills"), self._skill_dirs)
         if denied:
-            inherited_permission = config.get("permission")
-            if isinstance(inherited_permission, dict):
-                permission = dict(inherited_permission)
-            elif isinstance(inherited_permission, str):
-                permission = {"*": inherited_permission}
-            else:
-                permission = {}
-            permission.update(dict.fromkeys(denied, "deny"))
-            config["permission"] = permission
+            config["permission"] = _merged_permission(config.get("permission"), denied)
         env[_CONFIG_CONTENT_ENV] = json.dumps(config)
 
     # --- the turn ----------------------------------------------------------

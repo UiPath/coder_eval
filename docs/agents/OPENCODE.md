@@ -230,7 +230,8 @@ tokens were free (the fallback logs a warning naming the substituted amount). A
 resolves to $0 because its rate entry is absent or all-zero.
 
 Tool names are normalized to the canonical (Claude) vocabulary on capture —
-`bash` → `Bash`, `read` → `Read`, `write`/`edit`/`patch` → `Write`/`Edit`, and so
+`bash` → `Bash`, `read` → `Read`, `write`/`edit`/`patch` → `Write`/`Edit`,
+`webfetch` → `WebFetch`, `websearch`/`codesearch` → `WebSearch`, and so
 on; an unmapped tool keeps its own name. This is what lets one
 `command_executed` criterion (which filters on `tool_name` and reads a `Bash`
 call's `command` parameter) score identically whether the run used Claude, Codex
@@ -326,6 +327,9 @@ any other provider credential can be added via `sandbox.env_passthrough_extra`.
   them as a boundary here. One exception: the web tools (`webfetch`, `websearch`,
   `codesearch`) that they do not permit are denied through `OPENCODE_CONFIG_CONTENT`
   (see [Run-Limit Parity](HARNESS_PARITY.md#web-tools-follow-the-tool-allowlists-on-every-harness-that-has-a-switch)).
+  The denials are the last top-level rules, so an inherited `*` rule does not override them. A
+  per-agent `permission:` in a project `opencode.json` or `.opencode/agent/*.md` in the sandbox
+  still overrides them.
 - **Only the *skills* half of a `plugins:` entry is honored** (see below). A Claude
   plugin's agents, hooks, commands and MCP servers have no OpenCode equivalent and
   are still dropped.
