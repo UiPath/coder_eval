@@ -112,6 +112,15 @@ that shim exists to translate Anthropic ↔ OpenAI for the Claude Code SDK.
 Provider-specific reasoning effort (`minimal` / `high` / `max`, provider
 dependent), forwarded as `--variant`. Omit to take the provider default.
 
+`sdk_options.effort` is the same setting, under the key that the other agent types use
+for effort. Set one of them. If you set both, they must be equal.
+
+OpenCode ignores a variant that the model does not have, and runs the model at its
+default effort. Thus, before the first turn, the agent reads the model's variants from
+`opencode models <provider> --verbose`. If the model has no such variant, the task fails
+with `AgentConfigError`. If the listing fails or does not show the model, the agent logs a
+warning and does not check the variant.
+
 ### `pure`
 
 Defaults to `true`, forwarding `--pure` so the sandbox is isolated from host-level

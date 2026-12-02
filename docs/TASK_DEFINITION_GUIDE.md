@@ -195,7 +195,15 @@ validates its own keys at YAML load:
   dataclass; framework-managed keys (`model`, `allowed_tools`,
   `permission_mode`, `hooks`, `mcp_servers`, …) are rejected. See the
   [Claude Code guide](agents/CLAUDE_CODE.md).
+- `codex` — only `effort`, sent as the reasoning effort of every turn. See the
+  [Codex guide](agents/CODEX.md#reasoning-effort).
+- `opencode` — only `effort`, sent as `--variant`. It must be one of the
+  model's variants. See the [OpenCode guide](agents/OPENCODE.md#variant).
+- `antigravity` — only `effort`, used as the thinking level (`minimal`, `low`,
+  `medium` or `high`). See the [Antigravity guide](agents/ANTIGRAVITY.md#thinking_level).
 - `delegate` — only `effort`. See the [Delegate guide](agents/DELEGATE.md).
+
+`-D agent.sdk_options.effort=high` sets the reasoning effort on all five of these agent types.
 
 Deep-merged across the 5-layer config chain. Override via CLI with the
 repeatable `-D agent.sdk_options.KEY=VALUE`.
@@ -220,7 +228,7 @@ See [Codex](agents/CODEX.md#tool-output-cap).
 > **Codex note:** `permission_mode` confines the **`claude-code`** agent only. The **`codex`** agent always runs full-access regardless of the mode — its in-process OS sandbox is redundant given Coder Eval's docker/tempdir isolation and unusable on our CI hosts (and on Windows). Run adversarial or untrusted Codex evals under the **docker driver**, which is the OS-level write boundary; the tempdir/host driver is a working directory, not a confinement boundary.
 
 **Agent Types:**
-- `claude-code` (default) — Claude Code SDK agent. Supports `sdk_options`, `claude_settings`, and all permission modes.
+- `claude-code` (default) — Claude Code SDK agent. Supports `claude_settings` and all permission modes.
 - `codex` — OpenAI Codex agent (requires `[codex]` extra; set `CODEX_API_KEY` and optional `CODEX_BASE_URL` environment variables).
 - `none` — No-op agent: no coding agent runs and no model API call is made. See [No-op / System Tasks](#no-op--system-tasks-type-none) below.
 

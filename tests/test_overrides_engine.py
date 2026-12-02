@@ -30,6 +30,12 @@ from coder_eval.orchestration.overrides import (
 )
 
 
+_NO_SDK_OPTIONS_ON_PI = (
+    r"sdk_options cannot be used with agent type pi\. "
+    + r"This option is only supported for antigravity, claude-code, codex, delegate, opencode"
+)
+
+
 def _make_task(
     agent: object | None = None,
     run_limits: RunLimits | None = None,
@@ -142,13 +148,24 @@ class TestApplyOverrides:
         apply_overrides(task, {}, agent_type="codex")
         assert isinstance(task.agent, CodexAgentConfig)
 
-    def test_sdk_options_on_codex_raises(self):
+    def test_sdk_options_effort_on_codex_applies(self):
         task = _make_task(agent=parse_agent_config(type="codex"))
-        with pytest.raises(OverrideError, match=r"agent type codex\. This option is only supported for "):
+        apply_overrides(task, {"agent.sdk_options.effort": "high"})
+        assert task.agent.sdk_options == {"effort": "high"}
+
+    def test_sdk_options_other_key_on_codex_raises(self):
+        task = _make_task(agent=parse_agent_config(type="codex"))
+        with pytest.raises(OverrideError, match="are not Codex options"):
+            apply_overrides(task, {"agent.sdk_options.max_thinking_tokens": 1024})
+
+    def test_sdk_options_on_a_kind_without_them_raises_friendly(self):
+        task = _make_task(agent=parse_agent_config(type="pi"))
+        with pytest.raises(OverrideError, match=_NO_SDK_OPTIONS_ON_PI):
             apply_overrides(task, {"agent.sdk_options.effort": "high"})
 
-    def test_sdk_options_effort_on_delegate_applies(self):
-        task = _make_task(agent=parse_agent_config(type="delegate"))
+    @pytest.mark.parametrize("kind", ["delegate", "opencode", "antigravity"])
+    def test_sdk_options_effort_applies(self, kind):
+        task = _make_task(agent=parse_agent_config(type=kind))
         apply_overrides(task, {"agent.sdk_options.effort": "high"})
         assert task.agent.sdk_options == {"effort": "high"}
 
@@ -177,10 +194,15 @@ class TestApplyOverrides:
         finally:
             AgentRegistry._registry.pop("sdk-options-plugin", None)
 
-    def test_sdk_options_with_agent_type_codex_raises(self):
+    def test_sdk_options_effort_with_agent_type_codex_applies(self):
         task = _make_task(agent=parse_agent_config(type="claude-code"))
-        with pytest.raises(OverrideError, match=r"agent type codex\. This option is only supported for "):
-            apply_overrides(task, {"agent.sdk_options.effort": "high"}, agent_type="codex")
+        apply_overrides(task, {"agent.sdk_options.effort": "high"}, agent_type="codex")
+        assert task.agent.sdk_options == {"effort": "high"}
+
+    def test_sdk_options_with_agent_type_without_them_raises_friendly(self):
+        task = _make_task(agent=parse_agent_config(type="claude-code"))
+        with pytest.raises(OverrideError, match=_NO_SDK_OPTIONS_ON_PI):
+            apply_overrides(task, {"agent.sdk_options.effort": "high"}, agent_type="pi")
 
     def test_unknown_root_raises(self):
         task = _make_task()
