@@ -1769,6 +1769,10 @@ class CodexAgent(Agent[CodexAgentConfig]):
             normalized = ", ".join(enabled_tools)
             self._log.debug(f"Allowed tools (normalized): {normalized}")
 
+        if not self.config.permits_tool("WebSearch"):
+            tool_config["web_search"] = "disabled"
+            self._log.debug("WebSearch not permitted: Codex web_search disabled")
+
         if self.config.disallowed_tools:
             disabled_tools = [_CLAUDE_TO_CODEX_TOOL_MAP.get(tool, tool) for tool in self.config.disallowed_tools]
             tool_config["disabled_tools"] = disabled_tools

@@ -74,6 +74,7 @@ logger = logging.getLogger(__name__)
 # Grace period between SIGTERM and SIGKILL when tearing down the CLI subprocess.
 # Doubles as the post-EOF exit grace in _settle_turn when no deadline is set.
 _TERM_GRACE_SECONDS = 5.0
+_WEB_TOOLS: frozenset[str] = frozenset({"WebFetch", "WebSearch"})
 
 # SIGKILL does not exist on Windows (where the process-group sweep is a no-op
 # anyway); resolve it dynamically so the module imports and typechecks on every
@@ -118,6 +119,8 @@ _TOOL_NAME_MAP: dict[str, str] = {
     "grep": "Grep",
     "list": "LS",
     "webfetch": "WebFetch",
+    "websearch": "WebSearch",
+    "codesearch": "WebSearch",
     "todowrite": "TodoWrite",
     "todoread": "TodoRead",
     "task": "Agent",
@@ -786,7 +789,8 @@ class OpenCodeAgent(Agent[OpenCodeAgentConfig]):
         if ignored:
             logger.warning(
                 "opencode: %s set but NOT enforced — the CLI has no equivalent knob, so the run is "
-                + "unconstrained by them; do not rely on them as a boundary (see docs/agents/OPENCODE.md).",
+                + "unconstrained by them except that the web tools they leave out are denied; do not rely on "
+                + "them as a boundary (see docs/agents/OPENCODE.md).",
                 ", ".join(ignored),
             )
         self._skill_dirs = _plugin_skill_dirs(self.config.plugins, log=logger)
@@ -910,17 +914,26 @@ class OpenCodeAgent(Agent[OpenCodeAgentConfig]):
             env["PATH"] = os.pathsep.join([*self._env_path_prepend, env.get("PATH", "")])
         if self._plugin_tools_dir and "PLUGIN_TOOLS_DIR" not in env:
             env["PLUGIN_TOOLS_DIR"] = self._plugin_tools_dir
-        self._inject_skill_paths(env)
+        self._inject_config(env)
         return env
 
-    def _inject_skill_paths(self, env: dict[str, str]) -> None:
-        """Merge the resolved skill directories into ``OPENCODE_CONFIG_CONTENT``.
+    def _denied_web_tools(self) -> list[str]:
+        """OpenCode's web tools that ``allowed_tools`` / ``disallowed_tools`` do not permit."""
+        return [
+            native
+            for native, canonical in _TOOL_NAME_MAP.items()
+            if canonical in _WEB_TOOLS and not self.config.permits_tool(canonical)
+        ]
 
-        No plugins means the variable is left exactly as inherited. An inherited
-        value is appended to, never clobbered: the host may legitimately configure
+    def _inject_config(self, env: dict[str, str]) -> None:
+        """Merge the resolved skill directories and the denied web tools into ``OPENCODE_CONFIG_CONTENT``.
+
+        With neither, the variable is left exactly as inherited. An inherited
+        value is merged into, never clobbered: the host may legitimately configure
         OpenCode through the same seam.
         """
-        if not self._skill_dirs:
+        denied = self._denied_web_tools()
+        if not self._skill_dirs and not denied:
             return
         config: dict[str, Any] = {}
         inherited = env.get(_CONFIG_CONTENT_ENV)
@@ -929,7 +942,7 @@ class OpenCodeAgent(Agent[OpenCodeAgentConfig]):
                 parsed = json.loads(inherited)
             except json.JSONDecodeError:
                 logger.warning(
-                    "opencode: inherited %s is not valid JSON; replacing it with the injected skill paths.",
+                    "opencode: inherited %s is not valid JSON; replacing it with the injected config.",
                     _CONFIG_CONTENT_ENV,
                 )
             else:
@@ -937,14 +950,20 @@ class OpenCodeAgent(Agent[OpenCodeAgentConfig]):
                     config = parsed
                 else:
                     logger.warning(
-                        "opencode: inherited %s is not a JSON object; replacing it with the injected skill paths.",
+                        "opencode: inherited %s is not a JSON object; replacing it with the injected config.",
                         _CONFIG_CONTENT_ENV,
                     )
-        skills = config.get("skills")
-        skills = dict(skills) if isinstance(skills, dict) else {}
-        existing = [path for path in skills.get("paths", []) if isinstance(path, str)]
-        skills["paths"] = existing + [path for path in self._skill_dirs if path not in existing]
-        config["skills"] = skills
+        if self._skill_dirs:
+            skills = config.get("skills")
+            skills = dict(skills) if isinstance(skills, dict) else {}
+            existing = [path for path in skills.get("paths", []) if isinstance(path, str)]
+            skills["paths"] = existing + [path for path in self._skill_dirs if path not in existing]
+            config["skills"] = skills
+        if denied:
+            permission = config.get("permission")
+            permission = dict(permission) if isinstance(permission, dict) else {}
+            permission.update(dict.fromkeys(denied, "deny"))
+            config["permission"] = permission
         env[_CONFIG_CONTENT_ENV] = json.dumps(config)
 
     # --- the turn ----------------------------------------------------------

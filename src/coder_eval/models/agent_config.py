@@ -212,6 +212,18 @@ class BaseAgentConfig(BaseModel):
         """
         return v if v is None or v.strip() else None
 
+    def permits_tool(self, name: str) -> bool:
+        """Whether ``allowed_tools`` / ``disallowed_tools`` let the agent use the canonical tool ``name``.
+
+        An unset or empty ``allowed_tools`` restricts nothing. A scoped entry such as
+        ``WebFetch(domain:example.com)`` counts as naming ``WebFetch``.
+        """
+
+        def names(entries: list[str] | None) -> bool:
+            return any(entry == name or entry.startswith(f"{name}(") for entry in entries or [])
+
+        return (not self.allowed_tools or names(self.allowed_tools)) and not names(self.disallowed_tools)
+
     @model_validator(mode="after")
     def check_prompt_exclusivity(self) -> Self:
         """Ensure system_prompt and system_prompt_file are mutually exclusive."""

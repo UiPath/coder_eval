@@ -288,6 +288,22 @@ async def test_claude_agent_tool_search_not_duplicated():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("allowed", "expected"),
+    [
+        (["Bash", "Read"], ["ToolSearch", "WebSearch", "WebFetch"]),
+        (["Bash", "WebFetch(domain:example.com)"], ["ToolSearch", "WebSearch"]),
+        (None, ["ToolSearch"]),
+    ],
+)
+async def test_claude_agent_disallows_the_web_tools_allowed_tools_leaves_out(allowed, expected):
+    """allowed_tools only pre-approves, so a web tool it leaves out is removed through disallowed_tools."""
+    config = parse_agent_config(type=AgentKind.CLAUDE_CODE, permission_mode="acceptEdits", allowed_tools=allowed)
+    captured_options = await _capture_sdk_options(ClaudeCodeAgent(config))
+    assert captured_options[0].disallowed_tools == expected
+
+
+@pytest.mark.asyncio
 async def test_claude_agent_cwd_uses_posix_form():
     """ClaudeAgentOptions.cwd uses forward slashes so bash redirects on Windows don't lose backslashes.
 

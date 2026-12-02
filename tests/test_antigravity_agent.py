@@ -198,6 +198,12 @@ def test_tool_name_map_covers_core_builtins():
     assert _ANTIGRAVITY_TO_CLAUDE_TOOL_MAP["view_file"] == "Read"
 
 
+def test_every_web_builtin_reports_as_a_web_tool():
+    """A run audited for web use finds both web builtins under their canonical names."""
+    assert _ANTIGRAVITY_TO_CLAUDE_TOOL_MAP["search_web"] == "WebSearch"
+    assert _ANTIGRAVITY_TO_CLAUDE_TOOL_MAP["read_url_content"] == "WebFetch"
+
+
 @pytest.mark.parametrize(
     "model",
     [

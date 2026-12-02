@@ -84,6 +84,7 @@ logger = logging.getLogger(__name__)
 # Re-declared at OpenCode's value rather than shared — see the notes.
 # Rationale: .claude/notes/agents.md § Reaping the CLI harnesses
 _TERM_GRACE_SECONDS = 5.0
+_WEB_TOOLS: frozenset[str] = frozenset({"WebFetch", "WebSearch"})
 
 # SIGKILL does not exist on Windows (where the process-group sweep is a no-op
 # anyway); resolve it dynamically so the module imports and typechecks on every
@@ -739,7 +740,8 @@ class PiAgent(Agent[PiAgentConfig]):
         if ignored:
             logger.warning(
                 "pi: %s set but NOT enforced — the CLI has no equivalent knob in JSON print mode, so the run is "
-                + "unconstrained by them; do not rely on them as a boundary (see docs/agents/PI.md).",
+                + "unconstrained by them except that the web tools they leave out are excluded; do not rely on "
+                + "them as a boundary (see docs/agents/PI.md).",
                 ", ".join(ignored),
             )
         # Resolve `agent.plugins` -> skills dirs and load them via `pi --skill`.
@@ -858,7 +860,14 @@ class PiAgent(Agent[PiAgentConfig]):
             # name+description in the system prompt and reads SKILL.md on demand.
             argv += ["--skill", skill_dir]
         # allowed_tools / disallowed_tools are NOT forwarded — see
-        # _UNSUPPORTED_CONFIG_FIELDS. Pi runs with its full native toolset.
+        # _UNSUPPORTED_CONFIG_FIELDS — except that the web tools they leave out are excluded.
+        denied_web = [
+            native
+            for native, canonical in _TOOL_NAME_MAP.items()
+            if canonical in _WEB_TOOLS and not self.config.permits_tool(canonical)
+        ]
+        if denied_web:
+            argv += ["--exclude-tools", ",".join(denied_web)]
         if self.config.system_prompt:
             argv += ["--append-system-prompt", self.config.system_prompt]
         # user_input is a distinct argv element after `--` (never shell-interpolated).

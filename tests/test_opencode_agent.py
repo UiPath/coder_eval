@@ -834,7 +834,7 @@ class TestSkillInjection:
             await _run(_agent(plugins=[{"type": "local", "path": str(root)}]), tmp_path / "sandbox")
 
         assert _injected_skill_paths(captured) == [str(root / "skills")]
-        assert "replacing it with the injected skill paths" in caplog.text
+        assert "replacing it with the injected config" in caplog.text
 
 
 class TestUnsupportedConfigIsAnnounced:

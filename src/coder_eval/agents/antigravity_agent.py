@@ -121,6 +121,7 @@ _ANTIGRAVITY_TO_CLAUDE_TOOL_MAP: dict[str, str] = {
     "list_directory": "LS",
     "start_subagent": "Task",
     "search_web": "WebSearch",
+    "read_url_content": "WebFetch",
     "generate_image": "GenerateImage",
     "ask_question": "AskUser",
     "finish": "Finish",

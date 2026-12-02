@@ -159,7 +159,7 @@ The host writes some non-JSON diagnostic lines to stdout (confirmed live), for e
 | **Tool execution** | Local | Local, through the SDK's bundled interop process |
 | **System prompt** | `system_prompt` appended to the default prompt | No SDK equivalent — warned about, not enforced |
 | **Session Resume** | `--resume {session_id}` | SDK `sessionId`, remembered across turns |
-| **Permissions** | `permission_mode` + `allowed_tools` | No permission-prompt concept; both silently unsupported (`allowed_tools`/`disallowed_tools` warned, `permission_mode` silently ignored) |
+| **Permissions** | `permission_mode` + `allowed_tools` | No permission-prompt concept; both silently unsupported (`allowed_tools`/`disallowed_tools` warned, `permission_mode` silently ignored). The web tools run in the UiPath backend, and no init option switches them off |
 | **Early stop** | Supported (cooperative `should_stop`, polled between messages) | Supported — polled after each forwarded event; the host is abandoned and a fresh one spawns for the next turn (no interrupt command exists) |
 | **Transcript granularity** | One `AssistantMessage` per model round-trip | One `AssistantMessage` per whole turn (see Known Limitations) |
 

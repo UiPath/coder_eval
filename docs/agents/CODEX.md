@@ -194,6 +194,8 @@ The agent maps `permission_mode` to the Codex SDK's `Sandbox`. The approval mode
 
 `allowed_tools` / `disallowed_tools` are normalized (`Bash` → `shell`, `Write`/`Edit` → `apply_patch`, etc.) and passed as `enabled_tools` / `disabled_tools` in the thread `config`. **Note:** the Codex SDK does not currently enforce `disabled_tools`; do not rely on it as a security boundary (the agent logs a warning when it is set).
 
+When they do not permit `WebSearch`, the thread `config` also sets `web_search = "disabled"`. Codex's web search runs on the model provider's side, so no container network setting can stop it. This includes Amazon Bedrock's OpenAI endpoint.
+
 ### Context Window
 
 `agent.context_window` is passed as `model_context_window` in the thread `config`. Codex

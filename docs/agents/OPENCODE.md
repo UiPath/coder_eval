@@ -314,7 +314,9 @@ any other provider credential can be added via `sandbox.env_passthrough_extra`.
   are not enforced.** The CLI exposes no equivalent knob, so these are
   dropped — `start()` logs a warning naming each one it saw (`experiments/default.yaml`
   sets `allowed_tools` on every task, so expect it on a default run). Do not rely on
-  them as a boundary here.
+  them as a boundary here. One exception: the web tools (`webfetch`, `websearch`,
+  `codesearch`) that they do not permit are denied through `OPENCODE_CONFIG_CONTENT`
+  (see [Run-Limit Parity](HARNESS_PARITY.md#web-tools-follow-the-tool-allowlists-on-every-harness-that-has-a-switch)).
 - **Only the *skills* half of a `plugins:` entry is honored** (see below). A Claude
   plugin's agents, hooks, commands and MCP servers have no OpenCode equivalent and
   are still dropped.
