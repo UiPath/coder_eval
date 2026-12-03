@@ -530,7 +530,8 @@ class AntigravityAgentConfig(BaseAgentConfig):
         description=(
             "Pass-through options coder_eval forwards to Antigravity. Allowed keys: "
             f"{sorted(_EFFORT_ONLY_SDK_OPTION_FIELDS)}. 'effort' sets the thinking level, one of "
-            f"{sorted(_ANTIGRAVITY_THINKING_LEVELS)}; setting it and a different thinking_level is an error."
+            f"{sorted(_ANTIGRAVITY_THINKING_LEVELS)}. It overrides the default thinking_level; "
+            "setting it and a different, non-default thinking_level is an error."
         ),
     )
 
@@ -541,9 +542,14 @@ class AntigravityAgentConfig(BaseAgentConfig):
 
     @model_validator(mode="after")
     def check_single_effort_source(self) -> Self:
-        """Reject ``sdk_options.effort`` alongside a different, explicitly set ``thinking_level``."""
+        """Reject ``sdk_options.effort`` alongside a different ``thinking_level`` that is not the default.
+
+        Compared by value, not by ``model_fields_set``: the docker driver re-validates a
+        ``model_dump()`` of the task, which marks the default ``thinking_level`` as set.
+        """
         effort = self.sdk_options.get("effort")
-        if effort is not None and "thinking_level" in self.model_fields_set and effort != self.thinking_level:
+        default = type(self).model_fields["thinking_level"].default
+        if effort is not None and self.thinking_level not in (default, effort):
             raise ValueError(
                 f"sdk_options.effort {effort!r} and thinking_level {self.thinking_level!r} both set the "
                 + "thinking level; set only one"

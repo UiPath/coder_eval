@@ -122,6 +122,15 @@ class TestAntigravityConfig:
         with pytest.raises(ValidationError, match="both set the thinking level"):
             parse_agent_config(type=AgentKind.ANTIGRAVITY, thinking_level="low", sdk_options={"effort": "high"})
 
+    def test_an_effort_overrides_the_default_thinking_level(self):
+        config = parse_agent_config(type=AgentKind.ANTIGRAVITY, thinking_level="medium", sdk_options={"effort": "high"})
+        assert config.effective_thinking_level == "high"
+
+    def test_an_effort_survives_the_docker_task_round_trip(self):
+        config = parse_agent_config(type=AgentKind.ANTIGRAVITY, sdk_options={"effort": "high"})
+        reloaded = parse_agent_config(**config.model_dump(mode="json"))
+        assert reloaded.effective_thinking_level == "high"
+
     @pytest.mark.parametrize("effort", ["xhigh", "max", 3])
     def test_an_effort_antigravity_does_not_have_is_rejected(self, effort):
         with pytest.raises(ValidationError, match=r"sdk_options\.effort must be"):
