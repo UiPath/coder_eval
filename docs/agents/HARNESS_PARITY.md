@@ -792,7 +792,7 @@ unset or empty `allowed_tools` permits all tools.
 | Harness | Web tools | Switched off with |
 |---|---|---|
 | claude-code | `WebSearch`, `WebFetch` | the SDK's `disallowed_tools`, also under `bypassPermissions` |
-| codex | the provider-side `web_search` tool | `web_search = "disabled"` in the thread config, when `WebSearch` is not permitted |
+| codex | the provider-side `web_search` tool, which both searches and opens pages | `web_search = "disabled"` in the thread config, unless `WebSearch` or `WebFetch` is permitted and neither is denied |
 | antigravity | `search_web`, `read_url_content` | the builtin toolset (`CapabilitiesConfig`) |
 | opencode | `webfetch`, `websearch`, `codesearch` | `permission: deny` in `OPENCODE_CONFIG_CONTENT` |
 | pi | none built in; an extension tool named `webfetch` | `--exclude-tools` |

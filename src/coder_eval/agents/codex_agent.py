@@ -1770,9 +1770,13 @@ class CodexAgent(Agent[CodexAgentConfig]):
             normalized = ", ".join(enabled_tools)
             self._log.debug(f"Allowed tools (normalized): {normalized}")
 
-        if not self.config.permits_tool("WebSearch", "web_search"):
+        # Codex's one web tool both searches and opens pages: allowing either canonical web tool keeps it
+        # on, and denying either turns it off.
+        config = self.config
+        web_allowed = config.permits_tool("WebSearch", "web_search") or config.permits_tool("WebFetch")
+        if not web_allowed or config.denies_tool("WebSearch", "web_search") or config.denies_tool("WebFetch"):
             tool_config["web_search"] = WebSearchMode.disabled.value
-            self._log.debug("WebSearch not permitted: Codex web_search disabled")
+            self._log.debug("WebSearch / WebFetch not permitted: Codex web_search disabled")
 
         if self.config.disallowed_tools:
             disabled_tools = [_CLAUDE_TO_CODEX_TOOL_MAP.get(tool, tool) for tool in self.config.disallowed_tools]

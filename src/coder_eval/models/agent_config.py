@@ -230,17 +230,20 @@ class BaseAgentConfig(BaseModel):
         scoped allow does not permit the tool, and a scoped deny refuses it.
         """
         names = (name, *aliases)
-        prefixes = tuple(f"{n}(" for n in names)
+        allowed = (
+            not self.allowed_tools
+            or any(entry in names for entry in self.allowed_tools)
+            or (scopes and any(entry.startswith(tuple(f"{n}(" for n in names)) for entry in self.allowed_tools))
+        )
+        return allowed and not self.denies_tool(name, *aliases, scopes=scopes)
 
-        def bare(entries: list[str] | None) -> bool:
-            return any(entry in names for entry in entries or [])
-
-        def scoped(entries: list[str] | None) -> bool:
-            return any(entry.startswith(prefixes) for entry in entries or [])
-
-        allowed = not self.allowed_tools or bare(self.allowed_tools) or (scopes and scoped(self.allowed_tools))
-        denied = bare(self.disallowed_tools) or (not scopes and scoped(self.disallowed_tools))
-        return allowed and not denied
+    def denies_tool(self, name: str, *aliases: str, scopes: bool = False) -> bool:
+        """Whether ``disallowed_tools`` names the tool, read as in ``permits_tool``."""
+        names = (name, *aliases)
+        return any(
+            entry in names or (not scopes and entry.startswith(tuple(f"{n}(" for n in names)))
+            for entry in self.disallowed_tools or []
+        )
 
     def refused_web_tools(self, native_names: Mapping[str, str] | None = None, *, scopes: bool = False) -> list[str]:
         """The web tools (``WebSearch``, ``WebFetch``) that ``permits_tool`` refuses.

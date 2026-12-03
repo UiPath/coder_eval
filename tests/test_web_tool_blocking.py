@@ -93,6 +93,12 @@ class TestCodex:
     def test_codex_s_own_name_for_it_leaves_it_on(self):
         assert "web_search" not in self._config(allowed_tools=["shell", "web_search"])
 
+    def test_an_allowed_web_fetch_leaves_it_on_because_it_also_opens_pages(self):
+        assert "web_search" not in self._config(allowed_tools=[*_NO_WEB, "WebFetch"])
+
+    def test_a_denied_web_fetch_disables_it(self):
+        assert self._config(disallowed_tools=["WebFetch"])["web_search"] == "disabled"
+
 
 class TestOpenCode:
     def _config_content(
