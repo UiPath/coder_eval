@@ -119,6 +119,8 @@ _TOOL_NAME_MAP: dict[str, str] = {
     "grep": "Grep",
     "list": "LS",
     "webfetch": "WebFetch",
+    "websearch": "WebSearch",
+    "codesearch": "WebSearch",
     "todowrite": "TodoWrite",
     "todoread": "TodoRead",
     "task": "Agent",
@@ -727,6 +729,31 @@ class _OpenCodeTurnState:
         )
 
 
+def _merged_skills(inherited: Any, skill_dirs: list[str]) -> dict[str, Any]:
+    """The inherited ``skills`` config with ``skill_dirs`` appended to its ``paths``."""
+    skills = dict(inherited) if isinstance(inherited, dict) else {}
+    existing = [path for path in skills.get("paths", []) if isinstance(path, str)]
+    skills["paths"] = existing + [path for path in skill_dirs if path not in existing]
+    return skills
+
+
+def _merged_permission(inherited: Any, denied: list[str]) -> dict[str, Any]:
+    """The inherited ``permission`` config with each ``denied`` tool set to ``deny`` as the last rules.
+
+    OpenCode applies the last rule that matches, so an inherited ``*`` after a denial would win. An
+    inherited string applies to every tool, so it becomes ``*``.
+    """
+    if isinstance(inherited, dict):
+        permission = {tool: rule for tool, rule in inherited.items() if tool not in denied}
+    elif isinstance(inherited, str):
+        permission = {"*": inherited}
+    else:
+        if inherited is not None:
+            logger.warning("opencode: inherited permission %r is not an object or a string; dropping it.", inherited)
+        permission = {}
+    return permission | dict.fromkeys(denied, "deny")
+
+
 def _listed_variants(listing: str, model: str) -> list[str] | None:
     """The variant names ``opencode models --verbose`` lists for ``model``; None when the model is not listed.
 
@@ -836,7 +863,8 @@ class OpenCodeAgent(Agent[OpenCodeAgentConfig]):
         if ignored:
             logger.warning(
                 "opencode: %s set but NOT enforced — the CLI has no equivalent knob, so the run is "
-                + "unconstrained by them; do not rely on them as a boundary (see docs/agents/OPENCODE.md).",
+                + "unconstrained by them except that the web tools they leave out are denied; do not rely on "
+                + "them as a boundary (see docs/agents/OPENCODE.md).",
                 ", ".join(ignored),
             )
         self._skill_dirs = _plugin_skill_dirs(self.config.plugins, log=logger)
@@ -984,17 +1012,18 @@ class OpenCodeAgent(Agent[OpenCodeAgentConfig]):
             env["PATH"] = os.pathsep.join([*self._env_path_prepend, env.get("PATH", "")])
         if self._plugin_tools_dir and "PLUGIN_TOOLS_DIR" not in env:
             env["PLUGIN_TOOLS_DIR"] = self._plugin_tools_dir
-        self._inject_skill_paths(env)
+        self._inject_config(env)
         return env
 
-    def _inject_skill_paths(self, env: dict[str, str]) -> None:
-        """Merge the resolved skill directories into ``OPENCODE_CONFIG_CONTENT``.
+    def _inject_config(self, env: dict[str, str]) -> None:
+        """Merge the resolved skill directories and the denied web tools into ``OPENCODE_CONFIG_CONTENT``.
 
-        No plugins means the variable is left exactly as inherited. An inherited
-        value is appended to, never clobbered: the host may legitimately configure
+        With neither, the variable is left exactly as inherited. An inherited
+        value is merged into, never clobbered: the host may legitimately configure
         OpenCode through the same seam.
         """
-        if not self._skill_dirs:
+        denied = self.config.refused_web_tools(_TOOL_NAME_MAP)
+        if not self._skill_dirs and not denied:
             return
         config: dict[str, Any] = {}
         inherited = env.get(_CONFIG_CONTENT_ENV)
@@ -1003,7 +1032,7 @@ class OpenCodeAgent(Agent[OpenCodeAgentConfig]):
                 parsed = json.loads(inherited)
             except json.JSONDecodeError:
                 logger.warning(
-                    "opencode: inherited %s is not valid JSON; replacing it with the injected skill paths.",
+                    "opencode: inherited %s is not valid JSON; replacing it with the injected config.",
                     _CONFIG_CONTENT_ENV,
                 )
             else:
@@ -1011,14 +1040,13 @@ class OpenCodeAgent(Agent[OpenCodeAgentConfig]):
                     config = parsed
                 else:
                     logger.warning(
-                        "opencode: inherited %s is not a JSON object; replacing it with the injected skill paths.",
+                        "opencode: inherited %s is not a JSON object; replacing it with the injected config.",
                         _CONFIG_CONTENT_ENV,
                     )
-        skills = config.get("skills")
-        skills = dict(skills) if isinstance(skills, dict) else {}
-        existing = [path for path in skills.get("paths", []) if isinstance(path, str)]
-        skills["paths"] = existing + [path for path in self._skill_dirs if path not in existing]
-        config["skills"] = skills
+        if self._skill_dirs:
+            config["skills"] = _merged_skills(config.get("skills"), self._skill_dirs)
+        if denied:
+            config["permission"] = _merged_permission(config.get("permission"), denied)
         env[_CONFIG_CONTENT_ENV] = json.dumps(config)
 
     # --- the turn ----------------------------------------------------------

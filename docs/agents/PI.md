@@ -135,6 +135,10 @@ warns at `start()` that they are unenforced. `permission_mode` and
 `system_prompt_file` are unenforced too (see below); `plugins` **is** honored for
 its skills half (each resolved skills dir → a `--skill <dir>` arg).
 
+One exception: when they do not permit `WebFetch`, the agent passes
+`--exclude-tools webfetch`. Pi has no built-in web tool, so this removes only an
+extension tool named exactly `webfetch`. An extension web tool with another name stays on.
+
 ## Permissions
 
 Pi headless print mode auto-runs tools; it exposes only project-file trust

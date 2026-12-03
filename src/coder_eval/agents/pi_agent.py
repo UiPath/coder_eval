@@ -738,8 +738,9 @@ class PiAgent(Agent[PiAgentConfig]):
         ignored = [f for f in _UNSUPPORTED_CONFIG_FIELDS if getattr(self.config, f, None)]
         if ignored:
             logger.warning(
-                "pi: %s set but NOT enforced — the CLI has no equivalent knob in JSON print mode, so the run is "
-                + "unconstrained by them; do not rely on them as a boundary (see docs/agents/PI.md).",
+                "pi: %s set but NOT enforced in JSON print mode, so the run is unconstrained by them, except that "
+                + "a web tool the tool lists leave out is excluded; do not rely on them as a boundary "
+                + "(see docs/agents/PI.md).",
                 ", ".join(ignored),
             )
         # Resolve `agent.plugins` -> skills dirs and load them via `pi --skill`.
@@ -858,7 +859,10 @@ class PiAgent(Agent[PiAgentConfig]):
             # name+description in the system prompt and reads SKILL.md on demand.
             argv += ["--skill", skill_dir]
         # allowed_tools / disallowed_tools are NOT forwarded — see
-        # _UNSUPPORTED_CONFIG_FIELDS. Pi runs with its full native toolset.
+        # _UNSUPPORTED_CONFIG_FIELDS — except that the web tools they leave out are excluded.
+        denied_web = self.config.refused_web_tools(_TOOL_NAME_MAP)
+        if denied_web:
+            argv += ["--exclude-tools", ",".join(denied_web)]
         if self.config.system_prompt:
             argv += ["--append-system-prompt", self.config.system_prompt]
         # user_input is a distinct argv element after `--` (never shell-interpolated).

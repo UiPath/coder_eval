@@ -243,8 +243,10 @@ Some clients call hosts they do not need. These `DENY` lines are harmless:
 - **Not exfiltration-proof.** The agent can still send data to an allowlisted host.
 - **Server-side tools are outside the boundary.** A tool that the model provider runs, such as
   Claude Code's `WebSearch` on the direct API, fetches from the internet on the provider's side.
-  The container network cannot block it; remove it with `disallowed_tools` if the task needs no
-  internet at all.
+  The container network cannot block it. Leave the web tools out of `allowed_tools`, or name them
+  in `disallowed_tools`, if the task needs no internet at all: each harness that has a switch then
+  turns off its own web tools, Codex's provider-side `web_search` included. See
+  [Run-Limit Parity](agents/HARNESS_PARITY.md#web-tools-follow-the-tool-allowlists-on-every-harness-that-has-a-switch).
 - **An exact host is a TCP destination, not a site.** A host behind a shared CDN front (for
   example `files.pythonhosted.org` or `deb.debian.org`) can serve other sites that the agent names
   in its `Host` header or TLS SNI.

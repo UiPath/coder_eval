@@ -176,7 +176,8 @@ as every other agent.
   canonical Claude-style names so cross-agent criteria work: `run_command` → `Bash`,
   `create_file` → `Write`, `edit_file` → `Edit`, `view_file` → `Read`,
   `search_directory` → `Grep`, `find_file` → `Glob`, `list_directory` → `LS`,
-  `start_subagent` → `Task`, `search_web` → `WebSearch`. Argument keys are also
+  `start_subagent` → `Task`, `search_web` → `WebSearch`,
+  `read_url_content` → `WebFetch`. Argument keys are also
   normalized (e.g. `command_line` → `command`) so `command_executed` criteria key on
   the same params across agents.
 - **Tokens.** Gemini usage maps to Coder Eval's four buckets: uncached input, cache

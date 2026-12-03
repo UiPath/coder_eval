@@ -12,7 +12,15 @@ from claude_agent_sdk import ClaudeAgentOptions, ProcessError
 from coder_eval.agent import AgentState
 from coder_eval.agents.claude_code_agent import ClaudeCodeAgent
 from coder_eval.errors import AgentCrashError, TurnTimeoutError
-from coder_eval.models import AgentKind, ApiRoute, BedrockRoute, DirectRoute, LiteLLMRoute, parse_agent_config
+from coder_eval.models import (
+    AgentJudgeCriterion,
+    AgentKind,
+    ApiRoute,
+    BedrockRoute,
+    DirectRoute,
+    LiteLLMRoute,
+    parse_agent_config,
+)
 
 
 def test_claude_agent_initialization():
@@ -285,6 +293,35 @@ async def test_claude_agent_tool_search_not_duplicated():
     captured_options = await _capture_sdk_options(agent)
 
     assert captured_options[0].disallowed_tools == ["ToolSearch", "Agent"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("allowed", "disallowed", "expected"),
+    [
+        (["Bash", "Read"], None, ["ToolSearch", "WebSearch", "WebFetch"]),
+        (["Bash", "WebFetch(domain:example.com)"], None, ["ToolSearch", "WebSearch"]),
+        (None, None, ["ToolSearch"]),
+        (["Bash"], ["WebFetch"], ["WebFetch", "ToolSearch", "WebSearch"]),
+        (None, ["WebFetch(domain:example.com)"], ["WebFetch(domain:example.com)", "ToolSearch"]),
+    ],
+)
+async def test_claude_agent_disallows_the_web_tools_allowed_tools_leaves_out(allowed, disallowed, expected):
+    """allowed_tools only pre-approves, so a web tool it leaves out is removed through disallowed_tools."""
+    config = parse_agent_config(
+        type=AgentKind.CLAUDE_CODE, permission_mode="acceptEdits", allowed_tools=allowed, disallowed_tools=disallowed
+    )
+    captured_options = await _capture_sdk_options(ClaudeCodeAgent(config))
+    assert captured_options[0].disallowed_tools == expected
+
+
+@pytest.mark.asyncio
+async def test_the_default_agent_judge_has_no_web_tools():
+    """bypassPermissions would run a web tool the judge's allowlist leaves out, so the agent removes it."""
+    judge = AgentJudgeCriterion(description="x", prompt="grade").agent
+    assert judge.permission_mode == "bypassPermissions"
+    captured_options = await _capture_sdk_options(ClaudeCodeAgent(judge))
+    assert {"WebSearch", "WebFetch"} <= set(captured_options[0].disallowed_tools)
 
 
 @pytest.mark.asyncio

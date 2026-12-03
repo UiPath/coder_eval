@@ -198,6 +198,12 @@ def test_tool_name_map_covers_core_builtins():
     assert _ANTIGRAVITY_TO_CLAUDE_TOOL_MAP["view_file"] == "Read"
 
 
+def test_every_web_builtin_reports_as_a_web_tool():
+    """A run audited for web use finds both web builtins under their canonical names."""
+    assert _ANTIGRAVITY_TO_CLAUDE_TOOL_MAP["search_web"] == "WebSearch"
+    assert _ANTIGRAVITY_TO_CLAUDE_TOOL_MAP["read_url_content"] == "WebFetch"
+
+
 @pytest.mark.parametrize(
     "model",
     [
@@ -1583,6 +1589,14 @@ def test_disallowed_tools_map_to_disabled_builtins():
     caps = _capabilities(disallowed_tools=["Task", "WebSearch", "TodoWrite"])
 
     assert [t.value for t in caps.disabled_tools] == ["search_web"]
+
+
+def test_a_scoped_entry_restricts_because_builtins_cannot_be_scoped():
+    allowed = _capabilities(allowed_tools=["Bash", "WebFetch(domain:example.com)"])
+    denied = _capabilities(disallowed_tools=["WebFetch(domain:example.com)"])
+
+    assert "read_url_content" not in {t.value for t in allowed.enabled_tools}
+    assert [t.value for t in denied.disabled_tools] == ["read_url_content"]
 
 
 def test_disallowed_tools_are_removed_from_the_allowlist():

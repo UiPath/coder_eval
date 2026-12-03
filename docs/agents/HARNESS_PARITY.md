@@ -782,6 +782,33 @@ both. See [OpenCode](OPENCODE.md) and [Pi § plugins](PI.md#known-limitations).
 
 Full detail: [Pi](PI.md).
 
+## Web tools follow the tool allowlists on every harness that has a switch
+
+A container network setting cannot stop a search that the model provider runs, so the web
+tools must be switched off in the harness. When `allowed_tools` / `disallowed_tools` do not
+permit `WebSearch` or `WebFetch`, each harness switches off its own web tools as follows. An
+unset or empty `allowed_tools` permits all tools.
+
+| Harness | Web tools | Switched off with |
+|---|---|---|
+| claude-code | `WebSearch`, `WebFetch` | the SDK's `disallowed_tools`, also under `bypassPermissions` |
+| codex | the provider-side `web_search` tool, which both searches and opens pages | `web_search = "disabled"` in the thread config, unless `WebSearch` or `WebFetch` is permitted and neither is denied |
+| antigravity | `search_web`, `read_url_content` | the builtin toolset (`CapabilitiesConfig`) |
+| opencode | `webfetch`, `websearch`, `codesearch` | `permission: deny` in `OPENCODE_CONFIG_CONTENT` |
+| pi | none built in; an extension tool named `webfetch` | `--exclude-tools` |
+| delegate | runs in the UiPath backend | no switch: the host has no init option for it |
+
+A harness's native name counts as its canonical name, for example `web_search` on Codex. Only
+Claude Code enforces a scoped entry such as `WebFetch(domain:example.com)`, so only Claude Code
+gets one as written. Every other harness reads a scoped entry as a restriction: a scoped allow
+does not permit the tool, and a scoped deny refuses all of it.
+
+The default `agent_judge` runs Claude Code with `bypassPermissions` and an allowlist without
+web tools, so it has no web tools.
+
+On opencode and pi, the other tools in `allowed_tools` are still not enforced (see above and
+[OpenCode](OPENCODE.md)).
+
 ## Network modes under the docker driver
 
 `sandbox.docker.network` has the same meaning on every harness: `bridge` gives the container the

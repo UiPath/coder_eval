@@ -1728,6 +1728,7 @@ class CodexAgent(Agent[CodexAgentConfig]):
         Rationale: .claude/notes/agents.md § Codex runs full-access on every permission mode
         """
         from openai_codex.api import ApprovalMode, Sandbox  # pyright: ignore[reportPrivateImportUsage]
+        from openai_codex.generated.v2_all import WebSearchMode
 
         options: dict[str, Any] = {}
 
@@ -1769,13 +1770,21 @@ class CodexAgent(Agent[CodexAgentConfig]):
             normalized = ", ".join(enabled_tools)
             self._log.debug(f"Allowed tools (normalized): {normalized}")
 
+        # Codex's one web tool both searches and opens pages: allowing either canonical web tool keeps it
+        # on, and denying either turns it off.
+        config = self.config
+        web_allowed = config.permits_tool("WebSearch", "web_search") or config.permits_tool("WebFetch")
+        if not web_allowed or config.denies_tool("WebSearch", "web_search") or config.denies_tool("WebFetch"):
+            tool_config["web_search"] = WebSearchMode.disabled.value
+            self._log.debug("WebSearch / WebFetch not permitted: Codex web_search disabled")
+
         if self.config.disallowed_tools:
             disabled_tools = [_CLAUDE_TO_CODEX_TOOL_MAP.get(tool, tool) for tool in self.config.disallowed_tools]
             tool_config["disabled_tools"] = disabled_tools
             normalized = ", ".join(disabled_tools)
             self._log.warning(
-                f"disallowed_tools ({normalized}) is passed to Codex but NOT enforced by the SDK; "
-                + "do not rely on it as a security boundary."
+                f"disallowed_tools ({normalized}) is passed to Codex but NOT enforced by the SDK, except that a "
+                + "denied WebSearch turns off web_search; do not rely on it as a security boundary."
             )
 
         provider = self._custom_provider()

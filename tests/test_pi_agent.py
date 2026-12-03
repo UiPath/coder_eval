@@ -255,7 +255,7 @@ class TestArgvConstruction:
         """allowed_tools/disallowed_tools are NOT forwarded: the shared config default
         sets Claude-namespaced tool names (Bash/Read/...) that do not exist in Pi
         (lowercase bash/read/...), so `--tools` would strip the agent of ALL tools.
-        Only `system_prompt` (a free-text string with no namespace) is forwarded."""
+        Only the web tools they leave out are excluded, and `system_prompt` is forwarded."""
         captured = patch_exec(_FakeProcess(HAPPY_STREAM))
         await _run(
             _agent(allowed_tools=["Read", "Write"], disallowed_tools=["Bash"], system_prompt="be terse"),
@@ -263,7 +263,7 @@ class TestArgvConstruction:
         )
         argv = captured["argv"]
         assert "--tools" not in argv
-        assert "--exclude-tools" not in argv
+        assert argv[argv.index("--exclude-tools") + 1] == "webfetch"
         assert argv[argv.index("--append-system-prompt") + 1] == "be terse"
 
     async def test_user_input_is_a_post_dashdash_argv_element(self, patch_exec, tmp_path):
