@@ -798,10 +798,10 @@ unset or empty `allowed_tools` permits all tools.
 | pi | none built in; an extension tool named `webfetch` | `--exclude-tools` |
 | delegate | runs in the UiPath backend | no switch: the host has no init option for it |
 
-A harness's native name counts as its canonical name, for example `web_search` on Codex. In
-`allowed_tools`, a scoped entry such as `WebFetch(domain:example.com)` permits the tool. In
-`disallowed_tools`, only the bare name refuses it: Claude Code gets a scoped entry as written,
-and a harness that cannot scope a tool leaves it on.
+A harness's native name counts as its canonical name, for example `web_search` on Codex. Only
+Claude Code enforces a scoped entry such as `WebFetch(domain:example.com)`, so only Claude Code
+gets one as written. Every other harness reads a scoped entry as a restriction: a scoped allow
+does not permit the tool, and a scoped deny refuses all of it.
 
 The default `agent_judge` runs Claude Code with `bypassPermissions` and an allowlist without
 web tools, so it has no web tools.

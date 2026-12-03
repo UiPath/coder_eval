@@ -24,15 +24,27 @@ class TestPermitsTool:
             ([], None, True),
             (_NO_WEB, None, False),
             ([*_NO_WEB, "WebFetch"], None, True),
-            ([*_NO_WEB, "WebFetch(domain:example.com)"], None, True),
             (None, ["WebFetch"], False),
             ([*_NO_WEB, "WebFetch"], ["WebFetch"], False),
-            (None, ["WebFetch(domain:example.com)"], True),
         ],
     )
     def test_web_fetch(self, allowed, disallowed, permitted):
         config = parse_agent_config(type=AgentKind.CLAUDE_CODE, allowed_tools=allowed, disallowed_tools=disallowed)
         assert config.permits_tool("WebFetch") is permitted
+        assert config.permits_tool("WebFetch", scopes=True) is permitted
+
+    @pytest.mark.parametrize(
+        ("allowed", "disallowed", "scopes", "permitted"),
+        [
+            ([*_NO_WEB, "WebFetch(domain:example.com)"], None, True, True),
+            ([*_NO_WEB, "WebFetch(domain:example.com)"], None, False, False),
+            (None, ["WebFetch(domain:example.com)"], True, True),
+            (None, ["WebFetch(domain:example.com)"], False, False),
+        ],
+    )
+    def test_a_scoped_entry_restricts_unless_the_harness_scopes(self, allowed, disallowed, scopes, permitted):
+        config = parse_agent_config(type=AgentKind.CLAUDE_CODE, allowed_tools=allowed, disallowed_tools=disallowed)
+        assert config.permits_tool("WebFetch", scopes=scopes) is permitted
 
     @pytest.mark.parametrize(
         ("allowed", "disallowed", "permitted"),
@@ -145,13 +157,13 @@ class TestPi:
         agent._session_id = "s1"
         return agent._build_argv("go")
 
-    @pytest.mark.parametrize(("allowed", "disallowed"), [(_NO_WEB, None), (None, ["WebFetch"])])
+    @pytest.mark.parametrize(
+        ("allowed", "disallowed"),
+        [(_NO_WEB, None), (None, ["WebFetch"]), (None, ["WebFetch(domain:example.com)"])],
+    )
     def test_a_refused_web_fetch_is_excluded(self, tmp_path, allowed, disallowed):
         argv = self._argv(tmp_path, allowed_tools=allowed, disallowed_tools=disallowed)
         assert argv[argv.index("--exclude-tools") + 1] == "webfetch"
 
-    @pytest.mark.parametrize(
-        ("allowed", "disallowed"), [([*_NO_WEB, "WebFetch"], None), (None, ["WebFetch(domain:example.com)"])]
-    )
-    def test_a_permitted_web_fetch_is_kept(self, tmp_path, allowed, disallowed):
-        assert "--exclude-tools" not in self._argv(tmp_path, allowed_tools=allowed, disallowed_tools=disallowed)
+    def test_a_permitted_web_fetch_is_kept(self, tmp_path):
+        assert "--exclude-tools" not in self._argv(tmp_path, allowed_tools=[*_NO_WEB, "WebFetch"])

@@ -394,12 +394,13 @@ class AntigravityAgent(Agent[AntigravityAgentConfig]):
             mapped = {_CLAUDE_TO_ANTIGRAVITY_TOOL_MAP.get(n, n) for n in names or []}
             return mapped & builtin
 
+        # The builtins cannot be scoped, so a scoped entry restricts: it enables nothing and disables its tool.
+        denied = to_builtin([name.split("(", 1)[0] for name in disallowed or []])
         if allowed:
-            unscoped = [name.split("(", 1)[0] for name in allowed]
-            enabled = ((to_builtin(unscoped) & harness_default) - to_builtin(disallowed)) | _ALWAYS_ENABLED_TOOLS
+            enabled = ((to_builtin(allowed) & harness_default) - denied) | _ALWAYS_ENABLED_TOOLS
             self._log.debug("Enabled builtin tools: %s", ", ".join(sorted(enabled)))
             return types.CapabilitiesConfig(enabled_tools=[types.BuiltinTools(t) for t in sorted(enabled)])
-        disabled = to_builtin(disallowed) - _ALWAYS_ENABLED_TOOLS
+        disabled = denied - _ALWAYS_ENABLED_TOOLS
         self._log.debug("Disabled builtin tools: %s", ", ".join(sorted(disabled)))
         return types.CapabilitiesConfig(disabled_tools=[types.BuiltinTools(t) for t in sorted(disabled)])
 

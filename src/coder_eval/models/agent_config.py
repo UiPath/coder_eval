@@ -220,32 +220,40 @@ class BaseAgentConfig(BaseModel):
         """
         return v if v is None or v.strip() else None
 
-    def permits_tool(self, name: str, *aliases: str) -> bool:
+    def permits_tool(self, name: str, *aliases: str, scopes: bool = False) -> bool:
         """Whether ``allowed_tools`` / ``disallowed_tools`` let the agent use the canonical tool ``name``.
 
         ``aliases`` are other names for the same tool, such as a harness's native name. An unset or
-        empty ``allowed_tools`` restricts nothing. In ``allowed_tools`` a scoped entry such as
-        ``WebFetch(domain:example.com)`` names ``WebFetch``. In ``disallowed_tools`` only the bare
-        name refuses the tool, because a scoped deny leaves the rest of it usable.
+        empty ``allowed_tools`` restricts nothing. ``scopes`` says whether the harness enforces a
+        scoped entry such as ``WebFetch(domain:example.com)``. If it does, a scoped allow permits the
+        tool and a scoped deny leaves it to the harness. If it does not, a scoped entry restricts: a
+        scoped allow does not permit the tool, and a scoped deny refuses it.
         """
         names = (name, *aliases)
-        allowed = not self.allowed_tools or any(
-            entry in names or entry.startswith(tuple(f"{n}(" for n in names)) for entry in self.allowed_tools
-        )
-        return allowed and not any(n in (self.disallowed_tools or []) for n in names)
+        prefixes = tuple(f"{n}(" for n in names)
 
-    def refused_web_tools(self, native_names: Mapping[str, str] | None = None) -> list[str]:
+        def bare(entries: list[str] | None) -> bool:
+            return any(entry in names for entry in entries or [])
+
+        def scoped(entries: list[str] | None) -> bool:
+            return any(entry.startswith(prefixes) for entry in entries or [])
+
+        allowed = not self.allowed_tools or bare(self.allowed_tools) or (scopes and scoped(self.allowed_tools))
+        denied = bare(self.disallowed_tools) or (not scopes and scoped(self.disallowed_tools))
+        return allowed and not denied
+
+    def refused_web_tools(self, native_names: Mapping[str, str] | None = None, *, scopes: bool = False) -> list[str]:
         """The web tools (``WebSearch``, ``WebFetch``) that ``permits_tool`` refuses.
 
         Canonical names by default. With ``native_names`` (a harness's native name -> canonical
         name), the native names of the refused web tools, each also matched by its native name.
         """
         if native_names is None:
-            return [tool for tool in _WEB_TOOLS if not self.permits_tool(tool)]
+            return [tool for tool in _WEB_TOOLS if not self.permits_tool(tool, scopes=scopes)]
         return [
             native
             for native, canonical in native_names.items()
-            if canonical in _WEB_TOOLS and not self.permits_tool(canonical, native)
+            if canonical in _WEB_TOOLS and not self.permits_tool(canonical, native, scopes=scopes)
         ]
 
     @model_validator(mode="after")

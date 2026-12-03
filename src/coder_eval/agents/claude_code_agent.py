@@ -1324,7 +1324,7 @@ class ClaudeCodeAgent(Agent[ClaudeCodeAgentConfig]):
             disallowed_tools.append("ToolSearch")
         # allowed_tools only pre-approves, so a web tool it leaves out stays offered: each call is refused,
         # or under bypassPermissions (the agent_judge default) runs. Removing the tool covers both modes.
-        refused_web = [tool for tool in self.config.refused_web_tools() if tool not in disallowed_tools]
+        refused_web = [tool for tool in self.config.refused_web_tools(scopes=True) if tool not in disallowed_tools]
         if refused_web:
             self._log.debug("Web tools not permitted, disallowed: %s", ", ".join(refused_web))
             disallowed_tools += refused_web

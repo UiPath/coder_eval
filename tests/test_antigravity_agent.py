@@ -1591,13 +1591,12 @@ def test_disallowed_tools_map_to_disabled_builtins():
     assert [t.value for t in caps.disabled_tools] == ["search_web"]
 
 
-def test_a_scoped_allow_enables_the_tool_and_a_scoped_deny_leaves_it_on():
-    """Scoped entries resolve as permits_tool does on every other harness."""
+def test_a_scoped_entry_restricts_because_builtins_cannot_be_scoped():
     allowed = _capabilities(allowed_tools=["Bash", "WebFetch(domain:example.com)"])
     denied = _capabilities(disallowed_tools=["WebFetch(domain:example.com)"])
 
-    assert "read_url_content" in {t.value for t in allowed.enabled_tools}
-    assert denied.disabled_tools == []
+    assert "read_url_content" not in {t.value for t in allowed.enabled_tools}
+    assert [t.value for t in denied.disabled_tools] == ["read_url_content"]
 
 
 def test_disallowed_tools_are_removed_from_the_allowlist():
