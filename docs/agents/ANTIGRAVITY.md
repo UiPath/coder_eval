@@ -111,8 +111,9 @@ are billed as **output** tokens (see [Telemetry](#telemetry)).
 
 `sdk_options.effort` also sets the thinking level, under the key that the other agent
 types use for effort. It accepts only the four levels above: `xhigh` and `max` are
-validation errors. If you set `sdk_options.effort` and a different `thinking_level`, that
-is also a validation error.
+validation errors. `sdk_options.effort` overrides a `thinking_level` of `medium`, the
+default. If you set `sdk_options.effort` and a different `thinking_level` that is not
+`medium`, that is also a validation error.
 
 ### `system_prompt`
 
