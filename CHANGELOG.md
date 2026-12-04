@@ -2,6 +2,232 @@
 
 <!-- version list -->
 
+## v0.12.19 (2026-12-04)
+
+### Bug Fixes
+
+- **agents**: Classify failures from SDK metadata
+  ([#254](https://github.com/UiPath/coder_eval/pull/254),
+  [`1292bd0`](https://github.com/UiPath/coder_eval/commit/1292bd0126dba6c997e9bcdeac7128f0b1b8e124))
+
+- **agents**: Preserve structured SDK failure categories
+  ([#254](https://github.com/UiPath/coder_eval/pull/254),
+  [`1292bd0`](https://github.com/UiPath/coder_eval/commit/1292bd0126dba6c997e9bcdeac7128f0b1b8e124))
+
+- **agents**: Switch off the web tools that allowed_tools leaves out
+  ([#273](https://github.com/UiPath/coder_eval/pull/273),
+  [`ebf8bb4`](https://github.com/UiPath/coder_eval/commit/ebf8bb4def18147273002434133b882b08f7fc6c))
+
+- **antigravity**: Accept sdk_options.effort under the docker driver
+  ([#274](https://github.com/UiPath/coder_eval/pull/274),
+  [`1ed1642`](https://github.com/UiPath/coder_eval/commit/1ed16422e70991f39ebfdae61858dedda2d8323a))
+
+- **claude-code**: Record the Bedrock route model as model_used
+  ([#249](https://github.com/UiPath/coder_eval/pull/249),
+  [`d2b55b4`](https://github.com/UiPath/coder_eval/commit/d2b55b401f678ae5e35308142390299434338ca2))
+
+- **claude-code**: Tighten model_used review follow-ups
+  ([#249](https://github.com/UiPath/coder_eval/pull/249),
+  [`d2b55b4`](https://github.com/UiPath/coder_eval/commit/d2b55b401f678ae5e35308142390299434338ca2))
+
+- **codex**: 1/4 — give the app-server the custom provider so openai-codex 0.167+ accepts turns
+  ([#259](https://github.com/UiPath/coder_eval/pull/259),
+  [`715fad7`](https://github.com/UiPath/coder_eval/commit/715fad733d81f44b6560c7eb701a26e8404ac0ec))
+
+- **codex**: Address review findings on the app-server provider seam
+  ([#259](https://github.com/UiPath/coder_eval/pull/259),
+  [`715fad7`](https://github.com/UiPath/coder_eval/commit/715fad733d81f44b6560c7eb701a26e8404ac0ec))
+
+- **codex**: Bound tool_output_token_limit and document the exec ceiling
+  ([#267](https://github.com/UiPath/coder_eval/pull/267),
+  [`15410bb`](https://github.com/UiPath/coder_eval/commit/15410bb502cd40aad9548fd23acfcedef78279b6))
+
+- **codex**: Exclude compaction estimates from model call count
+  ([#252](https://github.com/UiPath/coder_eval/pull/252),
+  [`957edf5`](https://github.com/UiPath/coder_eval/commit/957edf5a38ffd28fdc22b706ab8efebed3cd3a9a))
+
+- **codex**: Give the app-server the custom provider so openai-codex 0.167+ accepts turns
+  ([#259](https://github.com/UiPath/coder_eval/pull/259),
+  [`715fad7`](https://github.com/UiPath/coder_eval/commit/715fad733d81f44b6560c7eb701a26e8404ac0ec))
+
+- **codex**: Harden compaction usage accounting regressions
+  ([#252](https://github.com/UiPath/coder_eval/pull/252),
+  [`957edf5`](https://github.com/UiPath/coder_eval/commit/957edf5a38ffd28fdc22b706ab8efebed3cd3a9a))
+
+- **codex**: Reject a credential in CODEX_BASE_URL and address PR review nits
+  ([#259](https://github.com/UiPath/coder_eval/pull/259),
+  [`715fad7`](https://github.com/UiPath/coder_eval/commit/715fad733d81f44b6560c7eb701a26e8404ac0ec))
+
+- **codex**: Send effort through thread.turn, reject non-string tiers, show it in reports
+  ([#269](https://github.com/UiPath/coder_eval/pull/269),
+  [`cec769e`](https://github.com/UiPath/coder_eval/commit/cec769efdfeb3c82d6e20e0d488a57ee3205070e))
+
+- **codex**: Warn about the exec ceiling at agent start
+  ([#267](https://github.com/UiPath/coder_eval/pull/267),
+  [`15410bb`](https://github.com/UiPath/coder_eval/commit/15410bb502cd40aad9548fd23acfcedef78279b6))
+
+- **criteria**: Address review on command_executed haystack
+  ([#242](https://github.com/UiPath/coder_eval/pull/242),
+  [`d8011f0`](https://github.com/UiPath/coder_eval/commit/d8011f0df9c01cb2099c8d33cf009aa4f9ca870e))
+
+- **criteria**: Command_executed with no tool_name searches only the command param
+  ([#242](https://github.com/UiPath/coder_eval/pull/242),
+  [`d8011f0`](https://github.com/UiPath/coder_eval/commit/d8011f0df9c01cb2099c8d33cf009aa4f9ca870e))
+
+- **criteria**: Count unreadable classification_match rows as misses
+  ([#256](https://github.com/UiPath/coder_eval/pull/256),
+  [`42f7231`](https://github.com/UiPath/coder_eval/commit/42f723108d974bf9eb9b91f8e4e520d8f6207b05))
+
+- **criteria**: Keep the read error on unreadable classification_match rows
+  ([#256](https://github.com/UiPath/coder_eval/pull/256),
+  [`42f7231`](https://github.com/UiPath/coder_eval/commit/42f723108d974bf9eb9b91f8e4e520d8f6207b05))
+
+- **errors**: Keep business text from disabling agent retries
+  ([#254](https://github.com/UiPath/coder_eval/pull/254),
+  [`1292bd0`](https://github.com/UiPath/coder_eval/commit/1292bd0126dba6c997e9bcdeac7128f0b1b8e124))
+
+- **errors**: Prefer provider metadata over business prose
+  ([#254](https://github.com/UiPath/coder_eval/pull/254),
+  [`1292bd0`](https://github.com/UiPath/coder_eval/commit/1292bd0126dba6c997e9bcdeac7128f0b1b8e124))
+
+- **errors**: Prioritize specific provider denials over transport status
+  ([#254](https://github.com/UiPath/coder_eval/pull/254),
+  [`1292bd0`](https://github.com/UiPath/coder_eval/commit/1292bd0126dba6c997e9bcdeac7128f0b1b8e124))
+
+- **errors**: Recognize complete Vertex quota metrics
+  ([#254](https://github.com/UiPath/coder_eval/pull/254),
+  [`1292bd0`](https://github.com/UiPath/coder_eval/commit/1292bd0126dba6c997e9bcdeac7128f0b1b8e124))
+
+- **evalboard**: Final review round for the Task failure analysis
+  ([#264](https://github.com/UiPath/coder_eval/pull/264),
+  [`803f2d3`](https://github.com/UiPath/coder_eval/commit/803f2d346a8df37042ad2d64f310be020f3c335b))
+
+- **evalboard**: One fetch path for doctor patches; kill switch covers /api/file
+  ([#264](https://github.com/UiPath/coder_eval/pull/264),
+  [`803f2d3`](https://github.com/UiPath/coder_eval/commit/803f2d346a8df37042ad2d64f310be020f3c335b))
+
+- **evalboard**: Owner review round for the Task failure analysis
+  ([#264](https://github.com/UiPath/coder_eval/pull/264),
+  [`803f2d3`](https://github.com/UiPath/coder_eval/commit/803f2d346a8df37042ad2d64f310be020f3c335b))
+
+- **evalboard**: Review round for the redesigned Task failure analysis
+  ([#264](https://github.com/UiPath/coder_eval/pull/264),
+  [`803f2d3`](https://github.com/UiPath/coder_eval/commit/803f2d346a8df37042ad2d64f310be020f3c335b))
+
+- **evalboard**: Review round for the Task Failure Analysis panel
+  ([#264](https://github.com/UiPath/coder_eval/pull/264),
+  [`803f2d3`](https://github.com/UiPath/coder_eval/commit/803f2d346a8df37042ad2d64f310be020f3c335b))
+
+- **pricing**: Add GPT-6.1 Terra, and GPT-6.1 Sol and Terra under Delegate's ids
+  ([#263](https://github.com/UiPath/coder_eval/pull/263),
+  [`05bab86`](https://github.com/UiPath/coder_eval/commit/05bab863e87f579c15441742a39ceeb055d34117))
+
+- **pricing**: Strip the Bedrock version suffix before the rate lookup
+  ([#249](https://github.com/UiPath/coder_eval/pull/249),
+  [`d2b55b4`](https://github.com/UiPath/coder_eval/commit/d2b55b401f678ae5e35308142390299434338ca2))
+
+- **reports**: Count unscored rows as 0.0 in run.md's Avg Reliability Score
+  ([#257](https://github.com/UiPath/coder_eval/pull/257),
+  [`4c88931`](https://github.com/UiPath/coder_eval/commit/4c88931abf04f66b8e988e5205d0dd1da39d9174))
+
+- **reports**: Hide run.md's score when nothing was measured, share one mean
+  ([#257](https://github.com/UiPath/coder_eval/pull/257),
+  [`4c88931`](https://github.com/UiPath/coder_eval/commit/4c88931abf04f66b8e988e5205d0dd1da39d9174))
+
+- **skillsbench**: Reject incomplete court forms
+  ([#260](https://github.com/UiPath/coder_eval/pull/260),
+  [`23677d3`](https://github.com/UiPath/coder_eval/commit/23677d320ea74819d51d098c71613789f5e5d870))
+
+### Chores
+
+- **deps**: Bump opentelemetry to 1.45.2 for CVE-2026-126360
+  ([#259](https://github.com/UiPath/coder_eval/pull/259),
+  [`715fad7`](https://github.com/UiPath/coder_eval/commit/715fad733d81f44b6560c7eb701a26e8404ac0ec))
+
+### Documentation
+
+- Point the task guide at agent.tool_output_token_limit
+  ([#267](https://github.com/UiPath/coder_eval/pull/267),
+  [`15410bb`](https://github.com/UiPath/coder_eval/commit/15410bb502cd40aad9548fd23acfcedef78279b6))
+
+- **codex**: 2/4 — document the app-server provider seam and the -32600 symptom
+  ([#259](https://github.com/UiPath/coder_eval/pull/259),
+  [`715fad7`](https://github.com/UiPath/coder_eval/commit/715fad733d81f44b6560c7eb701a26e8404ac0ec))
+
+- **codex**: Note that pre-cap records reload with the 10000 default
+  ([#267](https://github.com/UiPath/coder_eval/pull/267),
+  [`15410bb`](https://github.com/UiPath/coder_eval/commit/15410bb502cd40aad9548fd23acfcedef78279b6))
+
+- **readme**: Add a BibTeX citation ([#258](https://github.com/UiPath/coder_eval/pull/258),
+  [`56c7570`](https://github.com/UiPath/coder_eval/commit/56c7570139f5ffaaa02dd06be750ce9f7f221cf9))
+
+### Features
+
+- **agents**: One sdk_options.effort for Codex, OpenCode and Antigravity
+  ([#269](https://github.com/UiPath/coder_eval/pull/269),
+  [`cec769e`](https://github.com/UiPath/coder_eval/commit/cec769efdfeb3c82d6e20e0d488a57ee3205070e))
+
+- **agents**: Take sdk_options.effort on OpenCode and Antigravity
+  ([#269](https://github.com/UiPath/coder_eval/pull/269),
+  [`cec769e`](https://github.com/UiPath/coder_eval/commit/cec769efdfeb3c82d6e20e0d488a57ee3205070e))
+
+- **codex**: Pass sdk_options.effort as model_reasoning_effort
+  ([#269](https://github.com/UiPath/coder_eval/pull/269),
+  [`cec769e`](https://github.com/UiPath/coder_eval/commit/cec769efdfeb3c82d6e20e0d488a57ee3205070e))
+
+- **codex**: Pin an explicit tool output cap, default 10000 tokens
+  ([#267](https://github.com/UiPath/coder_eval/pull/267),
+  [`15410bb`](https://github.com/UiPath/coder_eval/commit/15410bb502cd40aad9548fd23acfcedef78279b6))
+
+- **evalboard**: "PR with fix" and "Proposed PR" rows on task cards
+  ([#264](https://github.com/UiPath/coder_eval/pull/264),
+  [`803f2d3`](https://github.com/UiPath/coder_eval/commit/803f2d346a8df37042ad2d64f310be020f3c335b))
+
+- **evalboard**: Accept pr_checks head_sha and show the short sha with the evidence
+  ([#264](https://github.com/UiPath/coder_eval/pull/264),
+  [`803f2d3`](https://github.com/UiPath/coder_eval/commit/803f2d346a8df37042ad2d64f310be020f3c335b))
+
+- **evalboard**: One Task failure analysis panel; say failed, not errors
+  ([#264](https://github.com/UiPath/coder_eval/pull/264),
+  [`803f2d3`](https://github.com/UiPath/coder_eval/commit/803f2d346a8df37042ad2d64f310be020f3c335b))
+
+- **evalboard**: Order skill accordions by proposed PRs ready, then failures
+  ([#264](https://github.com/UiPath/coder_eval/pull/264),
+  [`803f2d3`](https://github.com/UiPath/coder_eval/commit/803f2d346a8df37042ad2d64f310be020f3c335b))
+
+- **evalboard**: PR with fix links real PRs; cards show only fixing PRs; no costs
+  ([#264](https://github.com/UiPath/coder_eval/pull/264),
+  [`803f2d3`](https://github.com/UiPath/coder_eval/commit/803f2d346a8df37042ad2d64f310be020f3c335b))
+
+- **evalboard**: Sort task cards by proposed PR ready, then fix candidates
+  ([#264](https://github.com/UiPath/coder_eval/pull/264),
+  [`803f2d3`](https://github.com/UiPath/coder_eval/commit/803f2d346a8df37042ad2d64f310be020f3c335b))
+
+- **evalboard**: Task failure analysis as a collapsed block shaped like the doctor's page
+  ([#264](https://github.com/UiPath/coder_eval/pull/264),
+  [`803f2d3`](https://github.com/UiPath/coder_eval/commit/803f2d346a8df37042ad2d64f310be020f3c335b))
+
+- **evalboard**: Task Failure Analysis panel from the skill-doctor report
+  ([#264](https://github.com/UiPath/coder_eval/pull/264),
+  [`803f2d3`](https://github.com/UiPath/coder_eval/commit/803f2d346a8df37042ad2d64f310be020f3c335b))
+
+- **evalboard**: Third-party PR rows from the doctor's fixed_by_pr and pr_checks
+  ([#264](https://github.com/UiPath/coder_eval/pull/264),
+  [`803f2d3`](https://github.com/UiPath/coder_eval/commit/803f2d346a8df37042ad2d64f310be020f3c335b))
+
+### Refactoring
+
+- **evalboard**: Share the fence scanner, test the panel choice, label counts apart
+  ([#264](https://github.com/UiPath/coder_eval/pull/264),
+  [`803f2d3`](https://github.com/UiPath/coder_eval/commit/803f2d346a8df37042ad2d64f310be020f3c335b))
+
+### Testing
+
+- **codex**: Catch Exception, not BaseException, in the binary-test worker
+  ([#259](https://github.com/UiPath/coder_eval/pull/259),
+  [`715fad7`](https://github.com/UiPath/coder_eval/commit/715fad733d81f44b6560c7eb701a26e8404ac0ec))
+
+
 ## v0.12.18 (2026-11-09)
 
 ### Bug Fixes
