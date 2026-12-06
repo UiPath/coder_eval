@@ -1574,6 +1574,21 @@ class TestSlowestCommandsTruncation:
         assert "..." not in row
         assert len(row.split("|")[3].strip()) == SLOW_PARAMS_PREVIEW_CHARS
 
+    def test_a_shell_pipe_in_the_parameters_stays_inside_its_cell(self):
+        from coder_eval.models import CommandStatistics, SlowestCommandInfo
+
+        stats = CommandStatistics(
+            total_commands=1,
+            successful_commands=1,
+            slowest_commands=[
+                SlowestCommandInfo(tool="Bash", duration_ms=1234.0, parameters={"command": "ls | wc -l"})
+            ],
+        )
+        lines = ReportGenerator._generate_command_statistics_section(stats)
+
+        row = next(line for line in lines if line.startswith("| Bash |"))
+        assert row == "| Bash | 1234ms | {'command': 'ls \\| wc -l'} |"
+
 
 class TestReportsDoesNotImportCriteria:
     """`reports/markdown.py`'s `criteria` import must stay function-local.
