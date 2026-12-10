@@ -399,9 +399,9 @@ def test_generate_markdown_generation_metrics_section():
 
     assert "## Generation Metrics" in report_md
     # task1: 1 turn, 0 asst turns (no assistant_turn_count in test data)
-    assert "| task1 | 50.0s | 50.0s | 1 | 0 | 50.0s |" in report_md
+    assert "| task1 | 50.0s | N/A | 50.0s | N/A | 1 | 0 | 50.0s |" in report_md
     # task2: 3 turns, avg turn = (25+22+23)/3 = 23.3s
-    assert "| task2 | 70.0s | 70.0s | 3 | 0 | 23.3s |" in report_md
+    assert "| task2 | 70.0s | N/A | 70.0s | N/A | 3 | 0 | 23.3s |" in report_md
 
 
 def test_generate_markdown_no_generation_metrics_without_turns():
@@ -1463,7 +1463,8 @@ class TestTheGenerationMetricsBuckets:
         from coder_eval.reports import ReportGenerator
 
         lines = ReportGenerator._generate_generation_metrics_section([row])
-        return [cell.strip() for cell in lines[-1].strip("|").split("|")]
+        data_row = next(line for line in lines if line.startswith(f"| {row['task_id']} |"))
+        return [cell.strip() for cell in data_row.strip("|").split("|")]
 
     def test_a_measured_run_renders_every_bucket(self):
         cells = self._cells(self._row(startup_ms=500.0, generation_ms=1800.0, tool_ms=200.0, teardown_ms=100.0))
@@ -1497,6 +1498,53 @@ class TestTheGenerationMetricsBuckets:
 
         names = set(ReportGenerator._generate_generation_metrics_section.__code__.co_names)
         assert not names & {"turn_time_buckets", "TurnRecord", "harness_startup_ms", "model_validate"}
+
+
+class TestTheGenerationMetricsSplitsTotalLatency:
+    """Setup, Agent Wall and Grading sit beside Total Latency, so the row adds up.
+
+    Without Setup and Grading the table showed a total that no column explained:
+    sandbox setup alone was about 11 of 55 seconds on a typical smoke task.
+    """
+
+    @staticmethod
+    def _lines(**overrides) -> list[str]:
+        from coder_eval.reports import ReportGenerator
+
+        row = {
+            "task_id": "alpha",
+            "duration": 55.9,
+            "agent_wall_ms": 40900.0,
+            "iterations": [{"duration_seconds": 40.9, "assistant_turn_count": 1}],
+        }
+        row.update(overrides)
+        return ReportGenerator._generate_generation_metrics_section([row])
+
+    @staticmethod
+    def _cells(line: str) -> list[str]:
+        return [cell.strip() for cell in line.strip().strip("|").split("|")]
+
+    def test_the_header_reads_left_to_right_as_the_sum(self):
+        header = self._cells(self._lines()[2])
+        assert header[1:5] == ["Total Latency (end-to-end)", "Setup", "Agent Wall", "Grading"]
+
+    def test_each_part_carries_its_own_value(self):
+        lines = self._lines(setup_ms=11600.0, grading_ms=400.0)
+        row = next(line for line in lines if line.startswith("| alpha |"))
+        assert self._cells(row)[1:5] == ["55.9s", "11.6s", "40.9s", "0.4s"]
+
+    def test_a_run_json_predating_the_keys_renders_na_not_zero(self):
+        row = next(line for line in self._lines() if line.startswith("| alpha |"))
+        cells = self._cells(row)
+        assert (cells[2], cells[4]) == ("N/A", "N/A")
+
+    def test_a_note_under_the_table_states_the_sum(self):
+        lines = self._lines()
+        assert lines[-2] == ""
+        assert lines[-1] == (
+            "_Total Latency = Setup + Agent Wall + Grading + a few seconds of untimed overhead. "
+            + "Startup + Generation + Tool exec + Teardown ≈ Agent Wall._"
+        )
 
 
 class TestThePerformanceSectionRendersAMeasuredZero:

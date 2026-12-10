@@ -34,10 +34,12 @@
 
 ## Generation Metrics
 
-| Task ID | Total Latency (end-to-end) | Agent Wall | Turns | Asst Turns | Avg Turn Latency | Startup | Generation | Tool exec | Teardown |
-|---------|----------------------------|------------|-------|------------|------------------|---------|------------|-----------|----------|
-| alpha | 12.5s | 4.2s | 1 | 3 | 4.2s | — | — | — | — |
-| beta | 8.0s | 2.0s | 1 | 1 | 2.0s | — | — | — | — |
+| Task ID | Total Latency (end-to-end) | Setup | Agent Wall | Grading | Turns | Asst Turns | Avg Turn Latency | Startup | Generation | Tool exec | Teardown |
+|---------|----------------------------|-------|------------|---------|-------|------------|------------------|---------|------------|-----------|----------|
+| alpha | 12.5s | N/A | 4.2s | N/A | 1 | 3 | 4.2s | — | — | — | — |
+| beta | 8.0s | N/A | 2.0s | N/A | 1 | 1 | 2.0s | — | — | — | — |
+
+_Total Latency = Setup + Agent Wall + Grading + a few seconds of untimed overhead. Startup + Generation + Tool exec + Teardown ≈ Agent Wall._
 
 
 ## Token Usage
