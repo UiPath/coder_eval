@@ -72,8 +72,8 @@ from coder_eval.utils import expand_env_vars
 logger = logging.getLogger(__name__)
 
 # Fallback when a task pins no ``agent.model`` and neither ``--model`` nor
-# ``ANTIGRAVITY_MODEL`` is set: Antigravity 2.0's own default coding model.
-_DEFAULT_MODEL = "gemini-3.5-flash"
+# ``ANTIGRAVITY_MODEL`` is set: the SDK's own ``google.antigravity.models.DEFAULT_MODEL``.
+_DEFAULT_MODEL = "gemini-4-hydrogen"
 
 # How often to re-check for progress once an orphaned (backgrounded) tool call is
 # detected. `Conversation.wait_for_wakeup()` is an unimplemented stub on this
@@ -103,7 +103,7 @@ _MAX_BACKGROUND_POLLS = 120
 
 # The only tool a model can background: a `run_command` left ACTIVE is a job
 # that may still finish. Any other tool left ACTIVE (edit_file on a read-only
-# mount, a paged view_file, start_subagent) never resolves, so it does not
+# mount, a paged view_file, invoke_subagent) never resolves, so it does not
 # justify polling.
 # Rationale: .claude/notes/agents.md § Antigravity Step interleaving and the background poll
 _BACKGROUNDABLE_TOOL = "run_command"
@@ -119,7 +119,7 @@ _ANTIGRAVITY_TO_CLAUDE_TOOL_MAP: dict[str, str] = {
     "search_directory": "Grep",
     "find_file": "Glob",
     "list_directory": "LS",
-    "start_subagent": "Task",
+    "invoke_subagent": "Task",
     "search_web": "WebSearch",
     "read_url_content": "WebFetch",
     "generate_image": "GenerateImage",
@@ -141,21 +141,21 @@ _CLAUDE_TO_ANTIGRAVITY_TOOL_MAP: dict[str, str] = {
     "Glob": "find_file",
     "Grep": "search_directory",
     "LS": "list_directory",
-    "Task": "start_subagent",
+    "Task": "invoke_subagent",
     "WebSearch": "search_web",
     "WebFetch": "read_url_content",
     "AskUserQuestion": "ask_question",
 }
 
-# Kept on under any allowlist: `finish` returns a turn's structured output,
-# `schedule` is how the model waits on a backgrounded command, and the harness
-# drops its "you will be notified, do not poll" guidance with `start_subagent`.
-# Withheld subagents are denied at `_SUBAGENT_CALL` instead.
-# Rationale: .claude/notes/agents.md § Antigravity tool allowlist
-_ALWAYS_ENABLED_TOOLS: frozenset[str] = frozenset({"finish", "schedule", "start_subagent"})
-
 # The one call that runs a subagent, built-in or model-defined.
 _SUBAGENT_CALL = "invoke_subagent"
+
+# Kept on under any allowlist: `finish` returns a turn's structured output,
+# `schedule` is how the model waits on a backgrounded command, and the harness
+# drops its "you will be notified, do not poll" guidance with the subagent tool.
+# Withheld subagents are denied at `_SUBAGENT_CALL` instead.
+# Rationale: .claude/notes/agents.md § Antigravity tool allowlist
+_ALWAYS_ENABLED_TOOLS: frozenset[str] = frozenset({"finish", "schedule", _SUBAGENT_CALL})
 
 # Set on every run_command unless the environment already sets them, so a
 # command that would stop to ask (`npx` installing a package, git credentials,
@@ -406,7 +406,7 @@ class AntigravityAgent(Agent[AntigravityAgentConfig]):
 
     def _subagents_allowed(self) -> bool:
         """Whether ``allowed_tools`` / ``disallowed_tools`` let the model run subagents (``Task``)."""
-        return self.config.permits_tool("Task", "start_subagent")
+        return self.config.permits_tool("Task", _SUBAGENT_CALL)
 
     async def start(
         self,
@@ -458,7 +458,7 @@ class AntigravityAgent(Agent[AntigravityAgentConfig]):
                 # here — it does not confine this agent, exactly as on Codex, and
                 # docs/agents/HARNESS_PARITY.md says so rather than leaving it
                 # silent. The isolation boundary is the driver. Subagents the tool
-                # lists withhold are denied here, since `start_subagent` stays on.
+                # lists withhold are denied here, since the subagent tool stays on.
                 policies=[policy.allow_all()] + ([] if self._subagents_allowed() else [policy.deny(_SUBAGENT_CALL)]),
                 system_instructions=self.config.system_prompt or None,
                 # Skill discovery: the search-path roots that parent the skill dirs.

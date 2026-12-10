@@ -5,9 +5,9 @@ Anthropic/OpenAI/Google built-in rates; plugins contribute additional rates via
 Sources: https://platform.claude.com/docs/en/about-claude/pricing,
 https://developers.openai.com/api/docs/pricing,
 https://ai.google.dev/gemini-api/docs/pricing, and OpenRouter's live
-``/api/v1/models`` (every row re-verified 2026-10-07, except the Bedrock
-open-weight block: AWS publishes no eu-north-1 figures for those three; the
-GPT-6.1 Terra rows and the Delegate GPT-6.1 rows were added 2026-11-18).
+``/api/v1/models`` plus its per-provider ``/endpoints`` rows for Amazon Bedrock
+(every row re-verified 2026-12-10, except the eu-north-1 Bedrock open-weight block,
+which AWS no longer publishes, and the Delegate rows).
 
 SSOT for rates on both halves of the repo: ``evalboard/lib/pricing.generated.ts`` is
 generated from it by ``make pricing-mirror`` and guarded by CE065. Never hand-edit the
@@ -64,8 +64,9 @@ rather than a second hand-copied literal that could drift from ``_DELEGATE_PRICI
 
 
 _PRICING: dict[str, ModelPricing] = {
-    # Fable 5.1 (and Mythos 5.1) price cache hits at 0.025x input, not the 0.1x
+    # Fable 5.1 and 5.2 (and Mythos) price cache hits at 0.025x input, not the 0.1x
     # every other Claude model uses. Fable 5 pays $1 on the identical $10 base.
+    "claude-fable-5-2": ModelPricing(8.0, 40.0, 10.0, 0.20),
     "claude-fable-5-1": ModelPricing(10.0, 50.0, 12.50, 0.25),
     "claude-fable-5": ModelPricing(10.0, 50.0, 12.50, 1.0),
     # Opus 5.5 prices cache hits at 0.05x input, not the usual 0.1x.
@@ -120,9 +121,8 @@ _PRICING: dict[str, ModelPricing] = {
     "gpt-5.4-mini": ModelPricing(0.75, 4.5, 0.75, 0.075),
     "gpt-5.4-nano": ModelPricing(0.20, 1.25, 0.20, 0.02),
     # HAZARD: a single CURRENT-rate card with no effective date, so a repriced
-    # model makes historical runs re-price at today's rate. Sol's rate is
-    # promotional through at least 2026-11-21; re-check then.
-    "gpt-5.6-sol": ModelPricing(4.0, 20.0, 5.0, 0.40),
+    # model makes historical runs re-price at today's rate (Sol's $4/$20 promo ended).
+    "gpt-5.6-sol": ModelPricing(5.0, 30.0, 6.25, 0.50),
     "gpt-5.6-terra": ModelPricing(2.0, 12.0, 2.50, 0.20),
     "gpt-5.6-luna": ModelPricing(0.20, 1.20, 0.25, 0.02),
     # CAVEAT: flat rate; GPT-6/6.1's >272K-input tier (2x input / 1.5x output) is not modelled and reads low.
@@ -131,10 +131,16 @@ _PRICING: dict[str, ModelPricing] = {
     "gpt-6-luna": ModelPricing(0.10, 0.50, 0.125, 0.01),
     "gpt-6.1-sol": ModelPricing(2.0, 10.0, 2.50, 0.10),
     "gpt-6.1-terra": ModelPricing(1.0, 5.0, 1.25, 0.05),
+    "gpt-6.2-astra": ModelPricing(8.0, 40.0, 10.0, 0.40),
+    "gpt-6.2-sol": ModelPricing(2.0, 10.0, 2.50, 0.10),
     # Keyed on the literal ids ListModels returns. No cache-write fee, so
     # cache_write == input (unused). CAVEAT: Pro's >200K-token tier costs more, so
     # a very-large-context run reads LOW. List rates; 3.6-3.8 Flash are discounted
-    # by half through 2026-12-31.
+    # by half through 2026-12-31. Argon is deprecated and bills as Carbon.
+    "gemini-4-carbon": ModelPricing(4.0, 20.0, 4.0, 0.20),
+    "gemini-4-argon": ModelPricing(4.0, 20.0, 4.0, 0.20),
+    "gemini-4-neon": ModelPricing(3.0, 15.0, 3.0, 0.15),
+    "gemini-4-hydrogen": ModelPricing(1.5, 7.5, 1.5, 0.075),
     "gemini-3.8-flash": ModelPricing(1.5, 7.5, 1.5, 0.15),
     "gemini-3.7-flash": ModelPricing(1.5, 7.5, 1.5, 0.15),
     "gemini-3.6-flash": ModelPricing(1.5, 7.5, 1.5, 0.15),
@@ -153,6 +159,11 @@ _PRICING: dict[str, ModelPricing] = {
     "deepseek.v3.2": ModelPricing(0.74, 2.22, 0.74, 0.0),
     "zai.glm-5": ModelPricing(1.2, 3.84, 1.2, 0.0),
     "moonshotai.kimi-k2.5": ModelPricing(0.72, 3.6, 0.72, 0.0),
+    # us-east-2 Bedrock rates (the `us.` profile). Kimi on Bedrock is 2x Moonshot's own list.
+    "moonshotai.kimi-k3.1": ModelPricing(4.0, 20.0, 5.0, 0.20),
+    "moonshotai.kimi-k3": ModelPricing(3.0, 15.0, 3.75, 0.30),
+    "zai.glm-5.3": ModelPricing(1.68, 5.28, 2.10, 0.312),
+    "xai.grok-4.7": ModelPricing(2.0, 6.0, 2.0, 0.50),
     # TypeSafe System One bills input only: it emits probabilities, not tokens.
     "jev-latest": ModelPricing(0.042, 0.0, 0.042, 0.0),
     "jev-1.13.0": ModelPricing(0.042, 0.0, 0.042, 0.0),
@@ -162,8 +173,11 @@ _PRICING: dict[str, ModelPricing] = {
     # path captures actual per-call cost and overrides these. Static fallback, and
     # why these three carry per_request_billing (the mirror omits them).
     # Rationale: .claude/notes/reporting.md § Cost joining
+    "moonshotai/kimi-k3.1-pro": ModelPricing(2.0, 10.0, 2.0, 0.20, per_request_billing=True),
     "moonshotai/kimi-k3": ModelPricing(3.0, 15.0, 3.0, 0.30, per_request_billing=True),
-    "z-ai/glm-5.2": ModelPricing(0.6496, 2.0416, 0.6496, 0.12064, per_request_billing=True),
+    "z-ai/glm-5.3": ModelPricing(1.4, 4.4, 1.4, 0.26, per_request_billing=True),
+    "z-ai/glm-5.3-flash": ModelPricing(0.15, 0.50, 0.15, 0.03, per_request_billing=True),
+    "z-ai/glm-5.2": ModelPricing(1.4, 4.4, 1.4, 0.26, per_request_billing=True),
     "deepseek/deepseek-v4-pro": ModelPricing(0.951432, 1.902864, 0.951432, 0.079286, per_request_billing=True),
     **_DELEGATE_PRICING,
 }

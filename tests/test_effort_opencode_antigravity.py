@@ -131,7 +131,7 @@ class TestAntigravityConfig:
         reloaded = parse_agent_config(**config.model_dump(mode="json"))
         assert reloaded.effective_thinking_level == "high"
 
-    @pytest.mark.parametrize("effort", ["xhigh", "max", 3])
+    @pytest.mark.parametrize("effort", ["max", 3])
     def test_an_effort_antigravity_does_not_have_is_rejected(self, effort):
         with pytest.raises(ValidationError, match=r"sdk_options\.effort must be"):
             parse_agent_config(type=AgentKind.ANTIGRAVITY, sdk_options={"effort": effort})

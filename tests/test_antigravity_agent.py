@@ -507,7 +507,7 @@ class _FakeBuiltinTools(enum.StrEnum):
     EDIT_FILE = "edit_file"
     RUN_COMMAND = "run_command"
     ASK_QUESTION = "ask_question"
-    START_SUBAGENT = "start_subagent"
+    INVOKE_SUBAGENT = "invoke_subagent"
     GENERATE_IMAGE = "generate_image"
     SEARCH_WEB = "search_web"
     READ_URL_CONTENT = "read_url_content"
@@ -594,7 +594,7 @@ def test_has_orphaned_tool_call_detects_active_vs_other_statuses():
     # Only a run_command can be backgrounded: any other tool left ACTIVE never
     # resolves on its own, so it must not arm the poll loop.
     state._closed_tools = set()
-    for tool in ["edit_file", "view_file", "start_subagent"]:
+    for tool in ["edit_file", "view_file", "invoke_subagent"]:
         state._tool_raw_names = {"t1": tool}
         state._tool_last_status = {"t1": "ACTIVE"}
         assert state.has_orphaned_tool_call() is False, f"an ACTIVE {tool} must not trigger polling"
@@ -1560,7 +1560,7 @@ def test_tool_capabilities_none_without_tool_lists():
 
 def test_allowed_tools_map_to_enabled_builtins():
     """The default experiment allowlist enables exactly the matching default builtins, plus
-    `finish`, `schedule` and `start_subagent`.
+    `finish`, `schedule` and `invoke_subagent`.
 
     `Skill` has no builtin (skills load through skills_paths) and is skipped; `Glob` / `Grep`
     map to tools the harness ships off, so they stay off; web search and the rest stay off, as
@@ -1572,9 +1572,9 @@ def test_allowed_tools_map_to_enabled_builtins():
         "create_file",
         "edit_file",
         "finish",
+        "invoke_subagent",
         "run_command",
         "schedule",
-        "start_subagent",
         "view_file",
     ]
 
@@ -1582,7 +1582,7 @@ def test_allowed_tools_map_to_enabled_builtins():
 def test_allowlist_never_enables_tools_the_harness_ships_off():
     caps = _capabilities(allowed_tools=["Bash", "Glob", "Grep", "LS", "AskUserQuestion"])
 
-    assert {t.value for t in caps.enabled_tools} == {"run_command", "finish", "schedule", "start_subagent"}
+    assert {t.value for t in caps.enabled_tools} == {"run_command", "finish", "schedule", "invoke_subagent"}
 
 
 def test_disallowed_tools_map_to_disabled_builtins():
@@ -1603,7 +1603,7 @@ def test_disallowed_tools_are_removed_from_the_allowlist():
     """The SDK takes an allowlist OR a denylist, so with both the denied tools leave the allowlist."""
     caps = _capabilities(allowed_tools=["Bash", "Read", "WebSearch"], disallowed_tools=["WebSearch"])
 
-    assert {t.value for t in caps.enabled_tools} == {"run_command", "view_file", "finish", "schedule", "start_subagent"}
+    assert {t.value for t in caps.enabled_tools} == {"run_command", "view_file", "finish", "schedule", "invoke_subagent"}
 
 
 @pytest.mark.parametrize(
@@ -1617,7 +1617,7 @@ def test_disallowed_tools_are_removed_from_the_allowlist():
     ],
 )
 async def test_subagent_calls_are_denied_unless_task_is_allowed(monkeypatch, tmp_path, cfg, denied):
-    """`start_subagent` stays on so the harness keeps its default system prompt, whose only
+    """`invoke_subagent` stays on so the harness keeps its default system prompt, whose only
     "you will be notified, do not poll" guidance sits in its subagents section. A subagent the
     tool lists withhold is denied at the call that runs it instead."""
     configs: list[Any] = []
@@ -1661,7 +1661,7 @@ async def test_start_passes_tool_capabilities_to_sdk_config(monkeypatch, tmp_pat
         "view_file",
         "finish",
         "schedule",
-        "start_subagent",
+        "invoke_subagent",
     }
 
 
