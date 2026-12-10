@@ -1603,7 +1603,13 @@ def test_disallowed_tools_are_removed_from_the_allowlist():
     """The SDK takes an allowlist OR a denylist, so with both the denied tools leave the allowlist."""
     caps = _capabilities(allowed_tools=["Bash", "Read", "WebSearch"], disallowed_tools=["WebSearch"])
 
-    assert {t.value for t in caps.enabled_tools} == {"run_command", "view_file", "finish", "schedule", "invoke_subagent"}
+    assert {t.value for t in caps.enabled_tools} == {
+        "run_command",
+        "view_file",
+        "finish",
+        "schedule",
+        "invoke_subagent",
+    }
 
 
 @pytest.mark.parametrize(
