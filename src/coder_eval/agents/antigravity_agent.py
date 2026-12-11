@@ -108,6 +108,12 @@ _MAX_BACKGROUND_POLLS = 120
 # Rationale: .claude/notes/agents.md § Antigravity Step interleaving and the background poll
 _BACKGROUNDABLE_TOOL = "run_command"
 
+# The builtins that run subagents: one at a time, or a workflow script of them.
+# `start_subagent` is the SDK's deprecated alias of `invoke_subagent`.
+_SUBAGENT_CALL = "invoke_subagent"
+_WORKFLOW_CALL = "run_workflow"
+_DEPRECATED_SUBAGENT_CALL = "start_subagent"
+
 # Antigravity builtin tool name -> the canonical (Claude) vocabulary every
 # criterion is written against. Unmapped names pass through unchanged.
 # Rationale: .claude/notes/agents.md § Tool-name and argument normalization
@@ -119,7 +125,8 @@ _ANTIGRAVITY_TO_CLAUDE_TOOL_MAP: dict[str, str] = {
     "search_directory": "Grep",
     "find_file": "Glob",
     "list_directory": "LS",
-    "invoke_subagent": "Task",
+    _SUBAGENT_CALL: "Task",
+    _WORKFLOW_CALL: "Task",
     "search_web": "WebSearch",
     "read_url_content": "WebFetch",
     "generate_image": "GenerateImage",
@@ -141,19 +148,17 @@ _CLAUDE_TO_ANTIGRAVITY_TOOL_MAP: dict[str, str] = {
     "Glob": "find_file",
     "Grep": "search_directory",
     "LS": "list_directory",
-    "Task": "invoke_subagent",
+    "Task": _SUBAGENT_CALL,
+    _DEPRECATED_SUBAGENT_CALL: _SUBAGENT_CALL,
     "WebSearch": "search_web",
     "WebFetch": "read_url_content",
     "AskUserQuestion": "ask_question",
 }
 
-# The one call that runs a subagent, built-in or model-defined.
-_SUBAGENT_CALL = "invoke_subagent"
-
 # Kept on under any allowlist: `finish` returns a turn's structured output,
 # `schedule` is how the model waits on a backgrounded command, and the harness
 # drops its "you will be notified, do not poll" guidance with the subagent tool.
-# Withheld subagents are denied at `_SUBAGENT_CALL` instead.
+# Withheld subagents are denied by policy at both subagent calls instead.
 # Rationale: .claude/notes/agents.md § Antigravity tool allowlist
 _ALWAYS_ENABLED_TOOLS: frozenset[str] = frozenset({"finish", "schedule", _SUBAGENT_CALL})
 
@@ -380,7 +385,8 @@ class AntigravityAgent(Agent[AntigravityAgentConfig]):
         ``LS`` never turn on the tools the harness ships off (``find_file``,
         ``search_directory``, ``list_directory``). The SDK takes an allowlist OR a
         denylist, so with both set the denied tools are removed from the allowlist.
-        ``_ALWAYS_ENABLED_TOOLS`` are never removed.
+        ``_ALWAYS_ENABLED_TOOLS`` are never removed. Withheld subagents also turn off
+        ``run_workflow``.
 
         Rationale: .claude/notes/agents.md § Antigravity tool allowlist
         """
@@ -396,6 +402,8 @@ class AntigravityAgent(Agent[AntigravityAgentConfig]):
 
         # The builtins cannot be scoped, so a scoped entry restricts: it enables nothing and disables its tool.
         denied = to_builtin([name.split("(", 1)[0] for name in disallowed or []])
+        if not self._subagents_allowed():
+            denied |= {_WORKFLOW_CALL} & builtin
         if allowed:
             enabled = ((to_builtin(allowed) & harness_default) - denied) | _ALWAYS_ENABLED_TOOLS
             self._log.debug("Enabled builtin tools: %s", ", ".join(sorted(enabled)))
@@ -406,7 +414,7 @@ class AntigravityAgent(Agent[AntigravityAgentConfig]):
 
     def _subagents_allowed(self) -> bool:
         """Whether ``allowed_tools`` / ``disallowed_tools`` let the model run subagents (``Task``)."""
-        return self.config.permits_tool("Task", _SUBAGENT_CALL)
+        return self.config.permits_tool("Task", _SUBAGENT_CALL, _DEPRECATED_SUBAGENT_CALL)
 
     async def start(
         self,
@@ -459,7 +467,8 @@ class AntigravityAgent(Agent[AntigravityAgentConfig]):
                 # docs/agents/HARNESS_PARITY.md says so rather than leaving it
                 # silent. The isolation boundary is the driver. Subagents the tool
                 # lists withhold are denied here, since the subagent tool stays on.
-                policies=[policy.allow_all()] + ([] if self._subagents_allowed() else [policy.deny(_SUBAGENT_CALL)]),
+                policies=[policy.allow_all()]
+                + ([] if self._subagents_allowed() else [policy.deny(t) for t in (_SUBAGENT_CALL, _WORKFLOW_CALL)]),
                 system_instructions=self.config.system_prompt or None,
                 # Skill discovery: the search-path roots that parent the skill dirs.
                 skills_paths=skills_paths,
@@ -755,11 +764,18 @@ class AntigravityAgent(Agent[AntigravityAgentConfig]):
         self._state = AgentState.ERROR
 
     def get_environment_info(self) -> dict[str, Any]:
-        """Record the resolved Gemini model + thinking level for auditability."""
+        """Record the resolved Gemini model, thinking level and SDK version for auditability."""
+        from importlib.metadata import PackageNotFoundError, version
+
+        try:
+            sdk_version = version("google-antigravity")
+        except PackageNotFoundError:
+            sdk_version = "unknown"
         return {
             **super().get_environment_info(),
             "antigravity_model": self._effective_model(),
             "antigravity_thinking_level": self.config.effective_thinking_level,
+            "antigravity_sdk_version": sdk_version,
         }
 
     def _conversation_or_none(self) -> Any:

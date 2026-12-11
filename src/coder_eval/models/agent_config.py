@@ -519,8 +519,8 @@ class AntigravityAgentConfig(BaseAgentConfig):
     thinking_level: ThinkingLevel = Field(
         default="medium",
         description=(
-            "Gemini reasoning effort (minimal/low/medium/high/xhigh). 'medium' is Google's recommended "
-            "daily-driver default — the API otherwise defaults to the more expensive 'high'."
+            f"Gemini reasoning effort, one of {list(get_args(ThinkingLevel.__value__))}. 'medium' is Google's "
+            "recommended daily-driver default — the API otherwise defaults to the more expensive 'high'."
         ),
     )
 

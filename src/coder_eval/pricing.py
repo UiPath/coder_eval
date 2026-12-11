@@ -159,7 +159,7 @@ _PRICING: dict[str, ModelPricing] = {
     "deepseek.v3.2": ModelPricing(0.74, 2.22, 0.74, 0.0),
     "zai.glm-5": ModelPricing(1.2, 3.84, 1.2, 0.0),
     "moonshotai.kimi-k2.5": ModelPricing(0.72, 3.6, 0.72, 0.0),
-    # us-east-2 Bedrock rates (the `us.` profile). Kimi on Bedrock is 2x Moonshot's own list.
+    # us-east-2 Bedrock rates (the `us.` profile), unlike the eu-north-1 block above.
     "moonshotai.kimi-k3.1": ModelPricing(4.0, 20.0, 5.0, 0.20),
     "moonshotai.kimi-k3": ModelPricing(3.0, 15.0, 3.75, 0.30),
     "zai.glm-5.3": ModelPricing(1.68, 5.28, 2.10, 0.312),
@@ -171,7 +171,7 @@ _PRICING: dict[str, ModelPricing] = {
     # input (unused). HEADLINE rates only: OpenRouter routes per request, so the
     # real bill depends on the provider a call lands on -- which is why the litellm
     # path captures actual per-call cost and overrides these. Static fallback, and
-    # why these three carry per_request_billing (the mirror omits them).
+    # why these carry per_request_billing (the mirror omits them).
     # Rationale: .claude/notes/reporting.md § Cost joining
     "moonshotai/kimi-k3.1-pro": ModelPricing(2.0, 10.0, 2.0, 0.20, per_request_billing=True),
     "moonshotai/kimi-k3": ModelPricing(3.0, 15.0, 3.0, 0.30, per_request_billing=True),

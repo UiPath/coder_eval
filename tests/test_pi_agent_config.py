@@ -43,7 +43,7 @@ def test_all_seven_thinking_levels_validate(level):
 
 
 def test_thinking_level_literal_has_exactly_seven_values():
-    # PiThinkingLevel is a strict superset of the 4-value ThinkingLevel.
+    # PiThinkingLevel is a strict superset of Antigravity's ThinkingLevel.
     assert set(PiThinkingLevel.__value__.__args__) == {  # type: ignore[attr-defined]
         "off",
         "minimal",

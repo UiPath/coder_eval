@@ -150,10 +150,12 @@ sandbox working directory plus any skill roots).
 **`allowed_tools` / `disallowed_tools` are enforced** by mapping the Claude tool names
 onto the harness's builtin tools (`Bash` → `run_command`, `Read` → `view_file`, `Write` →
 `create_file`, `Edit` → `edit_file`, `Glob` → `find_file`, `Grep` → `search_directory`,
-`Task` → `start_subagent`, `WebSearch` → `search_web`, `WebFetch` → `read_url_content`).
-`Skill` has no builtin and is skipped. `finish`, `schedule` and `start_subagent` always
-stay on, the last so the harness keeps its default system prompt; when the lists do not
-allow `Task`, running a subagent (`invoke_subagent`) is denied by policy instead.
+`Task` → `invoke_subagent`, `WebSearch` → `search_web`, `WebFetch` → `read_url_content`).
+The SDK's deprecated name `start_subagent` is read as `invoke_subagent`. `Skill` has no
+builtin and is skipped. `finish`, `schedule` and `invoke_subagent` always stay on, the
+last so the harness keeps its default system prompt. When the lists do not allow `Task`,
+`run_workflow` is turned off, and both `invoke_subagent` and `run_workflow` are denied by
+policy.
 
 `run_command` also gets non-interactive environment variables (`CI=1`,
 `npm_config_yes=true`, `GIT_TERMINAL_PROMPT=0`, `DEBIAN_FRONTEND=noninteractive`,
@@ -177,7 +179,7 @@ as every other agent.
   canonical Claude-style names so cross-agent criteria work: `run_command` → `Bash`,
   `create_file` → `Write`, `edit_file` → `Edit`, `view_file` → `Read`,
   `search_directory` → `Grep`, `find_file` → `Glob`, `list_directory` → `LS`,
-  `start_subagent` → `Task`, `search_web` → `WebSearch`,
+  `invoke_subagent` and `run_workflow` → `Task`, `search_web` → `WebSearch`,
   `read_url_content` → `WebFetch`. Argument keys are also
   normalized (e.g. `command_line` → `command`) so `command_executed` criteria key on
   the same params across agents.
