@@ -343,11 +343,14 @@ class ExperimentReportGenerator:
         for vid in result.variant_ids:
             per_rep = result.per_replicate_scores.get(vid, {})
             all_scores: list[float] = [s for scores in per_rep.values() for s in scores]
+            agg = result.variant_aggregates.get(vid)
+            rep_count = agg.replicate_count if agg else 1
+            if not all_scores:
+                lines.append(f"| {vid} | {rep_count} | N/A | N/A | N/A |")
+                continue
             passes = sum(1 for s in all_scores if s >= _REPLICATE_PASS_THRESHOLD)
             m, lo, hi = bootstrap_mean_ci(all_scores)
             wlo, whi = wilson_interval(passes, len(all_scores))
-            agg = result.variant_aggregates.get(vid)
-            rep_count = agg.replicate_count if agg else 1
             lines.append(
                 f"| {vid} | {rep_count} | {m:.3f} | [{lo:.3f}, {hi:.3f}]"
                 + f" | {passes}/{len(all_scores)} [{wlo:.2f}, {whi:.2f}] |"

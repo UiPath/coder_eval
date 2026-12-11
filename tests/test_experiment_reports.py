@@ -1722,10 +1722,7 @@ class TestUngradedRenderingInMarkdown:
     """
 
     @staticmethod
-    def _ungraded_result():
-        from coder_eval.models import ExperimentResult, VariantAggregate, VariantResult
-        from coder_eval.models.experiment import TaskExperimentSummary
-
+    def _ungraded_result(replicate_count: int = 1):
         return ExperimentResult(
             experiment_id="exec-only",
             description="an execute run, not yet graded",
@@ -1741,11 +1738,13 @@ class TestUngradedRenderingInMarkdown:
                             final_status="NOT_GRADED",
                             duration_seconds=12.0,
                             total_tokens=900,
+                            replicate_count=replicate_count,
                         )
                     ],
                     best_variant="a",
                     is_tie=True,
                     score_spread=0.0,
+                    replicate_count=replicate_count,
                 )
             ],
             variant_aggregates={
@@ -1757,7 +1756,8 @@ class TestUngradedRenderingInMarkdown:
                     tasks_error=0,
                     tasks_not_graded=1,
                     average_score=None,
-                    average_duration=12.0,
+                    average_duration=12.0 / replicate_count,
+                    replicate_count=replicate_count,
                 )
             },
             total_duration_seconds=12.0,
@@ -1774,6 +1774,42 @@ class TestUngradedRenderingInMarkdown:
         score_row = next(line for line in md.splitlines() if line.startswith("| t |"))
         assert "n/a" in score_row, score_row
         assert "0.000" not in score_row.split("|")[2], "an unmeasured row rendered as a scored zero"
+
+    def test_replicate_statistics_distinguish_no_scores_from_measured_zero(self):
+        result = self._ungraded_result(replicate_count=2)
+        result.variant_ids.append("zero")
+        summary = result.task_summaries[0]
+        summary.best_variant = "zero"
+        summary.is_tie = False
+        summary.variant_results.append(
+            VariantResult(
+                variant_id="zero",
+                task_id="t",
+                weighted_score=0.0,
+                final_status="FAILURE",
+                duration_seconds=12.0,
+                replicate_count=2,
+            )
+        )
+        result.variant_aggregates["zero"] = VariantAggregate(
+            variant_id="zero",
+            tasks_run=1,
+            tasks_succeeded=0,
+            tasks_failed=1,
+            tasks_error=0,
+            tasks_measured=1,
+            average_score=0.0,
+            average_duration=6.0,
+            replicate_count=2,
+        )
+        result.total_duration_seconds = 24.0
+        result.per_replicate_scores = {"a": {"t": []}, "zero": {"t": [0.0, 0.0]}}
+
+        md = ExperimentReportGenerator.generate_experiment_report(result)
+        replicate_table = md.split("## Replicate Statistics", 1)[1]
+
+        assert "| a | 2 | N/A | N/A | N/A |" in replicate_table
+        assert "| zero | 2 | 0.000 | [0.000, 0.000] | 0/2 [0.00, 0.66] |" in replicate_table
 
     def test_duration_and_tokens_survive_an_ungraded_row(self):
         """Only the SCORE is missing. Dropping the row whole made an all-ungraded
