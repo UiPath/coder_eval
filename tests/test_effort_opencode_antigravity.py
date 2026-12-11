@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from importlib.metadata import version
 from typing import Any
 
 import pytest
@@ -107,9 +108,10 @@ class TestListedVariants:
 
 
 class TestAntigravityConfig:
-    def test_an_effort_sets_the_thinking_level(self):
-        config = parse_agent_config(type=AgentKind.ANTIGRAVITY, sdk_options={"effort": "high"})
-        assert config.effective_thinking_level == "high"
+    @pytest.mark.parametrize("effort", ["high", "xhigh"])
+    def test_an_effort_sets_the_thinking_level(self, effort):
+        config = parse_agent_config(type=AgentKind.ANTIGRAVITY, sdk_options={"effort": effort})
+        assert config.effective_thinking_level == effort
 
     def test_without_an_effort_the_thinking_level_applies(self):
         assert parse_agent_config(type=AgentKind.ANTIGRAVITY).effective_thinking_level == "medium"
@@ -131,7 +133,7 @@ class TestAntigravityConfig:
         reloaded = parse_agent_config(**config.model_dump(mode="json"))
         assert reloaded.effective_thinking_level == "high"
 
-    @pytest.mark.parametrize("effort", ["xhigh", "max", 3])
+    @pytest.mark.parametrize("effort", ["max", 3])
     def test_an_effort_antigravity_does_not_have_is_rejected(self, effort):
         with pytest.raises(ValidationError, match=r"sdk_options\.effort must be"):
             parse_agent_config(type=AgentKind.ANTIGRAVITY, sdk_options={"effort": effort})
@@ -141,4 +143,6 @@ class TestAntigravityConfig:
         from coder_eval.agents.antigravity_agent import AntigravityAgent
 
         config = parse_agent_config(type=AgentKind.ANTIGRAVITY, sdk_options={"effort": "high"})
-        assert AntigravityAgent(config).get_environment_info()["antigravity_thinking_level"] == "high"
+        info = AntigravityAgent(config).get_environment_info()
+        assert info["antigravity_thinking_level"] == "high"
+        assert info["antigravity_sdk_version"] == version("google-antigravity")

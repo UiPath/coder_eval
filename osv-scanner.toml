@@ -5,3 +5,16 @@
 # accepts ignores as CLI flags; osv-scanner only reads them from this TOML.
 # When an advisory is fixed upstream, drop the entry here AND remove the
 # matching pip-audit flag in the same PR.
+
+# orjson 3.11.7, via uipath -> pysignalr. Every release through 3.13.0 is affected.
+[[IgnoredVulns]]
+id = "GHSA-8w9h-qcf8-jg86"
+reason = "PYSEC-2026-4403: orjson key-hash collision in loads(); no fixed release"
+
+[[IgnoredVulns]]
+id = "GHSA-xx49-6mph-j9xm"
+reason = "PYSEC-2026-4405: orjson use-after-free on a released memoryview in loads(); no fixed release"
+
+[[IgnoredVulns]]
+id = "GHSA-x24x-6cph-g679"
+reason = "PYSEC-2026-4406: orjson heap overflow closing nested arrays in dumps(); no fixed release"
