@@ -209,13 +209,16 @@ async def run_batch(
                         + "node_modules can contaminate Node tool resolution (MST-9795).",
                         driver,
                     )
-                if sandbox_cfg is not None and sandbox_cfg.driver == "docker":
-                    # One container per task; its NDJSON stream events are
-                    # forwarded to the host callback so --stream renders
-                    # identically to the in-process path.
-                    from ..isolation.docker_runner import DockerRunner
+                if sandbox_cfg is not None and sandbox_cfg.driver in ("docker", "floo"):
+                    # One container / Floo sandbox per task; its NDJSON stream
+                    # events are forwarded to the host callback so --stream
+                    # renders identically to the in-process path.
+                    if sandbox_cfg.driver == "floo":
+                        from ..isolation.floo_runner import FlooRunner as _IsolatedRunner
+                    else:
+                        from ..isolation.docker_runner import DockerRunner as _IsolatedRunner
 
-                    result = await DockerRunner(
+                    result = await _IsolatedRunner(
                         rt,
                         preservation_mode=preservation_mode,
                         stream_callback=task_callback,
@@ -228,7 +231,7 @@ async def run_batch(
                     from ..orchestrator import build_task_event
                     from ..telemetry import track_event
 
-                    name, props = build_task_event(result, driver="docker", variant_id=rt.variant_id)
+                    name, props = build_task_event(result, driver=sandbox_cfg.driver, variant_id=rt.variant_id)
                     track_event(name, props)
                 else:
                     orchestrator = Orchestrator(
