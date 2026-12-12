@@ -1575,6 +1575,37 @@ class TestSlowestCommandsTruncation:
         assert len(row.split("|")[3].strip()) == SLOW_PARAMS_PREVIEW_CHARS
 
 
+class TestSlowestCommandsPipeEscape:
+    """A `|` in the Slowest Commands Parameters cell is escaped, after the preview cut."""
+
+    @staticmethod
+    def _row(command: str) -> str:
+        from coder_eval.models import CommandStatistics, SlowestCommandInfo
+
+        stats = CommandStatistics(
+            total_commands=1,
+            successful_commands=1,
+            slowest_commands=[SlowestCommandInfo(tool="Bash", duration_ms=1234.0, parameters={"command": command})],
+        )
+        lines = ReportGenerator._generate_command_statistics_section(stats)
+        return next(line for line in lines if line.startswith("| Bash |"))
+
+    def test_a_shell_pipe_in_the_parameters_stays_inside_its_cell(self):
+        assert self._row("ls | wc -l") == "| Bash | 1234ms | {'command': 'ls \\| wc -l'} |"
+
+    @pytest.mark.parametrize("chars_before_cap", [30, 1])
+    def test_a_pipe_in_a_truncated_preview_is_escaped_after_the_cut(self, chars_before_cap):
+        from coder_eval.reports.markdown import SLOW_PARAMS_PREVIEW_CHARS
+
+        pipe_index = SLOW_PARAMS_PREVIEW_CHARS - chars_before_cap
+        command = "x" * (pipe_index - len("{'command': '")) + "|" + "y" * SLOW_PARAMS_PREVIEW_CHARS
+        full = str({"command": command})
+        assert full[pipe_index] == "|"
+
+        expected = full[:SLOW_PARAMS_PREVIEW_CHARS].replace("|", "\\|") + "..."
+        assert self._row(command) == f"| Bash | 1234ms | {expected} |"
+
+
 class TestReportsDoesNotImportCriteria:
     """`reports/markdown.py`'s `criteria` import must stay function-local.
 
