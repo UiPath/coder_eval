@@ -92,6 +92,7 @@ extra:
     DATASETS.md: "Fan a single task out over a dataset"
     DIALOG_MODE.md: "Evaluate agents in multi-turn conversation via a simulated user"
     DOCKER_ISOLATION.md: "The container sandbox driver, with custom images"
+    FLOO_SANDBOX.md: "The Floo sandbox driver, remote isolation without local Docker"
     CI_GATE.md: "Run Coder Eval as a CI gate — the Marketplace Action, JUnit output, run reports"
     PLUGIN.md: "Install the Claude Code plugin — author, run, and analyze suites from inside the agent"
     EXTENDING.md: "Author a custom agent, criterion, or model pricing via the plugin SPI"
@@ -125,6 +126,7 @@ nav:
       - Bring Your Own Dataset: DATASETS.md
       - Dialog Mode: DIALOG_MODE.md
       - Docker Isolation: DOCKER_ISOLATION.md
+      - Floo Sandbox Isolation: FLOO_SANDBOX.md
       - CI Gate & GitHub Action: CI_GATE.md
       - Claude Code Plugin: PLUGIN.md
       - Extending Coder Eval: EXTENDING.md

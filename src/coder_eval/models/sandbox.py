@@ -28,6 +28,8 @@ class ResourceLimits(BaseModel):
     Under ``driver: docker`` ``max_memory_mb``, ``max_cpus``, and
     ``max_pids`` translate to ``--memory``, ``--cpus``, and ``--pids-limit``
     respectively. ``max_disk_mb`` remains reserved (no portable docker knob).
+    Under ``driver: floo`` ``timeout`` bounds the sandbox lifetime and
+    ``max_memory_mb`` / ``max_cpus`` map to the Floo sandbox size.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -425,6 +427,72 @@ class DockerDriverConfig(BaseModel):
         return v
 
 
+
+class FlooDriverConfig(BaseModel):
+    """Per-task overrides for ``driver: floo``.
+
+    Only consulted when ``SandboxConfig.driver == "floo"``. Each task runs in
+    its own Floo sandbox (see docs/FLOO_SANDBOX.md), created through the
+    optional ``floo-sandbox`` SDK (``pip install 'coder-eval[floo]'``) and
+    authenticated with the Floo API key in ``api_key_env``. The sandbox image
+    must be pullable from a registry by Floo and must carry the same runtime
+    contract as a docker task image: ``coder-eval`` on PATH plus
+    ``/usr/local/bin/coder_eval_entrypoint.sh``. There is no local-image or
+    Dockerfile build path, so ``image`` has no default and is required under
+    ``driver: floo`` (validated on :class:`SandboxConfig`).
+
+    Environment forwarding reuses ``sandbox.docker.env_passthrough`` /
+    ``env_passthrough_extra`` so a task keeps one allowlist across drivers.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    image: str | None = Field(
+        default=None,
+        description=(
+            "Registry image for the Floo sandbox, e.g. 'ghcr.io/acme/coder-eval-agent:0.12.19'. "
+            "Must contain coder-eval and /usr/local/bin/coder_eval_entrypoint.sh. Required when "
+            "driver is 'floo'; ignored otherwise."
+        ),
+    )
+    app_name: str = Field(
+        default="coder-eval",
+        min_length=1,
+        description="Floo app the per-task sandboxes are grouped under (created if missing).",
+    )
+    api_key_env: str = Field(
+        default="FLOO_API_KEY",
+        pattern=r"^[A-Za-z_][A-Za-z0-9_]*$",
+        description=(
+            "Host environment variable holding the Floo API key. The floo-sandbox SDK reads "
+            "FLOO_API_KEY itself; set this only to read the key from a differently named variable."
+        ),
+    )
+    network: Literal["bridge", "none"] = Field(
+        default="bridge",
+        description=(
+            "'bridge' (default): full outbound network. 'none': outbound network blocked, so only "
+            "agent: {type: none} tasks can run. There is no llm_only equivalent; use "
+            "egress_allowlist to restrict outbound domains instead."
+        ),
+    )
+    egress_allowlist: list[str] = MergeField(
+        strategy="append",
+        default_factory=list,
+        description=(
+            "Outbound domains the sandbox may reach, e.g. ['api.anthropic.com', 'pypi.org']. "
+            "Empty (default) leaves outbound access unrestricted under network: bridge. "
+            "Appended across config layers."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def _check_network(self) -> FlooDriverConfig:
+        if self.network == "none" and self.egress_allowlist:
+            raise ValueError("egress_allowlist needs network: bridge, not none: a blocked sandbox reaches nothing.")
+        return self
+
+
 # Not dot-prefixed on purpose: CI artifact upload skips hidden files, and the log is
 # primary evidence for every `cli_called` criterion.
 # Rationale: .claude/notes/contracts.md § What the shim is, and is not
@@ -671,7 +739,9 @@ class SandboxConfig(BaseModel):
     the host with no container isolation -- agent commands share the host's
     network, process table, and filesystem outside the temp dir.
     ``driver: docker`` runs each task inside its own container; see
-    :class:`DockerDriverConfig` for knobs. ``ResourceLimits.timeout`` is the
+    :class:`DockerDriverConfig` for knobs. ``driver: floo`` runs each task in
+    its own Floo sandbox; see :class:`FlooDriverConfig`.
+    ``ResourceLimits.timeout`` is the
     only limit enforced in tempdir mode; under docker, ``max_memory_mb`` /
     ``max_cpus`` / ``max_pids`` also map to ``--memory`` / ``--cpus`` /
     ``--pids-limit`` when set.
@@ -679,13 +749,20 @@ class SandboxConfig(BaseModel):
 
     model_config = ConfigDict(populate_by_name=True, extra="forbid")
 
-    driver: Literal["tempdir", "docker"] = Field(
+    driver: Literal["tempdir", "docker", "floo"] = Field(
         default="tempdir",
-        description="Sandbox driver: 'tempdir' = in-process on host; 'docker' = one container per task.",
+        description=(
+            "Sandbox driver: 'tempdir' = in-process on host; 'docker' = one container per task; "
+            "'floo' = one Floo sandbox per task."
+        ),
     )
     docker: DockerDriverConfig = Field(
         default_factory=DockerDriverConfig,
-        description="Docker-driver overrides; ignored unless driver == 'docker'.",
+        description="Docker-driver overrides; ignored unless driver == 'docker' (env allowlist shared with 'floo').",
+    )
+    floo: FlooDriverConfig = Field(
+        default_factory=FlooDriverConfig,
+        description="Floo-driver overrides; ignored unless driver == 'floo'.",
     )
     python: PythonEnvConfig | None = Field(
         default_factory=PythonEnvConfig,
@@ -755,6 +832,15 @@ class SandboxConfig(BaseModel):
     @classmethod
     def _validate_ignore_patterns(cls, values: list[str]) -> list[str]:
         return [normalize_ignore_pattern_entry(v) for v in values]
+
+    @model_validator(mode="after")
+    def _check_floo_image(self) -> SandboxConfig:
+        if self.driver == "floo" and not self.floo.image:
+            raise ValueError(
+                "driver: floo needs sandbox.floo.image: a registry image carrying coder-eval and "
+                + "/usr/local/bin/coder_eval_entrypoint.sh (Floo pulls it; there is no local build path)."
+            )
+        return self
 
     @model_validator(mode="after")
     def validate_template_sources(self) -> SandboxConfig:
