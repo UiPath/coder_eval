@@ -14,6 +14,7 @@ from ..path_utils import replicate_subdir_name
 from ..run_record import eval_result_to_task_dict
 from ..stats import bootstrap_mean_ci, stddev, welch_t_test, wilson_interval
 from .helpers import (
+    UNGRADED_SCORE_TEXT,
     VariantSeries,
     collect_variant_series,
     describe_prompt_config,
@@ -346,7 +347,8 @@ class ExperimentReportGenerator:
             agg = result.variant_aggregates.get(vid)
             rep_count = agg.replicate_count if agg else 1
             if not all_scores:
-                lines.append(f"| {vid} | {rep_count} | N/A | N/A | N/A |")
+                ungraded = UNGRADED_SCORE_TEXT
+                lines.append(f"| {vid} | {rep_count} | {ungraded} | {ungraded} | {ungraded} |")
                 continue
             passes = sum(1 for s in all_scores if s >= _REPLICATE_PASS_THRESHOLD)
             m, lo, hi = bootstrap_mean_ci(all_scores)

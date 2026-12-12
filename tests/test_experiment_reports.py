@@ -14,7 +14,7 @@ from coder_eval.models import (
     VariantAggregate,
     VariantResult,
 )
-from coder_eval.reports import ExperimentReportGenerator, describe_prompt_config
+from coder_eval.reports import UNGRADED_SCORE_TEXT, ExperimentReportGenerator, describe_prompt_config
 from tests._fixtures.report_snapshots import assert_matches_snapshot
 
 
@@ -1722,7 +1722,7 @@ class TestUngradedRenderingInMarkdown:
     """
 
     @staticmethod
-    def _ungraded_result(replicate_count: int = 1):
+    def _ungraded_result(replicate_count: int = 1) -> ExperimentResult:
         return ExperimentResult(
             experiment_id="exec-only",
             description="an execute run, not yet graded",
@@ -1778,16 +1778,22 @@ class TestUngradedRenderingInMarkdown:
     def test_replicate_statistics_distinguish_no_scores_from_measured_zero(self):
         result = self._ungraded_result(replicate_count=2)
         result.variant_ids.append("zero")
-        summary = result.task_summaries[0]
-        summary.best_variant = "zero"
-        summary.is_tie = False
-        summary.variant_results.append(
-            VariantResult(
-                variant_id="zero",
-                task_id="t",
-                weighted_score=0.0,
-                final_status="FAILURE",
-                duration_seconds=12.0,
+        result.task_summaries.append(
+            TaskExperimentSummary(
+                task_id="t-zero",
+                variant_results=[
+                    VariantResult(
+                        variant_id="zero",
+                        task_id="t-zero",
+                        weighted_score=0.0,
+                        final_status="FAILURE",
+                        duration_seconds=12.0,
+                        replicate_count=2,
+                    )
+                ],
+                best_variant="zero",
+                is_tie=True,
+                score_spread=0.0,
                 replicate_count=2,
             )
         )
@@ -1803,13 +1809,16 @@ class TestUngradedRenderingInMarkdown:
             replicate_count=2,
         )
         result.total_duration_seconds = 24.0
-        result.per_replicate_scores = {"a": {"t": []}, "zero": {"t": [0.0, 0.0]}}
+        result.per_replicate_scores = {"a": {"t": []}, "zero": {"t-zero": [0.0, 0.0]}}
 
         md = ExperimentReportGenerator.generate_experiment_report(result)
         replicate_table = md.split("## Replicate Statistics", 1)[1]
 
-        assert "| a | 2 | N/A | N/A | N/A |" in replicate_table
+        assert f"| t | {UNGRADED_SCORE_TEXT} (" in md
+        assert "| t-zero | N/A | 0.000 (" in md
         assert "| zero | 2 | 0.000 | [0.000, 0.000] | 0/2 [0.00, 0.66] |" in replicate_table
+        ungraded_stats = " | ".join([UNGRADED_SCORE_TEXT] * 3)
+        assert f"| a | 2 | {ungraded_stats} |" in replicate_table
 
     def test_duration_and_tokens_survive_an_ungraded_row(self):
         """Only the SCORE is missing. Dropping the row whole made an all-ungraded
@@ -1824,7 +1833,7 @@ class TestUngradedRenderingInMarkdown:
         assert series.tokens == [900.0]
 
     def test_format_score_distinguishes_unmeasured_from_zero(self):
-        from coder_eval.reports import UNGRADED_SCORE_TEXT, format_score
+        from coder_eval.reports import format_score
 
         assert format_score(None) == UNGRADED_SCORE_TEXT
         assert format_score(0.0) == "0.000"
