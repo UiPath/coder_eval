@@ -89,7 +89,7 @@ into a target). An agent that does neither can reach no model under `llm_only`. 
 [Docker Isolation § The derived allowlist](DOCKER_ISOLATION.md#the-derived-allowlist).
 
 If the agent reads its key from a variable that the docker driver does not forward by
-default, override `forwarded_env_names(self) -> tuple[str, ...]` to return the NAMES of
+default, override `required_env_names(self) -> tuple[str, ...]` to return the NAMES of
 those variables (never their values). The docker driver forwards them into the container
 in addition to `env_passthrough` and `env_passthrough_extra`, and `evaluate <run_dir>`
 names them in its consent prompt. Grok Build returns its `api_key_env` here.

@@ -741,7 +741,7 @@ anything the container can read it can also send. Disclosing only `sandbox.docke
 would ask the operator to consent to a strict subset of what actually happens.
 
 It also names the agent config's own forwarding and egress. An agent's
-`forwarded_env_names()` and `egress_hosts()` read recorded fields: a Grok Build record
+`required_env_names()` and `egress_hosts()` read recorded fields: a Grok Build record
 picks both `api_key_env` and `base_url`, so without disclosure it could send any host
 secret to a host of its choosing under `llm_only`. The prompt lists each such variable as
 `--env NAME` (unless the default `env_passthrough` already carries it) and the agent's

@@ -796,9 +796,10 @@ Full detail: [Pi](PI.md).
   `--always-approve`, because headless approvals cannot be answered.
 - **`allowed_tools` / `disallowed_tools` are NOT forwarded as a tool list.** The shared
   default names Claude tools such as `Glob` and `Skill` that have no grok equivalent, so
-  `--tools` would remove real tools. Two parts are applied: a `WebSearch` the lists do not
-  is removed with `--disallowed-tools`, and `Agent` in `disallowed_tools` passes
-  `--no-subagents`. `start()` warns about the rest.
+  `--tools` would remove real tools. Two parts are applied: the web tools (`WebSearch`,
+  `WebFetch`) that the lists do not permit are removed with `--disallowed-tools` (a
+  refused `WebSearch` also passes `--disable-web-search`), and `Agent` in
+  `disallowed_tools` passes `--no-subagents`. `start()` warns about the rest.
 - **`system_prompt_file` is NOT read**, as on Pi.
 
 Full detail: [Grok Build](GROK_BUILD.md).
@@ -856,8 +857,8 @@ The hosts each harness gets by default, and the harmless `DENY` lines it produce
 `tasks/run_limits/` holds one fixture per limit: `max_turns_cap.yaml` asks for more
 sequential work than its cap allows, and `turn_timeout.yaml` runs a command that
 outlives its watchdog. Run either with `--type claude-code` / `--type codex` /
-`--type antigravity` / `--type opencode` / `--type pi` / `--type delegate` to check a
-backend against the contract above.
+`--type antigravity` / `--type opencode` / `--type pi` / `--type grok-build` /
+`--type delegate` to check a backend against the contract above.
 
 ## Related
 

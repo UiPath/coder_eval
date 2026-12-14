@@ -51,7 +51,8 @@ uv sync --extra grok-build   # documents the opt-in; installs no extra packages
 ```
 
 If the binary is missing, the task fails at `start()` with an error that names
-the install command.
+the install command. This failure and the other `start()` failures below are
+recorded as `agent_config_error` and are not retried.
 
 ### 2. Authentication
 
@@ -73,8 +74,12 @@ Coder Eval also reads keys from `.env`.
 Set `base_url` to the Foundry resource's OpenAI-compatible base and name the key
 variable. `model` is required with `base_url`: it is the model id sent on the
 wire. Any config layer can supply it: the task can set `base_url`, and a variant,
-`--model` or `-D agent.model=` can set `model`. If no layer sets it, the task
-fails at `start()`.
+`--model` or `-D agent.model=` can set `model`.
+
+A task with no `model` inherits `claude-sonnet-4-6` from `experiments/default.yaml`.
+The agent cannot send a Claude model to a Grok endpoint, so a Claude model id fails
+at `start()` with an error that tells you to set `agent.model`. Set `model` in the
+task, or pass `-D agent.model=grok-4.7` (or `--model grok-4.7`).
 
 ```yaml
 agent:
@@ -109,7 +114,7 @@ uv run coder-eval run tasks/my_task.yaml --type grok-build -D agent.model=grok-4
 agent:
   type: "grok-build"
   model: "grok-4.7"
-  permission_mode: "acceptEdits"
+  permission_mode: "bypassPermissions"
   sdk_options:
     effort: "medium"
 ```
@@ -164,7 +169,9 @@ each unenforced field that is set.
 ## Permissions
 
 Headless approvals cannot be answered, so every `permission_mode` except `plan`
-passes `--always-approve`; `plan` passes `--permission-mode plan`. The sandbox
+passes `--always-approve`; `plan` passes `--permission-mode plan`. Thus
+`acceptEdits` and `default` also approve every shell command. Use
+`bypassPermissions` (or `plan`) to state what the CLI really does. The sandbox
 driver is the isolation boundary.
 
 ## Multi-turn and simulation
@@ -222,9 +229,16 @@ session, the next turn creates it again. `grok_session_id` is recorded under
 
 ### Drift is crashed, not scored
 
-A turn whose CLI exits but which captured **no recognized events** fails, and the
-error names the unrecognized event types it saw. A stop or a max-turns cut is
-exempt.
+A turn whose CLI exits cleanly fails when:
+
+- the stream carried **no content event** (`text`, `thought`, `tool_call`,
+  `tool_call_update`, `usage`, `end`, `error`, `max_turns_reached`). The
+  housekeeping events (`available_commands`, `plan`, `auto_compact_*`) do not
+  count, because every stream opens with `available_commands`. The error names
+  the unrecognized event types it saw, and JSON lines that are not objects.
+- the stream sent `end` but no line carried token usage.
+
+A stop or a max-turns cut is exempt. The tested CLI version is 1.0.112.
 
 ## Running in Docker
 

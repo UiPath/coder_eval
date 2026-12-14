@@ -296,7 +296,14 @@ matter how much the run actually billed. So the CLI harnesses crash rather than 
 - **Vocabulary drift** — a clean exit that recognized NO event from the harness's known
   set. This has happened: OpenCode once parsed the `session.next.*` server vocabulary
   instead of the CLI's own and scored SUCCESS 1.0 with zero turns and zero tokens.
-- **Finished steps with no tokens** (OpenCode) — the same outcome one layer down. Keying
+  Only CONTENT events may count. A housekeeping event that every stream sends (grok's
+  opening `available_commands`) satisfies a "recognized anything" guard on every real
+  stream, so a CLI release that renames the content events would still score. Grok Build
+  keeps one `{event_type: handler}` table that is both the router and the counted set;
+  housekeeping events are known but not counted. Pi still counts its startup `session`
+  event (tracked in `.claude/harness-candidates.md`).
+- **Finished steps with no tokens** (OpenCode; Grok Build keys on its `end` line) — the
+  same outcome one layer down. Keying
   on "recognized nothing" alone left it reachable: a `step_finish` carrying no `tokens`
   key recognizes three events, books an all-zero `TokenUsage`, and `EventCollector` maps
   that to `token_usage=None` — a COMPLETED turn with no tokens, no cost, no warning. The
@@ -808,7 +815,11 @@ They can write the files that the criteria grade, and race a retry's second CLI.
 `smoke_task_timeout` run under the tempdir driver showed this.
 
 So Grok Build calls `_cli_harness.kill_descendants(pid)` BEFORE it signals the CLI, in
-`kill()`, `kill_sync()` and `_reap_orphaned_cli()`. It walks the `ppid` links of a process
+`kill()`, `kill_sync()` and `_reap_orphaned_cli()`. `kill()` runs it in a thread, because
+without `/proc` it runs `ps`, which must not block the event loop that other tasks share;
+`_reap_orphaned_cli()` stays synchronous for the cancellation reason below. A process
+table that cannot be read (no `/proc`, `ps` missing or failed) logs one warning per
+process, because an empty table silently turns the reaping off. It walks the `ppid` links of a process
 table (`/proc` on Linux, `ps -A -o pid=,ppid=,pgid=` elsewhere; no new dependency, and the
 slim docker image has `/proc` but no `procps`), SIGSTOPs each new descendant in rounds until
 no new one appears, then SIGKILLs every group they are in and every pid. The freeze stops a
@@ -1025,6 +1036,14 @@ prompt that starts with `-` reads as a flag. The prompt goes to a 0600 file in
 **Sessions.** The first `communicate()` passes `-s <uuid>` (create), later ones `-r <uuid>`
 (resume). `-s` on an id that exists fails, and `-r` on one that does not exist fails, so a
 crashed first turn is detected by whether `$GROK_HOME/sessions/` holds the id.
+
+**A Claude model is rejected at `start()`.** `experiments/default.yaml` sets
+`model: claude-sonnet-4-6` at the default layer, and the merge keeps it when a higher
+layer changes only `type`. A grok-build row with no model of its own would then send a
+Claude id to a Grok endpoint and price Grok tokens at Claude rates. The check is in
+`start()`, not in a config validator: the merge validates the layer-1-4 result BEFORE the
+layer-5 `-D agent.model=` applies, so a validator would reject the documented fix. The
+error is `AgentConfigError`, so it is not retried.
 
 **Max turns.** `--max-turns N` is the only cap. The CLI ends with `max_turns_reached`, an
 `end` with `stopReason: max_turn_requests`, and exit code 1, which is not a crash. A
