@@ -530,6 +530,8 @@ sandbox:
     env_passthrough: ["MY_CUSTOM_TOKEN", "ANTHROPIC_API_KEY"]
 ```
 
+`env_passthrough` replaces the default list, but not the variables that the agent itself declares. Those are always forwarded in addition to `env_passthrough` and `env_passthrough_extra`. For `grok-build` this is the variable that `agent.api_key_env` names (default `XAI_API_KEY`).
+
 ### `HOME` is forwarded by default
 
 The default `env_passthrough` includes `HOME` so the in-container `~/.claude` lookup resolves at the same path as on the host (the mount lands at `$HOME/.claude` symmetrically). Practical contract:

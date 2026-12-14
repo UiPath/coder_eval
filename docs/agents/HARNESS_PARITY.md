@@ -398,7 +398,7 @@ clamps to `0.0` exactly as before.
 model finished emitting the `tool_use` block". Codex's stream does not carry
 that per tool; deriving it from the flush time would be a guess. Note also that
 `CommandTelemetry.timestamp` is the tool's own start on codex, antigravity,
-opencode and pi, and the generation-completed moment on claude-code. Nothing
+opencode, pi and grok-build, and the generation-completed moment on claude-code. Nothing
 orders on it — `TurnRecord.commands` is sorted by `sequence_number` — but the
 field's own docstring still describes only the claude-code reading.
 

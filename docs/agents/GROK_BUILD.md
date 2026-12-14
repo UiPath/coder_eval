@@ -72,7 +72,9 @@ Coder Eval also reads keys from `.env`.
 
 Set `base_url` to the Foundry resource's OpenAI-compatible base and name the key
 variable. `model` is required with `base_url`: it is the model id sent on the
-wire.
+wire. Any config layer can supply it: the task can set `base_url`, and a variant,
+`--model` or `-D agent.model=` can set `model`. If no layer sets it, the task
+fails at `start()`.
 
 ```yaml
 agent:
@@ -196,9 +198,14 @@ session, the next turn creates it again. `grok_session_id` is recorded under
   `token_usage`.
 - **Cost.** On Azure Foundry the stream carries no cost, so the rate card prices
   the turn (`grok-4.7`: $2.00 input, $0.50 cached input, $6.00 output per 1M
-  tokens). The rate card is keyed by `agent.model`, so a Foundry deployment with
-  another name (for example `my-grok`) is not priced: set `model` to `grok-4.7`. The rate card has no long-context tier, so a prompt above 200k input
-  tokens is under-priced. When the stream does report `total_cost_usd`, that
+  tokens). The rate card is keyed by `agent.model`, which is also the deployment
+  name sent on the wire. A deployment with another name (for example `my-grok`)
+  is therefore not priced: its cost shows as 0 and `run_limits.max_usd` cannot
+  fire. The agent logs a warning at start when this occurs. To get a cost, name
+  the deployment after a priced model id (for example `grok-4.7`), or register a
+  rate for your deployment name with `register_pricing()` (see
+  [Extending Coder Eval](../EXTENDING.md)). The rate card has no long-context
+  tier, so a prompt above 200k input tokens is under-priced. When the stream does report `total_cost_usd`, that
   value is used.
 - **Tools.** Names and argument keys are normalized to the canonical vocabulary:
   `run_terminal_command` → `Bash`, `read_file` → `Read` (`target_file` →
@@ -253,6 +260,16 @@ exist on the host, or the in-container `start()` fails and names it.
 - **A hooks warning in Docker.** In a container whose workspace belongs to another
   uid, the CLI logs `Hooks loaded with 1 error` (git `safe.directory`). Project
   hooks are then skipped. The run is not affected.
+- **The shared Docker image downloads the binary from x.ai.** `docker/Dockerfile`
+  fetches the pinned `grok` binary from `x.ai/cli`, not from a package registry,
+  and checks its SHA-256. If x.ai removes or replaces that version, or is down,
+  the image build fails for every agent, not only for `grok-build`.
+- **A process the agent starts in the background can outlive a clean turn.**
+  grok runs each shell command in its own session. On a timeout, a stop or a
+  kill, coder_eval kills the CLI's whole process tree, tool shells included. But
+  when the CLI exits by itself, a process that a tool shell left running (for
+  example `server &`) is no longer connected to the CLI and is not found. Under
+  `driver: docker` the container removes it.
 - **Project rules are loaded.** An `AGENTS.md` or `CLAUDE.md` at the sandbox's git
   root is read, as Claude Code reads a sandbox `CLAUDE.md`.
 
