@@ -31,6 +31,7 @@ import yaml
 from coder_eval.harbor.agent_paths import AGENT_TASK_YAML_PATH
 from coder_eval.harbor.portability import PortabilityIssue, audit_criteria
 from coder_eval.isolation.docker_runner import _validate_extra_mount
+from coder_eval.isolation.egress import forwarded_env_names
 from coder_eval.models import CONTAINER_WORK_DIR, TaskDefinition, TemplateDirSource
 from coder_eval.orchestration.task_loader import load_task
 from coder_eval.path_utils import REFERENCE_COPY_IGNORE, ignore_patterns_and_symlinks
@@ -656,9 +657,7 @@ def _env_passthrough_names(task: TaskDefinition) -> list[str]:
     from that one. Minus :data:`_HARBOR_ENV_PASSTHROUGH_EXCLUDE`, entries whose coder-eval-driver
     behavior does not carry over to a Harbor-built container.
     """
-    docker_cfg = task.sandbox.docker
-    names = set(docker_cfg.env_passthrough) | set(docker_cfg.env_passthrough_extra)
-    return sorted(names - _HARBOR_ENV_PASSTHROUGH_EXCLUDE)
+    return sorted(forwarded_env_names(task) - _HARBOR_ENV_PASSTHROUGH_EXCLUDE)
 
 
 def _env_template_dict(names: list[str]) -> dict[str, str]:

@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import dataclasses
+import re
 from collections.abc import Mapping
 from typing import Annotated, Any, ClassVar, Literal, Self, TypedDict, get_args
+from urllib.parse import urlsplit
 
 from claude_agent_sdk import ClaudeAgentOptions
 from pydantic import (
@@ -278,6 +280,13 @@ class BaseAgentConfig(BaseModel):
         """
         return ()
 
+    def forwarded_env_names(self) -> tuple[str, ...]:
+        """Names of host env vars this agent needs inside a docker container, added to ``env_passthrough``.
+
+        Pure. Override on a plugin agent's config class.
+        """
+        return ()
+
     @model_validator(mode="after")
     def check_context_window_supported(self) -> Self:
         """Reject a ``context_window`` the resolved agent type cannot apply.
@@ -418,6 +427,8 @@ _EFFORT_ONLY_SDK_OPTION_FIELDS: frozenset[str] = frozenset({"effort"})
 # openai_codex.api.ReasoningEffort at the pinned SDK, listed here because base installs load this
 # module without the SDK. A model may accept fewer tiers than Codex knows.
 _CODEX_EFFORT_TIERS: frozenset[str] = frozenset({"none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"})
+# The canonical --reasoning-effort set of grok 1.0.112. A model may accept fewer tiers.
+_GROK_EFFORT_TIERS: frozenset[str] = frozenset({"none", "minimal", "low", "medium", "high", "xhigh", "max"})
 
 
 def _validate_effort_only_sdk_options(
@@ -684,6 +695,105 @@ class PiAgentConfig(BaseAgentConfig):
         return (_PI_PROVIDER_HOSTS.get(provider if model_id else "", "openrouter.ai:443"),)
 
 
+_ENV_VAR_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+class GrokBuildAgentConfig(BaseAgentConfig):
+    """Grok Build agent configuration (xAI's ``grok`` CLI, driven headless over ``streaming-json``).
+
+    ``base_url`` points the CLI at an OpenAI-compatible endpoint such as Azure Foundry; unset
+    keeps grok's built-in xAI endpoint. ``api_key_env`` is the NAME of the variable that holds
+    the key: only the name is written into the CLI's generated config, and under
+    ``driver: docker`` that variable is forwarded into the container. ``system_prompt`` and
+    ``plugins`` skills are enforced; of the tool lists only the web tools and ``Agent`` are.
+    See ``docs/agents/GROK_BUILD.md``.
+
+    Rationale: .claude/notes/agents.md § Grok Build
+    """
+
+    type: Literal[AgentKind.GROK_BUILD]  # type: ignore[assignment]
+
+    base_url: str | None = Field(
+        default=None,
+        description=(
+            "OpenAI-compatible base URL the CLI sends chat completions to, e.g. "
+            "'https://<resource>.openai.azure.com/openai/v1' for Azure Foundry. The CLI appends "
+            "'/chat/completions' itself. None keeps grok's built-in xAI endpoint. Requires 'model'."
+        ),
+    )
+    api_key_env: str = Field(
+        default="XAI_API_KEY",
+        description=(
+            "Name of the environment variable that holds the API key (sent as a Bearer token). "
+            "Only the name reaches the CLI's config; under driver: docker the variable is forwarded "
+            "into the container."
+        ),
+    )
+    sdk_options: dict[str, Any] = Field(
+        default_factory=dict,
+        description=(
+            "Options coder_eval forwards to the grok CLI. Allowed keys: "
+            f"{sorted(_EFFORT_ONLY_SDK_OPTION_FIELDS)}. 'effort' is passed as --reasoning-effort; one "
+            f"of {sorted(_GROK_EFFORT_TIERS)}, of which a model may accept fewer (Azure Foundry's "
+            "grok-4.7 accepts minimal to xhigh). Unset sends no effort and the model's default applies."
+        ),
+    )
+
+    # Written as the model's context_window, which drives grok's auto-compaction.
+    _context_window_range: ClassVar[tuple[int, int | None] | None] = (32_768, None)
+
+    @field_validator("sdk_options")
+    @classmethod
+    def _validate_sdk_options(cls, v: dict[str, Any]) -> dict[str, Any]:
+        return _validate_effort_only_sdk_options(v, options="Grok Build options", tiers=_GROK_EFFORT_TIERS)
+
+    @field_validator("base_url")
+    @classmethod
+    def _validate_base_url(cls, v: str | None) -> str | None:
+        if v is None:
+            return v
+        parts = urlsplit(v)
+        if parts.scheme not in ("http", "https") or not parts.hostname:
+            raise ValueError("base_url must be an http(s) URL with a host")
+        if parts.query or parts.fragment:
+            raise ValueError("base_url must not carry a query string or fragment: the grok CLI appends a path")
+        v = v.rstrip("/")
+        if v.endswith("/chat/completions"):
+            raise ValueError(
+                "base_url must not end in /chat/completions: the grok CLI appends that path itself "
+                + "(use e.g. https://<resource>.openai.azure.com/openai/v1)"
+            )
+        return v
+
+    @field_validator("api_key_env")
+    @classmethod
+    def _validate_api_key_env(cls, v: str) -> str:
+        if not _ENV_VAR_NAME.match(v):
+            raise ValueError(f"api_key_env must be an environment variable name, got {v!r}")
+        return v
+
+    @model_validator(mode="after")
+    def check_base_url_has_model(self) -> Self:
+        """A custom endpoint needs ``model``: it is the wire id of the generated model entry."""
+        if self.base_url is not None and not self.model:
+            raise ValueError("base_url is set but model is not: set model to the endpoint's model id")
+        return self
+
+    def egress_hosts(self, env: Mapping[str, str]) -> tuple[str, ...]:
+        """The ``base_url`` host when set, else ``api.x.ai``.
+
+        Raises:
+            ValueError: ``base_url`` names a host or port that cannot be allowlisted.
+        """
+        if self.base_url is None:
+            return ("api.x.ai:443",)
+        target = url_egress_target("agent.base_url", self.base_url)
+        return (target,) if target is not None else ()
+
+    def forwarded_env_names(self) -> tuple[str, ...]:
+        return (self.api_key_env,)
+
+
 class DelegateAgentConfig(BaseAgentConfig):
     """Delegate agent configuration (UiPath Autopilot's Delegate agent).
 
@@ -773,6 +883,7 @@ type AgentConfig = Annotated[
     | AntigravityAgentConfig
     | OpenCodeAgentConfig
     | PiAgentConfig
+    | GrokBuildAgentConfig
     | DelegateAgentConfig
     | NoneAgentConfig,
     Field(discriminator="type"),

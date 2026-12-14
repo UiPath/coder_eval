@@ -64,9 +64,14 @@ def rewrite_loopback_for_container(url: str) -> str | None:
 
 
 def forwarded_env_names(task: TaskDefinition) -> set[str]:
-    """Names of the host variables the container receives: ``env_passthrough`` plus ``env_passthrough_extra``."""
+    """Names of the host variables the container receives.
+
+    ``env_passthrough`` plus ``env_passthrough_extra`` plus the agent config's own
+    ``forwarded_env_names()`` (e.g. Grok Build's ``api_key_env``).
+    """
     docker = task.sandbox.docker
-    return set(docker.env_passthrough) | set(docker.env_passthrough_extra)
+    agent_names = task.agent.forwarded_env_names() if task.agent is not None else ()
+    return set(docker.env_passthrough) | set(docker.env_passthrough_extra) | set(agent_names)
 
 
 _LITELLM_BASE_KWARGS = ("api_base", "base_url")

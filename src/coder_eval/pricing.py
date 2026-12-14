@@ -164,6 +164,9 @@ _PRICING: dict[str, ModelPricing] = {
     "moonshotai.kimi-k3": ModelPricing(3.0, 15.0, 3.75, 0.30),
     "zai.glm-5.3": ModelPricing(1.68, 5.28, 2.10, 0.312),
     "xai.grok-4.7": ModelPricing(2.0, 6.0, 2.0, 0.50),
+    # Azure Foundry Global Standard, the bare id the Grok Build stream reports. Kept apart from the
+    # Bedrock row above on purpose: two vendors' prices that match today. The >200k-input tier is not modelled.
+    "grok-4.7": ModelPricing(2.0, 6.0, 2.0, 0.50),
     # TypeSafe System One bills input only: it emits probabilities, not tokens.
     "jev-latest": ModelPricing(0.042, 0.0, 0.042, 0.0),
     "jev-1.13.0": ModelPricing(0.042, 0.0, 0.042, 0.0),

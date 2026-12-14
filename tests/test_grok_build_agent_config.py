@@ -1,0 +1,120 @@
+"""GrokBuildAgentConfig validation, egress hosts and the docker env-forwarding hook."""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+from pydantic import ValidationError
+
+from coder_eval.isolation.egress import forwarded_env_names
+from coder_eval.models import ClaudeCodeAgentConfig, DockerDriverConfig, GrokBuildAgentConfig
+
+
+FOUNDRY_URL = "https://example-resource.openai.azure.com/openai/v1"
+
+
+def _foundry(**overrides: Any) -> GrokBuildAgentConfig:
+    fields: dict[str, Any] = {
+        "type": "grok-build",
+        "model": "grok-4.7",
+        "base_url": FOUNDRY_URL,
+        "api_key_env": "AZURE_FOUNDRY_KEY",
+        "sdk_options": {"effort": "high"},
+    }
+    fields.update(overrides)
+    return GrokBuildAgentConfig(**fields)
+
+
+def _stub_task(agent: Any, *, extra: list[str] | None = None) -> Any:
+    docker = DockerDriverConfig(env_passthrough_extra=extra or [])
+    return SimpleNamespace(sandbox=SimpleNamespace(docker=docker), agent=agent)
+
+
+def test_defaults() -> None:
+    cfg = GrokBuildAgentConfig(type="grok-build")
+    assert cfg.api_key_env == "XAI_API_KEY"
+    assert cfg.base_url is None
+    assert cfg.sdk_options == {}
+
+
+def test_foundry_shape_round_trips() -> None:
+    cfg = _foundry()
+    again = GrokBuildAgentConfig.model_validate(cfg.model_dump())
+    assert again == cfg
+    assert again.base_url == FOUNDRY_URL
+
+
+def test_trailing_slash_is_stripped() -> None:
+    assert _foundry(base_url=FOUNDRY_URL + "/").base_url == FOUNDRY_URL
+
+
+@pytest.mark.parametrize(
+    ("overrides", "fragment"),
+    [
+        ({"model": None}, "model"),
+        ({"base_url": "ftp://x"}, "http(s)"),
+        ({"base_url": "https://"}, "http(s)"),
+        ({"base_url": FOUNDRY_URL + "/chat/completions"}, "/chat/completions"),
+        ({"base_url": FOUNDRY_URL + "?api-version=1"}, "query string"),
+        ({"api_key_env": "bad-name"}, "api_key_env"),
+        ({"sdk_options": {"effort": "turbo"}}, "effort"),
+        ({"sdk_options": {"foo": 1}}, "foo"),
+        ({"context_window": 1000}, "context_window"),
+        ({"unknown_field": True}, "unknown_field"),
+    ],
+)
+def test_invalid_configs_are_rejected(overrides: dict[str, Any], fragment: str) -> None:
+    with pytest.raises(ValidationError, match=fragment.replace("(", r"\(").replace(")", r"\)")):
+        _foundry(**overrides)
+
+
+def test_max_effort_passes_validation() -> None:
+    assert _foundry(sdk_options={"effort": "max"}).sdk_options == {"effort": "max"}
+
+
+def test_context_window_in_range() -> None:
+    assert _foundry(context_window=262_144).context_window == 262_144
+
+
+def test_egress_hosts_foundry() -> None:
+    assert _foundry().egress_hosts({}) == ("example-resource.openai.azure.com:443",)
+
+
+def test_egress_hosts_default_xai() -> None:
+    assert GrokBuildAgentConfig(type="grok-build").egress_hosts({}) == ("api.x.ai:443",)
+
+
+def test_egress_hosts_loopback_is_empty() -> None:
+    assert _foundry(base_url="http://127.0.0.1:4000/v1").egress_hosts({}) == ()
+
+
+def test_forwarded_env_names_hook() -> None:
+    assert _foundry().forwarded_env_names() == ("AZURE_FOUNDRY_KEY",)
+    assert GrokBuildAgentConfig(type="grok-build").forwarded_env_names() == ("XAI_API_KEY",)
+
+
+def test_type_less_config_forwards_nothing() -> None:
+    from coder_eval.models import BaseAgentConfig
+
+    assert BaseAgentConfig().forwarded_env_names() == ()
+
+
+def test_task_forwarding_includes_api_key_env() -> None:
+    task = _stub_task(_foundry(), extra=["EXTRA_VAR"])
+    names = forwarded_env_names(task)
+    assert "AZURE_FOUNDRY_KEY" in names
+    assert "EXTRA_VAR" in names
+    assert set(task.sandbox.docker.env_passthrough) <= names
+
+
+def test_task_forwarding_unchanged_for_other_kinds() -> None:
+    task = _stub_task(ClaudeCodeAgentConfig(type="claude-code"), extra=["EXTRA_VAR"])
+    docker = task.sandbox.docker
+    assert forwarded_env_names(task) == set(docker.env_passthrough) | {"EXTRA_VAR"}
+
+
+def test_task_forwarding_without_agent() -> None:
+    task = _stub_task(None)
+    assert forwarded_env_names(task) == set(task.sandbox.docker.env_passthrough)

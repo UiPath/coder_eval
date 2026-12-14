@@ -86,6 +86,7 @@ export const PRICING: Record<string, Pricing> = {
     "gpt-6.1-terra": { inputPerMTok: 1.0, outputPerMTok: 5.0, cacheWritePerMTok: 1.25, cacheReadPerMTok: 0.05 },
     "gpt-6.2-astra": { inputPerMTok: 8.0, outputPerMTok: 40.0, cacheWritePerMTok: 10.0, cacheReadPerMTok: 0.4 },
     "gpt-6.2-sol": { inputPerMTok: 2.0, outputPerMTok: 10.0, cacheWritePerMTok: 2.5, cacheReadPerMTok: 0.1 },
+    "grok-4.7": { inputPerMTok: 2.0, outputPerMTok: 6.0, cacheWritePerMTok: 2.0, cacheReadPerMTok: 0.5 },
     "jev-1.13.0": { inputPerMTok: 0.042, outputPerMTok: 0.0, cacheWritePerMTok: 0.042, cacheReadPerMTok: 0.0 },
     "jev-latest": { inputPerMTok: 0.042, outputPerMTok: 0.0, cacheWritePerMTok: 0.042, cacheReadPerMTok: 0.0 },
     "kimi-k2-7-code": { inputPerMTok: 0.95, outputPerMTok: 4.0, cacheWritePerMTok: 0.0, cacheReadPerMTok: 0.19 },
