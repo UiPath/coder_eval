@@ -5460,3 +5460,45 @@ class TestCE071PatchedBinaryVerifiersDoNotSkip:
 
     def test_honours_noqa(self, tmp_path: Path) -> None:
         assert not self._run(tmp_path, "pytest.skip('optional')  # noqa: CE071")
+
+
+class TestCE072DollarAnchorNeedsFullmatch:
+    """CE072 — a `$`-anchored pattern applied with `.match(` accepts a trailing newline."""
+
+    @staticmethod
+    def _ids(source: str) -> list[str]:
+        import ast
+
+        from tests.lint.rules.ce072_dollar_anchor_needs_fullmatch import DollarAnchorNeedsFullmatch
+
+        return [v.rule_id for v in DollarAnchorNeedsFullmatch("/repo/src/coder_eval/x.py").check(ast.parse(source))]
+
+    @pytest.mark.parametrize(
+        "source",
+        [
+            'import re\nNAME = re.compile(r"^[A-Z_]+$")\ndef ok(v): return NAME.match(v)',
+            'import re\ndef ok(v):\n    pat = re.compile(r"[a-z]+$")\n    return pat.match(v)',
+            'import re\ndef ok(v): return re.match(r"^[a-z]+$", v)',
+        ],
+    )
+    def test_match_on_a_dollar_anchored_pattern_violates(self, source: str) -> None:
+        assert self._ids(source) == ["CE072"]
+
+    @pytest.mark.parametrize(
+        "source",
+        [
+            'import re\nNAME = re.compile(r"[A-Z_]+")\ndef ok(v): return NAME.match(v)',
+            'import re\nNAME = re.compile(r"^[A-Z_]+$")\ndef ok(v): return NAME.fullmatch(v)',
+            'import re\nNAME = re.compile(r"price \\$")\ndef ok(v): return NAME.match(v)',
+            'import re\nNAME = re.compile(r"^[A-Z_]+\\Z")\ndef ok(v): return NAME.match(v)',
+            'import re\nNAME = re.compile(r"x$")\ndef ok(v): return NAME.search(v)',
+        ],
+    )
+    def test_safe_forms_pass(self, source: str) -> None:
+        assert self._ids(source) == []
+
+    def test_the_original_defect_is_caught_and_its_fix_holds(self) -> None:
+        import re
+
+        assert re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$").match("XAI_API_KEY\n")
+        assert not re.compile(r"[A-Za-z_][A-Za-z0-9_]*").fullmatch("XAI_API_KEY\n")

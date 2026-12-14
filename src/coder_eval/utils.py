@@ -246,7 +246,7 @@ def looks_like_version(value: object) -> TypeGuard[str]:
     ``{"Result": "Success"}``) or an auto-update/sync line instead of a bare
     version, and a raw ``stdout.strip()`` would otherwise record that verbatim.
     """
-    return isinstance(value, str) and bool(_VERSION_TOKEN.match(value.strip()))
+    return isinstance(value, str) and bool(_VERSION_TOKEN.fullmatch(value.strip()))
 
 
 def _uip_version(search_path: str | None = None) -> str:

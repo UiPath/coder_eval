@@ -322,6 +322,7 @@ external = [
     "CE066",
     "CE068",
     "CE071",
+    "CE072",
 ]  # custom architectural lint rules (tests/lint/)
 
 [tool.ruff.lint.pylint]

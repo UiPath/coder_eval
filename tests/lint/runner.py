@@ -41,6 +41,7 @@ from tests.lint.rules.ce061_window_via_close_window import WindowViaCloseWindow
 from tests.lint.rules.ce063_no_busy_ms_in_agents import NoBusyMsInAgents
 from tests.lint.rules.ce064_turn_bracket_on_the_clock import TurnBracketOnTheClock
 from tests.lint.rules.ce066_no_report_imports_in_core import NoReportImportsInCore
+from tests.lint.rules.ce072_dollar_anchor_needs_fullmatch import DollarAnchorNeedsFullmatch
 from tests.lint.rules.no_agent_timing_access import NoAgentTimingAccess
 from tests.lint.rules.no_blocking_io_in_async import NoBlockingIoInAsync
 from tests.lint.rules.no_cli_imports_in_core import NoCliImportsInCore
@@ -60,7 +61,8 @@ from tests.lint.violation import Violation
 # CE062 and CE023 are RETIRED ids and must stay unused — the ids above jump 061 to
 # 063. An id is a permanent documentation anchor: a suppression comment carrying one
 # in an older branch or commit message must never start meaning something new.
-# Claim 069 next; 065 is taken without being in ALL_RULES. To see the whole space:
+# Claim 073 next: 069 and 070 are claimed on an unmerged branch, and 065 is taken
+# without being in ALL_RULES. To see the whole space:
 # `grep -E '^class Test(CE[0-9]{3})' tests/test_custom_lint.py`.
 # Rationale: .claude/notes/lint-rules.md § The CE id space
 type RuleClass = type[BaseRule]
@@ -111,6 +113,7 @@ ALL_RULES: list[RuleClass] = [
     NoBusyMsInAgents,
     TurnBracketOnTheClock,
     NoReportImportsInCore,
+    DollarAnchorNeedsFullmatch,
 ]
 
 # Anti-shadow invariant (mirrors AgentRegistry / register_pricing): every CE rule
