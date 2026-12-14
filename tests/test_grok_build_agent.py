@@ -5,7 +5,9 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import signal
 import stat
+import time
 import tomllib
 from pathlib import Path
 from typing import Any
@@ -13,10 +15,11 @@ from typing import Any
 import pytest
 import tomli_w
 
+from coder_eval.agents import grok_build_agent
 from coder_eval.agents.grok_build_agent import GrokBuildAgent
 from coder_eval.errors import AgentCrashError, TurnTimeoutError
 from coder_eval.models import AgentKind, GrokBuildAgentConfig, TaskDefinition
-from coder_eval.streaming.events import AgentEndStatus
+from coder_eval.streaming.events import AgentEndEvent, AgentEndStatus, StreamEvent
 from tests._fixtures.golden_streams.grok_build_fixtures import (
     HAPPY_STREAM,
     KEY_ENV,
@@ -37,7 +40,7 @@ SENTINEL_KEY = "sk-sentinel-value-0123456789"
 @pytest.fixture
 def patch_exec(monkeypatch: pytest.MonkeyPatch):
     """Patch subprocess spawn; return a dict capturing the turn argv and kwargs."""
-    captured: dict[str, Any] = {}
+    captured: dict[str, Any] = {"killpg": [], "descendants": []}
 
     def _install(proc: FakeProcess, version_proc: FakeProcess | None = None) -> dict[str, Any]:
         async def fake_exec(*argv: str, **kwargs: Any) -> FakeProcess:
@@ -49,7 +52,8 @@ def patch_exec(monkeypatch: pytest.MonkeyPatch):
 
         monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_exec)
         monkeypatch.setattr("shutil.which", lambda _name: "/usr/local/bin/grok")
-        monkeypatch.setattr(os, "killpg", lambda _pgid, _sig: None, raising=False)
+        monkeypatch.setattr(os, "killpg", lambda pgid, sig: captured["killpg"].append((pgid, sig)), raising=False)
+        monkeypatch.setattr(grok_build_agent, "kill_descendants", captured["descendants"].append)
         monkeypatch.setenv(KEY_ENV, SENTINEL_KEY)
         return captured
 
@@ -232,6 +236,26 @@ class TestStart:
             await make_agent().start(str(tmp_path))
         assert SENTINEL_KEY not in str(info.value)
 
+    @pytest.mark.parametrize("field", ["base_url", "context_window"])
+    async def test_a_resolved_config_without_model_fails_at_start(self, tmp_path, patch_exec, field) -> None:
+        patch_exec(FakeProcess([]))
+        overrides: dict[str, Any] = {"model": None}
+        if field == "context_window":
+            overrides |= {"base_url": None, "context_window": 262_144}
+        with pytest.raises(RuntimeError, match=f"{field} set but model is not"):
+            await make_agent(**overrides).start(str(tmp_path))
+
+    async def test_an_unpriced_model_warns_once_at_start(self, tmp_path, patch_exec, caplog) -> None:
+        agent, _ = await _started(tmp_path, FakeProcess([]), patch_exec, model="my-grok-deployment")
+        warnings = [r for r in caplog.records if "no rate-card entry" in r.getMessage()]
+        assert len(warnings) == 1 and "my-grok-deployment" in warnings[0].getMessage()
+        await agent.stop()
+
+    async def test_a_priced_model_does_not_warn(self, tmp_path, patch_exec, caplog) -> None:
+        agent, _ = await _started(tmp_path, FakeProcess([]), patch_exec)
+        assert not [r for r in caplog.records if "no rate-card entry" in r.getMessage()]
+        await agent.stop()
+
     async def test_environment_info(self, tmp_path, patch_exec) -> None:
         agent, _ = await _started(tmp_path, FakeProcess([]), patch_exec)
         info = agent.get_environment_info()
@@ -336,6 +360,173 @@ class TestCommunicate:
     async def test_communicate_before_start(self) -> None:
         with pytest.raises(RuntimeError, match="start"):
             await make_agent().communicate("go")
+
+
+class _StubbornProcess(RunningProcess):
+    """Ignores SIGTERM; only SIGKILL ends it."""
+
+    def terminate(self) -> None:
+        self.terminated = True
+
+
+class _StdoutHeldOpen(RunningProcess):
+    """The CLI exits after its lines, but a child keeps the stdout pipe open."""
+
+    async def wait(self) -> int:
+        while self._lines:
+            await asyncio.sleep(0.01)
+        self.returncode = self._final_returncode
+        return self.returncode
+
+
+class _EofButAlive(FakeProcess):
+    """Closes stdout, then never exits on its own."""
+
+    def __init__(self, lines: list[str]) -> None:
+        super().__init__(lines)
+        self._exited = asyncio.Event()
+
+    async def readline(self) -> bytes:
+        return self._lines.pop(0) if self._lines else b""
+
+    async def wait(self) -> int:
+        await self._exited.wait()
+        self.returncode = 0
+        return 0
+
+    def terminate(self) -> None:
+        self.terminated = True
+        self._exited.set()
+
+    def kill(self) -> None:
+        self.killed = True
+        self._exited.set()
+
+
+class _Events:
+    def __init__(self) -> None:
+        self.events: list[StreamEvent] = []
+
+    def on_event(self, event: StreamEvent) -> None:
+        self.events.append(event)
+
+
+def _assert_crashed_end(agent: GrokBuildAgent, recorder: _Events, reason: str) -> None:
+    assert agent.pending_turn is not None and agent.pending_turn.crashed is True
+    assert reason in (agent.pending_turn.crash_reason or "")
+    [end] = [e for e in recorder.events if isinstance(e, AgentEndEvent)]
+    assert end.status is AgentEndStatus.CRASHED
+
+
+@pytest.mark.skipif(os.name != "posix", reason="process-tree teardown is POSIX-only by design")
+class TestProcessTreeTeardown:
+    async def test_timeout_reaps_tool_shells_and_sweeps_the_group(self, tmp_path, patch_exec) -> None:
+        proc = RunningProcess([text_line("working")])
+        agent, captured = await _started(tmp_path, proc, patch_exec)
+        with pytest.raises(TurnTimeoutError):
+            await agent.communicate("go", timeout=0.2)
+        assert captured["descendants"] == [proc.pid]
+        assert (proc.pid, signal.SIGKILL) in captured["killpg"]
+        assert agent._spawned_pgids == []
+        await agent.stop()
+
+    async def test_should_stop_reaps_tool_shells_and_sweeps_the_group(self, tmp_path, patch_exec) -> None:
+        proc = RunningProcess([text_line("working")])
+        agent, captured = await _started(tmp_path, proc, patch_exec)
+        await agent.communicate("go", should_stop=lambda: True)
+        assert captured["descendants"] == [proc.pid]
+        assert (proc.pid, signal.SIGKILL) in captured["killpg"]
+        await agent.stop()
+
+    async def test_sigterm_ignored_escalates_to_sigkill(self, tmp_path, patch_exec, monkeypatch) -> None:
+        monkeypatch.setattr(grok_build_agent, "TERM_GRACE_SECONDS", 0.05)
+        proc = _StubbornProcess([text_line("working")])
+        agent, _ = await _started(tmp_path, proc, patch_exec)
+        with pytest.raises(TurnTimeoutError):
+            await agent.communicate("go", timeout=0.2)
+        assert proc.terminated and proc.killed
+        await agent.stop()
+
+    async def test_kill_sync_signals_pid_tree_and_group(self, tmp_path, patch_exec, monkeypatch) -> None:
+        killed: list[tuple[int, int]] = []
+        monkeypatch.setattr(os, "kill", lambda pid, sig: killed.append((pid, sig)))
+        proc = RunningProcess([])
+        agent, captured = await _started(tmp_path, proc, patch_exec)
+        agent._process = proc  # type: ignore[assignment]
+        agent._spawned_pgids = [proc.pid]
+
+        agent.kill_sync()
+
+        assert captured["descendants"] == [proc.pid]
+        assert (proc.pid, signal.SIGKILL) in killed
+        assert (proc.pid, signal.SIGKILL) in captured["killpg"]
+        assert agent._spawned_pgids == []
+
+    async def test_a_clean_exit_sweeps_and_forgets_its_group(self, tmp_path, patch_exec) -> None:
+        proc = FakeProcess(HAPPY_STREAM)
+        agent, captured = await _started(tmp_path, proc, patch_exec)
+        await agent.communicate("go")
+        assert captured["killpg"] == [(proc.pid, signal.SIGKILL)]
+        assert captured["descendants"] == []
+        assert agent._spawned_pgids == []
+        await agent.stop()
+        assert captured["killpg"] == [(proc.pid, signal.SIGKILL)]
+
+
+class TestCrashBranches:
+    async def test_post_exit_drain_is_bounded(self, tmp_path, patch_exec, monkeypatch) -> None:
+        monkeypatch.setattr(grok_build_agent, "DRAIN_SECONDS", 0.1)
+        proc = _StdoutHeldOpen([text_line("done"), usage_line(5, 1), end_line("end_turn")])
+        agent, captured = await _started(tmp_path, proc, patch_exec)
+        started = time.monotonic()
+        record = await agent.communicate("go", timeout=10)
+        assert time.monotonic() - started < 2.0
+        assert record.crashed is False
+        if os.name == "posix":
+            assert (proc.pid, signal.SIGKILL) in captured["killpg"]
+        await agent.stop()
+
+    async def test_eof_without_exit_crashes(self, tmp_path, patch_exec, monkeypatch) -> None:
+        monkeypatch.setattr(grok_build_agent, "TERM_GRACE_SECONDS", 0.05)
+        proc = _EofButAlive([text_line("partial")])
+        agent, _ = await _started(tmp_path, proc, patch_exec)
+        events = _Events()
+        with pytest.raises(AgentCrashError, match="closed its event stream but did not exit"):
+            await agent.communicate("go", stream_callback=events)
+        assert proc.terminated
+        _assert_crashed_end(agent, events, "did not exit")
+        await agent.stop()
+
+    async def test_spawn_failure_crashes_with_a_partial_record(self, tmp_path, patch_exec, monkeypatch) -> None:
+        agent, _ = await _started(tmp_path, FakeProcess([]), patch_exec)
+
+        async def failing_exec(*_argv: str, **_kwargs: Any) -> FakeProcess:
+            raise OSError("exec format error")
+
+        monkeypatch.setattr(asyncio, "create_subprocess_exec", failing_exec)
+        events = _Events()
+        with pytest.raises(AgentCrashError, match="Grok Build turn failed: exec format error"):
+            await agent.communicate("go", stream_callback=events)
+        _assert_crashed_end(agent, events, "exec format error")
+        await agent.stop()
+
+    async def test_external_cancel_reaps_and_parks_a_partial(self, tmp_path, patch_exec) -> None:
+        proc = RunningProcess([text_line("working")])
+        agent, captured = await _started(tmp_path, proc, patch_exec)
+        events = _Events()
+        turn = asyncio.ensure_future(agent.communicate("go", stream_callback=events))
+        while proc._lines:
+            await asyncio.sleep(0.01)
+        await asyncio.sleep(0.05)
+        turn.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await turn
+        assert proc.killed
+        _assert_crashed_end(agent, events, "turn cancelled")
+        if os.name == "posix":
+            assert captured["descendants"] == [proc.pid]
+            assert (proc.pid, signal.SIGKILL) in captured["killpg"]
+        await agent.stop()
 
 
 class TestTeardown:

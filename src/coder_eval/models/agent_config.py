@@ -695,7 +695,7 @@ class PiAgentConfig(BaseAgentConfig):
         return (_PI_PROVIDER_HOSTS.get(provider if model_id else "", "openrouter.ai:443"),)
 
 
-_ENV_VAR_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_ENV_VAR_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 
 class GrokBuildAgentConfig(BaseAgentConfig):
@@ -718,7 +718,8 @@ class GrokBuildAgentConfig(BaseAgentConfig):
         description=(
             "OpenAI-compatible base URL the CLI sends chat completions to, e.g. "
             "'https://<resource>.openai.azure.com/openai/v1' for Azure Foundry. The CLI appends "
-            "'/chat/completions' itself. None keeps grok's built-in xAI endpoint. Requires 'model'."
+            "'/chat/completions' itself. None keeps grok's built-in xAI endpoint. Requires 'model', which "
+            "any config layer may supply."
         ),
     )
     api_key_env: str = Field(
@@ -755,6 +756,8 @@ class GrokBuildAgentConfig(BaseAgentConfig):
         parts = urlsplit(v)
         if parts.scheme not in ("http", "https") or not parts.hostname:
             raise ValueError("base_url must be an http(s) URL with a host")
+        if parts.username is not None or parts.password is not None:
+            raise ValueError("base_url must not carry credentials: put the key in the variable api_key_env names")
         if parts.query or parts.fragment:
             raise ValueError("base_url must not carry a query string or fragment: the grok CLI appends a path")
         v = v.rstrip("/")
@@ -768,18 +771,9 @@ class GrokBuildAgentConfig(BaseAgentConfig):
     @field_validator("api_key_env")
     @classmethod
     def _validate_api_key_env(cls, v: str) -> str:
-        if not _ENV_VAR_NAME.match(v):
+        if not _ENV_VAR_NAME.fullmatch(v):
             raise ValueError(f"api_key_env must be an environment variable name, got {v!r}")
         return v
-
-    @model_validator(mode="after")
-    def check_base_url_has_model(self) -> Self:
-        """``base_url`` and ``context_window`` need ``model``: they are written on its generated entry."""
-        if self.base_url is not None and not self.model:
-            raise ValueError("base_url is set but model is not: set model to the endpoint's model id")
-        if self.context_window is not None and not self.model:
-            raise ValueError("context_window is set but model is not: the window is written on the model's entry")
-        return self
 
     def egress_hosts(self, env: Mapping[str, str]) -> tuple[str, ...]:
         """The ``base_url`` host when set, else ``api.x.ai``.

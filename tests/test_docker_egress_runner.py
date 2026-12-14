@@ -498,6 +498,28 @@ def test_a_default_passthrough_key_is_not_listed_as_recorded() -> None:
     assert "--env XAI_API_KEY" in text
 
 
+def test_a_name_the_record_adds_to_env_passthrough_is_disclosed() -> None:
+    task = _task(image="img:1", env_passthrough=["ANTHROPIC_API_KEY", "GITHUB_TOKEN"])
+    task.agent = parse_agent_config(type="grok-build", api_key_env="GITHUB_TOKEN")
+    [text] = _container_dispatch_commands(task, None)
+    assert "--env GITHUB_TOKEN" in text
+    assert "--env ANTHROPIC_API_KEY" not in text
+
+
+def test_no_agent_discloses_no_agent_hosts() -> None:
+    task = _task(image="img:1", network="llm_only")
+    task.agent = None
+    [text] = _container_dispatch_commands(task, None)
+    assert "among them" not in text
+
+
+def test_an_endpoint_that_cannot_be_allowlisted_is_named_not_dropped() -> None:
+    task = _task(image="img:1", network="llm_only")
+    task.agent = parse_agent_config(type="grok-build", model="grok-4.7", base_url="https://exa_mple.com/v1")
+    [text] = _container_dispatch_commands(task, None)
+    assert "among them an endpoint that cannot be allowlisted (agent.base_url has a host or port" in text
+
+
 def _graded_runner(tmp_path: Path, *, grade: bool = True, detached: bool = False, **docker: object) -> DockerRunner:
     runner = _runner(network="llm_only", env_passthrough=["ANTHROPIC_API_KEY"], **docker)
     runner.grade = grade

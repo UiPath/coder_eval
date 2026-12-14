@@ -29,8 +29,10 @@ from typing import Any, TypedDict
 
 from coder_eval.errors import GradingError, ReferenceTamperedError
 from coder_eval.errors.retry import create_error_context
+from coder_eval.isolation.egress import forwarded_env_names
 from coder_eval.models import (
     IN_CONTAINER_ENV,
+    DockerDriverConfig,
     EvaluationResult,
     GradingErrorInfo,
     PreservationMode,
@@ -305,35 +307,32 @@ def _container_dispatch_commands(task: TaskDefinition, task_file: Path | None) -
 
 
 def _recorded_env_names(task: TaskDefinition) -> list[str]:
-    """Host variables the record chose to forward: ``env_passthrough_extra`` plus the agent config's own.
+    """Host variables the container receives beyond the built-in ``env_passthrough`` default.
 
-    An agent's ``forwarded_env_names()`` comes from recorded fields such as Grok Build's
-    ``api_key_env``, so it is disclosed like ``env_passthrough_extra``.
+    The recorded ``env_passthrough`` is as untrusted as the rest of the record, so only the
+    model default is a baseline: a name the record added to it is disclosed too.
     """
-    docker = task.sandbox.docker
-    agent_names = task.agent.forwarded_env_names() if task.agent is not None else ()
-    names = [*(docker.env_passthrough_extra or []), *agent_names]
-    return [
-        name
-        for name in dict.fromkeys(names)
-        if name in docker.env_passthrough_extra or name not in docker.env_passthrough
-    ]
+    return sorted(forwarded_env_names(task) - _default_env_passthrough())
+
+
+@cache
+def _default_env_passthrough() -> frozenset[str]:
+    return frozenset(DockerDriverConfig.model_fields["env_passthrough"].get_default(call_default_factory=True))
 
 
 def _agent_egress_hosts(task: TaskDefinition) -> list[str]:
     """The agent's model-API hosts as grading would derive them from this host's environment.
 
-    Recorded fields such as Grok Build's ``base_url`` choose them, so they are named.
+    Recorded fields such as Grok Build's ``base_url`` choose them, so they are named. An
+    endpoint that cannot be derived is named as such, never dropped.
     """
-    from coder_eval.isolation.egress import forwarded_env_names
-
     if task.agent is None:
         return []
     env = {name: os.environ[name] for name in forwarded_env_names(task) if os.environ.get(name)}
     try:
         return list(task.agent.egress_hosts(env))
-    except ValueError:
-        return []
+    except ValueError as e:
+        return [f"an endpoint that cannot be allowlisted ({str(e).rstrip('.')})"]
 
 
 def _dispatch_host_exposure(task: TaskDefinition, task_file: Path | None) -> list[str]:

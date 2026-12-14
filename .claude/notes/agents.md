@@ -799,6 +799,35 @@ invocation spawned; each read races against process exit, and a bounded drain co
 tail. Sessions are persisted on disk, so killing a turn's server does not lose `--session`
 continuity.
 
+**The process group is NOT all that an invocation spawned.** The assumption above holds for
+`opencode run`, but grok 1.0.112 runs each `run_terminal_command` as
+`/bin/bash -O extglob -c ... __grok_user_cmd` in its OWN session. `killpg` of the CLI's
+group cannot reach that shell, and when the CLI dies the shell and its children (a
+`sleep 300`, a dev server) are reparented to PID 1 and keep running in the sandbox cwd.
+They can write the files that the criteria grade, and race a retry's second CLI. A live
+`smoke_task_timeout` run under the tempdir driver showed this.
+
+So Grok Build calls `_cli_harness.kill_descendants(pid)` BEFORE it signals the CLI, in
+`kill()`, `kill_sync()` and `_reap_orphaned_cli()`. It walks the `ppid` links of a process
+table (`/proc` on Linux, `ps -A -o pid=,ppid=,pgid=` elsewhere; no new dependency, and the
+slim docker image has `/proc` but no `procps`), SIGSTOPs each new descendant in rounds until
+no new one appears, then SIGKILLs every group they are in and every pid. The freeze stops a
+descendant from forking a child that escapes the snapshot. The order matters: once the CLI
+exits, its children are reparented and the `ppid` link that finds them is gone. The CLI's
+own group is spared so `kill()` can still give the CLI its SIGTERM grace.
+
+Known gap: when the CLI exits BY ITSELF, a process its tool shell left running in another
+session (`server &`) is already detached and is not found. Under `driver: docker` the
+container removes it. `PR_SET_CHILD_SUBREAPER` would close the gap on Linux only, and only on
+a dedicated launcher process, because the coder-eval process itself must not adopt unknown
+children; it is tracked in `.claude/harness-candidates.md`.
+
+A turn's pgid is swept and forgotten as soon as the turn ends, a clean exit included. A
+straggler in the group keeps the pgid from being reused; an empty group's id can be reused
+by an unrelated process, so a pgid kept for a later `stop()` could SIGKILL it. Pi and
+OpenCode still keep the old pattern, and nobody has checked whether their tool shells call
+`setsid`.
+
 stderr is drained CONCURRENTLY from the moment the CLI starts. Reading it only after exit
 deadlocks the pair: a child that fills the ~64 KiB stderr pipe blocks on write, stops
 emitting stdout, and never exits, so the turn hangs to its deadline. `docker_runner` dodges
@@ -825,7 +854,8 @@ tempdir is still reclaimed.
 
 The teardown constants (`TERM_GRACE_SECONDS`, `SIGKILL`, `DRAIN_SECONDS`), the
 `RESULT_STATUS` tri-state map and `coerce_token_count` live once in
-`agents/_cli_harness.py`, shared by Pi, OpenCode and Grok Build. The subprocess turn loop
+`agents/_cli_harness.py`, shared by Pi, OpenCode and Grok Build. `kill_descendants` lives
+there too, used by Grok Build only so far. The subprocess turn loop
 itself is still copied per harness: the `SubprocessJsonlAgent` hoist is a tracked
 follow-up on its own branch, and a parallel extraction would conflict with it. The shared
 plugin→skills resolver lives in `agents/_skills.py`, and `STDOUT_LINE_LIMIT_BYTES`, which

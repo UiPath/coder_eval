@@ -182,6 +182,7 @@ async def run_grok_build_scenario(scenario: GrokBuildScenario, working_dir: str)
         patch.object(asyncio, "create_subprocess_exec", fake_exec),
         patch("shutil.which", lambda _name: "/usr/local/bin/grok"),
         patch.object(os, "killpg", lambda _pgid, _sig: None, create=True),
+        patch("coder_eval.agents.grok_build_agent.kill_descendants", lambda _pid: None),
         patch.dict(os.environ, {KEY_ENV: "sentinel-not-a-key"}),
     ):
         await agent.start(working_dir)

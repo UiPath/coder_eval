@@ -64,7 +64,7 @@ from coder_eval.streaming.events import (
 )
 from coder_eval.timing import close_window
 
-from ._cli_harness import DRAIN_SECONDS, RESULT_STATUS, SIGKILL, TERM_GRACE_SECONDS
+from ._cli_harness import DRAIN_SECONDS, RESULT_STATUS, SIGKILL, TERM_GRACE_SECONDS, coerce_token_count
 from ._skills import _plugin_skill_dirs
 from .registry import AgentRegistry
 
@@ -453,26 +453,18 @@ class _OpenCodeTurnState:
 
         Rationale: .claude/notes/agents.md § Why token-shape drift warns instead of raising
         """
-        if isinstance(value, bool) or not isinstance(value, int | float | str):
-            if value is not None:
-                self._warn_token_shape(
-                    "tokens.%s is %r (%s), not a number; counting it as 0 — the CLI's token schema "
-                    + "may have changed, so re-check docs/agents/OPENCODE.md before trusting cost",
-                    bucket,
-                    value,
-                    type(value).__name__,
-                )
-            return 0
-        try:
-            return int(value)
-        except (TypeError, ValueError):
+
+        def warn(message: str, *args: Any) -> None:
             self._warn_token_shape(
-                "tokens.%s is %r, which is not convertible to a number; counting it as 0 — the CLI's "
-                + "token schema may have changed, so re-check docs/agents/OPENCODE.md before trusting cost",
+                "tokens.%s: "
+                + message
+                + " — the CLI's token schema may have changed, so re-check "
+                + "docs/agents/OPENCODE.md before trusting cost",
                 bucket,
-                value,
+                *args,
             )
-            return 0
+
+        return coerce_token_count(value, warn)
 
     def _fresh_input_slice(
         self, tokens: dict[str, Any], raw_in: int, raw_out: int, reasoning: int, cw: int, cr: int

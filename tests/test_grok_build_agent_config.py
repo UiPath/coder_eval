@@ -53,7 +53,6 @@ def test_trailing_slash_is_stripped() -> None:
 @pytest.mark.parametrize(
     ("overrides", "fragment"),
     [
-        ({"model": None}, "model"),
         ({"base_url": "ftp://x"}, "http(s)"),
         ({"base_url": "https://"}, "http(s)"),
         ({"base_url": FOUNDRY_URL + "/chat/completions"}, "/chat/completions"),
@@ -62,7 +61,10 @@ def test_trailing_slash_is_stripped() -> None:
         ({"sdk_options": {"effort": "turbo"}}, "effort"),
         ({"sdk_options": {"foo": 1}}, "foo"),
         ({"context_window": 1000}, "context_window"),
-        ({"base_url": None, "model": None, "context_window": 262_144}, "context_window is set but model"),
+        ({"api_key_env": "XAI_API_KEY\n"}, "api_key_env"),
+        ({"base_url": "https://user:secret@example-resource.openai.azure.com/openai/v1"}, "credentials"),
+        ({"base_url": "https://token@example-resource.openai.azure.com/openai/v1"}, "credentials"),
+        ({"base_url": FOUNDRY_URL + "#frag"}, "fragment"),
         ({"unknown_field": True}, "unknown_field"),
     ],
 )
@@ -125,3 +127,22 @@ def test_parse_agent_config_dispatches_to_grok_build() -> None:
     from coder_eval.models import parse_agent_config
 
     assert isinstance(parse_agent_config(type="grok-build", model="grok-4.7"), GrokBuildAgentConfig)
+
+
+def test_model_may_come_from_a_later_layer() -> None:
+    from coder_eval.models import FileExistsCriterion, SandboxConfig, TaskDefinition
+    from coder_eval.orchestration.overrides import apply_overrides
+
+    task = TaskDefinition(
+        task_id="t",
+        description="d",
+        initial_prompt="p",
+        agent=GrokBuildAgentConfig(type="grok-build", base_url=FOUNDRY_URL, context_window=262_144),
+        sandbox=SandboxConfig(driver="tempdir"),
+        success_criteria=[FileExistsCriterion(description="x", path="f.txt")],
+    )
+    apply_overrides(task, {"agent.model": "grok-4.7"})
+    assert isinstance(task.agent, GrokBuildAgentConfig)
+    assert task.agent.model == "grok-4.7"
+    assert task.agent.base_url == FOUNDRY_URL
+    assert task.agent.context_window == 262_144

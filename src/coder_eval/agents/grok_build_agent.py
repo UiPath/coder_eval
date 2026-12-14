@@ -43,6 +43,7 @@ from coder_eval.agents._cli_harness import (
     SIGKILL,
     TERM_GRACE_SECONDS,
     coerce_token_count,
+    kill_descendants,
 )
 from coder_eval.agents._skills import _plugin_skill_dirs
 from coder_eval.errors import AgentCrashError, TurnTimeoutError
@@ -59,10 +60,9 @@ from coder_eval.models import (
     ResultSummary,
     SystemPromptSemantics,
     TokenUsage,
-    TranscriptMessage,
     TurnRecord,
 )
-from coder_eval.pricing import calculate_cost
+from coder_eval.pricing import calculate_cost, is_priced
 from coder_eval.streaming.callbacks import StreamCallback, safe_emit
 from coder_eval.streaming.collector import EventCollector
 from coder_eval.streaming.events import (
@@ -226,7 +226,7 @@ class _GrokTurnState:
         self.cost_usd = 0.0
         self.saw_cost = False
 
-        self.messages: list[TranscriptMessage] = []
+        self.messages: list[AssistantMessage] = []
         self.text_parts: list[str] = []
         self.turn_count = 0
         self.turn_id = ""
@@ -347,7 +347,7 @@ class _GrokTurnState:
         step = self._fold(usage)
         reasoning = self._as_int(usage.get("reasoning_tokens"))
         self._open_generation()
-        self.line_usage = _add(self.line_usage, step)
+        self.line_usage = self.line_usage + step
 
         completed = self.clock.now()
         opened = self.generation_started_at or completed
@@ -443,16 +443,15 @@ class _GrokTurnState:
 
         The index is the 0-based position among assistant messages (``assistant_turn_index``).
         """
-        assistant = [m for m in self.messages if isinstance(m, AssistantMessage)]
-        if not assistant:
+        if not self.messages:
             self.unowned_tool_ids.append(call_id)
             return 0
-        last = assistant[-1]
+        last = self.messages[-1]
         last.tool_use_ids.append(call_id)
         last.content_blocks.append(
             ContentBlock(block_type="tool_use", sequence=len(last.content_blocks), tool_use_id=call_id)
         )
-        return len(assistant) - 1
+        return len(self.messages) - 1
 
     def on_tool_call_update(self, obj: dict[str, Any]) -> None:
         status = obj.get("status")
@@ -480,7 +479,7 @@ class _GrokTurnState:
             telemetry = CommandTelemetry(
                 tool_name="unknown",
                 tool_id=call_id,
-                assistant_turn_index=max(0, sum(isinstance(m, AssistantMessage) for m in self.messages) - 1),
+                assistant_turn_index=max(0, len(self.messages) - 1),
                 timestamp=self.clock.now(),
                 sequence_number=self.sequence,
             )
@@ -619,15 +618,6 @@ class _GrokTurnState:
         )
 
 
-def _add(a: TokenUsage, b: TokenUsage) -> TokenUsage:
-    return TokenUsage(
-        uncached_input_tokens=a.uncached_input_tokens + b.uncached_input_tokens,
-        output_tokens=a.output_tokens + b.output_tokens,
-        cache_creation_input_tokens=a.cache_creation_input_tokens + b.cache_creation_input_tokens,
-        cache_read_input_tokens=a.cache_read_input_tokens + b.cache_read_input_tokens,
-    )
-
-
 @AgentRegistry.register(AgentKind.GROK_BUILD, GrokBuildAgentConfig)
 class GrokBuildAgent(Agent[GrokBuildAgentConfig]):
     """Runs the ``grok`` CLI as a subprocess, one headless invocation per turn."""
@@ -692,6 +682,19 @@ class GrokBuildAgent(Agent[GrokBuildAgentConfig]):
                 + "(see docs/agents/GROK_BUILD.md).",
                 ", ".join(ignored),
             )
+        needs_model = [f for f in ("base_url", "context_window") if getattr(self.config, f) is not None]
+        if needs_model and not self.config.model:
+            raise RuntimeError(
+                f"grok-build: {' and '.join(needs_model)} set but model is not; they are written on the model's "
+                + "generated entry. Set agent.model in the task, a variant, --model or -D agent.model=."
+            )
+        if self.config.model and not is_priced(self.config.model):
+            logger.warning(
+                "grok-build: model %r has no rate-card entry and the CLI reports no cost on a custom endpoint, "
+                + "so cost books as 0 and run_limits.max_usd cannot fire. Name the deployment after a priced "
+                + "model id or register a rate with register_pricing() (see docs/agents/GROK_BUILD.md).",
+                self.config.model,
+            )
         if not os.environ.get(self.config.api_key_env):
             raise RuntimeError(
                 f"grok-build: the API key variable {self.config.api_key_env} is not set or is empty "
@@ -754,6 +757,7 @@ class GrokBuildAgent(Agent[GrokBuildAgentConfig]):
     async def kill(self) -> None:
         proc = self._process
         if proc is not None and proc.returncode is None:
+            kill_descendants(proc.pid)
             with contextlib.suppress(ProcessLookupError):
                 proc.terminate()
             with contextlib.suppress(TimeoutError, asyncio.TimeoutError):
@@ -764,9 +768,10 @@ class GrokBuildAgent(Agent[GrokBuildAgentConfig]):
         self._sweep_process_groups()
 
     def kill_sync(self) -> None:
-        """SIGKILL the in-flight CLI and its process group (watchdog thread; must not await)."""
+        """SIGKILL the in-flight CLI, its tool shells and its process group (watchdog thread; must not await)."""
         proc = self._process
         if proc is not None and proc.returncode is None:
+            kill_descendants(proc.pid)
             with contextlib.suppress(ProcessLookupError, PermissionError):
                 os.kill(proc.pid, SIGKILL)
         self._sweep_process_groups()
@@ -821,7 +826,7 @@ class GrokBuildAgent(Agent[GrokBuildAgentConfig]):
                 entry["reasoning_efforts"] = [{"value": effort, "label": effort}]
         if self.config.context_window is not None:
             entry["context_window"] = self.config.context_window
-        if model and entry:
+        if entry:
             doc["model"] = {model: entry}
         if self._skill_dirs:
             doc["skills"] = {"paths": list(self._skill_dirs)}
@@ -1028,14 +1033,19 @@ class GrokBuildAgent(Agent[GrokBuildAgentConfig]):
             self._process = None
 
     def _reap_orphaned_cli(self, proc: asyncio.subprocess.Process | None) -> None:
-        """Kill a CLI still running as the turn unwinds (synchronous, so it survives a cancel).
+        """Kill a CLI still running as the turn unwinds, then sweep and forget its group.
+
+        Synchronous, so it survives a cancel. The group is swept on a clean exit too, at once,
+        so a later sweep cannot hit a reused pgid.
 
         Rationale: .claude/notes/agents.md § Reaping the CLI harnesses
         """
-        if proc is None or proc.returncode is not None:
+        if proc is None:
             return
-        with contextlib.suppress(ProcessLookupError, PermissionError):
-            proc.kill()
+        if proc.returncode is None:
+            kill_descendants(proc.pid)
+            with contextlib.suppress(ProcessLookupError, PermissionError):
+                proc.kill()
         self._sweep_process_groups()
 
     async def _settle_turn(

@@ -340,6 +340,19 @@ class TestEdges:
         _state, record, _ = _run(events)
         assert record.token_usage is not None and record.token_usage.total_cost_usd == pytest.approx(0.1234)
 
+    def test_zero_stream_cost_falls_back_to_the_rate_card(self) -> None:
+        events = [_usage(1_000, 100, cr=500), {"type": "end", "stopReason": "end_turn", "total_cost_usd": 0}]
+        _state, record, _ = _run(events)
+        expected = calculate_cost("grok-4.7", 1_000, 100, 0, 500)
+        assert expected
+        assert record.token_usage is not None
+        assert record.token_usage.total_cost_usd == pytest.approx(expected)
+
+    def test_zero_stream_cost_stays_zero_for_an_unpriced_model(self) -> None:
+        events = [_usage(1_000, 100), {"type": "end", "stopReason": "end_turn", "total_cost_usd": 0}]
+        _state, record, _ = _run(events, model="my-unpriced-deployment")
+        assert record.token_usage is not None and record.token_usage.total_cost_usd == 0.0
+
     def test_vocabulary_drift(self) -> None:
         state, _record, _ = _run([{"type": "brand_new"}, {"no": "type"}])
         assert state.recognized_events == 0
