@@ -823,10 +823,13 @@ orchestrator's mid-turn backstop calls `kill()`, and dropping the dir there woul
 resume across a retried turn. `_cleanup` always calls `stop()` after any `kill()`, so the
 tempdir is still reclaimed.
 
-`_TERM_GRACE_SECONDS` is re-declared at the same value in both nd-JSON harnesses rather
-than shared: the CLI-driver hoist that would unify their teardown constants and reducers is
-a tracked follow-up. The shared plugin→skills resolver already lives in `agents/_skills.py`,
-and `STDOUT_LINE_LIMIT_BYTES`, which IS canonical, is imported.
+The teardown constants (`TERM_GRACE_SECONDS`, `SIGKILL`, `DRAIN_SECONDS`), the
+`RESULT_STATUS` tri-state map and `coerce_token_count` live once in
+`agents/_cli_harness.py`, shared by Pi, OpenCode and Grok Build. The subprocess turn loop
+itself is still copied per harness: the `SubprocessJsonlAgent` hoist is a tracked
+follow-up on its own branch, and a parallel extraction would conflict with it. The shared
+plugin→skills resolver lives in `agents/_skills.py`, and `STDOUT_LINE_LIMIT_BYTES`, which
+IS canonical, is imported.
 
 ## The system_prompt_semantics marker
 
@@ -941,6 +944,61 @@ The session id is sanitized because dataset-row tasks have path-shaped ids
 (`suite/row_3`, set in `task_loader`) and Pi derives its session file from the id under
 `--session-dir` — so a raw `/` resolves to a non-existent subdir and fails the row before
 any work is done.
+
+## Grok Build
+
+**Why `streaming-json`, not `streaming-messages-json`.** The second format is
+Claude-shaped, but it drops `reasoning_tokens`, reports an unknown cost as `0.0`, and
+serializes tool results as raw JSON with byte arrays. `streaming-json` keeps every token
+bucket, and its `end` line has no cost unless the server stamps a complete one.
+
+**Tool calls arrive after their own `usage`.** For each model response the order is
+`text*` → `usage` → `tool_call*` → `tool_call_update*`. So `usage` closes the generation,
+and the `tool_call` lines that follow attach to that message (`tool_use_ids` and a
+`tool_use` block). Only `text`/`thought` after a closed `usage` opens a new generation. A
+`usage` with nothing before it opens and closes one generation.
+
+**Sub-agent attribution.** Sub-agent generations and tool calls are interleaved in the
+same stream with no parent tag. They are the lines seen while a `spawn_subagent` call is
+open. With exactly one open, a generation gets `parent_tool_use_id` = that call id, emits
+no turn events, and does not count as a main turn (the CLI's `num_turns` counts main
+rounds only, and so does `--max-turns`). With two or more open, the generation is
+unattributed: `parent_tool_use_id=None` and `generation_duration_ms=None`, so it does not
+enter the main thread's tiling. If per-sub-agent cost matters later, ACP mode tags
+sessions.
+
+**A non-zero shell exit is a tool error.** grok marks `exit 3` as `completed` and puts the
+code in `rawOutput.exit_code`. Claude's Bash marks it as an error, and criteria are
+written against Claude's vocabulary. `rawOutput.output` is a byte array and is never read.
+
+**`message_id` is synthesized** (`<turn_id>-msg-<n>`): the `chat_completions` stream has no
+response id, and CE060 requires an identity per message.
+
+**The generated `GROK_HOME`.** Each agent writes its own `config.toml` into a tempdir and
+points `GROK_HOME` at it. The config turns off telemetry, auto-update, turn summaries,
+title refresh, image/video tools and the `compat.*` scans of `~/.claude`, `~/.cursor` and
+the Codex dirs. Without that, one prompt made extra model calls (one of them billed), and
+the tool list and prompt were larger. Sessions, the leader socket and logs also live under
+`GROK_HOME`, so concurrent tasks never share state. The directory is removed in `stop()`,
+not in `kill()`, for the same reason as Pi's session dir. The key is never written: only
+the NAME of its env var (`env_key`).
+
+**`models.session_summary` stays unset.** The CLI then sends its title side-call to its
+own default title model. On a custom endpoint that model does not exist, so the call gets
+a 404: no spend and no usage drift. Pointing it at the endpoint's model would bill hidden
+tokens.
+
+**Why `--prompt-file`.** A prompt passed in argv is limited by the argv length, and a
+prompt that starts with `-` reads as a flag. The prompt goes to a 0600 file in
+`GROK_HOME`, with `--verbatim`.
+
+**Sessions.** The first `communicate()` passes `-s <uuid>` (create), later ones `-r <uuid>`
+(resume). `-s` on an id that exists fails, and `-r` on one that does not exist fails, so a
+crashed first turn is detected by whether `$GROK_HOME/sessions/` holds the id.
+
+**Max turns.** `--max-turns N` is the only cap. The CLI ends with `max_turns_reached`, an
+`end` with `stopReason: max_turn_requests`, and exit code 1, which is not a crash. A
+harness backstop would add a second path to `max_turns_exhausted` with a different count.
 
 ## The sdk_options pass-through
 

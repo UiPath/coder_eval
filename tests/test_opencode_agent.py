@@ -1535,7 +1535,7 @@ class TestTimeoutContract:
     async def test_eof_without_exit_and_no_deadline_crashes(self, patch_exec, monkeypatch, tmp_path):
         """With no turn deadline configured, the reap still gets a fixed grace —
         a stream-closed-but-wedged CLI is a crash, not an indefinite hang."""
-        monkeypatch.setattr("coder_eval.agents.opencode_agent._TERM_GRACE_SECONDS", 0.1)
+        monkeypatch.setattr("coder_eval.agents.opencode_agent.TERM_GRACE_SECONDS", 0.1)
         proc = _EofNoExitProcess(HAPPY_STREAM)
         patch_exec(proc)
 

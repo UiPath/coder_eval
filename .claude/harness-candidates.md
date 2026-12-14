@@ -1041,3 +1041,8 @@ re-derive from scratch.
   (`c/YYYY-MM-DD-*.md`) or a plan decision id (`decision D<n>`). A notes section cited
   "PI decision D1", which a reader of the repo cannot open. Deferred because there was one
   hit and review caught it; promote it on a second hit — caught in the code review.
+
+## From the grok-build-agent plan (2026-12-14)
+
+- [ ] Port `GrokBuildAgent` onto `SubprocessJsonlAgent` when `origin/feat/harness-turn-emitter-and-ports` lands — the subprocess turn loop is copied a third time on purpose (plan decision D11) — caught in plan review.
+- [ ] `assistant_turn_index` contract test across reducers — the field is "0-indexed position among AssistantMessage entries", but `pi_agent.py` stamps the 1-based `turn_count`; no test pins the contract per harness — caught in the grok-build Phase 2 review.
