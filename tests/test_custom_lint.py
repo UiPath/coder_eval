@@ -5498,7 +5498,9 @@ class TestCE072DollarAnchorNeedsFullmatch:
         assert self._ids(source) == []
 
     def test_the_original_defect_is_caught_and_its_fix_holds(self) -> None:
-        import re
-
+        defect = 'import re\nNAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")\ndef ok(v): return NAME.match(v)'
+        fix = 'import re\nNAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")\ndef ok(v): return NAME.fullmatch(v)'
+        assert self._ids(defect) == ["CE072"]
+        assert self._ids(fix) == []
         assert re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$").match("XAI_API_KEY\n")
         assert not re.compile(r"[A-Za-z_][A-Za-z0-9_]*").fullmatch("XAI_API_KEY\n")

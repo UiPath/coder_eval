@@ -235,7 +235,7 @@ def _git_short_sha(repo_path: Path) -> str:
 
 # major.minor.patch with an optional leading `v` and any prerelease tail. Anchored
 # at line start so it rejects non-version `uip --version` output.
-_VERSION_TOKEN = re.compile(r"^v?\d+\.\d+\.\d+\S*$")
+_VERSION_TOKEN = re.compile(r"v?\d+\.\d+\.\d+\S*")
 
 
 def looks_like_version(value: object) -> TypeGuard[str]:

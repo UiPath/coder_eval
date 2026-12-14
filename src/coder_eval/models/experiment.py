@@ -171,7 +171,7 @@ class ExperimentDefinition(BaseModel):
     @field_validator("experiment_id")
     @classmethod
     def validate_experiment_id(cls, v: str) -> str:
-        if not re.fullmatch(r"^[a-z0-9]+(-[a-z0-9]+)*$", v):
+        if not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", v):
             raise ValueError(f"experiment_id '{v}' must be kebab-case (e.g., 'model-comparison')")
         return v
 
