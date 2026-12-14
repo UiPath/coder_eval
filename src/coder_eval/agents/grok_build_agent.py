@@ -19,25 +19,56 @@ Rationale: .claude/notes/agents.md § Grok Build
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
+import json
 import logging
+import os
+import shutil
+import tempfile
 import time
 from collections.abc import Callable
 from datetime import datetime
-from typing import Any
+from pathlib import Path
+from typing import Any, ClassVar, NoReturn
+from urllib.parse import urlsplit
+from uuid import uuid4
 
-from coder_eval.agents._cli_harness import RESULT_STATUS, coerce_token_count
+import tomli_w
+
+from coder_eval.agent import Agent
+from coder_eval.agents._cli_harness import (
+    DRAIN_SECONDS,
+    RESULT_STATUS,
+    SIGKILL,
+    TERM_GRACE_SECONDS,
+    coerce_token_count,
+)
+from coder_eval.agents._skills import _plugin_skill_dirs
+from coder_eval.errors import AgentCrashError, TurnTimeoutError
+from coder_eval.isolation.docker_runner import STDOUT_LINE_LIMIT_BYTES
 from coder_eval.models import (
+    AgentKind,
+    AgentState,
+    ApiRoute,
     AssistantMessage,
     CommandTelemetry,
     ContentBlock,
+    GrokBuildAgentConfig,
+    PermissionMode,
     ResultSummary,
+    SystemPromptSemantics,
     TokenUsage,
     TranscriptMessage,
+    TurnRecord,
 )
 from coder_eval.pricing import calculate_cost
+from coder_eval.streaming.callbacks import StreamCallback, safe_emit
+from coder_eval.streaming.collector import EventCollector
 from coder_eval.streaming.events import (
     AgentEndEvent,
     AgentEndStatus,
+    AgentStartEvent,
     StreamEvent,
     TextChunkEvent,
     ToolEndEvent,
@@ -48,6 +79,8 @@ from coder_eval.streaming.events import (
     TurnStartEvent,
 )
 from coder_eval.timing import TurnClock, close_window
+
+from .registry import AgentRegistry
 
 
 logger = logging.getLogger(__name__)
@@ -92,6 +125,31 @@ _RECOGNIZED_EVENTS = frozenset(
 )
 _AUTO_COMPACT_PREFIX = "auto_compact_"
 _TERMINAL_TOOL_STATUSES = frozenset({"completed", "failed"})
+
+# Config fields grok does not enforce headless, warned about at start(). Of the tool
+# lists, only the web tools and `Agent` are applied: the shared defaults name Claude
+# tools with no grok equivalent, so forwarding them as --tools would strip real tools.
+_UNSUPPORTED_CONFIG_FIELDS: tuple[str, ...] = ("system_prompt_file", "allowed_tools", "disallowed_tools")
+
+# The F5 hardening of the generated config: no telemetry, update or side-call features.
+# Rationale: .claude/notes/agents.md § Grok Build
+_DISABLED_FEATURES: tuple[str, ...] = (
+    "telemetry",
+    "turn_summary",
+    "session_recap",
+    "title_refresh",
+    "image_gen",
+    "video_gen",
+    "backend_tools",
+    "remote_fetch",
+    "managed_config",
+    "campaigns",
+    "feedback",
+    "voice_mode",
+)
+_COMPAT_CELLS: tuple[str, ...] = ("agents", "hooks", "mcps", "rules", "skills")
+_XAI_KEY_ENV = "XAI_API_KEY"
+_VERSION_TIMEOUT_SECONDS = 10.0
 
 
 def _canonical_params(tool_name: str, params: dict[str, Any]) -> dict[str, Any]:
@@ -568,3 +626,509 @@ def _add(a: TokenUsage, b: TokenUsage) -> TokenUsage:
         cache_creation_input_tokens=a.cache_creation_input_tokens + b.cache_creation_input_tokens,
         cache_read_input_tokens=a.cache_read_input_tokens + b.cache_read_input_tokens,
     )
+
+
+@AgentRegistry.register(AgentKind.GROK_BUILD, GrokBuildAgentConfig)
+class GrokBuildAgent(Agent[GrokBuildAgentConfig]):
+    """Runs the ``grok`` CLI as a subprocess, one headless invocation per turn."""
+
+    # `should_stop` is polled at every event boundary.
+    supports_cooperative_stop: ClassVar[bool] = True
+
+    # `--rules` appends to, never replaces, the CLI's own system prompt.
+    # Rationale: .claude/notes/agents.md § The system_prompt_semantics marker
+    system_prompt_semantics: ClassVar[SystemPromptSemantics] = "append"
+
+    def __init__(
+        self,
+        config: GrokBuildAgentConfig,
+        route: ApiRoute | None = None,
+        *,
+        task_id: str = "unknown",
+    ) -> None:
+        """Every parameter the agent factory can pass is DECLARED, not absorbed.
+
+        ``route`` is accepted for factory parity and deliberately unused: the CLI
+        owns its own provider configuration. ``task_id`` only labels the event
+        stream.
+
+        Rationale: .claude/notes/agents.md § Why the constructors declare every kwarg
+        """
+        self.config = config
+        self.route = route
+        self.task_id = task_id
+        self.working_directory: str | None = None
+        self._env_path_prepend: list[str] = []
+        self._plugin_tools_dir: str | None = None
+        self._skill_dirs: list[str] = []
+        # Per-agent GROK_HOME (config, sessions, logs). Removed in stop(), NOT in kill().
+        # Rationale: .claude/notes/agents.md § Grok Build
+        self._grok_home: str | None = None
+        self._session_id: str | None = None
+        self._grok_version: str | None = None
+        self._process: asyncio.subprocess.Process | None = None
+        self._spawned_pgids: list[int] = []
+        self._state = AgentState.WORKING
+
+    # --- lifecycle ---------------------------------------------------------
+
+    async def start(
+        self,
+        working_directory: str,
+        *,
+        env_path_prepend: list[str] | None = None,
+        plugin_tools_dir: str | None = None,
+    ) -> None:
+        if shutil.which("grok") is None:
+            raise RuntimeError(
+                "The 'grok' CLI (xAI Grok Build) was not found on PATH."
+                + " Install it with `curl -fsSL https://x.ai/cli/install.sh | bash` (see docs/agents/GROK_BUILD.md)."
+            )
+        ignored = [f for f in _UNSUPPORTED_CONFIG_FIELDS if getattr(self.config, f, None)]
+        if ignored:
+            logger.warning(
+                "grok-build: %s set but NOT enforced, so the run is unconstrained by them, except that a web "
+                + "tool the tool lists leave out is switched off and a disallowed Agent turns off sub-agents "
+                + "(see docs/agents/GROK_BUILD.md).",
+                ", ".join(ignored),
+            )
+        if not os.environ.get(self.config.api_key_env):
+            raise RuntimeError(
+                f"grok-build: the API key variable {self.config.api_key_env} is not set or is empty "
+                + "(agent.api_key_env names it; see docs/agents/GROK_BUILD.md)."
+            )
+        self._skill_dirs = _plugin_skill_dirs(self.config.plugins, log=logger, harness="grok-build")
+        if self.config.plugins and not self._skill_dirs:
+            logger.warning(
+                "grok-build: %d plugin(s) declared but 0 skill dir(s) resolved — the agent will run WITHOUT them "
+                + "(see docs/agents/GROK_BUILD.md).",
+                len(self.config.plugins),
+            )
+        self.working_directory = working_directory
+        self._env_path_prepend = list(env_path_prepend or [])
+        self._plugin_tools_dir = plugin_tools_dir
+        self._prepare_grok_home()
+        self._session_id = str(uuid4())
+        self._grok_version = await self._probe_version()
+        self._state = AgentState.WORKING
+
+    def _prepare_grok_home(self) -> None:
+        """Create a fresh ``GROK_HOME`` and write its ``config.toml``, dropping a prior start()'s dir."""
+        self._cleanup_grok_home()
+        self._grok_home = tempfile.mkdtemp(prefix="grok-home-")
+        (Path(self._grok_home) / "config.toml").write_text(tomli_w.dumps(self._render_config()), encoding="utf-8")
+
+    async def _probe_version(self) -> str | None:
+        """``grok --version`` for the run record; ``None`` when it cannot be read."""
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                "grok",
+                "--version",
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.DEVNULL,
+                env=self._build_env(),
+                limit=STDOUT_LINE_LIMIT_BYTES,
+            )
+        except OSError:
+            return None
+        try:
+            stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=_VERSION_TIMEOUT_SECONDS)
+        except (TimeoutError, ValueError):
+            return None
+        finally:
+            if proc.returncode is None:
+                with contextlib.suppress(ProcessLookupError):
+                    proc.kill()
+        return stdout.decode("utf-8", "replace").strip() or None
+
+    async def stop(self) -> None:
+        await self.kill()
+        self._cleanup_grok_home()
+        self._mark_stopped()
+
+    def _cleanup_grok_home(self) -> None:
+        if self._grok_home is not None:
+            shutil.rmtree(self._grok_home, ignore_errors=True)
+            self._grok_home = None
+
+    async def kill(self) -> None:
+        proc = self._process
+        if proc is not None and proc.returncode is None:
+            with contextlib.suppress(ProcessLookupError):
+                proc.terminate()
+            with contextlib.suppress(TimeoutError, asyncio.TimeoutError):
+                await asyncio.wait_for(proc.wait(), timeout=TERM_GRACE_SECONDS)
+            if proc.returncode is None:
+                with contextlib.suppress(ProcessLookupError):
+                    proc.kill()
+        self._sweep_process_groups()
+
+    def kill_sync(self) -> None:
+        """SIGKILL the in-flight CLI and its process group (watchdog thread; must not await)."""
+        proc = self._process
+        if proc is not None and proc.returncode is None:
+            with contextlib.suppress(ProcessLookupError, PermissionError):
+                os.kill(proc.pid, SIGKILL)
+        self._sweep_process_groups()
+
+    def _sweep_process_groups(self) -> None:
+        """SIGKILL every process group this agent spawned (POSIX only)."""
+        if os.name != "posix":
+            return
+        for pgid in self._spawned_pgids:
+            with contextlib.suppress(ProcessLookupError, PermissionError, OSError):
+                os.killpg(pgid, SIGKILL)
+        self._spawned_pgids.clear()
+
+    def get_environment_info(self) -> dict[str, Any]:
+        info: dict[str, Any] = {
+            **super().get_environment_info(),
+            "grok_model": self.config.model,
+            "grok_effort": self.config.sdk_options.get("effort"),
+        }
+        if self.config.base_url is not None:
+            info["grok_base_url_host"] = urlsplit(self.config.base_url).hostname
+        if self._session_id:
+            info["grok_session_id"] = self._session_id
+        if self._grok_version:
+            info["grok_version"] = self._grok_version
+        if self._skill_dirs:
+            info["grok_skill_paths"] = list(self._skill_dirs)
+        return info
+
+    # --- command construction ---------------------------------------------
+
+    def _render_config(self) -> dict[str, Any]:
+        """The ``$GROK_HOME/config.toml`` document. Holds the key's env var NAME, never its value."""
+        doc: dict[str, Any] = {
+            "cli": {"auto_update": False},
+            "features": dict.fromkeys(_DISABLED_FEATURES, False),
+            "compat": {
+                "claude": dict.fromkeys(_COMPAT_CELLS, False),
+                "cursor": dict.fromkeys(_COMPAT_CELLS, False),
+                "codex": {"hooks": False, "skills": False},
+            },
+        }
+        model = self.config.model
+        if model:
+            doc["models"] = {"default": model}
+        entry: dict[str, Any] = {}
+        if self.config.base_url is not None:
+            effort = self.config.sdk_options.get("effort")
+            entry = {"model": model, "base_url": self.config.base_url, "env_key": self.config.api_key_env}
+            if effort:
+                entry["supports_reasoning_effort"] = True
+                entry["reasoning_efforts"] = [{"value": effort, "label": effort}]
+        if self.config.context_window is not None:
+            entry["context_window"] = self.config.context_window
+        if model and entry:
+            doc["model"] = {model: entry}
+        if self._skill_dirs:
+            doc["skills"] = {"paths": list(self._skill_dirs)}
+        return doc
+
+    def _session_exists(self) -> bool:
+        """Whether an earlier turn created the session (``sessions/<cwd>/<id>/``)."""
+        assert self._grok_home is not None and self._session_id is not None
+        return any((Path(self._grok_home) / "sessions").glob(f"*/{self._session_id}"))
+
+    def _write_prompt(self, user_input: str) -> str:
+        assert self._grok_home is not None
+        path = Path(self._grok_home) / f"prompt-{self._iteration}.txt"
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(user_input)
+        return str(path)
+
+    def _build_argv(self, prompt_path: str, max_turns: int | None) -> list[str]:
+        assert self.working_directory is not None and self._session_id is not None
+        argv = [
+            "grok",
+            "--prompt-file",
+            prompt_path,
+            "--verbatim",
+            "--output-format",
+            "streaming-json",
+            "--cwd",
+            self.working_directory,
+        ]
+        if self.config.model:
+            argv += ["-m", self.config.model]
+        effort = self.config.sdk_options.get("effort")
+        if effort:
+            argv += ["--reasoning-effort", effort]
+        if self.config.permission_mode is PermissionMode.PLAN:
+            argv += ["--permission-mode", "plan"]
+        else:
+            # Headless approvals cannot be answered.
+            argv.append("--always-approve")
+        if max_turns is not None:
+            argv += ["--max-turns", str(max_turns)]
+        refused_web = self.config.refused_web_tools(_TOOL_NAME_MAP)
+        if "web_search" in refused_web:
+            argv.append("--disable-web-search")
+        if self.config.denies_tool("Agent", "spawn_subagent"):
+            argv.append("--no-subagents")
+        if self.config.system_prompt:
+            argv += ["--rules", self.config.system_prompt]
+        argv += ["-r" if self._session_exists() else "-s", self._session_id]
+        return argv
+
+    def _build_env(self) -> dict[str, str]:
+        """The CLI's full environment: the host's, plus ``GROK_HOME`` and the sandbox's contributions.
+
+        The PATH prepend is the mock-shadowing contract (``Agent.start``).
+        ``PLUGIN_TOOLS_DIR`` never overrides an inherited value. With no ``base_url``
+        the CLI reads its key from ``XAI_API_KEY``, so a differently named
+        ``api_key_env`` is copied there.
+        """
+        env = dict(os.environ)
+        if self._grok_home is not None:
+            env["GROK_HOME"] = self._grok_home
+        env["GROK_DISABLE_AUTOUPDATER"] = "1"
+        env["GROK_MEMORY"] = "0"
+        if self.config.base_url is None and self.config.api_key_env != _XAI_KEY_ENV:
+            env[_XAI_KEY_ENV] = os.environ.get(self.config.api_key_env, "")
+        if self._env_path_prepend:
+            env["PATH"] = os.pathsep.join([*self._env_path_prepend, env.get("PATH", "")])
+        if self._plugin_tools_dir and "PLUGIN_TOOLS_DIR" not in env:
+            env["PLUGIN_TOOLS_DIR"] = self._plugin_tools_dir
+        return env
+
+    # --- the turn ----------------------------------------------------------
+
+    async def communicate(
+        self,
+        user_input: str,
+        *,
+        stream_callback: StreamCallback | None = None,
+        timeout: float | None = None,
+        max_turns: int | None = None,
+        should_stop: Callable[[], bool] | None = None,
+    ) -> TurnRecord:
+        if self.working_directory is None or self._grok_home is None:
+            raise RuntimeError("GrokBuildAgent.start() must be called before communicate()")
+
+        self._begin_turn()
+        collector = EventCollector()
+
+        def emit(event: StreamEvent) -> None:
+            collector.on_event(event)
+            if stream_callback is not None:
+                safe_emit(stream_callback, event)
+
+        state = _GrokTurnState(
+            task_id=self.task_id,
+            iteration=self._iteration,
+            user_input=user_input,
+            model=self.config.model,
+        )
+        state.bind(emit)
+        emit(
+            AgentStartEvent(
+                task_id=self.task_id,
+                prompt=user_input,
+                iteration=self._iteration,
+                model=self.config.model,
+                timestamp=state.clock.now(),
+            )
+        )
+
+        deadline = None if timeout is None else time.monotonic() + timeout
+        stopped_early = False
+        stderr_drain: asyncio.Future[bytes] | None = None
+        proc: asyncio.subprocess.Process | None = None
+        try:
+            argv = self._build_argv(self._write_prompt(user_input), max_turns)
+            proc = await asyncio.create_subprocess_exec(
+                *argv,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+                cwd=self.working_directory,
+                env=self._build_env(),
+                limit=STDOUT_LINE_LIMIT_BYTES,
+                start_new_session=os.name == "posix",
+            )
+            self._process = proc
+            if os.name == "posix":
+                self._spawned_pgids.append(proc.pid)
+            assert proc.stdout is not None
+
+            # Rationale: .claude/notes/agents.md § Reaping the CLI harnesses
+            if proc.stderr is not None:
+                stderr_drain = asyncio.ensure_future(proc.stderr.read())
+
+            exit_waiter = asyncio.ensure_future(proc.wait())
+            read_task: asyncio.Future[bytes] | None = None
+            try:
+                while True:
+                    remaining = None if deadline is None else deadline - time.monotonic()
+                    if remaining is not None and remaining <= 0:
+                        await self._timeout_turn(state, collector, timeout or 0.0)
+
+                    if read_task is None:
+                        read_task = asyncio.ensure_future(proc.stdout.readline())
+                    done, _pending = await asyncio.wait(
+                        {read_task, exit_waiter},
+                        timeout=remaining,
+                        return_when=asyncio.FIRST_COMPLETED,
+                    )
+                    if not done:
+                        await self._timeout_turn(state, collector, timeout or 0.0)
+                    if not read_task.done():
+                        try:
+                            await asyncio.wait_for(asyncio.shield(read_task), DRAIN_SECONDS)
+                        except TimeoutError:
+                            break
+                    line = read_task.result()
+                    read_task = None
+                    if not line:
+                        break
+
+                    self._handle_line(line, state)
+
+                    if should_stop is not None and should_stop():
+                        stopped_early = True
+                        await self.kill()
+                        break
+            finally:
+                if read_task is not None:
+                    read_task.cancel()
+                exit_waiter.cancel()
+
+            status = await self._settle_turn(
+                proc,
+                state,
+                collector,
+                stderr_drain,
+                stopped_early=stopped_early,
+                deadline=deadline,
+                timeout=timeout,
+            )
+            state.finalize(status)
+            record = collector.build_turn_record()
+            self._end_turn_ok()
+            return record
+
+        except (AgentCrashError, TurnTimeoutError):
+            raise
+        except asyncio.CancelledError:
+            self._finalize_external_cancel(state.finalize)
+            self._capture_partial_turn(collector)
+            raise
+        except Exception as e:
+            self._crash_turn(state, collector, f"Grok Build turn failed: {e!s}", cause=e)
+            raise
+        finally:
+            if stderr_drain is not None:
+                stderr_drain.cancel()
+            self._reap_orphaned_cli(proc)
+            self._process = None
+
+    def _reap_orphaned_cli(self, proc: asyncio.subprocess.Process | None) -> None:
+        """Kill a CLI still running as the turn unwinds (synchronous, so it survives a cancel).
+
+        Rationale: .claude/notes/agents.md § Reaping the CLI harnesses
+        """
+        if proc is None or proc.returncode is not None:
+            return
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            proc.kill()
+        self._sweep_process_groups()
+
+    async def _settle_turn(
+        self,
+        proc: asyncio.subprocess.Process,
+        state: _GrokTurnState,
+        collector: EventCollector,
+        stderr_drain: asyncio.Future[bytes] | None,
+        *,
+        stopped_early: bool,
+        deadline: float | None,
+        timeout: float | None,
+    ) -> AgentEndStatus:
+        """Reap the CLI once the read loop is done and decide the turn's end status.
+
+        Raises ``AgentCrashError`` on an ``error`` line, a non-zero exit, or a stream
+        with no recognized event, unless the turn was cut on purpose (stop or
+        max turns). Raises ``TurnTimeoutError`` when the deadline elapses first.
+        """
+        remaining = None if deadline is None else max(0.0, deadline - time.monotonic())
+        try:
+            await asyncio.wait_for(proc.wait(), timeout=TERM_GRACE_SECONDS if remaining is None else remaining)
+        except TimeoutError:
+            if remaining is not None:
+                await self._timeout_turn(state, collector, timeout or 0.0)
+            await self.kill()
+            self._crash_turn(
+                state,
+                collector,
+                f"Grok Build closed its event stream but did not exit within {TERM_GRACE_SECONDS:.0f}s",
+            )
+        stderr_bytes = b""
+        if stderr_drain is not None:
+            with contextlib.suppress(TimeoutError):
+                stderr_bytes = await asyncio.wait_for(asyncio.shield(stderr_drain), timeout=DRAIN_SECONDS)
+
+        intentional = stopped_early or state.max_turns_exhausted
+        if state.error_message is not None and not intentional:
+            self._crash_turn(state, collector, f"Grok error: {state.error_message}")
+
+        # Exit 1 is how the CLI ends a max-turns run, so it is not a crash then.
+        if proc.returncode not in (0, None) and not intentional:
+            detail = stderr_bytes.decode("utf-8", "replace").strip() or f"exit code {proc.returncode}"
+            self._crash_turn(state, collector, f"Grok Build exited non-zero: {detail}")
+
+        # Rationale: .claude/notes/agents.md § Why a clean exit can still be a crash
+        if not intentional and state.recognized_events == 0:
+            seen = ", ".join(sorted(state.unrecognized_types)) or "none (stdout carried no JSON events)"
+            self._crash_turn(
+                state,
+                collector,
+                "Grok Build exited cleanly but the turn captured no recognized events. Unrecognized event types "
+                + f"seen: {seen}. The CLI's event schema may have changed — see docs/agents/GROK_BUILD.md before "
+                + "trusting any run from this CLI version.",
+            )
+
+        if stopped_early:
+            return AgentEndStatus.STOPPED_EARLY
+        if state.max_turns_exhausted:
+            return AgentEndStatus.MAX_TURNS_EXHAUSTED
+        return AgentEndStatus.COMPLETED
+
+    def _crash_turn(
+        self,
+        state: _GrokTurnState,
+        collector: EventCollector,
+        message: str,
+        *,
+        cause: BaseException | None = None,
+    ) -> NoReturn:
+        """Park the crashed partial record and raise ``AgentCrashError``."""
+        state.close_open_tools()
+        try:
+            self._finalize_and_raise_crash(state.finalize, message, cause=cause)
+        finally:
+            self._capture_partial_turn(collector)
+
+    async def _timeout_turn(self, state: _GrokTurnState, collector: EventCollector, timeout: float) -> NoReturn:
+        """Kill the CLI, park the crashed partial record, raise ``TurnTimeoutError``."""
+        await self.kill()
+        state.close_open_tools()
+        try:
+            self._finalize_and_raise_timeout(state.finalize, timeout)
+        finally:
+            self._capture_partial_turn(collector)
+
+    def _handle_line(self, line: bytes, state: _GrokTurnState) -> None:
+        """Parse one nd-JSON line and dispatch it. Never raises on bad input."""
+        raw = line.decode("utf-8", "replace").strip()
+        if not raw:
+            return
+        try:
+            obj = json.loads(raw)
+        except json.JSONDecodeError:
+            logger.debug("grok-build: skipping non-JSON stdout line: %s", raw[:200])
+            return
+        if isinstance(obj, dict):
+            state.dispatch(obj)

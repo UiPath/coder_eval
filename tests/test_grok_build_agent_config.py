@@ -62,6 +62,7 @@ def test_trailing_slash_is_stripped() -> None:
         ({"sdk_options": {"effort": "turbo"}}, "effort"),
         ({"sdk_options": {"foo": 1}}, "foo"),
         ({"context_window": 1000}, "context_window"),
+        ({"base_url": None, "model": None, "context_window": 262_144}, "context_window is set but model"),
         ({"unknown_field": True}, "unknown_field"),
     ],
 )
@@ -118,3 +119,9 @@ def test_task_forwarding_unchanged_for_other_kinds() -> None:
 def test_task_forwarding_without_agent() -> None:
     task = _stub_task(None)
     assert forwarded_env_names(task) == set(task.sandbox.docker.env_passthrough)
+
+
+def test_parse_agent_config_dispatches_to_grok_build() -> None:
+    from coder_eval.models import parse_agent_config
+
+    assert isinstance(parse_agent_config(type="grok-build", model="grok-4.7"), GrokBuildAgentConfig)

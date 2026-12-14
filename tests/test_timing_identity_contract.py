@@ -218,6 +218,53 @@ def _pi_turn(*, untile: bool = False) -> Turn:
 
 
 # --------------------------------------------------------------------------
+# grok-build — an injected TurnClock
+# --------------------------------------------------------------------------
+
+
+def _grok_build_turn() -> Turn:
+    """Two main windows around a shell call and a sub-agent call, with a head and a tail.
+
+    grok's first window opens at the first generation event after spawn, so the CLI
+    boot before it is head. The sub-agent generation inside the spawn call is
+    tagged, so it stays out of the main tiling; the spawn call's span covers it.
+    """
+    from coder_eval.agents.grok_build_agent import _GrokTurnState
+
+    usage = {"type": "usage", "usage": {"input_tokens": 10, "output_tokens": 5}}
+    clock = _InjectedClock()
+    state = _GrokTurnState(task_id="t", iteration=1, user_input="go", model="m", clock=clock)  # type: ignore[arg-type]
+    commands: list[CommandTelemetry] = []
+    state.bind(lambda e: commands.append(e.tool) if isinstance(e, ToolEndEvent) else None)
+
+    def done(call_id: str) -> dict[str, Any]:
+        return {"type": "tool_call_update", "toolCallId": call_id, "status": "completed", "content": []}
+
+    clock.at_ms = 500  # CLI boot: head
+    state.dispatch({"type": "text", "data": "Running it."})
+    clock.at_ms = 1000
+    state.dispatch(usage)
+    clock.at_ms = 1100
+    state.dispatch({"type": "tool_call", "toolCallId": "c1", "toolName": "run_terminal_command", "rawInput": {}})
+    clock.at_ms = 1600
+    state.dispatch(done("c1"))
+    clock.at_ms = 1700
+    state.dispatch({"type": "tool_call", "toolCallId": "s1", "toolName": "spawn_subagent", "rawInput": {}})
+    clock.at_ms = 1800
+    state.dispatch({"type": "text", "data": "child"})
+    clock.at_ms = 2000
+    state.dispatch(usage)
+    clock.at_ms = 2200
+    state.dispatch(done("s1"))
+    clock.at_ms = 2600
+    state.dispatch({"type": "text", "data": "Done."})
+    clock.at_ms = 3000
+    state.dispatch(usage)
+
+    return Turn(started_ms=0.0, ended_ms=3500.0, messages=list(state.messages), commands=commands)
+
+
+# --------------------------------------------------------------------------
 # opencode — a datetime subclass on the module
 # --------------------------------------------------------------------------
 
@@ -607,6 +654,10 @@ def _claude_slow_result_turn(monkeypatch: pytest.MonkeyPatch) -> Turn:
 
 def test_pi_buckets_tile_the_turn():
     assert_identity_closes(_pi_turn())
+
+
+def test_grok_build_buckets_tile_the_turn():
+    assert_identity_closes(_grok_build_turn())
 
 
 def test_opencode_buckets_tile_the_turn(monkeypatch: pytest.MonkeyPatch):

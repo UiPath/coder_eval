@@ -28,6 +28,7 @@ from tests._fixtures.golden_streams import assert_reconciliation, assert_timing_
 from tests._fixtures.golden_streams.antigravity_fixtures import ANTIGRAVITY_SCENARIOS, run_antigravity_scenario
 from tests._fixtures.golden_streams.claude_fixtures import CLAUDE_SCENARIOS, run_claude_scenario
 from tests._fixtures.golden_streams.delegate_fixtures import DELEGATE_SCENARIOS, run_delegate_scenario
+from tests._fixtures.golden_streams.grok_build_fixtures import GROK_BUILD_SCENARIOS, run_grok_build_scenario
 from tests._fixtures.golden_streams.opencode_fixtures import OPENCODE_SCENARIOS, run_opencode_scenario
 from tests._fixtures.golden_streams.pi_fixtures import PI_SCENARIOS, run_pi_scenario
 
@@ -60,6 +61,8 @@ NO_GENERATION_WINDOW: frozenset[str] = frozenset(
         # its tiling is asserted in tests/test_timing_identity_contract.py and
         # tests/test_opencode_agent.py::TestGenerationWindowsTileTheTurn.
         "opencode_c_multi_step_tiling",
+        "grok_build_d_error",  # an `error` line and no `usage`: no generation ever closes
+        "grok_build_e_drift",  # unrecognized vocabulary only: no generation ever closes
     }
 )
 
@@ -224,6 +227,26 @@ async def test_pi_reconciliation_invariant(scenario, tmp_path):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("scenario", GROK_BUILD_SCENARIOS, ids=lambda s: s.name)
+async def test_grok_build_golden(scenario, tmp_path):
+    raw = await run_grok_build_scenario(scenario, str(tmp_path))
+    assert_reconciliation(raw)
+    assert_timing_captured(
+        raw,
+        expect_generation_window=_expect_window("grok_build", scenario.name),
+        check_identity=_check_identity("grok_build", scenario.name),
+    )
+    _compare_or_regen(f"grok_build_{scenario.name}", scrub(raw))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("scenario", GROK_BUILD_SCENARIOS, ids=lambda s: s.name)
+async def test_grok_build_reconciliation_invariant(scenario, tmp_path):
+    """The per-bucket reconciliation invariant holds for every Grok Build snapshot."""
+    assert_reconciliation(await run_grok_build_scenario(scenario, str(tmp_path)))
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("scenario", DELEGATE_SCENARIOS, ids=lambda s: s.name)
 async def test_delegate_golden(scenario, tmp_path):
     raw = await run_delegate_scenario(scenario, str(tmp_path))
@@ -251,6 +274,7 @@ SCENARIOS_BY_AGENT: dict[AgentKind, list[Any]] = {
     AgentKind.ANTIGRAVITY: ANTIGRAVITY_SCENARIOS,
     AgentKind.OPENCODE: OPENCODE_SCENARIOS,
     AgentKind.PI: PI_SCENARIOS,
+    AgentKind.GROK_BUILD: GROK_BUILD_SCENARIOS,
     AgentKind.DELEGATE: DELEGATE_SCENARIOS,
 }
 

@@ -80,6 +80,29 @@ class TestCodex:
         assert parse_agent_config(type=AgentKind.CODEX, context_window=32_768).context_window == 32_768
 
 
+class TestGrokBuild:
+    def test_a_capped_variant_lands_in_the_generated_model_entry(self):
+        from coder_eval.agents.grok_build_agent import GrokBuildAgent
+
+        config = parse_agent_config(
+            type=AgentKind.GROK_BUILD,
+            model="grok-4.7",
+            base_url="https://example-resource.openai.azure.com/openai/v1",
+            context_window=262_144,
+        )
+        assert GrokBuildAgent(config)._render_config()["model"]["grok-4.7"]["context_window"] == 262_144
+
+    def test_an_uncapped_variant_leaves_the_cli_default(self):
+        from coder_eval.agents.grok_build_agent import GrokBuildAgent
+
+        config = parse_agent_config(type=AgentKind.GROK_BUILD, model="grok-4.7")
+        assert "model" not in GrokBuildAgent(config)._render_config()
+
+    def test_a_window_too_small_to_work_in_fails_at_load(self):
+        with pytest.raises(ValidationError, match="out of range for agent type grok-build"):
+            parse_agent_config(type=AgentKind.GROK_BUILD, context_window=1_000)
+
+
 class TestUnsupportedHarnesses:
     @pytest.mark.parametrize(
         "kind", [AgentKind.ANTIGRAVITY, AgentKind.OPENCODE, AgentKind.PI, AgentKind.DELEGATE, AgentKind.NONE]

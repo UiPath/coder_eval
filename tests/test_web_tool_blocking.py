@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 
+from coder_eval.agents.grok_build_agent import GrokBuildAgent
 from coder_eval.agents.opencode_agent import OpenCodeAgent
 from coder_eval.agents.pi_agent import PiAgent
 from coder_eval.models import AgentKind, parse_agent_config
@@ -173,3 +174,22 @@ class TestPi:
 
     def test_a_permitted_web_fetch_is_kept(self, tmp_path):
         assert "--exclude-tools" not in self._argv(tmp_path, allowed_tools=[*_NO_WEB, "WebFetch"])
+
+
+class TestGrokBuild:
+    def _argv(self, tmp_path: Path, **kwargs: Any) -> list[str]:
+        agent = GrokBuildAgent(parse_agent_config(type=AgentKind.GROK_BUILD, **kwargs))
+        agent.working_directory = str(tmp_path)
+        agent._grok_home = str(tmp_path)
+        agent._session_id = "s1"
+        return agent._build_argv("prompt.txt", None)
+
+    @pytest.mark.parametrize(("allowed", "disallowed"), [(_NO_WEB, None), (None, ["WebSearch"])])
+    def test_a_refused_web_search_is_switched_off(self, tmp_path, allowed, disallowed):
+        assert "--disable-web-search" in self._argv(tmp_path, allowed_tools=allowed, disallowed_tools=disallowed)
+
+    def test_a_permitted_web_search_is_kept(self, tmp_path):
+        assert "--disable-web-search" not in self._argv(tmp_path, allowed_tools=[*_NO_WEB, "WebSearch"])
+
+    def test_no_tool_lists_keep_web_search(self, tmp_path):
+        assert "--disable-web-search" not in self._argv(tmp_path)

@@ -774,9 +774,11 @@ class GrokBuildAgentConfig(BaseAgentConfig):
 
     @model_validator(mode="after")
     def check_base_url_has_model(self) -> Self:
-        """A custom endpoint needs ``model``: it is the wire id of the generated model entry."""
+        """``base_url`` and ``context_window`` need ``model``: they are written on its generated entry."""
         if self.base_url is not None and not self.model:
             raise ValueError("base_url is set but model is not: set model to the endpoint's model id")
+        if self.context_window is not None and not self.model:
+            raise ValueError("context_window is set but model is not: the window is written on the model's entry")
         return self
 
     def egress_hosts(self, env: Mapping[str, str]) -> tuple[str, ...]:

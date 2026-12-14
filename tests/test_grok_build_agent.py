@@ -1,0 +1,389 @@
+"""GrokBuildAgent: generated config, argv, env, lifecycle and turn outcomes (fake process; no real CLI)."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import stat
+import tomllib
+from pathlib import Path
+from typing import Any
+
+import pytest
+import tomli_w
+
+from coder_eval.agents.grok_build_agent import GrokBuildAgent
+from coder_eval.errors import AgentCrashError, TurnTimeoutError
+from coder_eval.models import AgentKind, GrokBuildAgentConfig, TaskDefinition
+from coder_eval.streaming.events import AgentEndStatus
+from tests._fixtures.golden_streams.grok_build_fixtures import (
+    HAPPY_STREAM,
+    KEY_ENV,
+    FakeProcess,
+    RunningProcess,
+    end_line,
+    error_line,
+    make_agent,
+    text_line,
+    tool_call_line,
+    usage_line,
+)
+
+
+SENTINEL_KEY = "sk-sentinel-value-0123456789"
+
+
+@pytest.fixture
+def patch_exec(monkeypatch: pytest.MonkeyPatch):
+    """Patch subprocess spawn; return a dict capturing the turn argv and kwargs."""
+    captured: dict[str, Any] = {}
+
+    def _install(proc: FakeProcess, version_proc: FakeProcess | None = None) -> dict[str, Any]:
+        async def fake_exec(*argv: str, **kwargs: Any) -> FakeProcess:
+            if "--version" in argv:
+                return version_proc or FakeProcess([])
+            captured["argv"] = list(argv)
+            captured["kwargs"] = kwargs
+            return proc
+
+        monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_exec)
+        monkeypatch.setattr("shutil.which", lambda _name: "/usr/local/bin/grok")
+        monkeypatch.setattr(os, "killpg", lambda _pgid, _sig: None, raising=False)
+        monkeypatch.setenv(KEY_ENV, SENTINEL_KEY)
+        return captured
+
+    return _install
+
+
+async def _started(tmp_path: Path, proc: FakeProcess, patch_exec: Any, **overrides: Any):
+    captured = patch_exec(proc)
+    agent = make_agent(**overrides)
+    await agent.start(str(tmp_path))
+    return agent, captured
+
+
+def _config_doc(agent: GrokBuildAgent) -> dict[str, Any]:
+    assert agent._grok_home is not None
+    return tomllib.loads((Path(agent._grok_home) / "config.toml").read_text(encoding="utf-8"))
+
+
+class TestRenderConfig:
+    def test_foundry_model_entry(self) -> None:
+        doc = make_agent(sdk_options={"effort": "high"})._render_config()
+        entry = doc["model"]["grok-4.7"]
+        assert entry["env_key"] == KEY_ENV
+        assert entry["base_url"] == "https://example-resource.openai.azure.com/openai/v1"
+        assert entry["model"] == "grok-4.7"
+        assert entry["supports_reasoning_effort"] is True
+        assert entry["reasoning_efforts"] == [{"value": "high", "label": "high"}]
+        assert doc["models"] == {"default": "grok-4.7"}
+
+    def test_hardening_keys(self) -> None:
+        doc = make_agent()._render_config()
+        assert doc["cli"] == {"auto_update": False}
+        for feature in ("telemetry", "turn_summary", "session_recap", "title_refresh", "image_gen", "video_gen"):
+            assert doc["features"][feature] is False
+        for feature in ("backend_tools", "remote_fetch", "managed_config", "campaigns", "feedback", "voice_mode"):
+            assert doc["features"][feature] is False
+        assert doc["compat"]["claude"]["agents"] is False
+        assert all(v is False for v in doc["compat"]["cursor"].values())
+        assert doc["compat"]["codex"] == {"hooks": False, "skills": False}
+        assert "session_summary" not in doc["models"]
+
+    def test_no_effort_omits_the_effort_keys(self) -> None:
+        entry = make_agent(sdk_options={})._render_config()["model"]["grok-4.7"]
+        assert "reasoning_efforts" not in entry
+        assert "supports_reasoning_effort" not in entry
+
+    def test_default_endpoint_has_no_base_url(self) -> None:
+        doc = make_agent(base_url=None)._render_config()
+        assert "base_url" not in tomli_w.dumps(doc)
+        assert "model" not in doc
+
+    def test_context_window_without_base_url_is_a_partial_override(self) -> None:
+        doc = make_agent(base_url=None, context_window=262_144)._render_config()
+        assert doc["model"] == {"grok-4.7": {"context_window": 262_144}}
+
+    async def test_rendered_toml_parses_with_the_quoted_dotted_key(self, tmp_path, patch_exec) -> None:
+        agent, _ = await _started(tmp_path, FakeProcess([]), patch_exec)
+        text = (Path(agent._grok_home or "") / "config.toml").read_text(encoding="utf-8")
+        assert '[model."grok-4.7"]' in text
+        assert set(_config_doc(agent)["model"]) == {"grok-4.7"}
+        await agent.stop()
+
+    async def test_rendered_toml_never_contains_the_key_value(self, tmp_path, patch_exec) -> None:
+        agent, _ = await _started(tmp_path, FakeProcess([]), patch_exec)
+        text = (Path(agent._grok_home or "") / "config.toml").read_text(encoding="utf-8")
+        assert SENTINEL_KEY not in text
+        assert KEY_ENV in text
+        await agent.stop()
+
+    async def test_skills_paths(self, tmp_path, patch_exec) -> None:
+        plugin = tmp_path / "plugin"
+        (plugin / "skills" / "demo").mkdir(parents=True)
+        (plugin / "skills" / "demo" / "SKILL.md").write_text("---\nname: demo\n---\n", encoding="utf-8")
+        agent, _ = await _started(
+            tmp_path, FakeProcess([]), patch_exec, plugins=[{"type": "local", "path": str(plugin)}]
+        )
+        assert _config_doc(agent)["skills"]["paths"] == agent._skill_dirs
+        assert agent._skill_dirs
+        assert agent.get_environment_info()["grok_skill_paths"] == agent._skill_dirs
+        await agent.stop()
+
+
+class TestArgvAndEnv:
+    async def test_session_create_then_resume(self, tmp_path, patch_exec) -> None:
+        agent, captured = await _started(tmp_path, FakeProcess(HAPPY_STREAM), patch_exec)
+        await agent.communicate("first")
+        first = captured["argv"]
+        assert first[first.index("-s") + 1] == agent._session_id
+        session_dir = Path(agent._grok_home or "") / "sessions" / "%2Fwork" / str(agent._session_id)
+        session_dir.mkdir(parents=True)
+        assert agent._build_argv("p", None)[-2:] == ["-r", agent._session_id]
+        await agent.stop()
+
+    async def test_a_crashed_first_turn_creates_again(self, tmp_path, patch_exec) -> None:
+        agent, captured = await _started(tmp_path, FakeProcess([error_line("boom")], returncode=1), patch_exec)
+        with pytest.raises(AgentCrashError):
+            await agent.communicate("first")
+        assert "-s" in captured["argv"]
+        assert agent._build_argv("p", None)[-2] == "-s"
+        await agent.stop()
+
+    async def test_prompt_file_inside_grok_home(self, tmp_path, patch_exec) -> None:
+        agent, captured = await _started(tmp_path, FakeProcess(HAPPY_STREAM), patch_exec)
+        prompt = "-starts with a dash\nand has 'quotes'"
+        await agent.communicate(prompt)
+        argv = captured["argv"]
+        prompt_path = Path(argv[argv.index("--prompt-file") + 1])
+        assert prompt_path.parent == Path(agent._grok_home or "")
+        assert prompt_path.read_text(encoding="utf-8") == prompt
+        assert stat.S_IMODE(prompt_path.stat().st_mode) == 0o600
+        assert "--verbatim" in argv
+        assert prompt not in argv
+        assert argv[argv.index("--output-format") + 1] == "streaming-json"
+        assert argv[argv.index("--cwd") + 1] == str(tmp_path)
+        assert argv[argv.index("-m") + 1] == "grok-4.7"
+        assert argv[argv.index("--reasoning-effort") + 1] == "low"
+        await agent.stop()
+
+    def _argv(self, tmp_path: Path, max_turns: int | None = None, **overrides: Any) -> list[str]:
+        agent = make_agent(**overrides)
+        agent.working_directory = str(tmp_path)
+        agent._grok_home = str(tmp_path)
+        agent._session_id = "sid"
+        return agent._build_argv("p", max_turns)
+
+    def test_permission_modes(self, tmp_path) -> None:
+        assert "--always-approve" in self._argv(tmp_path, permission_mode="acceptEdits")
+        assert "--always-approve" in self._argv(tmp_path, permission_mode="bypassPermissions")
+        plan = self._argv(tmp_path, permission_mode="plan")
+        assert plan[plan.index("--permission-mode") + 1] == "plan"
+        assert "--always-approve" not in plan
+
+    def test_max_turns(self, tmp_path) -> None:
+        argv = self._argv(tmp_path, max_turns=3)
+        assert argv[argv.index("--max-turns") + 1] == "3"
+        assert "--max-turns" not in self._argv(tmp_path)
+
+    def test_rules_and_no_subagents(self, tmp_path) -> None:
+        argv = self._argv(tmp_path, system_prompt="Be terse.", disallowed_tools=["Agent"])
+        assert argv[argv.index("--rules") + 1] == "Be terse."
+        assert "--no-subagents" in argv
+        assert "--no-subagents" not in self._argv(tmp_path)
+        assert "--rules" not in self._argv(tmp_path)
+
+    def test_no_model_and_no_effort(self, tmp_path) -> None:
+        argv = self._argv(tmp_path, base_url=None, model=None, sdk_options={})
+        assert "-m" not in argv
+        assert "--reasoning-effort" not in argv
+
+    async def test_env(self, tmp_path, patch_exec) -> None:
+        agent, captured = await _started(tmp_path, FakeProcess(HAPPY_STREAM), patch_exec)
+        agent._env_path_prepend = ["/mock/bin"]
+        await agent.communicate("go")
+        env = captured["kwargs"]["env"]
+        assert env["GROK_HOME"] == agent._grok_home
+        assert env["GROK_DISABLE_AUTOUPDATER"] == "1"
+        assert env["GROK_MEMORY"] == "0"
+        assert env["PATH"].split(os.pathsep)[0] == "/mock/bin"
+        assert env[KEY_ENV] == SENTINEL_KEY
+        await agent.stop()
+
+    def test_custom_key_var_feeds_xai_key_on_the_default_endpoint(self, monkeypatch) -> None:
+        monkeypatch.setenv(KEY_ENV, SENTINEL_KEY)
+        monkeypatch.delenv("XAI_API_KEY", raising=False)
+        assert make_agent(base_url=None)._build_env()["XAI_API_KEY"] == SENTINEL_KEY
+        assert "XAI_API_KEY" not in make_agent()._build_env()
+
+
+class TestStart:
+    async def test_missing_cli(self, tmp_path, monkeypatch) -> None:
+        monkeypatch.setattr("shutil.which", lambda _name: None)
+        monkeypatch.setenv(KEY_ENV, SENTINEL_KEY)
+        with pytest.raises(RuntimeError, match=r"x\.ai/cli/install\.sh"):
+            await make_agent().start(str(tmp_path))
+
+    async def test_empty_key_var_names_the_variable_not_a_value(self, tmp_path, monkeypatch) -> None:
+        monkeypatch.setattr("shutil.which", lambda _name: "/usr/local/bin/grok")
+        monkeypatch.setenv(KEY_ENV, "")
+        with pytest.raises(RuntimeError, match=KEY_ENV) as info:
+            await make_agent().start(str(tmp_path))
+        assert SENTINEL_KEY not in str(info.value)
+
+    async def test_environment_info(self, tmp_path, patch_exec) -> None:
+        agent, _ = await _started(tmp_path, FakeProcess([]), patch_exec)
+        info = agent.get_environment_info()
+        assert info["grok_model"] == "grok-4.7"
+        assert info["grok_effort"] == "low"
+        assert info["grok_base_url_host"] == "example-resource.openai.azure.com"
+        assert info["grok_session_id"] == agent._session_id
+        assert info["grok_version"] == "grok 1.0.112 (87734434fd21)"
+        assert info["system_prompt_semantics"] == "append"
+        await agent.stop()
+
+    async def test_a_hung_version_probe_is_killed(self, tmp_path, patch_exec, monkeypatch) -> None:
+        hung = RunningProcess([])
+
+        async def never(*_a: Any, **_k: Any) -> tuple[bytes, bytes]:
+            await asyncio.sleep(3600)
+            return b"", b""
+
+        monkeypatch.setattr(hung, "communicate", never)
+        monkeypatch.setattr("coder_eval.agents.grok_build_agent._VERSION_TIMEOUT_SECONDS", 0.05)
+        patch_exec(FakeProcess([]), version_proc=hung)
+        agent = make_agent()
+        await agent.start(str(tmp_path))
+        assert hung.killed
+        assert "grok_version" not in agent.get_environment_info()
+        await agent.stop()
+
+    async def test_unenforced_fields_warn(self, tmp_path, patch_exec, caplog) -> None:
+        agent, _ = await _started(tmp_path, FakeProcess([]), patch_exec, allowed_tools=["Bash"])
+        assert "allowed_tools" in caplog.text
+        await agent.stop()
+
+
+class TestCommunicate:
+    async def test_happy_replay(self, tmp_path, patch_exec) -> None:
+        agent, _ = await _started(tmp_path, FakeProcess(HAPPY_STREAM), patch_exec)
+        record = await agent.communicate("go")
+        assert record.crashed is False
+        assert record.result_summary is not None and record.result_summary.subtype == AgentEndStatus.COMPLETED.value
+        assert record.token_usage is not None and record.token_usage.uncached_input_tokens == 23832
+        await agent.stop()
+
+    async def test_error_line_crashes_with_a_partial_record(self, tmp_path, patch_exec) -> None:
+        lines = [usage_line(5, 1), error_line("Internal error: Unauthorized (401)")]
+        agent, _ = await _started(tmp_path, FakeProcess(lines, returncode=1), patch_exec)
+        with pytest.raises(AgentCrashError, match="Grok error: Internal error"):
+            await agent.communicate("go")
+        assert agent.pending_turn is not None and agent.pending_turn.crashed is True
+        await agent.stop()
+
+    async def test_max_turn_requests_exit_one_is_not_a_crash(self, tmp_path, patch_exec) -> None:
+        lines = [usage_line(5, 1), json.dumps({"type": "max_turns_reached"}), end_line("max_turn_requests")]
+        agent, captured = await _started(tmp_path, FakeProcess(lines, returncode=1), patch_exec)
+        record = await agent.communicate("go", max_turns=1)
+        assert record.max_turns_exhausted is True
+        assert record.crashed is False
+        assert record.result_summary is not None
+        assert record.result_summary.subtype == AgentEndStatus.MAX_TURNS_EXHAUSTED.value
+        assert captured["argv"][captured["argv"].index("--max-turns") + 1] == "1"
+        await agent.stop()
+
+    async def test_non_zero_exit_without_events_crashes(self, tmp_path, patch_exec) -> None:
+        agent, _ = await _started(tmp_path, FakeProcess([], returncode=2, stderr=b"fatal: boom"), patch_exec)
+        with pytest.raises(AgentCrashError, match="fatal: boom"):
+            await agent.communicate("go")
+        await agent.stop()
+
+    async def test_clean_exit_with_no_recognized_events_crashes(self, tmp_path, patch_exec) -> None:
+        agent, _ = await _started(tmp_path, FakeProcess(['{"type": "brand_new"}', "not json"]), patch_exec)
+        with pytest.raises(AgentCrashError, match="brand_new"):
+            await agent.communicate("go")
+        await agent.stop()
+
+    async def test_timeout_kills_and_parks_a_partial(self, tmp_path, patch_exec) -> None:
+        proc = RunningProcess([text_line("working")])
+        agent, _ = await _started(tmp_path, proc, patch_exec)
+        with pytest.raises(TurnTimeoutError):
+            await agent.communicate("go", timeout=0.2)
+        assert proc.terminated or proc.killed
+        assert agent.pending_turn is not None and agent.pending_turn.crashed is True
+        await agent.stop()
+
+    async def test_should_stop_is_stopped_early(self, tmp_path, patch_exec) -> None:
+        proc = RunningProcess([text_line("working"), tool_call_line("c1", "run_terminal_command", {"command": "x"})])
+        agent, _ = await _started(tmp_path, proc, patch_exec)
+        record = await agent.communicate("go", should_stop=lambda: True)
+        assert record.result_summary is not None
+        assert record.result_summary.subtype == AgentEndStatus.STOPPED_EARLY.value
+        assert record.crashed is False
+        assert proc.terminated
+        await agent.stop()
+
+    async def test_crash_then_success_in_one_agent(self, tmp_path, patch_exec) -> None:
+        agent, _ = await _started(tmp_path, FakeProcess([error_line("boom")], returncode=1), patch_exec)
+        with pytest.raises(AgentCrashError):
+            await agent.communicate("go")
+        patch_exec(FakeProcess(HAPPY_STREAM))
+        record = await agent.communicate("again")
+        assert record.crashed is False
+        await agent.stop()
+
+    async def test_communicate_before_start(self) -> None:
+        with pytest.raises(RuntimeError, match="start"):
+            await make_agent().communicate("go")
+
+
+class TestTeardown:
+    async def test_stop_removes_grok_home_and_kill_does_not(self, tmp_path, patch_exec) -> None:
+        agent, _ = await _started(tmp_path, FakeProcess([]), patch_exec)
+        home = Path(agent._grok_home or "")
+        await agent.kill()
+        assert home.exists()
+        await agent.stop()
+        assert not home.exists()
+        assert agent._grok_home is None
+
+    async def test_stop_after_a_crashed_turn_removes_grok_home(self, tmp_path, patch_exec) -> None:
+        agent, _ = await _started(tmp_path, FakeProcess([error_line("boom")], returncode=1), patch_exec)
+        home = Path(agent._grok_home or "")
+        with pytest.raises(AgentCrashError):
+            await agent.communicate("go")
+        await agent.stop()
+        assert not home.exists()
+
+
+class TestRegistration:
+    def test_create_agent_and_parse_agent_config(self) -> None:
+        from coder_eval.agents.registry import AgentRegistry, create_agent
+        from coder_eval.models import parse_agent_config
+
+        cfg = parse_agent_config(type="grok-build", model="grok-4.7")
+        assert isinstance(cfg, GrokBuildAgentConfig)
+        assert isinstance(create_agent(AgentKind.GROK_BUILD, cfg), GrokBuildAgent)
+        assert "grok-build" in AgentRegistry.list_kinds()
+        assert GrokBuildAgent.supports_cooperative_stop is True
+
+    def test_task_definition_forwards_the_key_var(self) -> None:
+        from coder_eval.isolation.egress import forwarded_env_names
+
+        task = TaskDefinition.model_validate(
+            {
+                "task_id": "g",
+                "description": "d",
+                "initial_prompt": "p",
+                "agent": {
+                    "type": "grok-build",
+                    "model": "grok-4.7",
+                    "base_url": "https://example-resource.openai.azure.com/openai/v1",
+                    "api_key_env": "AZURE_FOUNDRY_KEY",
+                },
+                "success_criteria": [],
+            }
+        )
+        assert isinstance(task.agent, GrokBuildAgentConfig)
+        assert "AZURE_FOUNDRY_KEY" in forwarded_env_names(task)
