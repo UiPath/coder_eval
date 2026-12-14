@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from coder_eval.agents import grok_build_agent
 from coder_eval.agents._cli_harness import kill_descendants
 from coder_eval.errors import TurnTimeoutError
 from tests._fixtures.golden_streams.grok_build_fixtures import KEY_ENV, make_agent
@@ -79,18 +80,42 @@ def fake_grok(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return pidfile
 
 
-def _tool_pids(pidfile: Path) -> list[int]:
+def _tool_pids(pidfile: Path, within: float = 30.0) -> list[int]:
+    deadline = time.monotonic() + within
+    while not pidfile.exists():
+        assert time.monotonic() < deadline, f"the fake CLI wrote no pidfile within {within:.0f}s"
+        time.sleep(0.05)
     return [int(p) for p in pidfile.read_text(encoding="utf-8").split()]
 
 
-async def test_timeout_reaps_a_tool_shell_in_its_own_session(tmp_path: Path, fake_grok: Path) -> None:
+class _JumpingClock:
+    """``time`` for the agent module: jumps past any turn deadline once told to."""
+
+    def __init__(self) -> None:
+        self.offset = 0.0
+
+    def monotonic(self) -> float:
+        return time.monotonic() + self.offset
+
+
+async def test_timeout_reaps_a_tool_shell_in_its_own_session(
+    tmp_path: Path, fake_grok: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clock = _JumpingClock()
+    monkeypatch.setattr(grok_build_agent, "time", clock)
+
+    def expire_once_the_shell_runs() -> bool:
+        # The fake CLI prints its first event only after it wrote the pidfile.
+        clock.offset = 3600.0
+        return False
+
     agent = make_agent()
     work = tmp_path / "work"
     work.mkdir()
     await agent.start(str(work))
     try:
         with pytest.raises(TurnTimeoutError):
-            await agent.communicate("go", timeout=1.5)
+            await agent.communicate("go", timeout=60, should_stop=expire_once_the_shell_runs)
         _assert_all_gone(_tool_pids(fake_grok))
     finally:
         await agent.stop()

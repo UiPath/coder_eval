@@ -20,7 +20,8 @@ agent:
   #   -D agent.api_key_env=AZURE_FOUNDRY_KEY
   # Without them the CLI uses xAI's own endpoint with XAI_API_KEY.
   model: "grok-4.7"
-  permission_mode: "acceptEdits"
+  # Every mode but plan maps to --always-approve; this names what the CLI does.
+  permission_mode: "bypassPermissions"
   sdk_options:
     # `low` keeps the smoke fast; higher tiers can take minutes per step.
     effort: "low"

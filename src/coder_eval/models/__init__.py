@@ -185,6 +185,7 @@ from coder_eval.models.routing import (
 
 # Sandbox
 from coder_eval.models.sandbox import (
+    DEFAULT_ENV_PASSTHROUGH,
     LOOPBACK_HOSTS,
     RECORD_CLI_DIR,
     RECORD_CLI_LOG,
@@ -340,6 +341,7 @@ __all__ = [  # noqa: RUF022 - Keep grouped by category for readability
     "path_uses_token",
     "CONTAINER_WORK_DIR",
     "RESERVED_CONTAINER_DIRS",
+    "DEFAULT_ENV_PASSTHROUGH",
     "DockerDriverConfig",
     "NodeEnvConfig",
     "PythonEnvConfig",

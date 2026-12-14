@@ -296,14 +296,14 @@ class TurnRecord(BaseModel):
         default=None,
         description=(
             "Wall milliseconds from the agent turn starting until the harness first observed "
-            "MODEL OUTPUT — one definition on all five, and the same instant at which the harness "
+            "MODEL OUTPUT — one definition on every harness, and the same instant at which the harness "
             "opens its first generation window, which is what keeps the two buckets disjoint. "
             "Measured between AGENT EVENT stamps, not from timestamp/duration_seconds above, "
             "which are orchestrator-level and a slightly different clock, so a consumer "
             "recomputing this from those will get a near-but-not-equal number. Only its "
             "COMPOSITION differs per harness, and that difference is a real property rather than "
             "a measurement artifact: a harness that spawns its process PER TURN (claude-code, "
-            "codex, opencode, pi) fuses that boot, provider resolution, dispatch and TTFT here, "
+            "codex, opencode, pi, grok-build) fuses that boot, provider resolution, dispatch and TTFT here, "
             "while one that spawns it once at startup and holds it across turns (antigravity) has "
             "no boot inside the turn to fuse in. It is deliberately not decomposed further "
             "— no stream carries a marker between those parts. "

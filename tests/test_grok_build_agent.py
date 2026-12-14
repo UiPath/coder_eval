@@ -17,10 +17,13 @@ import tomli_w
 
 from coder_eval.agents import grok_build_agent
 from coder_eval.agents.grok_build_agent import GrokBuildAgent
-from coder_eval.errors import AgentCrashError, TurnTimeoutError
+from coder_eval.errors import AgentConfigError, AgentCrashError, TurnTimeoutError
+from coder_eval.errors.categories import ErrorCategory
+from coder_eval.errors.categorization import categorize_error
 from coder_eval.models import AgentKind, GrokBuildAgentConfig, TaskDefinition
-from coder_eval.streaming.events import AgentEndEvent, AgentEndStatus, StreamEvent
+from coder_eval.streaming.events import AgentEndEvent, AgentEndStatus, AgentStartEvent, StreamEvent
 from tests._fixtures.golden_streams.grok_build_fixtures import (
+    AVAILABLE_COMMANDS,
     HAPPY_STREAM,
     KEY_ENV,
     FakeProcess,
@@ -163,7 +166,8 @@ class TestArgvAndEnv:
         prompt_path = Path(argv[argv.index("--prompt-file") + 1])
         assert prompt_path.parent == Path(agent._grok_home or "")
         assert prompt_path.read_text(encoding="utf-8") == prompt
-        assert stat.S_IMODE(prompt_path.stat().st_mode) == 0o600
+        if os.name == "posix":
+            assert stat.S_IMODE(prompt_path.stat().st_mode) == 0o600
         assert "--verbatim" in argv
         assert prompt not in argv
         assert argv[argv.index("--output-format") + 1] == "streaming-json"
@@ -215,6 +219,14 @@ class TestArgvAndEnv:
         assert env[KEY_ENV] == SENTINEL_KEY
         await agent.stop()
 
+    def test_plugin_tools_dir_is_set_but_never_overrides_an_inherited_value(self, monkeypatch) -> None:
+        monkeypatch.delenv("PLUGIN_TOOLS_DIR", raising=False)
+        agent = make_agent()
+        agent._plugin_tools_dir = "/sandbox/tools"
+        assert agent._build_env()["PLUGIN_TOOLS_DIR"] == "/sandbox/tools"
+        monkeypatch.setenv("PLUGIN_TOOLS_DIR", "/inherited")
+        assert agent._build_env()["PLUGIN_TOOLS_DIR"] == "/inherited"
+
     def test_custom_key_var_feeds_xai_key_on_the_default_endpoint(self, monkeypatch) -> None:
         monkeypatch.setenv(KEY_ENV, SENTINEL_KEY)
         monkeypatch.delenv("XAI_API_KEY", raising=False)
@@ -226,15 +238,46 @@ class TestStart:
     async def test_missing_cli(self, tmp_path, monkeypatch) -> None:
         monkeypatch.setattr("shutil.which", lambda _name: None)
         monkeypatch.setenv(KEY_ENV, SENTINEL_KEY)
-        with pytest.raises(RuntimeError, match=r"x\.ai/cli/install\.sh"):
+        with pytest.raises(AgentConfigError, match=r"x\.ai/cli/install\.sh") as info:
             await make_agent().start(str(tmp_path))
+        assert categorize_error(info.value, {"component": "agent"}) is ErrorCategory.AGENT_CONFIG_ERROR
 
     async def test_empty_key_var_names_the_variable_not_a_value(self, tmp_path, monkeypatch) -> None:
         monkeypatch.setattr("shutil.which", lambda _name: "/usr/local/bin/grok")
         monkeypatch.setenv(KEY_ENV, "")
-        with pytest.raises(RuntimeError, match=KEY_ENV) as info:
+        with pytest.raises(AgentConfigError, match=KEY_ENV) as info:
             await make_agent().start(str(tmp_path))
         assert SENTINEL_KEY not in str(info.value)
+        assert categorize_error(info.value, {"component": "agent"}) is ErrorCategory.AGENT_CONFIG_ERROR
+
+    @pytest.mark.parametrize("model", ["claude-sonnet-4-6", "us.anthropic.claude-opus-4-6"])
+    async def test_a_claude_model_is_rejected_at_start(self, tmp_path, patch_exec, model) -> None:
+        patch_exec(FakeProcess([]))
+        with pytest.raises(AgentConfigError, match=r"Set agent\.model") as info:
+            await make_agent(model=model).start(str(tmp_path))
+        assert categorize_error(info.value, {"component": "agent"}) is ErrorCategory.AGENT_CONFIG_ERROR
+
+    async def test_declared_plugins_without_skills_warn(self, tmp_path, patch_exec, caplog) -> None:
+        missing = tmp_path / "no-such-plugin"
+        agent, _ = await _started(
+            tmp_path, FakeProcess([]), patch_exec, plugins=[{"type": "local", "path": str(missing)}]
+        )
+        assert "0 skill dir(s) resolved" in caplog.text
+        await agent.stop()
+
+    async def test_a_version_probe_that_cannot_spawn_records_no_version(
+        self, tmp_path, patch_exec, monkeypatch
+    ) -> None:
+        patch_exec(FakeProcess([]))
+
+        async def no_exec(*_a: Any, **_k: Any) -> FakeProcess:
+            raise OSError("no such file")
+
+        monkeypatch.setattr(asyncio, "create_subprocess_exec", no_exec)
+        agent = make_agent()
+        await agent.start(str(tmp_path))
+        assert "grok_version" not in agent.get_environment_info()
+        await agent.stop()
 
     @pytest.mark.parametrize("field", ["base_url", "context_window"])
     async def test_a_resolved_config_without_model_fails_at_start(self, tmp_path, patch_exec, field) -> None:
@@ -242,7 +285,7 @@ class TestStart:
         overrides: dict[str, Any] = {"model": None}
         if field == "context_window":
             overrides |= {"base_url": None, "context_window": 262_144}
-        with pytest.raises(RuntimeError, match=f"{field} set but model is not"):
+        with pytest.raises(AgentConfigError, match=f"{field} set but model is not"):
             await make_agent(**overrides).start(str(tmp_path))
 
     async def test_an_unpriced_model_warns_once_at_start(self, tmp_path, patch_exec, caplog) -> None:
@@ -324,9 +367,47 @@ class TestCommunicate:
         await agent.stop()
 
     async def test_clean_exit_with_no_recognized_events_crashes(self, tmp_path, patch_exec) -> None:
-        agent, _ = await _started(tmp_path, FakeProcess(['{"type": "brand_new"}', "not json"]), patch_exec)
-        with pytest.raises(AgentCrashError, match="brand_new"):
+        lines = [AVAILABLE_COMMANDS, '{"type": "brand_new"}', "not json"]
+        agent, _ = await _started(tmp_path, FakeProcess(lines), patch_exec)
+        with pytest.raises(AgentCrashError, match=r"no content events.*brand_new"):
             await agent.communicate("go")
+        await agent.stop()
+
+    async def test_renamed_content_events_crash_though_housekeeping_was_seen(self, tmp_path, patch_exec) -> None:
+        renamed = [AVAILABLE_COMMANDS, json.dumps({"type": "plan"}), json.dumps({"type": "auto_compact_started"})]
+        renamed += [line.replace('"type":"', '"type":"v2_') for line in HAPPY_STREAM[1:]]
+        agent, _ = await _started(tmp_path, FakeProcess(renamed), patch_exec)
+        with pytest.raises(AgentCrashError, match="no content events"):
+            await agent.communicate("go")
+        await agent.stop()
+
+    async def test_non_object_json_is_named_in_the_drift_message(self, tmp_path, patch_exec) -> None:
+        agent, _ = await _started(tmp_path, FakeProcess([AVAILABLE_COMMANDS, "[1, 2]", "7"]), patch_exec)
+        with pytest.raises(AgentCrashError, match=r"<non-object JSON: int>, <non-object JSON: list>"):
+            await agent.communicate("go")
+        await agent.stop()
+
+    async def test_a_clean_end_with_no_usage_anywhere_crashes(self, tmp_path, patch_exec) -> None:
+        lines = [AVAILABLE_COMMANDS, text_line("done"), end_line("end_turn")]
+        agent, _ = await _started(tmp_path, FakeProcess(lines), patch_exec)
+        with pytest.raises(AgentCrashError, match="no line carried token usage"):
+            await agent.communicate("go")
+        assert agent.pending_turn is not None and agent.pending_turn.crashed is True
+        await agent.stop()
+
+    async def test_an_end_with_usage_but_no_usage_lines_is_not_a_crash(self, tmp_path, patch_exec) -> None:
+        usage = {"input_tokens": 5, "output_tokens": 1}
+        agent, _ = await _started(tmp_path, FakeProcess([text_line("done"), end_line("end_turn", usage)]), patch_exec)
+        record = await agent.communicate("go")
+        assert record.crashed is False
+        await agent.stop()
+
+    async def test_events_carry_the_session_id_as_thread_id(self, tmp_path, patch_exec) -> None:
+        agent, _ = await _started(tmp_path, FakeProcess(HAPPY_STREAM), patch_exec)
+        events = _Events()
+        await agent.communicate("go", stream_callback=events)
+        turn_events = [e for e in events.events if not isinstance(e, AgentStartEvent)]
+        assert {e.thread_id for e in turn_events} == {agent._session_id}
         await agent.stop()
 
     async def test_timeout_kills_and_parks_a_partial(self, tmp_path, patch_exec) -> None:
@@ -495,6 +576,17 @@ class TestCrashBranches:
             await agent.communicate("go", stream_callback=events)
         assert proc.terminated
         _assert_crashed_end(agent, events, "did not exit")
+        await agent.stop()
+
+    async def test_eof_without_exit_hits_the_deadline(self, tmp_path, patch_exec) -> None:
+        proc = _EofButAlive([text_line("partial"), usage_line(5, 1)])
+        agent, _ = await _started(tmp_path, proc, patch_exec)
+        with pytest.raises(TurnTimeoutError):
+            await agent.communicate("go", timeout=0.3)
+        assert proc.terminated
+        partial = agent.pending_turn
+        assert partial is not None and partial.crashed is True
+        assert partial.token_usage is not None and partial.token_usage.output_tokens > 0
         await agent.stop()
 
     async def test_spawn_failure_crashes_with_a_partial_record(self, tmp_path, patch_exec, monkeypatch) -> None:

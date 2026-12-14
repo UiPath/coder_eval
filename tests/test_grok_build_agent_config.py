@@ -93,15 +93,15 @@ def test_egress_hosts_loopback_is_empty() -> None:
     assert _foundry(base_url="http://127.0.0.1:4000/v1").egress_hosts({}) == ()
 
 
-def test_forwarded_env_names_hook() -> None:
-    assert _foundry().forwarded_env_names() == ("AZURE_FOUNDRY_KEY",)
-    assert GrokBuildAgentConfig(type="grok-build").forwarded_env_names() == ("XAI_API_KEY",)
+def test_required_env_names_hook() -> None:
+    assert _foundry().required_env_names() == ("AZURE_FOUNDRY_KEY",)
+    assert GrokBuildAgentConfig(type="grok-build").required_env_names() == ("XAI_API_KEY",)
 
 
 def test_type_less_config_forwards_nothing() -> None:
     from coder_eval.models import BaseAgentConfig
 
-    assert BaseAgentConfig().forwarded_env_names() == ()
+    assert BaseAgentConfig().required_env_names() == ()
 
 
 def test_task_forwarding_includes_api_key_env() -> None:
@@ -146,3 +146,60 @@ def test_model_may_come_from_a_later_layer() -> None:
     assert task.agent.model == "grok-4.7"
     assert task.agent.base_url == FOUNDRY_URL
     assert task.agent.context_window == 262_144
+
+
+@pytest.mark.parametrize("port", ["99999", "65536", "abc", "0"])
+def test_an_invalid_port_is_rejected_at_load(port: str) -> None:
+    with pytest.raises(ValidationError, match="invalid port"):
+        _foundry(base_url=f"https://example-resource.openai.azure.com:{port}/openai/v1")
+
+
+def test_a_valid_port_loads_and_is_allowlisted() -> None:
+    cfg = _foundry(base_url="https://example-resource.openai.azure.com:8443/openai/v1")
+    assert cfg.egress_hosts({}) == ("example-resource.openai.azure.com:8443",)
+
+
+class TestModelThroughTheDefaultExperiment:
+    """A grok-build task with no model inherits experiments/default.yaml's Claude model."""
+
+    @staticmethod
+    def _resolve(**agent: Any) -> Any:
+        from coder_eval.models import ExperimentDefinition, ExperimentVariant, FileExistsCriterion, TaskDefinition
+        from coder_eval.orchestration.experiment import (
+            DEFAULT_EXPERIMENT_PATH,
+            load_experiment,
+            resolve_task_for_variant,
+        )
+
+        task = TaskDefinition(
+            task_id="t",
+            description="d",
+            initial_prompt="p",
+            agent=GrokBuildAgentConfig(type="grok-build", **agent),
+            success_criteria=[FileExistsCriterion(description="x", path="f.txt")],
+        )
+        experiment = ExperimentDefinition(experiment_id="e", variants=[ExperimentVariant(variant_id="v")])
+        resolved, _lineage, _ = resolve_task_for_variant(
+            load_experiment(DEFAULT_EXPERIMENT_PATH), task, experiment, experiment.variants[0]
+        )
+        return resolved
+
+    def test_the_inherited_claude_model_fails_at_start(self) -> None:
+        from coder_eval.agents.grok_build_agent import GrokBuildAgent
+        from coder_eval.errors import AgentConfigError
+
+        resolved = self._resolve()
+        assert isinstance(resolved.agent, GrokBuildAgentConfig)
+        assert resolved.agent.model is not None and resolved.agent.model.startswith("claude-")
+        with pytest.raises(AgentConfigError, match=r"Set agent\.model"):
+            GrokBuildAgent(resolved.agent)._check_model()
+
+    def test_a_cli_model_override_satisfies_the_check(self) -> None:
+        from coder_eval.agents.grok_build_agent import GrokBuildAgent
+        from coder_eval.orchestration.overrides import apply_overrides
+
+        resolved = self._resolve(base_url=FOUNDRY_URL)
+        apply_overrides(resolved, {"agent.model": "grok-4.7"})
+        assert isinstance(resolved.agent, GrokBuildAgentConfig)
+        GrokBuildAgent(resolved.agent)._check_model()
+        assert resolved.agent.model == "grok-4.7"

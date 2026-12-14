@@ -213,6 +213,62 @@ class DockerBuildConfig(BaseModel):
     )
 
 
+DEFAULT_ENV_PASSTHROUGH: tuple[str, ...] = (
+    "ANTHROPIC_API_KEY",
+    # Selects routing: direct Anthropic vs. Bedrock.
+    "API_BACKEND",
+    "UIPATH_LLM_BACKEND",
+    "UIPATH_ACCESS_TOKEN",
+    "UIPATH_URL",
+    "UIPATH_TENANT_ID",
+    "UIPATH_ORGANIZATION_ID",
+    # Disable uip CLI version-sync: the shared ~/.uipath mount lets one
+    # task's post-login re-pin downgrade later tasks' CLI/tools.
+    "UIPATH_CLI_DISABLE_VERSION_SYNC",
+    "AWS_BEARER_TOKEN_BEDROCK",
+    "AWS_REGION",
+    "BEDROCK_MODEL",
+    # Grading runs in the in-container orchestrator, and system_one_judge
+    # calls TypeSafe directly rather than through API_BACKEND. Without
+    # this, a docker task ERRORs on every row though the key is on the host.
+    "TYPESAFE_API_KEY",
+    # Required alongside AWS_BEARER_TOKEN_BEDROCK to route the in-container
+    # SDK through Bedrock instead of ~/.claude OAuth.
+    "CLAUDE_CODE_USE_BEDROCK",
+    "ANTHROPIC_MODEL",
+    # The proxy runs on the HOST, so LITELLM_BASE_URL is rewritten at the
+    # container boundary; the rest forward verbatim.
+    # Rationale: .claude/notes/isolation.md § Environment forwarding
+    "LITELLM_BASE_URL",
+    "LITELLM_AUTH_TOKEN",
+    "LITELLM_MODEL",
+    "LITELLM_SMALL_MODEL",
+    # HAZARD: forwarding the var is necessary but not sufficient under
+    # --driver docker -- the log file must also be bind-mounted.
+    "LITELLM_COST_LOG",
+    # Without these the in-container codex binary falls back to a ChatGPT
+    # login that does not exist there. CODEX_MODEL applies when agent.model
+    # is unset.
+    "CODEX_API_KEY",
+    "CODEX_BASE_URL",
+    "CODEX_MODEL",
+    # The Antigravity harness authenticates with GEMINI_API_KEY; without it
+    # the in-container harness has no credential. ANTIGRAVITY_MODEL applies
+    # when agent.model is unset.
+    "GEMINI_API_KEY",
+    "ANTIGRAVITY_MODEL",
+    # Pi addresses models as `provider/id` and reads OpenRouter's key from
+    # the env; without it every in-container turn fails auth.
+    "OPENROUTER_API_KEY",
+    # HAZARD: keeps ~/.claude resolution symmetric with the host, so
+    # Path.home() in the container returns the host's HOME. Remove this
+    # entry if you do not want that leakage. Contract:
+    # docs/DOCKER_ISOLATION.md § `HOME` is forwarded by default
+    "HOME",
+)
+"""The built-in ``DockerDriverConfig.env_passthrough`` default."""
+
+
 class DockerDriverConfig(BaseModel):
     """Per-task overrides for ``driver: docker``.
 
@@ -303,59 +359,7 @@ class DockerDriverConfig(BaseModel):
     )
     env_passthrough: list[str] = MergeField(
         strategy="replace",
-        default_factory=lambda: [
-            "ANTHROPIC_API_KEY",
-            # Selects routing: direct Anthropic vs. Bedrock.
-            "API_BACKEND",
-            "UIPATH_LLM_BACKEND",
-            "UIPATH_ACCESS_TOKEN",
-            "UIPATH_URL",
-            "UIPATH_TENANT_ID",
-            "UIPATH_ORGANIZATION_ID",
-            # Disable uip CLI version-sync: the shared ~/.uipath mount lets one
-            # task's post-login re-pin downgrade later tasks' CLI/tools.
-            "UIPATH_CLI_DISABLE_VERSION_SYNC",
-            "AWS_BEARER_TOKEN_BEDROCK",
-            "AWS_REGION",
-            "BEDROCK_MODEL",
-            # Grading runs in the in-container orchestrator, and system_one_judge
-            # calls TypeSafe directly rather than through API_BACKEND. Without
-            # this, a docker task ERRORs on every row though the key is on the host.
-            "TYPESAFE_API_KEY",
-            # Required alongside AWS_BEARER_TOKEN_BEDROCK to route the in-container
-            # SDK through Bedrock instead of ~/.claude OAuth.
-            "CLAUDE_CODE_USE_BEDROCK",
-            "ANTHROPIC_MODEL",
-            # The proxy runs on the HOST, so LITELLM_BASE_URL is rewritten at the
-            # container boundary; the rest forward verbatim.
-            # Rationale: .claude/notes/isolation.md § Environment forwarding
-            "LITELLM_BASE_URL",
-            "LITELLM_AUTH_TOKEN",
-            "LITELLM_MODEL",
-            "LITELLM_SMALL_MODEL",
-            # HAZARD: forwarding the var is necessary but not sufficient under
-            # --driver docker -- the log file must also be bind-mounted.
-            "LITELLM_COST_LOG",
-            # Without these the in-container codex binary falls back to a ChatGPT
-            # login that does not exist there. CODEX_MODEL applies when agent.model
-            # is unset.
-            "CODEX_API_KEY",
-            "CODEX_BASE_URL",
-            "CODEX_MODEL",
-            # The Antigravity harness authenticates with GEMINI_API_KEY; without it
-            # the in-container harness has no credential. ANTIGRAVITY_MODEL applies
-            # when agent.model is unset.
-            "GEMINI_API_KEY",
-            "ANTIGRAVITY_MODEL",
-            # Pi addresses models as `provider/id` and reads OpenRouter's key from
-            # the env; without it every in-container turn fails auth.
-            "OPENROUTER_API_KEY",
-            # HAZARD: keeps ~/.claude resolution symmetric with the host, so
-            # Path.home() in the container returns the host's HOME. Remove this
-            # entry if you do not want that leakage. Contract:
-            # docs/DOCKER_ISOLATION.md § `HOME` is forwarded by default
-            "HOME",
-        ],
+        default_factory=lambda: list(DEFAULT_ENV_PASSTHROUGH),
         description=(
             "Allowlist of host environment variables to forward to the container. Only vars that exist in the host "
             "environment are forwarded. To extend the default with custom vars (e.g., MY_API_TOKEN), use "

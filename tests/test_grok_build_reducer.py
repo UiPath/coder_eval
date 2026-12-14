@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from coder_eval.agents.grok_build_agent import _GrokTurnState
+from coder_eval.agents.grok_build_agent import _GrokTurnState, _tool_summary
 from coder_eval.models import AssistantMessage, ReconciliationMessage, TurnRecord
 from coder_eval.pricing import calculate_cost
 from coder_eval.streaming.collector import EventCollector
@@ -354,13 +354,47 @@ class TestEdges:
         assert record.token_usage is not None and record.token_usage.total_cost_usd == 0.0
 
     def test_vocabulary_drift(self) -> None:
-        state, _record, _ = _run([{"type": "brand_new"}, {"no": "type"}])
-        assert state.recognized_events == 0
+        state, _record, _ = _run(
+            [{"type": "available_commands", "availableCommands": []}, {"type": "brand_new"}, {"no": "type"}]
+        )
+        assert state.content_events == 0
         assert state.unrecognized_types == {"brand_new", "<missing type>"}
 
-    def test_auto_compact_events_are_recognized(self) -> None:
+    def test_housekeeping_events_are_known_but_not_content(self) -> None:
         state, _record, _ = _run([{"type": "auto_compact_started"}, {"type": "plan"}, {"type": "available_commands"}])
-        assert state.recognized_events == 3
+        assert state.content_events == 0
+        assert state.unrecognized_types == set()
+
+    def test_every_recorded_fixture_opens_with_a_housekeeping_line(self) -> None:
+        for name in ("grok_build_happy_stream.jsonl", "grok_build_subagent_stream.jsonl"):
+            first = _lines(name)[0]
+            state, _record, _ = _run([first])
+            assert first["type"] == "available_commands"
+            assert state.content_events == 0
+
+    def test_a_usage_line_without_a_usage_object_counts_zero_and_warns(self) -> None:
+        state, record, _ = _run([{"type": "text", "data": "hi"}, {"type": "usage"}])
+        assert state.warned_token_shape is True
+        assert state.line_usage.is_empty()
+        assert _assistant(record)[0].output_tokens == 0
+
+    def test_a_non_finite_token_count_warns_instead_of_raising(self) -> None:
+        usage = json.loads('{"type": "usage", "usage": {"input_tokens": 1e400, "output_tokens": 2}}')
+        state, _record, _ = _run([usage])
+        assert state.warned_token_shape is True
+        assert state.line_usage.uncached_input_tokens == 0
+        assert state.line_usage.output_tokens == 2
+
+    @pytest.mark.parametrize("obj", [{}, {"content": "x"}, {"rawOutput": {"output": [104, 105]}}, {"rawOutput": []}])
+    def test_a_tool_result_with_no_text_has_no_summary(self, obj: dict[str, Any]) -> None:
+        assert _tool_summary(obj) is None
+
+    def test_the_thread_id_is_the_session_id(self) -> None:
+        seen: list[Any] = []
+        state = _GrokTurnState(task_id="t", iteration=1, user_input="go", model="grok-4.7", thread_id="sid")
+        state.bind(seen.append)
+        state.dispatch({"type": "text", "data": "hi"})
+        assert {e.thread_id for e in seen} == {"sid"}
 
     def test_thought_opens_a_generation_without_text(self) -> None:
         _state, record, seen = _run([{"type": "thought", "data": "hmm"}, _usage(1, 1, reasoning=4)])

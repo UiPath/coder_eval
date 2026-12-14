@@ -46,7 +46,7 @@ from coder_eval.agents._cli_harness import (
     kill_descendants,
 )
 from coder_eval.agents._skills import _plugin_skill_dirs
-from coder_eval.errors import AgentCrashError, TurnTimeoutError
+from coder_eval.errors import AgentConfigError, AgentCrashError, TurnTimeoutError
 from coder_eval.isolation.docker_runner import STDOUT_LINE_LIMIT_BYTES
 from coder_eval.models import (
     AgentKind,
@@ -109,20 +109,10 @@ _ARG_RENAME: dict[str, dict[str, str]] = {
     "LS": {"target_directory": "path"},
 }
 
-_RECOGNIZED_EVENTS = frozenset(
-    {
-        "available_commands",
-        "text",
-        "thought",
-        "tool_call",
-        "tool_call_update",
-        "usage",
-        "plan",
-        "end",
-        "error",
-        "max_turns_reached",
-    }
-)
+# Known events that carry no turn content: every stream opens with `available_commands`,
+# so counting these would keep the vocabulary-drift guard from ever firing.
+# Rationale: .claude/notes/agents.md § Why a clean exit can still be a crash
+_HOUSEKEEPING_EVENTS = frozenset({"available_commands", "plan"})
 _AUTO_COMPACT_PREFIX = "auto_compact_"
 _TERMINAL_TOOL_STATUSES = frozenset({"completed", "failed"})
 
@@ -164,28 +154,29 @@ def _tool_summary(obj: dict[str, Any]) -> str | None:
 
     ``rawOutput.output`` is a byte array and is never read.
     """
+    return _content_text(obj.get("content")) or _raw_output_text(obj.get("rawOutput"))
+
+
+def _content_text(content: object) -> str | None:
+    if not isinstance(content, list):
+        return None
     parts: list[str] = []
-    content = obj.get("content")
-    if isinstance(content, list):
-        for item in content:
-            inner = item.get("content") if isinstance(item, dict) else None
-            if isinstance(inner, dict) and isinstance(inner.get("text"), str):
-                parts.append(inner["text"])
-    joined = "".join(parts)
-    if joined:
-        return joined
-    raw = obj.get("rawOutput")
+    for item in content:
+        inner = item.get("content") if isinstance(item, dict) else None
+        if isinstance(inner, dict) and isinstance(inner.get("text"), str):
+            parts.append(inner["text"])
+    return "".join(parts) or None
+
+
+def _raw_output_text(raw: object) -> str | None:
     if not isinstance(raw, dict):
         return None
     prompt_text = raw.get("output_for_prompt")
     if isinstance(prompt_text, str) and prompt_text:
         return prompt_text
     edits = raw.get("EditsApplied")
-    if isinstance(edits, dict):
-        edit_text = edits.get("tool_output_for_prompt")
-        if isinstance(edit_text, str) and edit_text:
-            return edit_text
-    return None
+    edit_text = edits.get("tool_output_for_prompt") if isinstance(edits, dict) else None
+    return edit_text if isinstance(edit_text, str) and edit_text else None
 
 
 def _exit_code(obj: dict[str, Any]) -> int | None:
@@ -211,6 +202,7 @@ class _GrokTurnState:
         iteration: int,
         user_input: str,
         model: str | None,
+        thread_id: str | None = None,
         clock: TurnClock | None = None,
     ) -> None:
         self.task_id = task_id
@@ -219,7 +211,7 @@ class _GrokTurnState:
         self.model = model
         self.clock = clock or TurnClock()
         self.started_at = time.monotonic()
-        self.thread_id: str | None = None
+        self.thread_id = thread_id
 
         self.line_usage = TokenUsage()
         self.end_usage: TokenUsage | None = None
@@ -249,8 +241,9 @@ class _GrokTurnState:
         self.stop_reason: str | None = None
         self.error_message: str | None = None
         self.max_turns_exhausted = False
+        self.saw_end = False
         self.finalized = False
-        self.recognized_events = 0
+        self.content_events = 0
         self.unrecognized_types: set[str] = set()
         self.warned_token_shape = False
         self.warned_parallel_spawn = False
@@ -273,29 +266,18 @@ class _GrokTurnState:
         return self.end_usage if self.end_usage is not None else self.line_usage
 
     def dispatch(self, obj: dict[str, Any]) -> None:
-        """Count one parsed event against the vocabulary and route it to its handler."""
+        """Route one parsed event to its handler; only a content event counts toward the drift guard."""
         event_type = str(obj.get("type") or "")
-        if event_type in _RECOGNIZED_EVENTS or event_type.startswith(_AUTO_COMPACT_PREFIX):
-            self.recognized_events += 1
-        elif len(self.unrecognized_types) < _MAX_UNRECOGNIZED_TYPES:
-            self.unrecognized_types.add(event_type or "<missing type>")
+        handler = _CONTENT_HANDLERS.get(event_type)
+        if handler is not None:
+            self.content_events += 1
+            handler(self, obj)
+        elif event_type not in _HOUSEKEEPING_EVENTS and not event_type.startswith(_AUTO_COMPACT_PREFIX):
+            self.note_unrecognized(event_type or "<missing type>")
 
-        if event_type == "text":
-            self.on_text(obj)
-        elif event_type == "thought":
-            self.on_thought(obj)
-        elif event_type == "tool_call":
-            self.on_tool_call(obj)
-        elif event_type == "tool_call_update":
-            self.on_tool_call_update(obj)
-        elif event_type == "usage":
-            self.on_usage(obj)
-        elif event_type == "end":
-            self.on_end(obj)
-        elif event_type == "error":
-            self.on_error(obj)
-        elif event_type == "max_turns_reached":
-            self.on_max_turns_reached()
+    def note_unrecognized(self, label: str) -> None:
+        if len(self.unrecognized_types) < _MAX_UNRECOGNIZED_TYPES:
+            self.unrecognized_types.add(label)
 
     # --- generations -------------------------------------------------------
 
@@ -358,20 +340,7 @@ class _GrokTurnState:
         for tool_id in tool_ids:
             blocks.append(ContentBlock(block_type="tool_use", sequence=len(blocks), tool_use_id=tool_id))
 
-        parent: str | None = None
-        generation_ms: float | None
-        if self.generation_is_sub:
-            parent = self.generation_parent
-            if parent is None:
-                # Unattributed: a measured window here would land in the main thread's tiling.
-                started, generation_ms = completed, None
-            else:
-                started, generation_ms = close_window(mark=opened, now=completed, item_start=opened)
-        else:
-            started, generation_ms = close_window(
-                mark=self.gen_mark if self.gen_mark is not None else opened, now=completed, item_start=opened
-            )
-            self.gen_mark = completed
+        started, generation_ms = self._generation_window(opened, completed)
 
         self.messages.append(
             AssistantMessage(
@@ -388,7 +357,7 @@ class _GrokTurnState:
                 model=self.model,
                 # The stream carries no response id, so one is synthesized per generation.
                 message_id=f"{self.turn_id or 'turn_0'}-msg-{len(self.messages)}",
-                parent_tool_use_id=parent,
+                parent_tool_use_id=self.generation_parent if self.generation_is_sub else None,
             )
         )
         self.generation_open = False
@@ -402,6 +371,21 @@ class _GrokTurnState:
                     tokens=step,
                 )
             )
+
+    def _generation_window(self, opened: datetime, completed: datetime) -> tuple[datetime, float | None]:
+        """``(started_at, generation_duration_ms)`` of the generation closing now.
+
+        A main generation starts at the previous main close (and moves that mark); an
+        attributed sub-agent one at its own open; an unattributed one is unmeasured, so
+        it cannot land in the main thread's tiling.
+        """
+        if not self.generation_is_sub:
+            mark = self.gen_mark if self.gen_mark is not None else opened
+            self.gen_mark = completed
+            return close_window(mark=mark, now=completed, item_start=opened)
+        if self.generation_parent is None:
+            return completed, None
+        return close_window(mark=opened, now=completed, item_start=opened)
 
     def _fold(self, usage: dict[str, Any]) -> TokenUsage:
         """One usage object as a ``TokenUsage``; reasoning bills at the output rate, so it folds into output."""
@@ -507,6 +491,7 @@ class _GrokTurnState:
     # --- terminal lines ----------------------------------------------------
 
     def on_end(self, obj: dict[str, Any]) -> None:
+        self.saw_end = True
         stop_reason = obj.get("stopReason")
         if isinstance(stop_reason, str) and stop_reason:
             self.stop_reason = stop_reason
@@ -530,7 +515,7 @@ class _GrokTurnState:
         message = obj.get("message")
         self.error_message = message if isinstance(message, str) and message else "grok reported an error"
 
-    def on_max_turns_reached(self) -> None:
+    def on_max_turns_reached(self, _obj: dict[str, Any]) -> None:
         self.max_turns_exhausted = True
 
     # --- accounting --------------------------------------------------------
@@ -542,7 +527,7 @@ class _GrokTurnState:
         self.warned_token_shape = True
         logger.warning("grok-build: unexpected token accounting — " + message, *args)
 
-    def _as_int(self, value: Any) -> int:
+    def _as_int(self, value: object) -> int:
         return coerce_token_count(value, self._warn_token_shape)
 
     def _rate_card_cost(self) -> float | None:
@@ -618,6 +603,19 @@ class _GrokTurnState:
         )
 
 
+# The single list of content-bearing event types: routing and the drift guard both read it.
+_CONTENT_HANDLERS: dict[str, Callable[[_GrokTurnState, dict[str, Any]], None]] = {
+    "text": _GrokTurnState.on_text,
+    "thought": _GrokTurnState.on_thought,
+    "tool_call": _GrokTurnState.on_tool_call,
+    "tool_call_update": _GrokTurnState.on_tool_call_update,
+    "usage": _GrokTurnState.on_usage,
+    "end": _GrokTurnState.on_end,
+    "error": _GrokTurnState.on_error,
+    "max_turns_reached": _GrokTurnState.on_max_turns_reached,
+}
+
+
 @AgentRegistry.register(AgentKind.GROK_BUILD, GrokBuildAgentConfig)
 class GrokBuildAgent(Agent[GrokBuildAgentConfig]):
     """Runs the ``grok`` CLI as a subprocess, one headless invocation per turn."""
@@ -669,37 +667,13 @@ class GrokBuildAgent(Agent[GrokBuildAgentConfig]):
         env_path_prepend: list[str] | None = None,
         plugin_tools_dir: str | None = None,
     ) -> None:
-        if shutil.which("grok") is None:
-            raise RuntimeError(
-                "The 'grok' CLI (xAI Grok Build) was not found on PATH."
-                + " Install it with `curl -fsSL https://x.ai/cli/install.sh | bash` (see docs/agents/GROK_BUILD.md)."
-            )
-        ignored = [f for f in _UNSUPPORTED_CONFIG_FIELDS if getattr(self.config, f, None)]
-        if ignored:
-            logger.warning(
-                "grok-build: %s set but NOT enforced, so the run is unconstrained by them, except that a web "
-                + "tool the tool lists leave out is switched off and a disallowed Agent turns off sub-agents "
-                + "(see docs/agents/GROK_BUILD.md).",
-                ", ".join(ignored),
-            )
-        needs_model = [f for f in ("base_url", "context_window") if getattr(self.config, f) is not None]
-        if needs_model and not self.config.model:
-            raise RuntimeError(
-                f"grok-build: {' and '.join(needs_model)} set but model is not; they are written on the model's "
-                + "generated entry. Set agent.model in the task, a variant, --model or -D agent.model=."
-            )
-        if self.config.model and not is_priced(self.config.model):
-            logger.warning(
-                "grok-build: model %r has no rate-card entry and the CLI reports no cost on a custom endpoint, "
-                + "so cost books as 0 and run_limits.max_usd cannot fire. Name the deployment after a priced "
-                + "model id or register a rate with register_pricing() (see docs/agents/GROK_BUILD.md).",
-                self.config.model,
-            )
-        if not os.environ.get(self.config.api_key_env):
-            raise RuntimeError(
-                f"grok-build: the API key variable {self.config.api_key_env} is not set or is empty "
-                + "(agent.api_key_env names it; see docs/agents/GROK_BUILD.md)."
-            )
+        """Check the CLI, key and config, then write ``GROK_HOME``.
+
+        Raises:
+            AgentConfigError: the CLI is not on PATH, the key variable is empty, or the
+                model is missing or is a Claude id. Not retried.
+        """
+        self._check_config()
         self._skill_dirs = _plugin_skill_dirs(self.config.plugins, log=logger, harness="grok-build")
         if self.config.plugins and not self._skill_dirs:
             logger.warning(
@@ -714,6 +688,58 @@ class GrokBuildAgent(Agent[GrokBuildAgentConfig]):
         self._session_id = str(uuid4())
         self._grok_version = await self._probe_version()
         self._state = AgentState.WORKING
+
+    def _check_config(self) -> None:
+        if shutil.which("grok") is None:
+            raise AgentConfigError(
+                "The 'grok' CLI (xAI Grok Build) was not found on PATH."
+                + " Install it with `curl -fsSL https://x.ai/cli/install.sh | bash` (see docs/agents/GROK_BUILD.md)."
+            )
+        ignored = [f for f in _UNSUPPORTED_CONFIG_FIELDS if getattr(self.config, f, None)]
+        if ignored:
+            logger.warning(
+                "grok-build: %s set but NOT enforced, so the run is unconstrained by them, except that a web "
+                + "tool the tool lists leave out is switched off and a disallowed Agent turns off sub-agents "
+                + "(see docs/agents/GROK_BUILD.md).",
+                ", ".join(ignored),
+            )
+        self._check_model()
+        if not os.environ.get(self.config.api_key_env):
+            raise AgentConfigError(
+                f"grok-build: the API key variable {self.config.api_key_env} is not set or is empty "
+                + "(agent.api_key_env names it; see docs/agents/GROK_BUILD.md)."
+            )
+
+    def _check_model(self) -> None:
+        """Reject a missing model the endpoint needs, and a Claude id; warn on an unpriced model.
+
+        A Claude id is what a task with no model inherits from ``experiments/default.yaml``.
+        Rationale: .claude/notes/agents.md § Grok Build
+        """
+        model = self.config.model
+        needs_model = [
+            name
+            for name, value in (("base_url", self.config.base_url), ("context_window", self.config.context_window))
+            if value is not None
+        ]
+        if needs_model and not model:
+            raise AgentConfigError(
+                f"grok-build: {' and '.join(needs_model)} set but model is not; they are written on the model's "
+                + "generated entry. Set agent.model in the task, a variant, --model or -D agent.model=."
+            )
+        if model and "claude" in model.lower():
+            raise AgentConfigError(
+                f"grok-build: model {model!r} is a Claude model, which a task with no model inherits from "
+                + "experiments/default.yaml. Set agent.model in the task, a variant, --model or -D agent.model= "
+                + "(e.g. grok-4.7)."
+            )
+        if model and not is_priced(model):
+            logger.warning(
+                "grok-build: model %r has no rate-card entry and the CLI reports no cost on a custom endpoint, "
+                + "so cost books as 0 and run_limits.max_usd cannot fire. Name the deployment after a priced "
+                + "model id or register a rate with register_pricing() (see docs/agents/GROK_BUILD.md).",
+                model,
+            )
 
     def _prepare_grok_home(self) -> None:
         """Create a fresh ``GROK_HOME`` and write its ``config.toml``, dropping a prior start()'s dir."""
@@ -757,7 +783,8 @@ class GrokBuildAgent(Agent[GrokBuildAgentConfig]):
     async def kill(self) -> None:
         proc = self._process
         if proc is not None and proc.returncode is None:
-            kill_descendants(proc.pid)
+            # Off the loop: on a host without /proc the table is read by running `ps`.
+            await asyncio.to_thread(kill_descendants, proc.pid)
             with contextlib.suppress(ProcessLookupError):
                 proc.terminate()
             with contextlib.suppress(TimeoutError, asyncio.TimeoutError):
@@ -869,17 +896,23 @@ class GrokBuildAgent(Agent[GrokBuildAgentConfig]):
             argv.append("--always-approve")
         if max_turns is not None:
             argv += ["--max-turns", str(max_turns)]
-        refused_web = self.config.refused_web_tools(_TOOL_NAME_MAP)
-        if refused_web:
-            argv += ["--disallowed-tools", ",".join(refused_web)]
-        if "web_search" in refused_web:
-            argv.append("--disable-web-search")
-        if self.config.denies_tool("Agent", "spawn_subagent"):
-            argv.append("--no-subagents")
+        argv += self._tool_flags()
         if self.config.system_prompt:
             argv += ["--rules", self.config.system_prompt]
         argv += ["-r" if self._session_exists() else "-s", self._session_id]
         return argv
+
+    def _tool_flags(self) -> list[str]:
+        """The flags that switch off the web tools and sub-agents the tool lists refuse."""
+        flags: list[str] = []
+        refused_web = self.config.refused_web_tools(_TOOL_NAME_MAP)
+        if refused_web:
+            flags += ["--disallowed-tools", ",".join(refused_web)]
+        if "web_search" in refused_web:
+            flags.append("--disable-web-search")
+        if self.config.denies_tool("Agent", "spawn_subagent"):
+            flags.append("--no-subagents")
+        return flags
 
     def _build_env(self) -> dict[str, str]:
         """The CLI's full environment: the host's, plus ``GROK_HOME`` and the sandbox's contributions.
@@ -929,6 +962,7 @@ class GrokBuildAgent(Agent[GrokBuildAgentConfig]):
             iteration=self._iteration,
             user_input=user_input,
             model=self.config.model,
+            thread_id=self._session_id,
         )
         state.bind(emit)
         emit(
@@ -1025,7 +1059,6 @@ class GrokBuildAgent(Agent[GrokBuildAgentConfig]):
             raise
         except Exception as e:
             self._crash_turn(state, collector, f"Grok Build turn failed: {e!s}", cause=e)
-            raise
         finally:
             if stderr_drain is not None:
                 stderr_drain.cancel()
@@ -1061,9 +1094,10 @@ class GrokBuildAgent(Agent[GrokBuildAgentConfig]):
     ) -> AgentEndStatus:
         """Reap the CLI once the read loop is done and decide the turn's end status.
 
-        Raises ``AgentCrashError`` on an ``error`` line, a non-zero exit, or a stream
-        with no recognized event, unless the turn was cut on purpose (stop or
-        max turns). Raises ``TurnTimeoutError`` when the deadline elapses first.
+        Raises ``AgentCrashError`` on an ``error`` line, a non-zero exit, a stream with
+        no content event, or an ``end`` with no token usage anywhere, unless the turn
+        was cut on purpose (stop or max turns). Raises ``TurnTimeoutError`` when the
+        deadline elapses first.
         """
         remaining = None if deadline is None else max(0.0, deadline - time.monotonic())
         try:
@@ -1091,22 +1125,36 @@ class GrokBuildAgent(Agent[GrokBuildAgentConfig]):
             detail = stderr_bytes.decode("utf-8", "replace").strip() or f"exit code {proc.returncode}"
             self._crash_turn(state, collector, f"Grok Build exited non-zero: {detail}")
 
-        # Rationale: .claude/notes/agents.md § Why a clean exit can still be a crash
-        if not intentional and state.recognized_events == 0:
-            seen = ", ".join(sorted(state.unrecognized_types)) or "none (stdout carried no JSON events)"
-            self._crash_turn(
-                state,
-                collector,
-                "Grok Build exited cleanly but the turn captured no recognized events. Unrecognized event types "
-                + f"seen: {seen}. The CLI's event schema may have changed — see docs/agents/GROK_BUILD.md before "
-                + "trusting any run from this CLI version.",
-            )
+        if not intentional:
+            self._check_telemetry(state, collector)
 
         if stopped_early:
             return AgentEndStatus.STOPPED_EARLY
         if state.max_turns_exhausted:
             return AgentEndStatus.MAX_TURNS_EXHAUSTED
         return AgentEndStatus.COMPLETED
+
+    def _check_telemetry(self, state: _GrokTurnState, collector: EventCollector) -> None:
+        """Crash a clean exit whose stream carried no content event, or ended with no token usage.
+
+        Rationale: .claude/notes/agents.md § Why a clean exit can still be a crash
+        """
+        if state.content_events == 0:
+            seen = ", ".join(sorted(state.unrecognized_types)) or "none"
+            self._crash_turn(
+                state,
+                collector,
+                "Grok Build exited cleanly but the turn captured no content events. Unrecognized event types "
+                + f"seen: {seen}. The CLI's event schema may have changed — see docs/agents/GROK_BUILD.md before "
+                + "trusting any run from this CLI version.",
+            )
+        if state.saw_end and state.usage.is_empty():
+            self._crash_turn(
+                state,
+                collector,
+                "Grok Build reported the turn finished but no line carried token usage, so its tokens and cost "
+                + "are unknown. The CLI's usage schema may have changed — see docs/agents/GROK_BUILD.md.",
+            )
 
     def _crash_turn(
         self,
@@ -1144,3 +1192,5 @@ class GrokBuildAgent(Agent[GrokBuildAgentConfig]):
             return
         if isinstance(obj, dict):
             state.dispatch(obj)
+        else:
+            state.note_unrecognized(f"<non-object JSON: {type(obj).__name__}>")

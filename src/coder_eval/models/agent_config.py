@@ -280,7 +280,7 @@ class BaseAgentConfig(BaseModel):
         """
         return ()
 
-    def forwarded_env_names(self) -> tuple[str, ...]:
+    def required_env_names(self) -> tuple[str, ...]:
         """Names of host env vars this agent needs inside a docker container, added to ``env_passthrough``.
 
         Pure. Override on a plugin agent's config class.
@@ -760,6 +760,12 @@ class GrokBuildAgentConfig(BaseAgentConfig):
             raise ValueError("base_url must not carry credentials: put the key in the variable api_key_env names")
         if parts.query or parts.fragment:
             raise ValueError("base_url must not carry a query string or fragment: the grok CLI appends a path")
+        try:
+            valid_port = parts.port != 0
+        except ValueError:
+            valid_port = False
+        if not valid_port:
+            raise ValueError("base_url has an invalid port: it must be a number from 1 to 65535")
         v = v.rstrip("/")
         if v.endswith("/chat/completions"):
             raise ValueError(
@@ -786,7 +792,7 @@ class GrokBuildAgentConfig(BaseAgentConfig):
         target = url_egress_target("agent.base_url", self.base_url)
         return (target,) if target is not None else ()
 
-    def forwarded_env_names(self) -> tuple[str, ...]:
+    def required_env_names(self) -> tuple[str, ...]:
         return (self.api_key_env,)
 
 

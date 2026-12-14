@@ -26,6 +26,9 @@ _FIXTURES = Path(__file__).resolve().parents[2] / "fixtures"
 HAPPY_STREAM = (_FIXTURES / "grok_build_happy_stream.jsonl").read_text(encoding="utf-8").splitlines()
 SUBAGENT_STREAM = (_FIXTURES / "grok_build_subagent_stream.jsonl").read_text(encoding="utf-8").splitlines()
 
+# Every real stream opens with this housekeeping line, so a drift scenario must too.
+AVAILABLE_COMMANDS = HAPPY_STREAM[0]
+
 KEY_ENV = "GROK_BUILD_TEST_KEY"
 VERSION_LINE = b"grok 1.0.112 (87734434fd21)\n"
 
@@ -231,7 +234,7 @@ def _build_catalogue() -> list[GrokBuildScenario]:
         ),
         GrokBuildScenario(
             name="e_drift",
-            lines=[json.dumps({"type": "brand_new_event"})],
+            lines=[AVAILABLE_COMMANDS, json.dumps({"type": "brand_new_event"})],
             expects=AgentCrashError,
         ),
     ]

@@ -8,16 +8,19 @@ Rationale: .claude/notes/agents.md § Reaping the CLI harnesses
 from __future__ import annotations
 
 import contextlib
+import functools
+import logging
 import os
 import shutil
 import signal
 import subprocess
-from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Literal
+from typing import Literal, Protocol
 
 from coder_eval.streaming.events import ToolEndStatus
 
+
+logger = logging.getLogger(__name__)
 
 # Grace period between SIGTERM and SIGKILL when tearing down the CLI subprocess.
 # Doubles as the post-EOF exit grace in _settle_turn when no turn deadline is set.
@@ -40,12 +43,18 @@ RESULT_STATUS: dict[ToolEndStatus, Literal["success", "error", "unknown"]] = {
 }
 
 
-def coerce_token_count(value: Any, warn: Callable[..., None]) -> int:
+class TokenShapeWarning(Protocol):
+    """A ``%``-style warning sink: ``warn("count %r", value)``."""
+
+    def __call__(self, message: str, /, *args: object) -> None: ...
+
+
+def coerce_token_count(value: object, warn: TokenShapeWarning) -> int:
     """Coerce one stream-supplied token count; count a non-number as 0.
 
     ``None`` is a legitimately absent bucket and is silent. A bool is never a token
-    count (``int(True) == 1``). Any other unparseable value is schema drift: ``warn``
-    is called with a ``%``-style message and its arguments.
+    count (``int(True) == 1``). Any other unparseable or non-finite value is schema
+    drift: ``warn`` is called with a ``%``-style message and its arguments.
 
     Rationale: .claude/notes/agents.md § Why token-shape drift warns instead of raising
     """
@@ -56,7 +65,7 @@ def coerce_token_count(value: Any, warn: Callable[..., None]) -> int:
         return 0
     try:
         return int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         warn("token count %r was not parseable as an int; counted as 0", value)
         return 0
 
@@ -86,6 +95,9 @@ def kill_descendants(root_pid: int) -> None:
     groups: dict[int, int] = {}
     for _ in range(_FREEZE_ROUNDS):
         table = _process_table()
+        if not table:
+            _warn_unreadable_table()
+            return
         fresh = {pid: table[pid][1] for pid in _descendants(root_pid, table) if pid not in spared | groups.keys()}
         if not fresh:
             break
@@ -97,6 +109,15 @@ def kill_descendants(root_pid: int) -> None:
             os.killpg(pgid, SIGKILL)
     for pid in groups:
         _signal_pid(pid, SIGKILL)
+
+
+@functools.cache
+def _warn_unreadable_table() -> None:
+    """Warn once per process: an unreadable table means tool shells can outlive the CLI."""
+    logger.warning(
+        "Cannot read the process table (no /proc, and `ps` is missing or failed): tool shells a CLI "
+        + "harness started in their own session are not reaped and can outlive the CLI."
+    )
 
 
 def _signal_pid(pid: int, sig: int) -> None:

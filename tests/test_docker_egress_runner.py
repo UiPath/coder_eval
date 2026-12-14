@@ -114,6 +114,25 @@ def test_bridge_and_none_argv_is_unchanged(hermetic_env: None, dirs: tuple[Path,
     ]
 
 
+def test_a_grok_build_key_var_reaches_only_its_own_container(
+    hermetic_env: None, dirs: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("AZURE_FOUNDRY_KEY", "sk-test")
+    monkeypatch.setenv("XAI_API_KEY", "sk-test")
+    runner = _runner(network="bridge", env_passthrough=["ANTHROPIC_API_KEY"], image="img:1")
+    runner.rt.task.agent = parse_agent_config(type="grok-build", model="grok-4.7", api_key_env="AZURE_FOUNDRY_KEY")
+    assert "AZURE_FOUNDRY_KEY" in _env_flags(runner._build_argv(*dirs, container_name="c"))
+
+    claude = _runner(network="bridge", env_passthrough=["ANTHROPIC_API_KEY"], image="img:1")
+    claude_env = _env_flags(claude._build_argv(*dirs, container_name="c"))
+    assert "XAI_API_KEY" not in claude_env
+    assert "AZURE_FOUNDRY_KEY" not in claude_env
+
+
+def _env_flags(argv: list[str]) -> list[str]:
+    return [argv[i + 1] for i, token in enumerate(argv) if token == "--env"]
+
+
 def test_llm_only_joins_only_the_internal_network_with_explicit_proxy_env(
     hermetic_env: None, dirs: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:

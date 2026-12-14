@@ -67,11 +67,30 @@ def forwarded_env_names(task: TaskDefinition) -> set[str]:
     """Names of the host variables the container receives.
 
     ``env_passthrough`` plus ``env_passthrough_extra`` plus the agent config's own
-    ``forwarded_env_names()`` (e.g. Grok Build's ``api_key_env``).
+    ``required_env_names()`` (e.g. Grok Build's ``api_key_env``).
     """
     docker = task.sandbox.docker
-    agent_names = task.agent.forwarded_env_names() if task.agent is not None else ()
+    agent_names = task.agent.required_env_names() if task.agent is not None else ()
     return set(docker.env_passthrough) | set(docker.env_passthrough_extra) | set(agent_names)
+
+
+def forwarded_env(task: TaskDefinition, env: Mapping[str, str]) -> dict[str, str]:
+    """The forwarded variables that are set (non-empty) in ``env``, with their values."""
+    return {name: env[name] for name in forwarded_env_names(task) if env.get(name)}
+
+
+def agent_egress_hosts(task: TaskDefinition, env: Mapping[str, str]) -> tuple[list[str], str | None]:
+    """The agent's model-API hosts as derived from ``env``, and the error when they cannot be.
+
+    Returns ``(hosts, None)``, or ``([], reason)`` when the agent config names an
+    endpoint that cannot be allowlisted. Never raises.
+    """
+    if task.agent is None:
+        return [], None
+    try:
+        return list(task.agent.egress_hosts(forwarded_env(task, env))), None
+    except ValueError as e:
+        return [], str(e)
 
 
 _LITELLM_BASE_KWARGS = ("api_base", "base_url")
@@ -165,7 +184,7 @@ def resolve_egress_targets(task: TaskDefinition, *, env: Mapping[str, str], sett
         ValueError: A LiteLLM endpoint, ``CODEX_BASE_URL``, a judge ``base_url`` or
             ``AWS_REGION`` names a host that cannot be allowlisted.
     """
-    forwarded = {name: env[name] for name in forwarded_env_names(task) if env.get(name)}
+    forwarded = forwarded_env(task, env)
     targets: set[str] = set()
     for route in _model_routes(task, settings):
         targets.update(_route_targets(route, forwarded))
