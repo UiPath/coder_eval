@@ -655,7 +655,7 @@ requires-dist = [
     { name = "typer", specifier = ">=0.24.1,<0.29" },
     { name = "uipath", marker = "extra == 'uipath'", specifier = ">=2.10.31" },
 ]
-provides-extras = ["dev", "uipath", "litellm", "codex", "antigravity", "opencode", "pi", "harbor"]
+provides-extras = ["dev", "uipath", "litellm", "codex", "antigravity", "opencode", "pi", "grok-build", "harbor"]
 
 [[package]]
 name = "colorama"

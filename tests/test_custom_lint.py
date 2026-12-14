@@ -4544,16 +4544,16 @@ class TestCE047AgentRosterParity:
         assert "none" not in kinds and "unknown" not in kinds
 
     def test_catches_the_opencode_regression(self):
-        # The exact historical gap: a surface listing three of the four harnesses.
+        # The historical gap: a surface naming every harness but OpenCode.
         from tests.lint.agent_roster_parity import missing_agents_in
 
-        three_of_four = "runs Claude Code, Codex, Antigravity (Gemini), Pi, or Delegate in a sandbox"
-        assert missing_agents_in(three_of_four) == ["opencode"]
+        all_but_opencode = "runs Claude Code, Codex, Antigravity (Gemini), Pi, Grok Build, or Delegate in a sandbox"
+        assert missing_agents_in(all_but_opencode) == ["opencode"]
 
     def test_model_name_counts_as_naming_the_antigravity_row(self):
         from tests.lint.agent_roster_parity import missing_agents_in
 
-        assert missing_agents_in("Claude Code, Codex, Gemini, OpenCode, Pi, and Delegate") == []
+        assert missing_agents_in("Claude Code, Codex, Gemini, OpenCode, Pi, Grok Build, and Delegate") == []
 
     def test_short_name_is_not_satisfied_by_a_substring(self):
         # The matcher is word-boundary anchored, so the 2-char "Pi" row is NOT

@@ -264,7 +264,7 @@ Document a new criterion type in the
 [Task Definition Guide](docs/TASK_DEFINITION_GUIDE.md#success-criteria). Per-agent setup
 and credentials: [Claude Code](docs/agents/CLAUDE_CODE.md) · [Codex](docs/agents/CODEX.md)
 · [Antigravity](docs/agents/ANTIGRAVITY.md) · [OpenCode](docs/agents/OPENCODE.md) ·
-[Pi](docs/agents/PI.md).
+[Pi](docs/agents/PI.md) · [Grok Build](docs/agents/GROK_BUILD.md).
 
 ## Task Definition
 

@@ -10,34 +10,34 @@ This page is the contract for what each run limit means per harness, plus the sh
 
 ## The table
 
-| Limit | claude-code | codex | antigravity | opencode | pi | delegate |
-|---|---|---|---|---|---|---|
-| `run_limits.max_turns` (main-thread model API calls on every harness, see below) | native CLI cap, plus a harness backstop when call N+1 begins | a call runs from its first item to its `thread/tokenUsage/updated`, and one that ran tools opens the next call there | a call runs from its first new MODEL step to the step carrying its usage | one `step_start` step | one `turn_start` turn | a call opens on its first streamed text, or on its `usage` frame when it streams none; a tool-only call N+1's first tool can start before the kill |
-| `run_limits.turn_timeout` | watchdog, SIGKILL on the CLI subprocess | watchdog + cooperative interrupt | watchdog, plus an earlier internal poll deadline at 80% of it (see below) | deadline enforced in-loop and on the final reap; SIGTERM→SIGKILL on the CLI's whole process group | deadline enforced in-loop and on the final reap; SIGTERM→SIGKILL on the CLI's whole process group | deadline checked both between reads and while blocked inside one (`asyncio.wait_for`); force-kills the host subprocess and drops the handle so the next turn respawns |
-| `run_limits.task_timeout` | orchestrator-level, agent-agnostic | orchestrator-level, agent-agnostic | orchestrator-level, agent-agnostic | orchestrator-level, agent-agnostic | orchestrator-level, agent-agnostic | orchestrator-level, agent-agnostic |
-| `run_limits.max_turn_retries` | orchestrator-level cap on whole-turn retries | orchestrator-level cap on whole-turn retries | orchestrator-level cap on whole-turn retries | orchestrator-level cap on whole-turn retries | orchestrator-level cap on whole-turn retries | orchestrator-level cap on whole-turn retries |
-| `run_limits.stop_early` | cooperative `should_stop` | cooperative `should_stop` | cooperative `should_stop` | cooperative `should_stop` (event granularity) | cooperative `should_stop` (event granularity — Pi streams incrementally) | cooperative `should_stop`, polled per forwarded SDK event; the host is abandoned (no interrupt command exists) and a fresh one spawns for the next turn |
+| Limit | claude-code | codex | antigravity | opencode | pi | grok-build | delegate |
+|---|---|---|---|---|---|---|---|
+| `run_limits.max_turns` (main-thread model API calls on every harness, see below) | native CLI cap, plus a harness backstop when call N+1 begins | a call runs from its first item to its `thread/tokenUsage/updated`, and one that ran tools opens the next call there | a call runs from its first new MODEL step to the step carrying its usage | one `step_start` step | one `turn_start` turn | native `--max-turns N` only (main-agent model rounds; sub-agent calls do not count) | a call opens on its first streamed text, or on its `usage` frame when it streams none; a tool-only call N+1's first tool can start before the kill |
+| `run_limits.turn_timeout` | watchdog, SIGKILL on the CLI subprocess | watchdog + cooperative interrupt | watchdog, plus an earlier internal poll deadline at 80% of it (see below) | deadline enforced in-loop and on the final reap; SIGTERM→SIGKILL on the CLI's whole process group | deadline enforced in-loop and on the final reap; SIGTERM→SIGKILL on the CLI's whole process group | deadline enforced in-loop and on the final reap; SIGTERM→SIGKILL on the CLI's whole process group | deadline checked both between reads and while blocked inside one (`asyncio.wait_for`); force-kills the host subprocess and drops the handle so the next turn respawns |
+| `run_limits.task_timeout` | orchestrator-level, agent-agnostic | orchestrator-level, agent-agnostic | orchestrator-level, agent-agnostic | orchestrator-level, agent-agnostic | orchestrator-level, agent-agnostic | orchestrator-level, agent-agnostic | orchestrator-level, agent-agnostic |
+| `run_limits.max_turn_retries` | orchestrator-level cap on whole-turn retries | orchestrator-level cap on whole-turn retries | orchestrator-level cap on whole-turn retries | orchestrator-level cap on whole-turn retries | orchestrator-level cap on whole-turn retries | orchestrator-level cap on whole-turn retries | orchestrator-level cap on whole-turn retries |
+| `run_limits.stop_early` | cooperative `should_stop` | cooperative `should_stop` | cooperative `should_stop` | cooperative `should_stop` (event granularity) | cooperative `should_stop` (event granularity — Pi streams incrementally) | cooperative `should_stop` (event granularity) | cooperative `should_stop`, polled per forwarded SDK event; the host is abandoned (no interrupt command exists) and a fresh one spawns for the next turn |
 
 ## Timing capture
 
 What each harness records about *when* things happened, and how much of a task's
 wall clock its numbers account for.
 
-| Field | claude-code | codex | antigravity | opencode | pi | delegate |
-|---|---|---|---|---|---|---|
-| `generation_duration_ms` RAW window (the reducer's part) | harness clock: previous SDK event → this message | SDK item stamps | harness clock: previous flush → this flush | harness clock: previous `step_finish` → this one | harness clock: previous `turn_end` → this one | harness clock: turn start → the turn's single flush (see below) |
-| tool time subtracted from it | centrally | centrally | centrally | centrally | centrally | centrally |
-| what the **first** window covers | the first `message_start`, so CLI boot + TTFT are OUTSIDE it | the first SDK item's own start, so CLI boot + TTFT are OUTSIDE it | the first MODEL-source `Step`, so dispatch + TTFT are OUTSIDE it | the first `step_start`, so CLI boot + TTFT are OUTSIDE it | the first `turn_start`, so CLI boot + TTFT are OUTSIDE it | the WHOLE turn — there is only one window per turn (see below) |
-| `harness_startup_ms` (turn head) | ~3.6 s — CLI boot fused with TTFT | ~3.1 s — CLI boot fused with TTFT | ~4.7 s — dispatch fused with TTFT (its harness process is spawned once at startup, not per turn) | ~2.5 s — CLI boot fused with TTFT | ~0.23 s — CLI boot fused with TTFT | ~0 — the single window's mark IS the turn start, so there is no head left to measure |
-| `harness_teardown_ms` (turn tail) | ~1.3 s | ~13 ms | ~7 ms | ~26 ms | ~19 ms | ~0 — the window closes at the same flush the turn ends on |
-| tool `duration_ms` source | measured around the tool result | SDK `completed_at_ms − started_at_ms`; the item's own `duration_ms` only as a fallback | measured ACTIVE → DONE | measured around the tool event | measured around the tool event | measured around the `tool_result` event |
-| `execution_started_at` / `execution_completed_at` | derived from the measured duration | SDK stamps (both, or neither) | measured at ACTIVE / DONE | measured | measured | measured |
-| `generation_completed_at` | set | `None` — see below | `None` | `None` | `None` | set |
-| `message_id` source | SDK `message_id`; `None` when the stream carries none; `subagent-<tool_use_id>` for a synthesized sub-agent terminal | synthetic `turn_id-msg-N`, shared across the sub-messages of one generation; `turn_id-subagent-N` for recovered sub-agent generations | synthetic `turn_id-msg-N`, one per generation | CLI `messageID`; `None` when absent | CLI `responseId`; `None` when absent | synthetic `<turn_id>-msg-0` (exactly one per turn) |
-| `Σ generation + ∪ tool + head + tail ≈ turn duration` | yes [^identity] | yes [^identity] | yes [^identity] | yes [^identity] | yes [^identity] | yes, trivially — one window IS the turn |
-| clock basis for recorded stamps | one `TurnClock` per turn | SDK epoch ms (`_ms_to_dt`) — the subprocess's own clock, unreachable from the host, for BOTH window bounds and tool spans | one `TurnClock` per turn | **MIXED**: window bounds on the host `datetime.now()` (`:362`, `:696`); tool spans on CLI epoch ms (`_epoch_ms_to_dt`, `:406`/`:462`) | one `TurnClock` per turn | one `TurnClock` per turn (its raw `datetime.now()` bounds drifted from the monotonic `duration_seconds` on Windows and put the tail past the whole turn) |
-| turn bracket (`AgentStartEvent` / `AgentEndEvent`) stamp | the same `TurnClock` (**CE064**) | raw `datetime.now()` — consistent with its epoch-ms bounds | the same `TurnClock` (**CE064**) | raw `datetime.now()` — consistent with its epoch-ms tool spans | the same `TurnClock` (**CE064**) | the same `TurnClock` (**CE064**) |
-| window built by `timing.py::close_window` | yes | yes | yes | yes | yes | yes |
+| Field | claude-code | codex | antigravity | opencode | pi | grok-build | delegate |
+|---|---|---|---|---|---|---|---|
+| `generation_duration_ms` RAW window (the reducer's part) | harness clock: previous SDK event → this message | SDK item stamps | harness clock: previous flush → this flush | harness clock: previous `step_finish` → this one | harness clock: previous `turn_end` → this one | harness clock: previous main `usage` → this one | harness clock: turn start → the turn's single flush (see below) |
+| tool time subtracted from it | centrally | centrally | centrally | centrally | centrally | centrally | centrally |
+| what the **first** window covers | the first `message_start`, so CLI boot + TTFT are OUTSIDE it | the first SDK item's own start, so CLI boot + TTFT are OUTSIDE it | the first MODEL-source `Step`, so dispatch + TTFT are OUTSIDE it | the first `step_start`, so CLI boot + TTFT are OUTSIDE it | the first `turn_start`, so CLI boot + TTFT are OUTSIDE it | the first `text`/`thought` (or `usage`) after spawn, so CLI boot + TTFT are OUTSIDE it | the WHOLE turn — there is only one window per turn (see below) |
+| `harness_startup_ms` (turn head) | ~3.6 s — CLI boot fused with TTFT | ~3.1 s — CLI boot fused with TTFT | ~4.7 s — dispatch fused with TTFT (its harness process is spawned once at startup, not per turn) | ~2.5 s — CLI boot fused with TTFT | ~0.23 s — CLI boot fused with TTFT | not yet measured | ~0 — the single window's mark IS the turn start, so there is no head left to measure |
+| `harness_teardown_ms` (turn tail) | ~1.3 s | ~13 ms | ~7 ms | ~26 ms | ~19 ms | not yet measured | ~0 — the window closes at the same flush the turn ends on |
+| tool `duration_ms` source | measured around the tool result | SDK `completed_at_ms − started_at_ms`; the item's own `duration_ms` only as a fallback | measured ACTIVE → DONE | measured around the tool event | measured around the tool event | measured around the tool event | measured around the `tool_result` event |
+| `execution_started_at` / `execution_completed_at` | derived from the measured duration | SDK stamps (both, or neither) | measured at ACTIVE / DONE | measured | measured | measured | measured |
+| `generation_completed_at` | set | `None` — see below | `None` | `None` | `None` | `None` | set |
+| `message_id` source | SDK `message_id`; `None` when the stream carries none; `subagent-<tool_use_id>` for a synthesized sub-agent terminal | synthetic `turn_id-msg-N`, shared across the sub-messages of one generation; `turn_id-subagent-N` for recovered sub-agent generations | synthetic `turn_id-msg-N`, one per generation | CLI `messageID`; `None` when absent | CLI `responseId`; `None` when absent | synthetic `turn_id-msg-N` (the stream has no response id) | synthetic `<turn_id>-msg-0` (exactly one per turn) |
+| `Σ generation + ∪ tool + head + tail ≈ turn duration` | yes [^identity] | yes [^identity] | yes [^identity] | yes [^identity] | yes [^identity] | yes [^identity] | yes, trivially — one window IS the turn |
+| clock basis for recorded stamps | one `TurnClock` per turn | SDK epoch ms (`_ms_to_dt`) — the subprocess's own clock, unreachable from the host, for BOTH window bounds and tool spans | one `TurnClock` per turn | **MIXED**: window bounds on the host `datetime.now()` (`:362`, `:696`); tool spans on CLI epoch ms (`_epoch_ms_to_dt`, `:406`/`:462`) | one `TurnClock` per turn | one `TurnClock` per turn | one `TurnClock` per turn (its raw `datetime.now()` bounds drifted from the monotonic `duration_seconds` on Windows and put the tail past the whole turn) |
+| turn bracket (`AgentStartEvent` / `AgentEndEvent`) stamp | the same `TurnClock` (**CE064**) | raw `datetime.now()` — consistent with its epoch-ms bounds | the same `TurnClock` (**CE064**) | raw `datetime.now()` — consistent with its epoch-ms tool spans | the same `TurnClock` (**CE064**) | the same `TurnClock` (**CE064**) | the same `TurnClock` (**CE064**) |
+| window built by `timing.py::close_window` | yes | yes | yes | yes | yes | yes | yes |
 
 [^identity]: "yes" is load-bearing, and THREE sensors check it, each seeing
 something the others cannot.
@@ -64,7 +64,7 @@ LIVE runs, gating each turn's `|residual|` as a share of its own wall clock.
 sets that type); run it by hand for the others.
 
 **`generation_duration_ms` is model-generation time, not `completed_at − started_at`.**
-All five harnesses can have tool execution inside a generation window, and it is
+Every harness can have tool execution inside a generation window, and it is
 subtracted out of every one of them — **once, centrally**, by
 `timing.py::subtract_tool_time`. No reducer does it itself; each
 publishes the raw window (see the two sections below). Every harness has the
@@ -338,10 +338,11 @@ The per-harness first-output signal:
 | antigravity | the first MODEL-source `Step` (a SYSTEM/USER Step does not seed) |
 | opencode | the first `step_start` |
 | pi | the first `turn_start` |
+| grok-build | the first `text` / `thought` line (or a `usage` line with nothing before it) |
 
 What the head CONTAINS still differs, and that part is deliberately **not**
-decomposed. **All five spawn a process** — the distinction is WHEN. claude-code,
-codex, opencode and pi spawn theirs per turn, so their head fuses that boot with
+decomposed. **Every harness spawns a process** — the distinction is WHEN. claude-code,
+codex, opencode, pi and grok-build spawn theirs per turn, so their head fuses that boot with
 provider resolution, dispatch and TTFT, and the stream carries no marker between
 them (measured on OpenCode: the process spawns in ~3 ms and its first
 `step_start` lands at ~3.9 s). Antigravity spawns its bundled `localharness`
@@ -565,6 +566,12 @@ Each harness finds the call boundary in its own stream (the table above):
   step, so a rise in that total closes the call, and the next call opens with a MODEL
   step at a new `step_index`.
 - **OpenCode** and **Pi** stream one `step_start` or `turn_start` per call.
+- **Grok Build** applies the cap in the CLI only (`--max-turns N`), which counts
+  main-agent model rounds and not sub-agent calls. The CLI runs the tools of call N,
+  then ends with `max_turns_reached` and exit code 1, which the harness reads as
+  `max_turns_exhausted`, not as a crash. The CLI makes no call N+1, so
+  `TurnRecord.num_turns` reads N, not N+1. There is no harness backstop: it would
+  be a second path to the same flag, with a different count.
 - **Delegate** streams a call's text, then writes the call's `usage` frame, then
   runs the call's tools. It runs a batched reply's tools one at a time, so one call
   streams `tool_call`, `tool_result`, `tool_call`, `tool_result`, and a tool event
@@ -657,13 +664,13 @@ tokens, that the harness compacts the conversation within. A harness that cannot
 it rejects it when the config loads. It is never ignored, because a variant that runs
 uncapped under a "capped" label is a wrong measurement.
 
-| | claude-code | codex | antigravity | opencode | pi | delegate |
-|---|---|---|---|---|---|---|
-| mechanism | `CLAUDE_CODE_AUTO_COMPACT_WINDOW` in the CLI environment | thread config `model_context_window` | rejected | rejected | rejected | rejected |
-| accepted range | 100000-1000000 | 32768 and up | | | | |
-| when compaction starts | when the context approaches the window | at 90% of the window (Codex's default auto-compact limit) | | | | |
-| above the model's own window | capped to the model's window by the CLI | capped to the model's catalog maximum by Codex | | | | |
-| unset | the model's full window: a host `CLAUDE_CODE_AUTO_COMPACT_WINDOW` is blanked | the host's Codex config: a `model_context_window` in `$CODEX_HOME/config.toml` still applies | | | | |
+| | claude-code | codex | antigravity | opencode | pi | grok-build | delegate |
+|---|---|---|---|---|---|---|---|
+| mechanism | `CLAUDE_CODE_AUTO_COMPACT_WINDOW` in the CLI environment | thread config `model_context_window` | rejected | rejected | rejected | `context_window` on the generated model entry in `$GROK_HOME/config.toml` | rejected |
+| accepted range | 100000-1000000 | 32768 and up | | | | 32768 and up | |
+| when compaction starts | when the context approaches the window | at 90% of the window (Codex's default auto-compact limit) | | | | the CLI's auto-compaction, driven by the window | |
+| above the model's own window | capped to the model's window by the CLI | capped to the model's catalog maximum by Codex | | | | not capped by coder_eval | |
+| unset | the model's full window: a host `CLAUDE_CODE_AUTO_COMPACT_WINDOW` is blanked | the host's Codex config: a `model_context_window` in `$CODEX_HOME/config.toml` still applies | | | | the model's catalog window (a custom model defaults to 200000) | |
 
 - **claude-code**: the environment variable outranks `--autocompact` and every settings
   scope, so a host or project `autoCompactWindow` cannot change the cap. Setting
@@ -693,10 +700,10 @@ same cap there. See [Codex](CODEX.md#tool-output-cap).
 Not a run limit, but the same promise: one task file, three harnesses, same meaning.
 This field breaks it silently.
 
-| | claude-code | codex | antigravity | pi |
-|---|---|---|---|---|
-| `<path>/skills/<name>/SKILL.md` (plugin root) | **required** | accepted | accepted | accepted |
-| `<path>/<name>/SKILL.md` (bare skills dir) | **loads nothing** | accepted | accepted | **loads, but undetected** † |
+| | claude-code | codex | antigravity | pi | grok-build |
+|---|---|---|---|---|---|
+| `<path>/skills/<name>/SKILL.md` (plugin root) | **required** | accepted | accepted | accepted | accepted |
+| `<path>/<name>/SKILL.md` (bare skills dir) | **loads nothing** | accepted | accepted | **loads, but undetected** † | **loads, but undetected** † |
 
 claude-code hands the value to the SDK as a *plugin directory*, and a plugin's skills
 live at `<plugin>/skills/<name>/SKILL.md`. Point it at the directory that directly
@@ -704,8 +711,8 @@ parents the skill directories and no skill loads. Codex
 (`codex_agent._collect_skills`) and Antigravity (`antigravity_agent._resolve_skills_paths`)
 both scan **both** layouts and take whichever actually holds a `<skill>/SKILL.md`.
 
-† Pi uses the shared `_plugin_skill_dirs` resolver, whose bare-dir fallback resolves a
-bare skills directory to itself and passes it as `--skill <dir>`, so the skill *does*
+† Pi and Grok Build use the shared `_plugin_skill_dirs` resolver, whose bare-dir fallback resolves a
+bare skills directory to itself and passes it on (`--skill <dir>` on Pi, `[skills] paths` on Grok Build), so the skill *does*
 load and the agent can use it. But `skill_triggered` detects engagement by matching a
 `skills/<name>/` segment in the read path (`_SKILL_PATH_RE`), which a bare dir lacks — so
 an **activation suite** on a bare dir still scores recall 0 even though the skill ran.
@@ -782,6 +789,20 @@ both. See [OpenCode](OPENCODE.md) and [Pi § plugins](PI.md#known-limitations).
 
 Full detail: [Pi](PI.md).
 
+## Grok Build enforces only the web tools and Agent
+
+- **`system_prompt` is ENFORCED** (`--rules`, semantics `append`).
+- **`permission_mode`**: `plan` passes `--permission-mode plan`; every other mode passes
+  `--always-approve`, because headless approvals cannot be answered.
+- **`allowed_tools` / `disallowed_tools` are NOT forwarded as a tool list.** The shared
+  default names Claude tools such as `Glob` and `Skill` that have no grok equivalent, so
+  `--tools` would remove real tools. Two parts are applied: a `WebSearch` the lists do not
+  permit passes `--disable-web-search`, and `Agent` in `disallowed_tools` passes
+  `--no-subagents`. `start()` warns about the rest.
+- **`system_prompt_file` is NOT read**, as on Pi.
+
+Full detail: [Grok Build](GROK_BUILD.md).
+
 ## Web tools follow the tool allowlists on every harness that has a switch
 
 A container network setting cannot stop a search that the model provider runs, so the web
@@ -796,6 +817,7 @@ unset or empty `allowed_tools` permits all tools.
 | antigravity | `search_web`, `read_url_content` | the builtin toolset (`CapabilitiesConfig`) |
 | opencode | `webfetch`, `websearch`, `codesearch` | `permission: deny` in `OPENCODE_CONFIG_CONTENT` |
 | pi | none built in; an extension tool named `webfetch` | `--exclude-tools` |
+| grok-build | `web_search` (`web_fetch` has no switch) | `--disable-web-search` when `WebSearch` is not permitted |
 | delegate | runs in the UiPath backend | no switch: the host has no init option for it |
 
 A harness's native name counts as its canonical name, for example `web_search` on Codex. Only
@@ -806,8 +828,8 @@ does not permit the tool, and a scoped deny refuses all of it.
 The default `agent_judge` runs Claude Code with `bypassPermissions` and an allowlist without
 web tools, so it has no web tools.
 
-On opencode and pi, the other tools in `allowed_tools` are still not enforced (see above and
-[OpenCode](OPENCODE.md)).
+On opencode, pi and grok-build, the other tools in `allowed_tools` are still not enforced (see
+above, [OpenCode](OPENCODE.md) and [Grok Build](GROK_BUILD.md)).
 
 ## Network modes under the docker driver
 
@@ -817,13 +839,13 @@ full network, `none` gives it no network, and `llm_only` lets it reach only the 
 ([Docker Isolation § Network modes](../DOCKER_ISOLATION.md#network-modes)). A harness works under
 `llm_only` only if its CLI honours the `HTTPS_PROXY` variables; one that does not fails closed.
 
-| | claude-code | codex | antigravity | opencode | pi | delegate | none |
-|---|---|---|---|---|---|---|---|
-| `bridge` | works | works | works | works (custom image) | works | works (custom image) | works |
-| `none` | no model API: the turn fails | no model API: the turn fails | no model API: the turn fails | no model API: the turn fails | no model API: the turn fails | no model API: the turn fails | works |
-| `llm_only` honours the proxy | yes | yes | yes | yes (custom image with the CLI) | yes | CLI not in the framework image; untested | no egress needed |
-| Verified by | runs R2, R11, R12 (Bedrock); spike S3 (direct) | run R3 (Luna on Azure `CODEX_BASE_URL`) | run R4 | Bedrock and Azure `gpt-5.6-luna` runs (custom image; hosts in `egress_allowlist`) | Bedrock and Azure `gpt-5.6-luna` runs | spike S8 (absent) | — |
-| `docker_egress_probe` 9 of 9 | Sonnet 5 on Bedrock | `gpt-5.6-terra` on Azure | `gemini-3.5-flash` | Sonnet 5 on Bedrock (custom image) | Sonnet 5 on Bedrock | not run (no login) | — |
+| | claude-code | codex | antigravity | opencode | pi | grok-build | delegate | none |
+|---|---|---|---|---|---|---|---|---|
+| `bridge` | works | works | works | works (custom image) | works | works | works (custom image) | works |
+| `none` | no model API: the turn fails | no model API: the turn fails | no model API: the turn fails | no model API: the turn fails | no model API: the turn fails | no model API: the turn fails | no model API: the turn fails | works |
+| `llm_only` honours the proxy | yes | yes | yes | yes (custom image with the CLI) | yes | yes | CLI not in the framework image; untested | no egress needed |
+| Verified by | runs R2, R11, R12 (Bedrock); spike S3 (direct) | run R3 (Luna on Azure `CODEX_BASE_URL`) | run R4 | Bedrock and Azure `gpt-5.6-luna` runs (custom image; hosts in `egress_allowlist`) | Bedrock and Azure `gpt-5.6-luna` runs | spike F10 (custom CONNECT proxy, Foundry host only); the coder_eval sidecar run is pending | spike S8 (absent) | — |
+| `docker_egress_probe` 9 of 9 | Sonnet 5 on Bedrock | `gpt-5.6-terra` on Azure | `gemini-3.5-flash` | Sonnet 5 on Bedrock (custom image) | Sonnet 5 on Bedrock | not run | not run (no login) | — |
 
 The hosts each harness gets by default, and the harmless `DENY` lines it produces, are in
 [Docker Isolation § The derived allowlist](../DOCKER_ISOLATION.md#the-derived-allowlist) and

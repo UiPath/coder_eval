@@ -1,0 +1,260 @@
+---
+description: >-
+  Run Grok Build, xAI's grok coding-agent CLI, as the agent under evaluation in
+  Coder Eval — installation, the xAI and Azure Foundry endpoints, reasoning
+  effort, the enforced and unenforced config fields, telemetry, and Docker.
+---
+
+# Running Grok Build in Coder Eval
+
+## Overview
+
+[Grok Build](https://x.ai/cli) is xAI's terminal coding agent, the `grok` CLI (a
+single Rust binary). Coder Eval drives it headless:
+
+```bash
+grok --prompt-file <GROK_HOME>/prompt-1.txt --verbatim --output-format streaming-json \
+     --cwd <workdir> -m <model> --always-approve -s <session-uuid>
+```
+
+`--output-format streaming-json` streams **newline-delimited JSON events** on
+stdout. `GrokBuildAgent` reduces that stream into the standardized event protocol
+and lets `EventCollector` build the `TurnRecord`, as for every other harness.
+
+Each agent gets its own generated `GROK_HOME` (a temporary directory) that holds
+the CLI's `config.toml`, its sessions and its logs. The generated config points
+the CLI at your endpoint, turns off telemetry, auto-update and side features, and
+stops the CLI from reading `~/.claude`, `~/.cursor` and Codex settings. The
+directory is removed when the agent stops.
+
+The harness was verified against `grok` **1.0.112** with Grok 4.7 served from
+Azure Foundry.
+
+## Setup
+
+### 1. Install the Grok Build CLI
+
+```bash
+curl -fsSL https://x.ai/cli/install.sh | bash
+grok --version     # grok 1.0.112 (…)
+```
+
+> A community project also installs a command named `grok`
+> (`superagent-ai/grok-cli`). It is a different tool. Check that `grok --version`
+> prints `grok <version> (<commit>)`.
+
+The `coder-eval[grok-build]` extra carries **no Python dependencies** — the agent
+shells out to the binary and imports no third-party package:
+
+```bash
+uv sync --extra grok-build   # documents the opt-in; installs no extra packages
+```
+
+If the binary is missing, the task fails at `start()` with an error that names
+the install command.
+
+### 2. Authentication
+
+`agent.api_key_env` is the **name** of the environment variable that holds the
+API key (default `XAI_API_KEY`). The CLI sends the key as a Bearer token. Only
+the variable name is written into the generated config, never the key. If the
+variable is unset or empty, the task fails at `start()` with an error that names
+the variable.
+
+```bash
+export XAI_API_KEY="xai-..."            # xAI's own endpoint
+export AZURE_FOUNDRY_KEY="..."          # or a key for a custom endpoint
+```
+
+Coder Eval also reads keys from `.env`.
+
+## Azure Foundry
+
+Set `base_url` to the Foundry resource's OpenAI-compatible base and name the key
+variable. `model` is required with `base_url`: it is the model id sent on the
+wire.
+
+```yaml
+agent:
+  type: "grok-build"
+  model: "grok-4.7"
+  base_url: "https://<resource>.openai.azure.com/openai/v1"
+  api_key_env: "AZURE_FOUNDRY_KEY"
+  sdk_options:
+    effort: "low"
+```
+
+- Do not append `/chat/completions`: the CLI adds the path itself, and the config
+  rejects a `base_url` that ends with it, or that has a query string.
+- Foundry accepts the key as `Authorization: Bearer`, which is what the CLI sends.
+- Foundry's `grok-4.7` accepts the effort tiers `minimal`, `low`, `medium`,
+  `high` and `xhigh`. It rejects `none` and `max` with HTTP 400.
+
+## Usage
+
+### Command line
+
+```bash
+uv run coder-eval run tasks/grok_build_smoke_test.yaml \
+  -D agent.base_url=https://<resource>.openai.azure.com/openai/v1 \
+  -D agent.api_key_env=AZURE_FOUNDRY_KEY
+uv run coder-eval run tasks/my_task.yaml --type grok-build -D agent.model=grok-4.7
+```
+
+### Task definition (YAML)
+
+```yaml
+agent:
+  type: "grok-build"
+  model: "grok-4.7"
+  permission_mode: "acceptEdits"
+  sdk_options:
+    effort: "medium"
+```
+
+With no `base_url`, the CLI uses xAI's own endpoint with `XAI_API_KEY`. If
+`api_key_env` names another variable, its value is passed to the CLI as
+`XAI_API_KEY`. This route is supported in code but was not verified live.
+
+### Reasoning effort
+
+`sdk_options.effort` is passed as `--reasoning-effort`. The config accepts the
+CLI's own set: `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`. A model
+can accept fewer (see Azure Foundry above). With a custom `base_url`, the
+generated model entry declares exactly the configured tier, which the CLI needs
+before it sends any effort. Unset sends no effort, and the model's default
+applies.
+
+### Context window
+
+`context_window` is written on the model's entry in the generated config
+(`context_window = N`) and drives the CLI's auto-compaction. The range is
+`>= 32768` tokens, and `model` must be set.
+
+### Enforced config fields
+
+| Field | How |
+|---|---|
+| `model` | `-m <model>`, plus the generated model entry when `base_url` is set |
+| `base_url` / `api_key_env` | the generated model entry (`base_url`, `env_key`) |
+| `sdk_options.effort` | `--reasoning-effort <tier>` |
+| `system_prompt` | `--rules <text>` (appended, semantics `append`) |
+| `permission_mode` | `--permission-mode plan` for `plan`; `--always-approve` otherwise |
+| `context_window` | `context_window` on the generated model entry |
+| `plugins` | each resolved skills dir is listed in the config's `[skills] paths` |
+| `max_turns` (run limit) | `--max-turns N` |
+
+### Unenforced config fields
+
+`allowed_tools` / `disallowed_tools` are **not** forwarded as a tool list. The
+shared default (`experiments/default.yaml`) names Claude tools such as `Glob` and
+`Skill` that have no grok equivalent, so forwarding them with `--tools` would
+remove real tools. Two parts are applied:
+
+- When the lists do not permit `WebSearch`, the agent passes
+  `--disable-web-search`.
+- When `disallowed_tools` names `Agent`, the agent passes `--no-subagents`.
+
+`system_prompt_file` is not read by the agent. `start()` logs a warning that names
+each unenforced field that is set.
+
+## Permissions
+
+Headless approvals cannot be answered, so every `permission_mode` except `plan`
+passes `--always-approve`; `plan` passes `--permission-mode plan`. The sandbox
+driver is the isolation boundary.
+
+## Multi-turn and simulation
+
+A standard task reaches its solution inside a single `communicate()` call; the CLI
+runs its own multi-step loop there. A dialog task calls `communicate()` once per
+user turn. The agent keeps one session id for its life: the first call passes
+`-s <uuid>` (create), later calls pass `-r <uuid>` (resume). Sessions live under
+the agent's `GROK_HOME`. If the first turn crashed before the CLI created the
+session, the next turn creates it again. `grok_session_id` is recorded under
+`environment_info`.
+
+## Telemetry
+
+| grok event | Becomes |
+|---|---|
+| first `text` / `thought` after a `usage` | `TurnStartEvent` (a new generation) |
+| `text` | `TextChunkEvent` + `agent_output` |
+| `usage` | one `AssistantMessage` + `TurnEndEvent` |
+| `tool_call` | `ToolStartEvent`; the call joins the message of the preceding `usage` |
+| `tool_call_update` (`completed` / `failed`) | `ToolEndEvent` |
+| `end` | the turn total, stop reason and (when present) cost |
+| `error` | a crashed turn |
+
+- **Tokens.** Each `usage` line is one model response. `input_tokens` is uncached
+  input; `cache_read_input_tokens` and `cache_creation_input_tokens` map to the
+  cache buckets. `reasoning_tokens` bill at the output rate, so they fold into
+  `output_tokens` and also stay visible as `reasoning_tokens` per message. The
+  turn total is `end.usage` when the stream reports a complete one, else the sum
+  of the lines. Summing the buckets across `TurnRecord.messages` equals
+  `token_usage`.
+- **Cost.** On Azure Foundry the stream carries no cost, so the rate card prices
+  the turn (`grok-4.7`: $2.00 input, $0.50 cached input, $6.00 output per 1M
+  tokens). The rate card has no long-context tier, so a prompt above 200k input
+  tokens is under-priced. When the stream does report `total_cost_usd`, that
+  value is used.
+- **Tools.** Names and argument keys are normalized to the canonical vocabulary:
+  `run_terminal_command` → `Bash`, `read_file` → `Read` (`target_file` →
+  `file_path`), `write` → `Write`, `search_replace` → `Edit`, `grep` → `Grep`,
+  `list_dir` → `LS` (`target_directory` → `path`), `todo_write` → `TodoWrite`,
+  `spawn_subagent` → `Agent`. A shell command that exits non-zero is recorded as
+  a tool **error**, although the CLI reports it as `completed`.
+- **Sub-agents.** Sub-agent lines are interleaved in the same stream with no tag.
+  While one `spawn_subagent` call is open, its generations carry
+  `parent_tool_use_id` and do not count as main turns. With two or more open at
+  once, they stay unattributed.
+- **`message_id`** is synthesized per generation (`<turn_id>-msg-<n>`): the stream
+  has no response id.
+
+### Drift is crashed, not scored
+
+A turn whose CLI exits but which captured **no recognized events** fails, and the
+error names the unrecognized event types it saw. A stop or a max-turns cut is
+exempt.
+
+## Running in Docker
+
+Grok Build **is supported under `--driver docker`.** `docker/Dockerfile` installs
+the pinned `grok` binary and checks its SHA-256 (x86_64 and aarch64). The docker
+driver forwards `XAI_API_KEY` by default, and it also forwards the variable that
+`agent.api_key_env` names, so a Foundry key reaches the container with no
+`env_passthrough_extra`:
+
+```bash
+export AZURE_FOUNDRY_KEY="..."
+uv run coder-eval run tasks/grok_build_smoke_test.yaml --driver docker \
+  -D agent.base_url=https://<resource>.openai.azure.com/openai/v1 \
+  -D agent.api_key_env=AZURE_FOUNDRY_KEY
+```
+
+Under `network: llm_only`, the derived allowlist is the `base_url` host (else
+`api.x.ai:443`). With the generated config, the CLI contacted no other host in
+the spike (see [Docker Isolation](../DOCKER_ISOLATION.md)). The variable must
+exist on the host, or the in-container `start()` fails and names it.
+
+## Known limitations
+
+- **The CLI retries for 300 s.** An unreachable endpoint ends the turn after the
+  CLI's own 300 s retry deadline with an `error` line, which is a crash. A
+  `turn_timeout` below 300 s fires first as a timeout.
+- **One side call gets a 404.** The CLI sends a session-title request to its own
+  default title model. On a custom endpoint that model does not exist, so the call
+  fails with no spend and no effect on the token totals.
+- **Parallel sub-agents are unattributed** (see Telemetry).
+- **A hooks warning in Docker.** In a container whose workspace belongs to another
+  uid, the CLI logs `Hooks loaded with 1 error` (git `safe.directory`). Project
+  hooks are then skipped. The run is not affected.
+- **Project rules are loaded.** An `AGENTS.md` or `CLAUDE.md` at the sandbox's git
+  root is read, as Claude Code reads a sandbox `CLAUDE.md`.
+
+## References
+
+- [Grok Build](https://x.ai/cli) · [docs](https://docs.x.ai/build/overview)
+- [Run-Limit Parity](HARNESS_PARITY.md)
+- [Extending Coder Eval](../EXTENDING.md) — the agent plugin SPI
+- [Task Definition Guide](../TASK_DEFINITION_GUIDE.md)

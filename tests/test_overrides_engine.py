@@ -32,7 +32,7 @@ from coder_eval.orchestration.overrides import (
 
 _NO_SDK_OPTIONS_ON_PI = (
     r"sdk_options cannot be used with agent type pi\. "
-    + r"This option is only supported for antigravity, claude-code, codex, delegate, opencode"
+    + r"This option is only supported for antigravity, claude-code, codex, delegate, grok-build, opencode"
 )
 
 
