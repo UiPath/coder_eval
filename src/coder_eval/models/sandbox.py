@@ -350,6 +350,9 @@ class DockerDriverConfig(BaseModel):
             # Pi addresses models as `provider/id` and reads OpenRouter's key from
             # the env; without it every in-container turn fails auth.
             "OPENROUTER_API_KEY",
+            # Grok Build's native credential. A custom agent.api_key_env (e.g. an
+            # Azure Foundry key) is forwarded by the agent config's forwarded_env_names.
+            "XAI_API_KEY",
             # HAZARD: keeps ~/.claude resolution symmetric with the host, so
             # Path.home() in the container returns the host's HOME. Remove this
             # entry if you do not want that leakage. Contract:

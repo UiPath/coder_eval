@@ -51,3 +51,8 @@ class TestEnvPassthroughExtra:
         env_passthrough_extra. Read the default off the model so the assertion
         survives future additions to the allowlist."""
         assert "OPENROUTER_API_KEY" in DockerDriverConfig().env_passthrough
+
+    def test_xai_api_key_in_default_allowlist(self):
+        """Grok Build's native credential ships in the default env_passthrough, so a
+        `--driver docker --type grok-build` run on xAI's endpoint authenticates."""
+        assert "XAI_API_KEY" in DockerDriverConfig().env_passthrough

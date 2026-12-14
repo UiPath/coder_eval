@@ -541,3 +541,20 @@ def test_pi_cli_baked_and_pinned() -> None:
         "docker/Dockerfile must `npm install -g @earendil-works/pi-coding-agent@${PI_VERSION}` — the install "
         "must reference the PI_VERSION ARG so the pin and the install cannot drift."
     )
+
+
+def test_grok_pinned_and_checksummed_in_agent_image() -> None:
+    """docker/Dockerfile must install an exact grok version and verify the binary
+    against a pinned SHA-256 on both arches: xAI publishes no checksum, so the pin
+    is the only thing that stops a re-published artifact changing the agent."""
+    df_text = (Path(__file__).resolve().parents[1] / "docker" / "Dockerfile").read_text(encoding="utf-8")
+
+    version = re.search(r"^ARG GROK_VERSION=(\S+)$", df_text, re.MULTILINE)
+    assert version, "ARG GROK_VERSION=<version> missing from docker/Dockerfile — grok is not pinned."
+    assert re.fullmatch(r"\d+\.\d+\.\d+", version.group(1)), f"GROK_VERSION must be x.y.z, got {version.group(1)!r}."
+    for arch in ("X86_64", "AARCH64"):
+        digest = re.search(rf"^ARG GROK_SHA256_{arch}=(\S+)$", df_text, re.MULTILINE)
+        assert digest, f"ARG GROK_SHA256_{arch} missing from docker/Dockerfile."
+        assert re.fullmatch(r"[0-9a-f]{64}", digest.group(1)), f"GROK_SHA256_{arch} must be 64 hex chars."
+    assert "grok-${GROK_VERSION}-linux-${arch}.gz" in df_text
+    assert "sha256sum -c" in df_text
