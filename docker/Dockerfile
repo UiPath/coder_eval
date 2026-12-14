@@ -101,8 +101,7 @@ COPY experiments/default.yaml ./experiments/default.yaml
 # `pi` IS baked above (pinned PI_VERSION) and its OPENROUTER_API_KEY provider
 # credential is in DockerDriverConfig.env_passthrough, so `--driver docker --type pi`
 # is supported. `grok` IS baked above too (pinned GROK_VERSION, checksummed):
-# XAI_API_KEY is in env_passthrough and a custom agent.api_key_env is forwarded by
-# the agent config, so `--driver docker --type grok-build` is supported.
+# the agent config forwards its agent.api_key_env (default XAI_API_KEY) itself, so `--driver docker --type grok-build` is supported.
 # NOT every built-in agent ships here, though: `opencode` is
 # registered unconditionally but its CLI is a Node package
 # (`npm install -g opencode-ai`), absent from this image -- so `--driver docker`

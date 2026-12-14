@@ -797,7 +797,7 @@ Full detail: [Pi](PI.md).
 - **`allowed_tools` / `disallowed_tools` are NOT forwarded as a tool list.** The shared
   default names Claude tools such as `Glob` and `Skill` that have no grok equivalent, so
   `--tools` would remove real tools. Two parts are applied: a `WebSearch` the lists do not
-  permit passes `--disable-web-search`, and `Agent` in `disallowed_tools` passes
+  is removed with `--disallowed-tools`, and `Agent` in `disallowed_tools` passes
   `--no-subagents`. `start()` warns about the rest.
 - **`system_prompt_file` is NOT read**, as on Pi.
 
@@ -817,7 +817,7 @@ unset or empty `allowed_tools` permits all tools.
 | antigravity | `search_web`, `read_url_content` | the builtin toolset (`CapabilitiesConfig`) |
 | opencode | `webfetch`, `websearch`, `codesearch` | `permission: deny` in `OPENCODE_CONFIG_CONTENT` |
 | pi | none built in; an extension tool named `webfetch` | `--exclude-tools` |
-| grok-build | `web_search` (`web_fetch` has no switch) | `--disable-web-search` when `WebSearch` is not permitted |
+| grok-build | `web_search`, `web_fetch` | `--disallowed-tools` with the refused native ids; a refused `WebSearch` also passes `--disable-web-search` |
 | delegate | runs in the UiPath backend | no switch: the host has no init option for it |
 
 A harness's native name counts as its canonical name, for example `web_search` on Codex. Only

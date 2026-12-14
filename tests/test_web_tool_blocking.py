@@ -189,7 +189,13 @@ class TestGrokBuild:
         assert "--disable-web-search" in self._argv(tmp_path, allowed_tools=allowed, disallowed_tools=disallowed)
 
     def test_a_permitted_web_search_is_kept(self, tmp_path):
-        assert "--disable-web-search" not in self._argv(tmp_path, allowed_tools=[*_NO_WEB, "WebSearch"])
+        argv = self._argv(tmp_path, allowed_tools=[*_NO_WEB, "WebSearch"])
+        assert "--disable-web-search" not in argv
+        assert argv[argv.index("--disallowed-tools") + 1] == "web_fetch"
+
+    def test_refused_web_tools_are_removed_by_native_id(self, tmp_path):
+        argv = self._argv(tmp_path, allowed_tools=_NO_WEB)
+        assert argv[argv.index("--disallowed-tools") + 1] == "web_search,web_fetch"
 
     def test_no_tool_lists_keep_web_search(self, tmp_path):
         assert "--disable-web-search" not in self._argv(tmp_path)

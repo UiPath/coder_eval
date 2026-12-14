@@ -290,14 +290,50 @@ def _container_dispatch_commands(task: TaskDefinition, task_file: Path | None) -
         parts.append(f"docker run {docker.image}")
     parts += [f"-v {mount}" for mount in docker.extra_mounts or []]
     parts += [f"-v {path}" for path in _dispatch_host_exposure(task, task_file)]
-    parts += [f"--env {name}" for name in docker.env_passthrough_extra or []]
+    parts += [f"--env {name}" for name in _recorded_env_names(task)]
     if docker.network == "llm_only" and docker.grading_network != "bridge":
         parts.append("--network llm_only")
         allowed = list(dict.fromkeys([*docker.egress_allowlist, *docker.grading_egress_allowlist]))
-        if allowed:
-            parts.append(f"(egress allowed to: {', '.join(allowed)} plus the derived model-API hosts)")
+        agent_hosts = _agent_egress_hosts(task)
+        if allowed or agent_hosts:
+            among = f", among them {', '.join(agent_hosts)}" if agent_hosts else ""
+            parts.append(
+                f"(egress allowed to: {', '.join(allowed) or 'nothing extra'} plus the derived model-API hosts{among})"
+            )
     parts.append("(with your credentials in its environment and a writable copy of ~/.claude)")
     return [" ".join(parts)]
+
+
+def _recorded_env_names(task: TaskDefinition) -> list[str]:
+    """Host variables the record chose to forward: ``env_passthrough_extra`` plus the agent config's own.
+
+    An agent's ``forwarded_env_names()`` comes from recorded fields such as Grok Build's
+    ``api_key_env``, so it is disclosed like ``env_passthrough_extra``.
+    """
+    docker = task.sandbox.docker
+    agent_names = task.agent.forwarded_env_names() if task.agent is not None else ()
+    names = [*(docker.env_passthrough_extra or []), *agent_names]
+    return [
+        name
+        for name in dict.fromkeys(names)
+        if name in docker.env_passthrough_extra or name not in docker.env_passthrough
+    ]
+
+
+def _agent_egress_hosts(task: TaskDefinition) -> list[str]:
+    """The agent's model-API hosts as grading would derive them from this host's environment.
+
+    Recorded fields such as Grok Build's ``base_url`` choose them, so they are named.
+    """
+    from coder_eval.isolation.egress import forwarded_env_names
+
+    if task.agent is None:
+        return []
+    env = {name: os.environ[name] for name in forwarded_env_names(task) if os.environ.get(name)}
+    try:
+        return list(task.agent.egress_hosts(env))
+    except ValueError:
+        return []
 
 
 def _dispatch_host_exposure(task: TaskDefinition, task_file: Path | None) -> list[str]:

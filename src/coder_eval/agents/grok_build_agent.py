@@ -865,6 +865,8 @@ class GrokBuildAgent(Agent[GrokBuildAgentConfig]):
         if max_turns is not None:
             argv += ["--max-turns", str(max_turns)]
         refused_web = self.config.refused_web_tools(_TOOL_NAME_MAP)
+        if refused_web:
+            argv += ["--disallowed-tools", ",".join(refused_web)]
         if "web_search" in refused_web:
             argv.append("--disable-web-search")
         if self.config.denies_tool("Agent", "spawn_subagent"):

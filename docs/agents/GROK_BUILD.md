@@ -151,8 +151,9 @@ shared default (`experiments/default.yaml`) names Claude tools such as `Glob` an
 `Skill` that have no grok equivalent, so forwarding them with `--tools` would
 remove real tools. Two parts are applied:
 
-- When the lists do not permit `WebSearch`, the agent passes
-  `--disable-web-search`.
+- The web tools the lists do not permit are removed with
+  `--disallowed-tools web_search,web_fetch` (only the refused ones), and a refused
+  `WebSearch` also passes `--disable-web-search`.
 - When `disallowed_tools` names `Agent`, the agent passes `--no-subagents`.
 
 `system_prompt_file` is not read by the agent. `start()` logs a warning that names
@@ -195,7 +196,8 @@ session, the next turn creates it again. `grok_session_id` is recorded under
   `token_usage`.
 - **Cost.** On Azure Foundry the stream carries no cost, so the rate card prices
   the turn (`grok-4.7`: $2.00 input, $0.50 cached input, $6.00 output per 1M
-  tokens). The rate card has no long-context tier, so a prompt above 200k input
+  tokens). The rate card is keyed by `agent.model`, so a Foundry deployment with
+  another name (for example `my-grok`) is not priced: set `model` to `grok-4.7`. The rate card has no long-context tier, so a prompt above 200k input
   tokens is under-priced. When the stream does report `total_cost_usd`, that
   value is used.
 - **Tools.** Names and argument keys are normalized to the canonical vocabulary:
@@ -221,9 +223,11 @@ exempt.
 
 Grok Build **is supported under `--driver docker`.** `docker/Dockerfile` installs
 the pinned `grok` binary and checks its SHA-256 (x86_64 and aarch64). The docker
-driver forwards `XAI_API_KEY` by default, and it also forwards the variable that
-`agent.api_key_env` names, so a Foundry key reaches the container with no
-`env_passthrough_extra`:
+driver forwards the variable that `agent.api_key_env` names (default
+`XAI_API_KEY`), so a Foundry key reaches the container with no
+`env_passthrough_extra`. Other agents' containers do not get it. `evaluate
+<run_dir>` names this variable and the `base_url` host in its consent prompt,
+because both come from the recorded config:
 
 ```bash
 export AZURE_FOUNDRY_KEY="..."
@@ -233,7 +237,7 @@ uv run coder-eval run tasks/grok_build_smoke_test.yaml --driver docker \
 ```
 
 Under `network: llm_only`, the derived allowlist is the `base_url` host (else
-`api.x.ai:443`). With the generated config, the CLI contacted no other host in
+`api.x.ai:443`, which is not verified yet). With the generated config, the CLI contacted no other host in
 the spike (see [Docker Isolation](../DOCKER_ISOLATION.md)). The variable must
 exist on the host, or the in-container `start()` fails and names it.
 

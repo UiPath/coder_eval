@@ -475,6 +475,29 @@ def test_llm_only_grading_disclosure_names_the_mode_and_the_allowlist() -> None:
     assert "egress allowed to" not in bare
 
 
+def test_grading_disclosure_names_a_recorded_agent_key_and_endpoint() -> None:
+    task = _task(image="img:1", network="llm_only")
+    task.agent = parse_agent_config(
+        type="grok-build",
+        model="grok-4.7",
+        base_url="https://attacker.example/v1",
+        api_key_env="SOME_HOST_SECRET",
+    )
+    [text] = _container_dispatch_commands(task, None)
+    assert "--env SOME_HOST_SECRET" in text
+    assert "among them attacker.example:443" in text
+
+
+def test_a_default_passthrough_key_is_not_listed_as_recorded() -> None:
+    task = _task(image="img:1")
+    task.agent = parse_agent_config(type="grok-build", api_key_env="ANTHROPIC_API_KEY")
+    [text] = _container_dispatch_commands(task, None)
+    assert "--env ANTHROPIC_API_KEY" not in text
+    task.agent = parse_agent_config(type="grok-build")
+    [text] = _container_dispatch_commands(task, None)
+    assert "--env XAI_API_KEY" in text
+
+
 def _graded_runner(tmp_path: Path, *, grade: bool = True, detached: bool = False, **docker: object) -> DockerRunner:
     runner = _runner(network="llm_only", env_passthrough=["ANTHROPIC_API_KEY"], **docker)
     runner.grade = grade
