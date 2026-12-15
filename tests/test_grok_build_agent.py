@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
 import signal
 import stat
+import threading
 import time
 import tomllib
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +19,7 @@ import pytest
 import tomli_w
 
 from coder_eval.agents import grok_build_agent
+from coder_eval.agents._tool_image_proxy import ToolImageProxy
 from coder_eval.agents.grok_build_agent import GrokBuildAgent, _grok_error_detail
 from coder_eval.errors import AgentConfigError, AgentCrashError, TurnTimeoutError
 from coder_eval.errors.categories import ErrorCategory
@@ -39,6 +43,11 @@ from tests._fixtures.golden_streams.grok_build_fixtures import (
 
 
 SENTINEL_KEY = "sk-sentinel-value-0123456789"
+BEDROCK_URL = "https://bedrock-runtime.us-east-2.amazonaws.com/openai/v1"
+
+
+def _proxy_threads() -> list[threading.Thread]:
+    return [t for t in threading.enumerate() if t.name == "grok-tool-image-proxy" and t.is_alive()]
 
 
 @pytest.fixture
@@ -371,6 +380,90 @@ class TestStart:
         agent, _ = await _started(tmp_path, FakeProcess([]), patch_exec, allowed_tools=["Bash"])
         assert "allowed_tools" in caplog.text
         await agent.stop()
+
+
+class TestToolImageProxyWiring:
+    @pytest.fixture(autouse=True)
+    def _stop_leaked_proxies(self, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+        """A failed assertion skips the test's own stop(); stop every proxy started here so later tests count right."""
+        started: list[ToolImageProxy] = []
+        real_start = ToolImageProxy.start
+
+        def start(proxy: ToolImageProxy) -> str:
+            started.append(proxy)
+            return real_start(proxy)
+
+        monkeypatch.setattr(ToolImageProxy, "start", start)
+        yield
+        for proxy in started:
+            proxy.stop()
+
+    async def test_bedrock_points_the_cli_at_the_loopback_proxy(self, tmp_path, patch_exec) -> None:
+        agent, _ = await _started(tmp_path, FakeProcess([]), patch_exec, base_url=BEDROCK_URL)
+        entry = _config_doc(agent)["model"]["grok-4.7"]
+        assert entry["base_url"].startswith("http://127.0.0.1:")
+        assert entry["base_url"].endswith("/openai/v1")
+        assert entry["env_key"] == KEY_ENV
+        info = agent.get_environment_info()
+        assert info["grok_base_url_host"] == "bedrock-runtime.us-east-2.amazonaws.com"
+        assert info["grok_tool_images_as_user"] is True
+        assert len(_proxy_threads()) == 1
+        await agent.stop()
+        assert _proxy_threads() == []
+        assert agent._cli_base_url == BEDROCK_URL
+
+    async def test_foundry_talks_to_the_endpoint_directly(self, tmp_path, patch_exec) -> None:
+        agent, _ = await _started(tmp_path, FakeProcess([]), patch_exec)
+        assert (
+            _config_doc(agent)["model"]["grok-4.7"]["base_url"] == "https://example-resource.openai.azure.com/openai/v1"
+        )
+        assert agent._image_proxy is None
+        assert "grok_tool_images_as_user" not in agent.get_environment_info()
+        await agent.stop()
+
+    async def test_explicit_false_on_bedrock_starts_no_proxy(self, tmp_path, patch_exec) -> None:
+        agent, _ = await _started(
+            tmp_path, FakeProcess([]), patch_exec, base_url=BEDROCK_URL, tool_images_as_user=False
+        )
+        assert _config_doc(agent)["model"]["grok-4.7"]["base_url"] == BEDROCK_URL
+        assert agent._image_proxy is None
+        await agent.stop()
+
+    async def test_tool_images_as_user_without_base_url_fails_at_start(self, tmp_path, patch_exec) -> None:
+        patch_exec(FakeProcess([]))
+        with pytest.raises(AgentConfigError, match="tool_images_as_user is set but base_url is not") as info:
+            await make_agent(base_url=None, tool_images_as_user=True).start(str(tmp_path))
+        assert categorize_error(info.value, {"component": "agent"}) is ErrorCategory.AGENT_CONFIG_ERROR
+        assert _proxy_threads() == []
+
+    async def test_a_second_start_replaces_the_proxy(self, tmp_path, patch_exec) -> None:
+        agent, _ = await _started(tmp_path, FakeProcess([]), patch_exec, base_url=BEDROCK_URL)
+        first = agent._image_proxy
+        await agent.start(str(tmp_path))
+        assert agent._image_proxy is not first
+        assert len(_proxy_threads()) == 1
+        await agent.stop()
+        assert _proxy_threads() == []
+
+    async def test_the_upstream_timeout_outlasts_the_cli_response_timeout(self, tmp_path, patch_exec) -> None:
+        agent, _ = await _started(tmp_path, FakeProcess([]), patch_exec, base_url=BEDROCK_URL, response_timeout=900)
+        assert agent._image_proxy is not None
+        assert agent._image_proxy._upstream_timeout == 960
+        await agent.stop()
+
+    async def test_stop_logs_how_many_requests_were_rewritten(self, tmp_path, patch_exec, caplog) -> None:
+        caplog.set_level(logging.INFO, logger="coder_eval.agents.grok_build_agent")
+        agent, _ = await _started(tmp_path, FakeProcess([]), patch_exec, base_url=BEDROCK_URL)
+        await agent.stop()
+        assert "moved images in 0 request(s)" in caplog.text
+
+    async def test_kill_keeps_the_proxy_for_the_next_turn(self, tmp_path, patch_exec) -> None:
+        agent, _ = await _started(tmp_path, FakeProcess([]), patch_exec, base_url=BEDROCK_URL)
+        await agent.kill()
+        agent.kill_sync()
+        assert agent._image_proxy is not None and len(_proxy_threads()) == 1
+        await agent.stop()
+        assert _proxy_threads() == []
 
 
 class TestCommunicate:

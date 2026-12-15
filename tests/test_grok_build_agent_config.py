@@ -224,3 +224,42 @@ def test_response_timeout_override_through_dash_d() -> None:
     apply_overrides(task, {"agent.response_timeout": "900"})
     assert isinstance(task.agent, GrokBuildAgentConfig)
     assert task.agent.response_timeout == 900
+
+
+BEDROCK_URL = "https://bedrock-runtime.us-east-2.amazonaws.com/openai/v1"
+
+
+@pytest.mark.parametrize(
+    ("overrides", "expected"),
+    [
+        ({"base_url": BEDROCK_URL}, True),
+        ({"base_url": "https://bedrock-runtime.eu-north-1.amazonaws.com/openai/v1"}, True),
+        ({"base_url": "https://bedrock-runtime-fips.us-east-1.amazonaws.com/openai/v1"}, True),
+        ({"base_url": FOUNDRY_URL}, False),
+        ({"base_url": BEDROCK_URL, "tool_images_as_user": False}, False),
+        ({"base_url": FOUNDRY_URL, "tool_images_as_user": True}, True),
+        ({"base_url": None}, False),
+        ({"base_url": None, "tool_images_as_user": True}, False),
+        ({"base_url": "https://bedrock-runtime.us-east-2.amazonaws.com.evil.example/openai/v1"}, False),
+        ({"base_url": "https://bedrock.us-east-2.amazonaws.com/openai/v1"}, False),
+    ],
+)
+def test_moves_tool_images(overrides: dict[str, Any], expected: bool) -> None:
+    assert _foundry(**overrides).moves_tool_images() is expected
+
+
+def test_tool_images_as_user_override_through_dash_d() -> None:
+    from coder_eval.models import FileExistsCriterion, TaskDefinition
+    from coder_eval.orchestration.overrides import apply_overrides
+
+    task = TaskDefinition(
+        task_id="t",
+        description="d",
+        initial_prompt="p",
+        agent=_foundry(base_url=BEDROCK_URL),
+        success_criteria=[FileExistsCriterion(description="x", path="f.txt")],
+    )
+    apply_overrides(task, {"agent.tool_images_as_user": "false"})
+    assert isinstance(task.agent, GrokBuildAgentConfig)
+    assert task.agent.tool_images_as_user is False
+    assert task.agent.moves_tool_images() is False

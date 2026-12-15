@@ -97,6 +97,44 @@ agent:
 - Foundry's `grok-4.7` accepts the effort tiers `minimal`, `low`, `medium`,
   `high` and `xhigh`. It rejects `none` and `max` with HTTP 400.
 
+## AWS Bedrock
+
+Bedrock serves `grok-4.7` on its OpenAI-compatible endpoint. Use the cross-region
+inference profile `us.xai.grok-4.7` as the model: Bedrock rejects the plain
+`xai.grok-4.7` id with HTTP 400. Name a Bedrock API key variable as
+`api_key_env`:
+
+```yaml
+agent:
+  type: "grok-build"
+  model: "us.xai.grok-4.7"
+  base_url: "https://bedrock-runtime.us-east-2.amazonaws.com/openai/v1"
+  api_key_env: "AWS_BEARER_TOKEN_BEDROCK"
+```
+
+**Tool-result images.** When the agent reads an image file, the CLI sends the
+image inside the `role: tool` message of the tool result. Bedrock rejects that
+with HTTP 400 (`unsupported_parameter`); it accepts the same image in a `user`
+message. So for a `bedrock-runtime` host the agent starts a small proxy on
+`127.0.0.1` and points the CLI's generated `base_url` at it. The proxy keeps the
+tool message's text (plus the note "(image attached in the next message)") and
+inserts one `user` message with the labelled images after the tool messages.
+Every other request goes to the real endpoint unchanged, and the response streams
+back unchanged. The proxy logs no header values and no image data.
+
+- `tool_images_as_user` controls this: unset (the default) turns it on for a
+  `bedrock-runtime` (or `bedrock-runtime-fips`) host only; `true` turns it on for
+  any `base_url` (Azure Foundry accepts the moved shape too); `false` turns it off
+  (an image read on Bedrock then fails with `agent_invalid_output`, not retried).
+  `true` with no `base_url` fails at `start()`.
+- The proxy runs from `start()` to `stop()`, so a dialog uses one proxy for all its
+  turns. When it is on, `environment_info.grok_tool_images_as_user` is `true`, and
+  `grok_base_url_host` still names the real host. At `stop()` the agent logs how
+  many requests had images moved.
+- Under `--driver docker` the proxy runs in the task container with the agent, and
+  under `network: llm_only` its upstream call goes through the egress sidecar. The
+  allowlist is still the real `base_url` host.
+
 ## Usage
 
 ### Command line
@@ -151,6 +189,7 @@ applies.
 | `plugins` | each resolved skills dir is listed in the config's `[skills] paths` |
 | `max_turns` (run limit) | `--max-turns N` |
 | `response_timeout` | `[models] inference_idle_timeout_secs` in the generated config, and the env var `GROK_HEADLESS_RETRY_DEADLINE_SECS` |
+| `tool_images_as_user` | the generated model entry's `base_url` points at the local image proxy (see [AWS Bedrock](#aws-bedrock)) |
 
 ### Unenforced config fields
 

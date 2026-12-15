@@ -1068,6 +1068,25 @@ one field, `response_timeout`, sets both. It is a field and not derived from
 `run_limits.turn_timeout` because the config is written in `start()`, before
 `communicate()` gets the turn timeout.
 
+**Tool-result images on Bedrock.** When the agent reads an image, grok 1.0.112 always
+serializes the result as `role: tool` with `[text, image_url]` content
+(`ConversationItem::ToolResult`, no config key changes it). Bedrock's OpenAI-compatible
+endpoint answers that shape with HTTP 400 `unsupported_parameter`; Azure Foundry accepts it.
+Bedrock accepts the same image in a `user` message, so `_tool_image_proxy.py` keeps the
+tool message's text (plus a note) and inserts one `user` message with the labelled images
+after each run of tool messages. The CLI cannot be told to do this, so the agent points the
+generated `base_url` at a loopback proxy and forwards to the real endpoint. It runs
+in-process as a stdlib `ThreadingHTTPServer` thread: no hand-written HTTP parser, no
+subprocess to leak, and a slow upstream never blocks the agent's event loop. The rewrite is
+deterministic, so the re-sent history keeps a byte-stable prefix and prompt caching still
+hits. Bodies with nothing to move go out byte for byte. Under `driver: docker` the
+orchestrator, the agent and the CLI all run in the task container, so `127.0.0.1` is
+shared. Under `llm_only`, `NO_PROXY` holds `127.0.0.1`, so the CLI's hop skips the egress
+sidecar, and `urllib`'s default opener sends the upstream call through `HTTPS_PROXY` with
+CONNECT; the allowlist still derives from the real `base_url`. The proxy starts in
+`start()` and stops in `stop()`, not in `kill()`, because a dialog keeps one agent across
+turns.
+
 ## The sdk_options pass-through
 
 `sdk_options` forwards SDK fields the framework does not model. Validation is an ALLOW rule —

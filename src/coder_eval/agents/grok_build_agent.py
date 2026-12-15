@@ -46,6 +46,7 @@ from coder_eval.agents._cli_harness import (
     kill_descendants,
 )
 from coder_eval.agents._skills import _plugin_skill_dirs
+from coder_eval.agents._tool_image_proxy import ToolImageProxy
 from coder_eval.errors import AgentConfigError, AgentCrashError, TurnTimeoutError
 from coder_eval.errors.categories import ErrorCategory
 from coder_eval.errors.categorization import provider_error_category
@@ -147,6 +148,7 @@ _INTERNAL_ERROR_PREFIX = "Internal error: "
 _RETRY_DEADLINE_ENV = "GROK_HEADLESS_RETRY_DEADLINE_SECS"
 _RESPONSE_TIMEOUT_HINT = "For a slow endpoint, raise -D agent.response_timeout=<seconds>."
 _TRANSIENT_4XX = frozenset({408, 409, 425})
+_PROXY_TIMEOUT_MARGIN_SECONDS = 60
 
 
 def _canonical_params(tool_name: str, params: dict[str, Any]) -> dict[str, Any]:
@@ -694,6 +696,9 @@ class GrokBuildAgent(Agent[GrokBuildAgentConfig]):
         # Per-agent GROK_HOME (config, sessions, logs). Removed in stop(), NOT in kill().
         # Rationale: .claude/notes/agents.md § Grok Build
         self._grok_home: str | None = None
+        # Lives from start() to stop(), across dialog turns; kill() leaves it running.
+        self._image_proxy: ToolImageProxy | None = None
+        self._cli_base_url: str | None = config.base_url
         self._session_id: str | None = None
         self._grok_version: str | None = None
         self._process: asyncio.subprocess.Process | None = None
@@ -709,11 +714,12 @@ class GrokBuildAgent(Agent[GrokBuildAgentConfig]):
         env_path_prepend: list[str] | None = None,
         plugin_tools_dir: str | None = None,
     ) -> None:
-        """Check the CLI, key and config, then write ``GROK_HOME``.
+        """Check the CLI, key and config, start the tool-image proxy when enabled, then write ``GROK_HOME``.
 
         Raises:
-            AgentConfigError: the CLI is not on PATH, the key variable is empty, or the
-                model is missing or is a Claude id. Not retried.
+            AgentConfigError: the CLI is not on PATH, the key variable is empty, the
+                model is missing or is a Claude id, or ``tool_images_as_user`` is set
+                without ``base_url``. Not retried.
         """
         self._check_config()
         self._skill_dirs = _plugin_skill_dirs(self.config.plugins, log=logger, harness="grok-build")
@@ -726,6 +732,8 @@ class GrokBuildAgent(Agent[GrokBuildAgentConfig]):
         self.working_directory = working_directory
         self._env_path_prepend = list(env_path_prepend or [])
         self._plugin_tools_dir = plugin_tools_dir
+        await asyncio.to_thread(self._stop_image_proxy)
+        self._start_image_proxy()
         self._prepare_grok_home()
         self._session_id = str(uuid4())
         self._grok_version = await self._probe_version()
@@ -752,6 +760,7 @@ class GrokBuildAgent(Agent[GrokBuildAgentConfig]):
                 ", ".join(ignored),
             )
         self._check_model()
+        self._check_image_proxy()
         if not os.environ.get(self.config.api_key_env):
             raise AgentConfigError(
                 f"grok-build: the API key variable {self.config.api_key_env} is not set or is empty "
@@ -789,6 +798,35 @@ class GrokBuildAgent(Agent[GrokBuildAgentConfig]):
                 model,
             )
 
+    def _check_image_proxy(self) -> None:
+        if self.config.tool_images_as_user is True and self.config.base_url is None:
+            raise AgentConfigError(
+                "grok-build: tool_images_as_user is set but base_url is not; the image move rewrites requests "
+                + "to a custom endpoint. Set agent.base_url, or drop tool_images_as_user."
+            )
+
+    def _start_image_proxy(self) -> None:
+        """Point the CLI at a loopback proxy that moves tool-result images, when the config asks for it."""
+        if not self.config.moves_tool_images() or self.config.base_url is None:
+            return
+        timeout = self.config.response_timeout_secs() + _PROXY_TIMEOUT_MARGIN_SECONDS
+        proxy = ToolImageProxy(self.config.base_url, upstream_timeout=timeout)
+        self._cli_base_url = proxy.start()
+        self._image_proxy = proxy
+        logger.info(
+            "grok-build: moving tool-result images into user messages through a local proxy (base_url host %s)",
+            urlsplit(self.config.base_url).hostname,
+        )
+
+    def _stop_image_proxy(self) -> None:
+        if self._image_proxy is not None:
+            self._image_proxy.stop()
+            logger.info(
+                "grok-build: the tool-image proxy moved images in %d request(s)", self._image_proxy.rewritten_requests
+            )
+            self._image_proxy = None
+        self._cli_base_url = self.config.base_url
+
     def _prepare_grok_home(self) -> None:
         """Create a fresh ``GROK_HOME`` and write its ``config.toml``, dropping a prior start()'s dir."""
         self._cleanup_grok_home()
@@ -820,8 +858,11 @@ class GrokBuildAgent(Agent[GrokBuildAgentConfig]):
 
     async def stop(self) -> None:
         await self.kill()
-        self._cleanup_grok_home()
-        self._mark_stopped()
+        try:
+            await asyncio.to_thread(self._stop_image_proxy)
+        finally:
+            self._cleanup_grok_home()
+            self._mark_stopped()
 
     def _cleanup_grok_home(self) -> None:
         if self._grok_home is not None:
@@ -876,6 +917,8 @@ class GrokBuildAgent(Agent[GrokBuildAgentConfig]):
             info["grok_skill_paths"] = list(self._skill_dirs)
         if self.config.response_timeout is not None:
             info["grok_response_timeout"] = self.config.response_timeout
+        if self._image_proxy is not None:
+            info["grok_tool_images_as_user"] = True
         return info
 
     # --- command construction ---------------------------------------------
@@ -899,7 +942,7 @@ class GrokBuildAgent(Agent[GrokBuildAgentConfig]):
         entry: dict[str, Any] = {}
         if self.config.base_url is not None:
             effort = self.config.sdk_options.get("effort")
-            entry = {"model": model, "base_url": self.config.base_url, "env_key": self.config.api_key_env}
+            entry = {"model": model, "base_url": self._cli_base_url, "env_key": self.config.api_key_env}
             if effort:
                 entry["supports_reasoning_effort"] = True
                 entry["reasoning_efforts"] = [{"value": effort, "label": effort}]
