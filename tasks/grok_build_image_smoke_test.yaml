@@ -1,0 +1,37 @@
+task_id: "grok_build_image_smoke_test"
+description: "Smoke-test Grok Build reading an image file (tool-result images; the Bedrock image move)."
+initial_prompt: |
+  Use your file-reading tool to open the image file code.png in the current directory and look at it.
+  Write the exact text shown in the image into a new file named answer.txt, on one line, with nothing else.
+# No `smoke-pass`: CI runners have no `grok` CLI and no Grok credentials.
+tags: [smoke, grok-build, image]
+
+run_limits:
+  expected_turns: 4
+  task_timeout: 900
+
+sandbox:
+  template_sources:
+    - type: template_dir
+      path: "../templates/grok-build-image"
+
+agent:
+  type: "grok-build"
+  # No endpoint here: pass it with -D (see docs/agents/GROK_BUILD.md § AWS Bedrock).
+  model: "grok-4.7"
+  permission_mode: "bypassPermissions"
+  sdk_options:
+    effort: "low"
+
+success_criteria:
+  # The text exists only as pixels in code.png, so only a model that saw the image can write it.
+  - type: "file_matches_regex"
+    path: "answer.txt"
+    pattern: "\\A\\s*[\"'`]?PELICAN 4729[\"'`.]?\\s*\\Z"
+    description: "answer.txt holds exactly the text shown in the image."
+  - type: "command_executed"
+    tool_name: "Read"
+    command_pattern: "code\\.png"
+    min_count: 1
+    require_success: true
+    description: "The agent read the image with its Read tool (the tool-result image path)."

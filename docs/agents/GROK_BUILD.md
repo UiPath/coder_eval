@@ -135,6 +135,20 @@ back unchanged. The proxy logs no header values and no image data.
   under `network: llm_only` its upstream call goes through the egress sidecar. The
   allowlist is still the real `base_url` host.
 
+`tasks/grok_build_image_smoke_test.yaml` checks this path: the agent must open
+`code.png` with its Read tool and write the text in the image to `answer.txt`.
+
+```bash
+export AWS_BEARER_TOKEN_BEDROCK="..."
+uv run coder-eval run tasks/grok_build_image_smoke_test.yaml \
+  -D agent.model=us.xai.grok-4.7 \
+  -D agent.base_url=https://bedrock-runtime.us-east-2.amazonaws.com/openai/v1 \
+  -D agent.api_key_env=AWS_BEARER_TOKEN_BEDROCK
+```
+
+Add `--driver docker` (and optionally `-D sandbox.docker.network=llm_only`) to run
+it in a container built with `make docker-image-grok`.
+
 ## Usage
 
 ### Command line
