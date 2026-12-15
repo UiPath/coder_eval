@@ -47,6 +47,8 @@ from coder_eval.agents._cli_harness import (
 )
 from coder_eval.agents._skills import _plugin_skill_dirs
 from coder_eval.errors import AgentConfigError, AgentCrashError, TurnTimeoutError
+from coder_eval.errors.categories import ErrorCategory
+from coder_eval.errors.categorization import provider_error_category
 from coder_eval.isolation.docker_runner import STDOUT_LINE_LIMIT_BYTES
 from coder_eval.models import (
     AgentKind,
@@ -140,6 +142,7 @@ _DISABLED_FEATURES: tuple[str, ...] = (
 _COMPAT_CELLS: tuple[str, ...] = ("agents", "hooks", "mcps", "rules", "skills")
 _XAI_KEY_ENV = "XAI_API_KEY"
 _VERSION_TIMEOUT_SECONDS = 10.0
+_INTERNAL_ERROR_PREFIX = "Internal error: "
 
 
 def _canonical_params(tool_name: str, params: dict[str, Any]) -> dict[str, Any]:
@@ -177,6 +180,32 @@ def _raw_output_text(raw: object) -> str | None:
     edits = raw.get("EditsApplied")
     edit_text = edits.get("tool_output_for_prompt") if isinstance(edits, dict) else None
     return edit_text if isinstance(edit_text, str) and edit_text else None
+
+
+def _grok_error_detail(message: str) -> tuple[str, ErrorCategory | None]:
+    """The provider's reason and category from an ``error`` line's ``Internal error: {json}`` message.
+
+    A retry deadline is a timeout and an HTTP 400 a rejected request, both not retried;
+    other statuses map through ``provider_error_category``. Never raises: an unparsable
+    message comes back unchanged with no category.
+    """
+    if not message.startswith(_INTERNAL_ERROR_PREFIX):
+        return message, None
+    try:
+        inner = json.loads(message.removeprefix(_INTERNAL_ERROR_PREFIX))
+    except json.JSONDecodeError:
+        return message, None
+    if not isinstance(inner, dict):
+        return message, None
+    reason = inner.get("message")
+    status = inner.get("http_status")
+    kind = inner.get("error_kind")
+    detail = reason if isinstance(reason, str) and reason else message
+    if kind == "retry_deadline":
+        return detail, ErrorCategory.AGENT_TIMEOUT
+    if status == 400:
+        return detail, ErrorCategory.AGENT_INVALID_OUTPUT
+    return detail, provider_error_category(code=kind, status_code=status)
 
 
 def _exit_code(obj: dict[str, Any]) -> int | None:
@@ -1118,7 +1147,8 @@ class GrokBuildAgent(Agent[GrokBuildAgentConfig]):
 
         intentional = stopped_early or state.max_turns_exhausted
         if state.error_message is not None and not intentional:
-            self._crash_turn(state, collector, f"Grok error: {state.error_message}")
+            detail, category = _grok_error_detail(state.error_message)
+            self._crash_turn(state, collector, f"Grok error: {detail}", category=category)
 
         # Exit 1 is how the CLI ends a max-turns run, so it is not a crash then.
         if proc.returncode not in (0, None) and not intentional:
@@ -1163,11 +1193,12 @@ class GrokBuildAgent(Agent[GrokBuildAgentConfig]):
         message: str,
         *,
         cause: BaseException | None = None,
+        category: ErrorCategory | None = None,
     ) -> NoReturn:
         """Park the crashed partial record and raise ``AgentCrashError``."""
         state.close_open_tools()
         try:
-            self._finalize_and_raise_crash(state.finalize, message, cause=cause)
+            self._finalize_and_raise_crash(state.finalize, message, cause=cause, category=category)
         finally:
             self._capture_partial_turn(collector)
 

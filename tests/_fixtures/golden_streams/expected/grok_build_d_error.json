@@ -2,7 +2,7 @@
   "agent_output": "",
   "assistant_turn_count": 0,
   "commands": [],
-  "crash_reason": "Grok error: Internal error: {\"message\": \"Unauthorized (401)\", \"http_status\": 401}",
+  "crash_reason": "Grok error: Unauthorized (401)",
   "crashed": true,
   "duration_seconds": "<scrubbed>",
   "harness_startup_ms": null,
@@ -16,7 +16,7 @@
   "record_kind": "agent",
   "result_summary": {
     "is_error": true,
-    "result": "Grok error: Internal error: {\"message\": \"Unauthorized (401)\", \"http_status\": 401}",
+    "result": "Grok error: Unauthorized (401)",
     "stop_reason": null,
     "subtype": "crashed"
   },

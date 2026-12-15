@@ -82,6 +82,16 @@ def error_line(message: str) -> str:
     return json.dumps({"type": "error", "message": message})
 
 
+def nested_error_line(message: str, *, http_status: int | None = None, error_kind: str | None = None) -> str:
+    """The real ``error`` line shape: ``Internal error: `` followed by a pretty-printed JSON object."""
+    inner: dict[str, Any] = {"message": message}
+    if http_status is not None:
+        inner["http_status"] = http_status
+    if error_kind is not None:
+        inner["error_kind"] = error_kind
+    return error_line("Internal error: " + json.dumps(inner, indent=2))
+
+
 class FakeProcess:
     """Replays ``lines`` on stdout, then exits with ``returncode``; a fresh one answers ``--version``."""
 

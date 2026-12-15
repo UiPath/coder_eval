@@ -4,6 +4,7 @@ Unit tests for error_handling module.
 Tests error categorization, retry logic, exponential backoff, and error context creation.
 """
 
+import re
 from unittest.mock import AsyncMock, patch
 
 import httpx2
@@ -281,12 +282,12 @@ class TestCategorizeError:
         assert ErrorCategory.AGENT_CONFIG_ERROR not in RETRY_CONFIG
         assert should_retry(ErrorCategory.AGENT_CONFIG_ERROR, 0) is False
 
-    def test_agent_config_error_tip_is_generic(self):
-        """The tip exists, is non-empty, and stays provider-agnostic."""
-        tip = ERROR_TIPS[ErrorCategory.AGENT_CONFIG_ERROR]
+    @pytest.mark.parametrize(("category", "tip"), list(ERROR_TIPS.items()), ids=[c.name for c in ERROR_TIPS])
+    def test_no_error_tip_names_an_agent(self, category, tip):
+        """Tips are keyed by category alone, so every agent shows them: none may name one agent."""
         assert tip
-        assert "npm" not in tip.lower()
-        assert "delegate" not in tip.lower()
+        hit = re.search(r"\b(claude|anthropic|codex|grok|pi|opencode|antigravity|delegate|npm)\b", tip, re.IGNORECASE)
+        assert hit is None, f"{category}: tip names {hit.group(0)!r}"
 
     def test_categorize_agent_generic_exit_code_not_crash(self):
         """Generic mention of 'exit code' should NOT match AGENT_CRASH."""
@@ -538,6 +539,19 @@ class TestExecuteWithRetry:
         mock_operation = AsyncMock(side_effect=Exception("Invalid API key"))
 
         with pytest.raises(Exception, match="Invalid API key"):
+            await execute_with_retry(
+                operation=mock_operation, operation_name="Test operation", context={"component": "agent"}
+            )
+
+        assert mock_operation.call_count == 1
+
+    @pytest.mark.asyncio
+    async def test_a_rejected_request_crash_is_attempted_once(self):
+        """An adapter-categorized HTTP 400 would fail the same way again, so it is not retried."""
+        crash = AgentCrashError("Grok error: Unsupported parameter", category=ErrorCategory.AGENT_INVALID_OUTPUT)
+        mock_operation = AsyncMock(side_effect=crash)
+
+        with patch("asyncio.sleep", new_callable=AsyncMock), pytest.raises(AgentCrashError):
             await execute_with_retry(
                 operation=mock_operation, operation_name="Test operation", context={"component": "agent"}
             )

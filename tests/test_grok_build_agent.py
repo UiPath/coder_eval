@@ -16,7 +16,7 @@ import pytest
 import tomli_w
 
 from coder_eval.agents import grok_build_agent
-from coder_eval.agents.grok_build_agent import GrokBuildAgent
+from coder_eval.agents.grok_build_agent import GrokBuildAgent, _grok_error_detail
 from coder_eval.errors import AgentConfigError, AgentCrashError, TurnTimeoutError
 from coder_eval.errors.categories import ErrorCategory
 from coder_eval.errors.categorization import categorize_error
@@ -31,6 +31,7 @@ from tests._fixtures.golden_streams.grok_build_fixtures import (
     end_line,
     error_line,
     make_agent,
+    nested_error_line,
     text_line,
     tool_call_line,
     usage_line,
@@ -349,6 +350,42 @@ class TestCommunicate:
         assert agent.pending_turn is not None and agent.pending_turn.crashed is True
         await agent.stop()
 
+    @pytest.mark.parametrize(
+        ("line", "category", "fragment"),
+        [
+            (
+                nested_error_line(
+                    "API error (status 400 Bad Request): invalid_request_error: Unsupported parameter: "
+                    + "'messages[5].content[1]' is not supported with this model.",
+                    http_status=400,
+                ),
+                ErrorCategory.AGENT_INVALID_OUTPUT,
+                "Unsupported parameter",
+            ),
+            (
+                nested_error_line(
+                    "The model did not answer within 300s, the headless retry deadline.", error_kind="retry_deadline"
+                ),
+                ErrorCategory.AGENT_TIMEOUT,
+                "did not answer within 300s",
+            ),
+            (nested_error_line("Unauthorized", http_status=401), ErrorCategory.AGENT_AUTH_ERROR, "Unauthorized"),
+            (nested_error_line("Overloaded", http_status=503), ErrorCategory.AGENT_API_ERROR, "Overloaded"),
+            (error_line("Internal error: Unauthorized (401)"), None, "Internal error: Unauthorized (401)"),
+        ],
+    )
+    async def test_error_line_category(self, tmp_path, patch_exec, line, category, fragment) -> None:
+        agent, _ = await _started(tmp_path, FakeProcess([usage_line(5, 1), line], returncode=1), patch_exec)
+        with pytest.raises(AgentCrashError) as info:
+            await agent.communicate("go")
+        assert info.value.category is category
+        assert str(info.value).startswith("Grok error: ")
+        assert fragment in str(info.value)
+        expected = category or ErrorCategory.AGENT_CRASH
+        assert categorize_error(info.value, {"component": "agent"}) is expected
+        assert agent.pending_turn is not None and agent.pending_turn.crashed is True
+        await agent.stop()
+
     async def test_max_turn_requests_exit_one_is_not_a_crash(self, tmp_path, patch_exec) -> None:
         lines = [usage_line(5, 1), json.dumps({"type": "max_turns_reached"}), end_line("max_turn_requests")]
         agent, captured = await _started(tmp_path, FakeProcess(lines, returncode=1), patch_exec)
@@ -441,6 +478,33 @@ class TestCommunicate:
     async def test_communicate_before_start(self) -> None:
         with pytest.raises(RuntimeError, match="start"):
             await make_agent().communicate("go")
+
+
+class TestGrokErrorDetail:
+    @pytest.mark.parametrize(
+        "message",
+        [
+            "boom",
+            "Internal error: not json",
+            "Internal error: [1, 2]",
+            'Internal error: "just a string"',
+        ],
+    )
+    def test_unparsable_messages_come_back_unchanged(self, message) -> None:
+        assert _grok_error_detail(message) == (message, None)
+
+    def test_missing_keys_keep_the_original_text(self) -> None:
+        message = 'Internal error: {"other": 1}'
+        assert _grok_error_detail(message) == (message, None)
+
+    def test_a_status_without_a_message_keeps_the_original_text(self) -> None:
+        message = 'Internal error: {"http_status": 400}'
+        assert _grok_error_detail(message) == (message, ErrorCategory.AGENT_INVALID_OUTPUT)
+
+    @pytest.mark.parametrize("status", [True, "400", None])
+    def test_a_non_int_status_is_ignored(self, status) -> None:
+        message = "Internal error: " + json.dumps({"message": "m", "http_status": status})
+        assert _grok_error_detail(message) == ("m", None)
 
 
 class _StubbornProcess(RunningProcess):
