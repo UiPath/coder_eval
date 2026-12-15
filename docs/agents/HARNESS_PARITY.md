@@ -832,6 +832,15 @@ web tools, so it has no web tools.
 On opencode, pi and grok-build, the other tools in `allowed_tools` are still not enforced (see
 above, [OpenCode](OPENCODE.md) and [Grok Build](GROK_BUILD.md)).
 
+## Tool-result images on Bedrock's OpenAI-compatible endpoint
+
+Bedrock's OpenAI-compatible endpoint rejects an image inside a `role: tool` message with
+HTTP 400 and accepts it in a `user` message. Only Grok Build moves such images, through a
+local proxy that `agent.tool_images_as_user` controls
+([Grok Build § AWS Bedrock](GROK_BUILD.md#aws-bedrock)). For the other harnesses that can
+point at that endpoint (Codex, OpenCode, Pi), an image read on Bedrock is not verified:
+expect the same HTTP 400 until a run shows otherwise.
+
 ## Network modes under the docker driver
 
 `sandbox.docker.network` has the same meaning on every harness: `bridge` gives the container the

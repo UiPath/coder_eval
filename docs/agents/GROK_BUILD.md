@@ -1,8 +1,9 @@
 ---
 description: >-
   Run Grok Build, xAI's grok coding-agent CLI, as the agent under evaluation in
-  Coder Eval — installation, the xAI and Azure Foundry endpoints, reasoning
-  effort, the enforced and unenforced config fields, telemetry, and Docker.
+  Coder Eval — installation, the xAI, Azure Foundry and AWS Bedrock endpoints,
+  reasoning effort, the enforced and unenforced config fields, telemetry, and
+  Docker.
 ---
 
 # Running Grok Build in Coder Eval
@@ -28,7 +29,8 @@ stops the CLI from reading `~/.claude`, `~/.cursor` and Codex settings. The
 directory is removed when the agent stops.
 
 The harness was verified against `grok` **1.0.112** with Grok 4.7 served from
-Azure Foundry.
+Azure Foundry, and with `us.xai.grok-4.7` on AWS Bedrock through the tool-image
+proxy (see [AWS Bedrock](#aws-bedrock)).
 
 ## Setup
 
@@ -120,17 +122,21 @@ message. So for a `bedrock-runtime` host the agent starts a small proxy on
 tool message's text (plus the note "(image attached in the next message)") and
 inserts one `user` message with the labelled images after the tool messages.
 Every other request goes to the real endpoint unchanged, and the response streams
-back unchanged. The proxy logs no header values and no image data.
+back unchanged. A body that the proxy cannot parse also goes out unchanged. The
+proxy refuses a request body larger than 256 MiB (HTTP 413) and accepts at most
+64 open connections. It logs no header values and no request bodies.
 
 - `tool_images_as_user` controls this: unset (the default) turns it on for a
   `bedrock-runtime` (or `bedrock-runtime-fips`) host only; `true` turns it on for
   any `base_url` (Azure Foundry accepts the moved shape too); `false` turns it off
   (an image read on Bedrock then fails with `agent_invalid_output`, not retried).
-  `true` with no `base_url` fails at `start()`.
+  `true` with no `base_url` fails at `start()`; `false` with no `base_url` is a
+  no-op.
 - The proxy runs from `start()` to `stop()`, so a dialog uses one proxy for all its
   turns. When it is on, `environment_info.grok_tool_images_as_user` is `true`, and
-  `grok_base_url_host` still names the real host. At `stop()` the agent logs how
-  many requests had images moved.
+  `grok_base_url_host` still names the real host. The row does not record how many
+  requests had images moved: `environment_info` is read once, after `start()`, so
+  the agent logs that count at `stop()`.
 - Under `--driver docker` the proxy runs in the task container with the agent, and
   under `network: llm_only` its upstream call goes through the egress sidecar. The
   allowlist is still the real `base_url` host.

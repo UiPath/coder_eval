@@ -244,8 +244,9 @@ BEDROCK_URL = "https://bedrock-runtime.us-east-2.amazonaws.com/openai/v1"
         ({"base_url": "https://bedrock.us-east-2.amazonaws.com/openai/v1"}, False),
     ],
 )
-def test_moves_tool_images(overrides: dict[str, Any], expected: bool) -> None:
-    assert _foundry(**overrides).moves_tool_images() is expected
+def test_tool_image_upstream(overrides: dict[str, Any], expected: bool) -> None:
+    config = _foundry(**overrides)
+    assert config.tool_image_upstream() == (config.base_url if expected else None)
 
 
 def test_tool_images_as_user_override_through_dash_d() -> None:
@@ -262,4 +263,4 @@ def test_tool_images_as_user_override_through_dash_d() -> None:
     apply_overrides(task, {"agent.tool_images_as_user": "false"})
     assert isinstance(task.agent, GrokBuildAgentConfig)
     assert task.agent.tool_images_as_user is False
-    assert task.agent.moves_tool_images() is False
+    assert task.agent.tool_image_upstream() is None

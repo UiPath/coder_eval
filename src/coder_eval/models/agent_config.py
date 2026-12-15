@@ -749,7 +749,7 @@ class GrokBuildAgentConfig(BaseAgentConfig):
         description=(
             "Move images out of tool results into a following user message, through a local proxy the "
             "agent runs. AWS Bedrock rejects images in tool messages (HTTP 400). None turns it on when "
-            "base_url is a bedrock-runtime host. Requires base_url."
+            "base_url is a bedrock-runtime host. true requires base_url."
         ),
     )
     response_timeout: int | None = Field(
@@ -828,13 +828,16 @@ class GrokBuildAgentConfig(BaseAgentConfig):
         """``response_timeout``, or the CLI's own default when unset."""
         return self.response_timeout or _GROK_CLI_RESPONSE_DEFAULT_SECS
 
-    def moves_tool_images(self) -> bool:
-        """False without ``base_url``; else ``tool_images_as_user`` when set, else whether the host is Bedrock."""
-        if self.base_url is None:
-            return False
-        if self.tool_images_as_user is not None:
-            return self.tool_images_as_user
-        return _BEDROCK_RUNTIME_HOST.fullmatch(urlsplit(self.base_url).hostname or "") is not None
+    def tool_image_upstream(self) -> str | None:
+        """``base_url`` when tool-result images must be moved, else ``None``.
+
+        They move when ``tool_images_as_user`` is true, or when it is unset and the host is Bedrock.
+        """
+        if self.base_url is None or self.tool_images_as_user is False:
+            return None
+        if self.tool_images_as_user or _BEDROCK_RUNTIME_HOST.fullmatch(urlsplit(self.base_url).hostname or ""):
+            return self.base_url
+        return None
 
 
 class DelegateAgentConfig(BaseAgentConfig):

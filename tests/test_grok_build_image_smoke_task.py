@@ -56,5 +56,5 @@ def test_bedrock_overrides_turn_the_image_move_on() -> None:
         },
     )
     assert isinstance(task.agent, GrokBuildAgentConfig)
-    assert task.agent.moves_tool_images() is True
+    assert task.agent.tool_image_upstream() is not None
     assert task.agent.egress_hosts({}) == ("bedrock-runtime.us-east-2.amazonaws.com:443",)

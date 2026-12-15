@@ -205,6 +205,7 @@ class _RawUpstream:
         self.sock.bind(("127.0.0.1", 0))
         self.sock.listen()
         self.reply = reply
+        self.heads: list[bytes] = []
         self.thread = threading.Thread(target=self._serve, daemon=True)
         self.thread.start()
         self.base_url = f"http://127.0.0.1:{self.sock.getsockname()[1]}/v1"
@@ -219,6 +220,7 @@ class _RawUpstream:
                     return
                 data += chunk
             head, _, body = data.partition(b"\r\n\r\n")
+            self.heads.append(head)
             length = next(
                 (
                     int(line.split(b":", 1)[1])
@@ -241,9 +243,9 @@ def raw_proxy() -> Iterator[Callable[[bytes], str]]:
 
     def _raw(reply: bytes) -> str:
         upstream = _RawUpstream(reply)
-        proxy = ToolImageProxy(upstream.base_url, upstream_timeout=5)
+        proxy = ToolImageProxy.start(upstream.base_url, upstream_timeout=5)
         opened.append((upstream, proxy))
-        return proxy.start()
+        return proxy.url
 
     yield _raw
     for upstream, proxy in opened:
@@ -261,9 +263,9 @@ def serve() -> Iterator[Callable[..., tuple[_Upstream, ToolImageProxy, str]]]:
 
     def _serve(respond: Callable[[BaseHTTPRequestHandler, bytes], None]) -> tuple[_Upstream, ToolImageProxy, str]:
         upstream = _Upstream(respond)
-        proxy = ToolImageProxy(upstream.base_url, upstream_timeout=10)
+        proxy = ToolImageProxy.start(upstream.base_url, upstream_timeout=10)
         opened.append((upstream, proxy))
-        return upstream, proxy, proxy.start()
+        return upstream, proxy, proxy.url
 
     yield _serve
     for upstream, proxy in opened:
@@ -295,9 +297,8 @@ class TestToolImageProxy:
         sent = json.loads(upstream.requests[0]["body"])
         assert sent == move_tool_images(json.loads(body))
         assert upstream.requests[0]["path"] == "/openai/v1/chat/completions"
-        assert proxy.rewritten_requests == 1
-        proxy.stop()
-        assert proxy.rewritten_requests == 1
+        assert proxy.stop() == 1
+        assert proxy.stop() == 1
 
     @pytest.mark.parametrize(
         ("method", "path", "body"),
@@ -317,7 +318,7 @@ class TestToolImageProxy:
         assert upstream.requests[0]["method"] == method
         assert upstream.requests[0]["path"] == path
         assert upstream.requests[0]["body"] == (body or b"")
-        assert proxy.rewritten_requests == 0
+        assert proxy.stop() == 0
 
     def test_sse_is_relayed_chunk_by_chunk(self, serve) -> None:
         released = threading.Event()
@@ -365,13 +366,13 @@ class TestToolImageProxy:
         with socket.socket() as reserved:
             reserved.bind(("127.0.0.1", 0))
             port = reserved.getsockname()[1]
-            proxy = ToolImageProxy(f"http://127.0.0.1:{port}/v1", upstream_timeout=1)
-            local = proxy.start()
+            proxy = ToolImageProxy.start(f"http://127.0.0.1:{port}/v1", upstream_timeout=1)
+            local = proxy.url
             try:
                 resp = _request(local, "POST", "/v1/chat/completions", b"{}")
                 assert resp.status == 502
                 payload = json.loads(resp.read())
-                assert "upstream request failed" in payload["error"]["message"]
+                assert "upstream request failed: URLError: " in payload["error"]["message"]
                 assert str(port) not in payload["error"]["message"]
             finally:
                 proxy.stop()
@@ -400,25 +401,25 @@ class TestToolImageProxy:
         body = gzip.compress(json.dumps(_body(_tool("c", [IMAGE]))).encode())
         _request(local, "POST", "/openai/v1/chat/completions", body, {"Content-Encoding": "gzip"}).read()
         assert upstream.requests[0]["body"] == body
-        assert proxy.rewritten_requests == 0
+        assert proxy.stop() == 0
         assert "gzip-encoded" in caplog.text
 
     def test_a_chunked_request_body_is_refused_with_411(self, serve) -> None:
         upstream, _proxy, local = serve(_json_reply(200, b"{}"))
-        port = int(local.split(":")[2].split("/")[0])
-        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
-        conn.request("POST", "/openai/v1/chat/completions", body=iter([b"{}"]), encode_chunked=True)
-        assert conn.getresponse().status == 411
+        raw = _raw_exchange(
+            local,
+            b"POST /openai/v1/chat/completions HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\n"
+            b"2\r\n{}\r\n0\r\n\r\n",
+        )
+        assert raw.startswith(b"HTTP/1.1 411")
         assert upstream.requests == []
 
     def test_stop_releases_the_port_and_the_thread(self) -> None:
-        proxy = ToolImageProxy("http://127.0.0.1:9/v1", upstream_timeout=1)
-        proxy.stop()
-        local = proxy.start()
-        port = int(local.split(":")[2].split("/")[0])
-        proxy.stop()
-        proxy.stop()
-        assert not [t for t in threading.enumerate() if t.name == "grok-tool-image-proxy"]
+        proxy = ToolImageProxy.start("http://127.0.0.1:9/v1", upstream_timeout=1)
+        port = _port(proxy.url)
+        assert proxy.stop() == 0
+        assert proxy.stop() == 0
+        assert not [t for t in threading.enumerate() if t.name == "tool-image-proxy"]
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", port))
 
@@ -475,17 +476,15 @@ class TestToolImageProxy:
 
     def test_stop_ends_idle_keep_alive_connections(self, serve) -> None:
         _upstream, proxy, local = serve(_json_reply(200, b"{}"))
-        before = set(threading.enumerate())
         conn = http.client.HTTPConnection("127.0.0.1", _port(local), timeout=10)
         conn.request("GET", "/openai/v1/models")
         conn.getresponse().read()
-        handlers = [t for t in set(threading.enumerate()) - before if "process_request" in t.name]
-        assert handlers, "the keep-alive handler thread should still be waiting for the next request"
+        assert len(proxy._server.connections) == 1, "the keep-alive connection should still be open"
         proxy.stop()
         deadline = time.monotonic() + 5
-        while any(t.is_alive() for t in handlers) and time.monotonic() < deadline:
+        while proxy._server.connections and time.monotonic() < deadline:
             time.sleep(0.01)
-        assert not any(t.is_alive() for t in handlers)
+        assert proxy._server.connections == set()
         conn.close()
 
     def test_a_request_body_cut_short_is_not_forwarded(self, serve) -> None:
@@ -505,3 +504,174 @@ class TestToolImageProxy:
             )
             assert sock.recv(65536).startswith(b"HTTP/1.1 411")
         assert upstream.requests == []
+
+
+def _raw_exchange(local: str, request: bytes) -> bytes:
+    """Send ``request`` in one write and read until the proxy closes the connection."""
+    with socket.create_connection(("127.0.0.1", _port(local)), timeout=10) as sock:
+        sock.sendall(request)
+        raw = b""
+        while chunk := sock.recv(65536):
+            raw += chunk
+    return raw
+
+
+class TestProxyFaults:
+    @pytest.mark.parametrize(
+        ("body", "error"),
+        [
+            (b'{"messages":[],"n":' + b"1" * 5000 + b"}", "ValueError"),
+            (b"[" * 100000 + b"]" * 100000, "RecursionError"),
+        ],
+        ids=["int-digit-limit", "deep-nesting"],
+    )
+    def test_a_body_the_rewrite_cannot_parse_is_forwarded_unchanged(self, serve, caplog, body, error) -> None:
+        upstream, _proxy, local = serve(_json_reply(200, b"{}"))
+        resp = _request(local, "POST", "/openai/v1/chat/completions", body)
+        assert resp.status == 200
+        resp.read()
+        assert upstream.requests[0]["body"] == body
+        assert f"the rewrite failed ({error})" in caplog.text
+        assert "1111111111" not in caplog.text
+
+    def test_an_undecodable_body_is_forwarded_unchanged(self, serve) -> None:
+        upstream, _proxy, local = serve(_json_reply(200, b"{}"))
+        resp = _request(local, "POST", "/openai/v1/chat/completions", b"\xff\xfe\x00")
+        assert resp.status == 200
+        resp.read()
+        assert upstream.requests[0]["body"] == b"\xff\xfe\x00"
+
+    def test_an_unexpected_handler_error_is_a_502(self, serve, monkeypatch, caplog) -> None:
+        from coder_eval.agents import _tool_image_proxy
+
+        def explode(_self: Any) -> dict[str, str]:
+            raise RuntimeError(SENTINEL)
+
+        monkeypatch.setattr(_tool_image_proxy._ProxyHandler, "_forwarded_headers", explode)
+        upstream, _proxy, local = serve(_json_reply(200, b"{}"))
+        resp = _request(local, "POST", "/openai/v1/chat/completions", b"{}")
+        assert resp.status == 502
+        message = json.loads(resp.read())["error"]["message"]
+        assert "RuntimeError" in message
+        assert SENTINEL not in message
+        assert SENTINEL not in caplog.text
+        assert upstream.requests == []
+
+    def test_a_body_above_the_cap_is_refused_with_413(self, serve, monkeypatch) -> None:
+        from coder_eval.agents import _tool_image_proxy
+
+        monkeypatch.setattr(_tool_image_proxy, "_MAX_BODY_BYTES", 10)
+        upstream, _proxy, local = serve(_json_reply(200, b"{}"))
+        raw = _raw_exchange(
+            local, b"POST /openai/v1/chat/completions HTTP/1.1\r\nHost: x\r\nContent-Length: 11\r\n\r\n01234567890"
+        )
+        assert raw.startswith(b"HTTP/1.1 413")
+        assert upstream.requests == []
+
+    def test_connections_above_the_cap_are_closed(self, serve, monkeypatch) -> None:
+        from coder_eval.agents import _tool_image_proxy
+
+        monkeypatch.setattr(_tool_image_proxy, "_MAX_CONNECTIONS", 1)
+        _upstream, _proxy, local = serve(_json_reply(200, b"{}"))
+        first = http.client.HTTPConnection("127.0.0.1", _port(local), timeout=10)
+        first.request("GET", "/openai/v1/models")
+        assert first.getresponse().read() == b"{}"
+        with socket.create_connection(("127.0.0.1", _port(local)), timeout=10) as second:
+            assert second.recv(65536) == b""
+        first.request("GET", "/openai/v1/models")
+        assert first.getresponse().read() == b"{}"
+        first.close()
+
+    @pytest.mark.parametrize(
+        "request_bytes",
+        [
+            b"GET http://evil.example/x HTTP/1.1\r\nHost: evil.example\r\n\r\n",
+            b"POST /openai/v1/chat/completions HTTP/1.1\r\nHost: x\r\nContent-Length: -1\r\n\r\n",
+            b"POST /openai/v1/chat/completions HTTP/1.1\r\nHost: x\r\nContent-Length: abc\r\n\r\n",
+        ],
+        ids=["absolute-form", "negative-length", "non-numeric-length"],
+    )
+    def test_an_invalid_request_is_a_400(self, serve, request_bytes) -> None:
+        upstream, _proxy, local = serve(_json_reply(200, b"{}"))
+        assert _raw_exchange(local, request_bytes).startswith(b"HTTP/1.1 400")
+        assert upstream.requests == []
+
+    def test_a_client_that_leaves_mid_stream_ends_only_its_connection(self, serve, caplog) -> None:
+        caplog.set_level(logging.DEBUG, logger="coder_eval.agents._tool_image_proxy")
+        client_gone = threading.Event()
+
+        def respond(handler: BaseHTTPRequestHandler, _body: bytes) -> None:
+            if handler.path.endswith("/models"):
+                _json_reply(200, b"{}")(handler, _body)
+                return
+            handler.send_response(200)
+            handler.send_header("Content-Type", "text/event-stream")
+            handler.send_header("Transfer-Encoding", "chunked")
+            handler.end_headers()
+            chunk = b"data: " + b"x" * 65536 + b"\n\n"
+            try:
+                handler.wfile.write(b"%x\r\n%s\r\n" % (len(chunk), chunk))
+                handler.wfile.flush()
+                client_gone.wait(10)
+                for _ in range(200):
+                    handler.wfile.write(b"%x\r\n%s\r\n" % (len(chunk), chunk))
+                    handler.wfile.flush()
+                handler.wfile.write(b"0\r\n\r\n")
+            except OSError:
+                handler.close_connection = True
+
+        _upstream, _proxy, local = serve(respond)
+        with socket.create_connection(("127.0.0.1", _port(local)), timeout=10) as sock:
+            sock.sendall(b"POST /openai/v1/chat/completions HTTP/1.1\r\nHost: x\r\nContent-Length: 2\r\n\r\n{}")
+            assert sock.recv(65536)
+        client_gone.set()
+        deadline = time.monotonic() + 10
+        while "the client went away" not in caplog.text and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert "the client went away" in caplog.text
+        resp = _request(local, "GET", "/openai/v1/models")
+        assert resp.status == 200
+        assert resp.read() == b"{}"
+
+    def test_a_connection_tracked_after_close_is_ended(self, serve) -> None:
+        _upstream, proxy, _local = serve(_json_reply(200, b"{}"))
+        server = proxy._server
+        server.close_connections()
+        mine, peer = socket.socketpair()
+        with mine, peer:
+            peer.settimeout(5)
+            server.track(mine)
+            assert peer.recv(1) == b""
+            assert mine not in server.connections
+
+    def test_an_encoded_body_warns_once(self, serve, caplog) -> None:
+        _upstream, _proxy, local = serve(_json_reply(200, b"{}"))
+        body = gzip.compress(b"{}")
+        for _ in range(2):
+            _request(local, "POST", "/openai/v1/chat/completions", body, {"Content-Encoding": "gzip"}).read()
+        assert caplog.text.count("gzip-encoded") == 1
+
+    def test_a_query_string_on_the_chat_path_is_still_rewritten(self, serve) -> None:
+        upstream, _proxy, local = serve(_json_reply(200, b"{}"))
+        body = json.dumps(_body(_assistant("c"), _tool("c", [IMAGE]))).encode()
+        _request(local, "POST", "/openai/v1/chat/completions?api-version=x", body).read()
+        assert json.loads(upstream.requests[0]["body"]) == move_tool_images(json.loads(body))
+        assert upstream.requests[0]["path"] == "/openai/v1/chat/completions?api-version=x"
+
+    def test_the_upstream_call_tunnels_through_https_proxy_and_a_refusal_names_its_cause(
+        self, monkeypatch, caplog
+    ) -> None:
+        tunnel = _RawUpstream(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n")
+        monkeypatch.setenv("HTTPS_PROXY", f"http://127.0.0.1:{tunnel.sock.getsockname()[1]}")
+        proxy = ToolImageProxy.start("https://upstream.invalid/openai/v1", upstream_timeout=5)
+        local = proxy.url
+        try:
+            resp = _request(local, "POST", "/openai/v1/chat/completions", b"{}")
+            assert resp.status == 502
+            message = json.loads(resp.read())["error"]["message"]
+        finally:
+            proxy.stop()
+            tunnel.close()
+        assert tunnel.heads[0].startswith(b"CONNECT upstream.invalid:443 ")
+        assert "Tunnel connection failed: 403" in message
+        assert "Tunnel connection failed: 403" in caplog.text

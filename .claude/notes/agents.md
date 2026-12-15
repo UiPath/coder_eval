@@ -1085,7 +1085,13 @@ shared. Under `llm_only`, `NO_PROXY` holds `127.0.0.1`, so the CLI's hop skips t
 sidecar, and `urllib`'s default opener sends the upstream call through `HTTPS_PROXY` with
 CONNECT; the allowlist still derives from the real `base_url`. The proxy starts in
 `start()` and stops in `stop()`, not in `kill()`, because a dialog keeps one agent across
-turns.
+turns. The proxy fails open: a rewrite that raises (a JSON integer above the digit limit,
+deep nesting) forwards the body unchanged, and any other handler error is a 502, because a
+dropped connection gives the CLI no status to classify and the traceback would go to stderr
+outside the run log. The 256 MiB body cap and the 64-connection cap stop a local process
+from growing the orchestrator's memory or thread count; both are far above a real turn. The
+rewrite count is logged, not put on the row: `environment_info` is read once after
+`start()`, and an end-of-run agent hook is a harness change of its own.
 
 ## The sdk_options pass-through
 

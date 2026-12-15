@@ -86,7 +86,7 @@ extra:
     agents/ANTIGRAVITY.md: "Running the Google Antigravity / Gemini agent"
     agents/OPENCODE.md: "Running the OpenCode agent on open-weight models"
     agents/PI.md: "Running the Pi agent on open-weight models"
-    agents/GROK_BUILD.md: "Running xAI's Grok Build agent, including on Azure Foundry"
+    agents/GROK_BUILD.md: "Running xAI's Grok Build agent, including on Azure Foundry and AWS Bedrock"
     agents/DELEGATE.md: "Running UiPath Autopilot's Delegate agent"
     agents/HARNESS_PARITY.md: "What each run_limits field means on every harness"
     AB_EXPERIMENTS.md: "Compare models / tools / prompts across the same tasks"

@@ -24,7 +24,7 @@ from coder_eval.agents.grok_build_agent import GrokBuildAgent, _grok_error_detai
 from coder_eval.errors import AgentConfigError, AgentCrashError, TurnTimeoutError
 from coder_eval.errors.categories import ErrorCategory
 from coder_eval.errors.categorization import categorize_error
-from coder_eval.models import IN_CONTAINER_ENV, AgentKind, GrokBuildAgentConfig, TaskDefinition
+from coder_eval.models import IN_CONTAINER_ENV, AgentKind, AgentState, GrokBuildAgentConfig, TaskDefinition
 from coder_eval.streaming.events import AgentEndEvent, AgentEndStatus, AgentStartEvent, StreamEvent
 from tests._fixtures.golden_streams.grok_build_fixtures import (
     AVAILABLE_COMMANDS,
@@ -47,7 +47,7 @@ BEDROCK_URL = "https://bedrock-runtime.us-east-2.amazonaws.com/openai/v1"
 
 
 def _proxy_threads() -> list[threading.Thread]:
-    return [t for t in threading.enumerate() if t.name == "grok-tool-image-proxy" and t.is_alive()]
+    return [t for t in threading.enumerate() if t.name == "tool-image-proxy" and t.is_alive()]
 
 
 @pytest.fixture
@@ -389,9 +389,10 @@ class TestToolImageProxyWiring:
         started: list[ToolImageProxy] = []
         real_start = ToolImageProxy.start
 
-        def start(proxy: ToolImageProxy) -> str:
+        def start(upstream_base_url: str, *, upstream_timeout: float) -> ToolImageProxy:
+            proxy = real_start(upstream_base_url, upstream_timeout=upstream_timeout)
             started.append(proxy)
-            return real_start(proxy)
+            return proxy
 
         monkeypatch.setattr(ToolImageProxy, "start", start)
         yield
@@ -410,7 +411,7 @@ class TestToolImageProxyWiring:
         assert len(_proxy_threads()) == 1
         await agent.stop()
         assert _proxy_threads() == []
-        assert agent._cli_base_url == BEDROCK_URL
+        assert agent._render_config()["model"]["grok-4.7"]["base_url"] == BEDROCK_URL
 
     async def test_foundry_talks_to_the_endpoint_directly(self, tmp_path, patch_exec) -> None:
         agent, _ = await _started(tmp_path, FakeProcess([]), patch_exec)
@@ -431,7 +432,7 @@ class TestToolImageProxyWiring:
 
     async def test_tool_images_as_user_without_base_url_fails_at_start(self, tmp_path, patch_exec) -> None:
         patch_exec(FakeProcess([]))
-        with pytest.raises(AgentConfigError, match="tool_images_as_user is set but base_url is not") as info:
+        with pytest.raises(AgentConfigError, match="tool_images_as_user is true but base_url is not set") as info:
             await make_agent(base_url=None, tool_images_as_user=True).start(str(tmp_path))
         assert categorize_error(info.value, {"component": "agent"}) is ErrorCategory.AGENT_CONFIG_ERROR
         assert _proxy_threads() == []
@@ -448,8 +449,35 @@ class TestToolImageProxyWiring:
     async def test_the_upstream_timeout_outlasts_the_cli_response_timeout(self, tmp_path, patch_exec) -> None:
         agent, _ = await _started(tmp_path, FakeProcess([]), patch_exec, base_url=BEDROCK_URL, response_timeout=900)
         assert agent._image_proxy is not None
-        assert agent._image_proxy._upstream_timeout == 960
+        assert agent._image_proxy._server.upstream_timeout == 960
         await agent.stop()
+
+    async def test_the_default_upstream_timeout_outlasts_the_cli_default(self, tmp_path, patch_exec) -> None:
+        agent, _ = await _started(tmp_path, FakeProcess([]), patch_exec, base_url=BEDROCK_URL)
+        assert agent._image_proxy is not None
+        assert agent._image_proxy._server.upstream_timeout == 360
+        await agent.stop()
+
+    async def test_false_without_base_url_is_accepted(self, tmp_path, patch_exec) -> None:
+        agent, _ = await _started(tmp_path, FakeProcess([]), patch_exec, base_url=None, tool_images_as_user=False)
+        assert agent._image_proxy is None
+        await agent.stop()
+
+    async def test_stop_releases_everything_when_kill_raises(self, tmp_path, patch_exec, monkeypatch) -> None:
+        agent, _ = await _started(tmp_path, FakeProcess([]), patch_exec, base_url=BEDROCK_URL)
+        grok_home = agent._grok_home
+        assert grok_home is not None
+
+        async def failing_kill() -> None:
+            raise RuntimeError("kill failed")
+
+        monkeypatch.setattr(agent, "kill", failing_kill)
+        with pytest.raises(RuntimeError, match="kill failed"):
+            await agent.stop()
+        assert agent._image_proxy is None
+        assert _proxy_threads() == []
+        assert not Path(grok_home).exists()
+        assert agent._state is AgentState.FINISHED
 
     async def test_stop_logs_how_many_requests_were_rewritten(self, tmp_path, patch_exec, caplog) -> None:
         caplog.set_level(logging.INFO, logger="coder_eval.agents.grok_build_agent")
