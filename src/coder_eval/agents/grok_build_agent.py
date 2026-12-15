@@ -51,6 +51,7 @@ from coder_eval.errors.categories import ErrorCategory
 from coder_eval.errors.categorization import provider_error_category
 from coder_eval.isolation.docker_runner import STDOUT_LINE_LIMIT_BYTES
 from coder_eval.models import (
+    IN_CONTAINER_ENV,
     AgentKind,
     AgentState,
     ApiRoute,
@@ -720,6 +721,12 @@ class GrokBuildAgent(Agent[GrokBuildAgentConfig]):
         self._state = AgentState.WORKING
 
     def _check_config(self) -> None:
+        if shutil.which("grok") is None and os.environ.get(IN_CONTAINER_ENV) == "1":
+            raise AgentConfigError(
+                "grok-build: the 'grok' CLI is not in this Docker image. The shared image skips it by default; "
+                + "rebuild it with `make docker-image-grok` (build arg INSTALL_GROK=1), or use a task image that "
+                + "installs grok (see docs/agents/GROK_BUILD.md § Running in Docker)."
+            )
         if shutil.which("grok") is None:
             raise AgentConfigError(
                 "The 'grok' CLI (xAI Grok Build) was not found on PATH."

@@ -25,12 +25,15 @@ Aggregation (P/R/F1, suite thresholds, reports) always stays on the host. Each c
 make docker-image        # core + both built-in agents (default; no credentials)
 # opt in to the UiPath extra (resolves from public PyPI; no credentials):
 make docker-image-full
+# opt in to the grok-build CLI (downloads the pinned binary from x.ai):
+make docker-image-grok
 ```
 
-Both build `coder-eval-agent:<pkg-version>` and tag it `:latest`.
+All three build `coder-eval-agent:<pkg-version>` and tag it `:latest`.
 
 - **`make docker-image`** installs the core package plus **both built-in agents** — claude-code (baked above) and Codex (`--extra codex`, public PyPI). It needs **no credentials** and covers the common case: claude-code or Codex tasks scored with `run_command` / `file_contains` (incl. converted skillsbench tasks). `llm_judge` / `agent_judge` work here too (they route through the run's Anthropic/Bedrock backend).
 - **`make docker-image-full`** additionally installs the `uipath` extra. The `uipath` SDK resolves from **public PyPI** (per `uv.lock`), so the build needs **no credentials**. Use this only for tasks that shell out to the in-host `uipath` CLI. (Codex is already in the default image — no extra needed.)
+- **`make docker-image-grok`** is `make docker-image` with the build arg `INSTALL_GROK=1`: it adds the pinned, checksummed `grok` binary for `--type grok-build`. The default images leave it out, because the binary comes from x.ai and not from a package registry. Combine it with the UiPath extra with `make docker-image-full INSTALL_GROK=1`. Without `grok` in the image, a grok-build task fails at start with an `agent_config_error` that names this command.
 
 > **Codex sandbox under Docker.** Codex's Landlock-backed `read-only` / `workspace-write` sandboxes can't initialize inside the eval container — their writes/execs fail silently and the agent produces no artifacts (a `score=0` FAILURE with no loud error). The docker runner sets `CODER_EVAL_IN_CONTAINER=1`, and the Codex agent honors it by falling back to `full-access`: the container itself is the trust boundary. Host runs (tempdir) are unaffected — Landlock works there and the marker is unset. So Codex tasks run under `--driver docker` with their natural `acceptEdits` permission mode; no need to set `bypassPermissions` by hand.
 

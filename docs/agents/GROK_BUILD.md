@@ -228,6 +228,20 @@ session, the next turn creates it again. `grok_session_id` is recorded under
 - **`message_id`** is synthesized per generation (`<turn_id>-msg-<n>`): the stream
   has no response id.
 
+### Failure classification
+
+An `error` line ends the turn as a crash, classified from the structured status
+the CLI puts in it:
+
+- HTTP 400 (the provider rejected the request) is `agent_invalid_output`. It is
+  not retried: the same request would fail the same way.
+- The headless retry deadline (`error_kind: retry_deadline`) is `agent_timeout`.
+  It is not retried: the CLI already waited the whole deadline, retries included.
+  Raise `agent.response_timeout` for a slow endpoint.
+- 401/403 is `agent_auth_error` (not retried), 429 `agent_rate_limit` and 5xx
+  `agent_api_error` (both retried).
+- Any other error line is `agent_crash`, which is retried.
+
 ### Drift is crashed, not scored
 
 A turn whose CLI exits cleanly fails when:
@@ -243,9 +257,17 @@ A stop or a max-turns cut is exempt. The tested CLI version is 1.0.112.
 
 ## Running in Docker
 
-Grok Build **is supported under `--driver docker`.** `docker/Dockerfile` installs
-the pinned `grok` binary and checks its SHA-256 (x86_64 and aarch64). The docker
-driver forwards the variable that `agent.api_key_env` names (default
+Grok Build **is supported under `--driver docker`**, on an image that contains
+`grok`. The shared image leaves it out by default; build it in with:
+
+```bash
+make docker-image-grok        # = make docker-image INSTALL_GROK=1
+```
+
+With `INSTALL_GROK=1`, `docker/Dockerfile` installs the pinned `grok` binary and
+checks its SHA-256 (x86_64 and aarch64). On an image without `grok`, the task fails
+at `start()` with an `agent_config_error` that names `make docker-image-grok`, and
+it is not retried. The docker driver forwards the variable that `agent.api_key_env` names (default
 `XAI_API_KEY`), so a Foundry key reaches the container with no
 `env_passthrough_extra`. Other agents' containers do not get it. `evaluate
 <run_dir>` names this variable and the `base_url` host in its consent prompt,
@@ -282,10 +304,10 @@ exist on the host, or the in-container `start()` fails and names it.
 - **A hooks warning in Docker.** In a container whose workspace belongs to another
   uid, the CLI logs `Hooks loaded with 1 error` (git `safe.directory`). Project
   hooks are then skipped. The run is not affected.
-- **The shared Docker image downloads the binary from x.ai.** `docker/Dockerfile`
-  fetches the pinned `grok` binary from `x.ai/cli`, not from a package registry,
-  and checks its SHA-256. If x.ai removes or replaces that version, or is down,
-  the image build fails for every agent, not only for `grok-build`.
+- **grok is not in the default Docker image.** `make docker-image-grok` adds it.
+  That build fetches the pinned binary from `x.ai/cli`, not from a package
+  registry, and checks its SHA-256. If x.ai removes or replaces that version, or
+  is down, only that build fails.
 - **A process the agent starts in the background can outlive a clean turn.**
   grok runs each shell command in its own session. On a timeout, a stop or a
   kill, coder_eval kills the CLI's whole process tree, tool shells included. But

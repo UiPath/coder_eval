@@ -20,7 +20,7 @@ from coder_eval.agents.grok_build_agent import GrokBuildAgent, _grok_error_detai
 from coder_eval.errors import AgentConfigError, AgentCrashError, TurnTimeoutError
 from coder_eval.errors.categories import ErrorCategory
 from coder_eval.errors.categorization import categorize_error
-from coder_eval.models import AgentKind, GrokBuildAgentConfig, TaskDefinition
+from coder_eval.models import IN_CONTAINER_ENV, AgentKind, GrokBuildAgentConfig, TaskDefinition
 from coder_eval.streaming.events import AgentEndEvent, AgentEndStatus, AgentStartEvent, StreamEvent
 from tests._fixtures.golden_streams.grok_build_fixtures import (
     AVAILABLE_COMMANDS,
@@ -262,8 +262,17 @@ class TestArgvAndEnv:
 class TestStart:
     async def test_missing_cli(self, tmp_path, monkeypatch) -> None:
         monkeypatch.setattr("shutil.which", lambda _name: None)
+        monkeypatch.delenv(IN_CONTAINER_ENV, raising=False)
         monkeypatch.setenv(KEY_ENV, SENTINEL_KEY)
         with pytest.raises(AgentConfigError, match=r"x\.ai/cli/install\.sh") as info:
+            await make_agent().start(str(tmp_path))
+        assert categorize_error(info.value, {"component": "agent"}) is ErrorCategory.AGENT_CONFIG_ERROR
+
+    async def test_missing_cli_in_container_names_the_rebuild(self, tmp_path, monkeypatch) -> None:
+        monkeypatch.setattr("shutil.which", lambda _name: None)
+        monkeypatch.setenv(IN_CONTAINER_ENV, "1")
+        monkeypatch.setenv(KEY_ENV, SENTINEL_KEY)
+        with pytest.raises(AgentConfigError, match="make docker-image-grok") as info:
             await make_agent().start(str(tmp_path))
         assert categorize_error(info.value, {"component": "agent"}) is ErrorCategory.AGENT_CONFIG_ERROR
 

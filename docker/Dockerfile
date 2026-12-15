@@ -46,10 +46,14 @@ RUN npm install -g @earendil-works/pi-coding-agent@${PI_VERSION}
 # as the CLIs above. xAI publishes no checksum, so the SHA-256 of each
 # decompressed 1.0.112 binary is pinned here; a re-published artifact fails the
 # build instead of changing the agent silently.
+# Off by default: the download comes from x.ai, not a registry.
+# `make docker-image-grok` (build arg INSTALL_GROK=1) turns it on.
+ARG INSTALL_GROK=0
 ARG GROK_VERSION=1.0.112
 ARG GROK_SHA256_X86_64=ceafd11e39f97a608b7ff467bc7830a4f2102ae5ca2465445f032c12e2233145
 ARG GROK_SHA256_AARCH64=9c6df4f65f27989298260b52bc206404472b2b878b803cf094115fbac07b9d27
 RUN set -eu; \
+    if [ "${INSTALL_GROK}" != "1" ]; then echo "grok: skipped (INSTALL_GROK=${INSTALL_GROK})"; exit 0; fi; \
     case "$(uname -m)" in \
       x86_64) arch=x86_64; sum="${GROK_SHA256_X86_64}" ;; \
       aarch64) arch=aarch64; sum="${GROK_SHA256_AARCH64}" ;; \
@@ -100,8 +104,9 @@ COPY experiments/default.yaml ./experiments/default.yaml
 #
 # `pi` IS baked above (pinned PI_VERSION) and its OPENROUTER_API_KEY provider
 # credential is in DockerDriverConfig.env_passthrough, so `--driver docker --type pi`
-# is supported. `grok` IS baked above too (pinned GROK_VERSION, checksummed):
-# the agent config forwards its agent.api_key_env (default XAI_API_KEY) itself, so `--driver docker --type grok-build` is supported.
+# is supported. `grok` is baked only with INSTALL_GROK=1 (`make docker-image-grok`;
+# pinned GROK_VERSION, checksummed): the agent config forwards its agent.api_key_env
+# (default XAI_API_KEY) itself, so `--driver docker --type grok-build` works on that image.
 # NOT every built-in agent ships here, though: `opencode` is
 # registered unconditionally but its CLI is a Node package
 # (`npm install -g opencode-ai`), absent from this image -- so `--driver docker`

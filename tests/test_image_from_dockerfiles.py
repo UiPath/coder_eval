@@ -558,3 +558,16 @@ def test_grok_pinned_and_checksummed_in_agent_image() -> None:
         assert re.fullmatch(r"[0-9a-f]{64}", digest.group(1)), f"GROK_SHA256_{arch} must be 64 hex chars."
     assert "grok-${GROK_VERSION}-linux-${arch}.gz" in df_text
     assert "sha256sum -c" in df_text
+    assert re.search(r"^ARG INSTALL_GROK=0$", df_text, re.MULTILINE), "grok must be off by default (INSTALL_GROK=0)."
+    assert 'if [ "${INSTALL_GROK}" != "1" ]' in df_text, "the grok RUN must skip the download unless INSTALL_GROK=1."
+
+
+def test_grok_opt_in_make_target() -> None:
+    """`make docker-image` passes INSTALL_GROK (default 0); `make docker-image-grok` sets it to 1."""
+    makefile = (Path(__file__).resolve().parents[1] / "Makefile").read_text(encoding="utf-8")
+    assert re.search(r"^INSTALL_GROK \?= 0$", makefile, re.MULTILINE)
+    grok = re.search(r"^docker-image-grok:.*\n((?:\t.*\n)+)", makefile, re.MULTILINE)
+    assert grok and "INSTALL_GROK=1" in grok.group(1)
+    for target in ("docker-image", "docker-image-full"):
+        recipe = re.search(rf"^{target}:.*\n((?:\t.*\n)+)", makefile, re.MULTILINE)
+        assert recipe and "--build-arg INSTALL_GROK=$(INSTALL_GROK)" in recipe.group(1), target

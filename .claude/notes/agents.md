@@ -1049,6 +1049,24 @@ error is `AgentConfigError`, so it is not retried.
 `end` with `stopReason: max_turn_requests`, and exit code 1, which is not a crash. A
 harness backstop would add a second path to `max_turns_exhausted` with a different count.
 
+**Error lines are classified, and HTTP 400 only here.** The CLI's `error` line holds
+`Internal error: {json}` with `http_status` and sometimes `error_kind`. Without a
+category every one was `agent_crash` and retried twice, and a Bedrock 400 or a spent
+retry deadline only repeated itself. 400 maps to `agent_invalid_output` in the grok agent,
+not in the shared `provider_error_category`: that function also classifies any exception
+that carries a `status_code`, where an Anthropic 400 can mean billing ("credit balance is
+too low").
+
+**The two 300 s limits.** grok 1.0.112 has a per-chunk *idle timeout*
+(`[models] inference_idle_timeout_secs`, default 300) that also applies before the first
+byte: it abandons the request and sends it again, which restarts a slow generation from
+zero. Its *headless retry deadline* (env `GROK_HEADLESS_RETRY_DEADLINE_SECS`, default 300;
+no config key works) bounds the time until the model answers, across those retries, and
+does not cut a stream that is already producing. A slow endpoint needs both raised, so
+one field, `response_timeout`, sets both. It is a field and not derived from
+`run_limits.turn_timeout` because the config is written in `start()`, before
+`communicate()` gets the turn timeout.
+
 ## The sdk_options pass-through
 
 `sdk_options` forwards SDK fields the framework does not model. Validation is an ALLOW rule —
