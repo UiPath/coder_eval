@@ -240,7 +240,6 @@ class TestArgvAndEnv:
     def test_response_timeout_sets_the_retry_deadline_env(self, monkeypatch) -> None:
         monkeypatch.setenv("GROK_HEADLESS_RETRY_DEADLINE_SECS", "42")
         assert make_agent(response_timeout=900)._build_env()["GROK_HEADLESS_RETRY_DEADLINE_SECS"] == "900"
-        monkeypatch.delenv("GROK_HEADLESS_RETRY_DEADLINE_SECS")
         assert "GROK_HEADLESS_RETRY_DEADLINE_SECS" not in make_agent()._build_env()
         assert "grok_response_timeout" not in make_agent().get_environment_info()
 
@@ -275,6 +274,14 @@ class TestStart:
         with pytest.raises(AgentConfigError, match="make docker-image-grok") as info:
             await make_agent().start(str(tmp_path))
         assert categorize_error(info.value, {"component": "agent"}) is ErrorCategory.AGENT_CONFIG_ERROR
+
+    def test_the_cli_is_looked_up_once(self, monkeypatch) -> None:
+        calls: list[str] = []
+        monkeypatch.setattr("shutil.which", lambda name: calls.append(name))
+        monkeypatch.delenv(IN_CONTAINER_ENV, raising=False)
+        with pytest.raises(AgentConfigError):
+            make_agent()._check_config()
+        assert calls == ["grok"]
 
     async def test_empty_key_var_names_the_variable_not_a_value(self, tmp_path, monkeypatch) -> None:
         monkeypatch.setattr("shutil.which", lambda _name: "/usr/local/bin/grok")
@@ -529,6 +536,38 @@ class TestGrokErrorDetail:
     def test_missing_keys_keep_the_original_text(self) -> None:
         message = 'Internal error: {"other": 1}'
         assert _grok_error_detail(message) == (message, None)
+
+    @pytest.mark.parametrize(
+        ("status", "category"),
+        [
+            (400, ErrorCategory.AGENT_INVALID_OUTPUT),
+            (404, ErrorCategory.AGENT_INVALID_OUTPUT),
+            (413, ErrorCategory.AGENT_INVALID_OUTPUT),
+            (422, ErrorCategory.AGENT_INVALID_OUTPUT),
+            (401, ErrorCategory.AGENT_AUTH_ERROR),
+            (403, ErrorCategory.AGENT_AUTH_ERROR),
+            (402, ErrorCategory.AGENT_BILLING_ERROR),
+            (429, ErrorCategory.AGENT_RATE_LIMIT),
+            (408, None),
+            (409, None),
+            (503, ErrorCategory.AGENT_API_ERROR),
+        ],
+    )
+    def test_status_category(self, status, category) -> None:
+        message = "Internal error: " + json.dumps({"message": "m", "http_status": status})
+        assert _grok_error_detail(message)[1] is category
+
+    def test_the_retry_deadline_wins_over_the_status(self) -> None:
+        message = "Internal error: " + json.dumps({"message": "m", "http_status": 400, "error_kind": "retry_deadline"})
+        assert _grok_error_detail(message)[1] is ErrorCategory.AGENT_TIMEOUT
+
+    def test_the_retry_deadline_names_the_grok_knob(self) -> None:
+        message = "Internal error: " + json.dumps({"message": "m", "error_kind": "retry_deadline"})
+        assert "-D agent.response_timeout=" in _grok_error_detail(message)[0]
+
+    def test_the_reason_keeps_the_status_and_kind(self) -> None:
+        message = "Internal error: " + json.dumps({"message": "Not Found", "http_status": 404, "error_kind": "api"})
+        assert _grok_error_detail(message)[0] == "Not Found (error_kind=api, http_status=404)"
 
     def test_a_status_without_a_message_keeps_the_original_text(self) -> None:
         message = 'Internal error: {"http_status": 400}'

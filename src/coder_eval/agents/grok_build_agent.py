@@ -145,6 +145,8 @@ _XAI_KEY_ENV = "XAI_API_KEY"
 _VERSION_TIMEOUT_SECONDS = 10.0
 _INTERNAL_ERROR_PREFIX = "Internal error: "
 _RETRY_DEADLINE_ENV = "GROK_HEADLESS_RETRY_DEADLINE_SECS"
+_RESPONSE_TIMEOUT_HINT = "For a slow endpoint, raise -D agent.response_timeout=<seconds>."
+_TRANSIENT_4XX = frozenset({408, 409, 425})
 
 
 def _canonical_params(tool_name: str, params: dict[str, Any]) -> dict[str, Any]:
@@ -187,9 +189,10 @@ def _raw_output_text(raw: object) -> str | None:
 def _grok_error_detail(message: str) -> tuple[str, ErrorCategory | None]:
     """The provider's reason and category from an ``error`` line's ``Internal error: {json}`` message.
 
-    A retry deadline is a timeout and an HTTP 400 a rejected request, both not retried;
-    other statuses map through ``provider_error_category``. Never raises: an unparsable
-    message comes back unchanged with no category.
+    The reason keeps the line's ``error_kind`` and ``http_status``. A retry deadline is a
+    timeout; a status the shared ``provider_error_category`` does not map and that is a
+    non-transient 4xx is a rejected request. Both are not retried. Never raises: an
+    unparsable message comes back unchanged with no category.
     """
     if not message.startswith(_INTERNAL_ERROR_PREFIX):
         return message, None
@@ -201,13 +204,21 @@ def _grok_error_detail(message: str) -> tuple[str, ErrorCategory | None]:
         return message, None
     reason = inner.get("message")
     status = inner.get("http_status")
+    status = status if isinstance(status, int) and not isinstance(status, bool) else None
     kind = inner.get("error_kind")
-    detail = reason if isinstance(reason, str) and reason else message
+    kind = kind if isinstance(kind, str) and kind else None
+    detail = _with_error_info(reason, kind, status) if isinstance(reason, str) and reason else message
     if kind == "retry_deadline":
-        return detail, ErrorCategory.AGENT_TIMEOUT
-    if status == 400:
-        return detail, ErrorCategory.AGENT_INVALID_OUTPUT
-    return detail, provider_error_category(code=kind, status_code=status)
+        return f"{detail} {_RESPONSE_TIMEOUT_HINT}", ErrorCategory.AGENT_TIMEOUT
+    category = provider_error_category(code=kind, status_code=status)
+    if category is None and status is not None and 400 <= status < 500 and status not in _TRANSIENT_4XX:
+        category = ErrorCategory.AGENT_INVALID_OUTPUT
+    return detail, category
+
+
+def _with_error_info(reason: str, kind: str | None, status: int | None) -> str:
+    info = ", ".join(f"{key}={value}" for key, value in (("error_kind", kind), ("http_status", status)) if value)
+    return f"{reason} ({info})" if info else reason
 
 
 def _exit_code(obj: dict[str, Any]) -> int | None:
@@ -721,13 +732,13 @@ class GrokBuildAgent(Agent[GrokBuildAgentConfig]):
         self._state = AgentState.WORKING
 
     def _check_config(self) -> None:
-        if shutil.which("grok") is None and os.environ.get(IN_CONTAINER_ENV) == "1":
-            raise AgentConfigError(
-                "grok-build: the 'grok' CLI is not in this Docker image. The shared image skips it by default; "
-                + "rebuild it with `make docker-image-grok` (build arg INSTALL_GROK=1), or use a task image that "
-                + "installs grok (see docs/agents/GROK_BUILD.md § Running in Docker)."
-            )
         if shutil.which("grok") is None:
+            if os.environ.get(IN_CONTAINER_ENV) == "1":
+                raise AgentConfigError(
+                    "grok-build: the 'grok' CLI is not in this Docker image. The shared image skips it by default; "
+                    + "rebuild it with `make docker-image-grok` (build arg INSTALL_GROK=1), or use a task image "
+                    + "that installs grok (see docs/agents/GROK_BUILD.md § Running in Docker)."
+                )
             raise AgentConfigError(
                 "The 'grok' CLI (xAI Grok Build) was not found on PATH."
                 + " Install it with `curl -fsSL https://x.ai/cli/install.sh | bash` (see docs/agents/GROK_BUILD.md)."
@@ -961,13 +972,15 @@ class GrokBuildAgent(Agent[GrokBuildAgentConfig]):
         The PATH prepend is the mock-shadowing contract (``Agent.start``).
         ``PLUGIN_TOOLS_DIR`` never overrides an inherited value. With no ``base_url``
         the CLI reads its key from ``XAI_API_KEY``, so a differently named
-        ``api_key_env`` is copied there.
+        ``api_key_env`` is copied there. A host ``GROK_HEADLESS_RETRY_DEADLINE_SECS``
+        is dropped: only ``response_timeout`` sets it.
         """
         env = dict(os.environ)
         if self._grok_home is not None:
             env["GROK_HOME"] = self._grok_home
         env["GROK_DISABLE_AUTOUPDATER"] = "1"
         env["GROK_MEMORY"] = "0"
+        env.pop(_RETRY_DEADLINE_ENV, None)
         if self.config.response_timeout is not None:
             env[_RETRY_DEADLINE_ENV] = str(self.config.response_timeout)
         if self.config.base_url is None and self.config.api_key_env != _XAI_KEY_ENV:

@@ -13,9 +13,10 @@ from anthropic import APIStatusError
 
 from coder_eval.errors import AgentConfigError, AgentCrashError, BudgetExceededError, EvaluationTimeoutError
 from coder_eval.errors.categories import ERROR_TIPS, RETRY_CONFIG, ErrorCategory, RetryConfig
-from coder_eval.errors.categorization import categorize_error
+from coder_eval.errors.categorization import categorize_error, provider_error_category
 from coder_eval.errors.executor import execute_with_retry
 from coder_eval.errors.retry import create_error_context, should_retry, truncate_log
+from coder_eval.models import BaseAgentConfig
 
 
 class TestErrorCategory:
@@ -289,6 +290,16 @@ class TestCategorizeError:
         hit = re.search(r"\b(claude|anthropic|codex|grok|pi|opencode|antigravity|delegate|npm)\b", tip, re.IGNORECASE)
         assert hit is None, f"{category}: tip names {hit.group(0)!r}"
 
+    @pytest.mark.parametrize(("category", "tip"), list(ERROR_TIPS.items()), ids=[c.name for c in ERROR_TIPS])
+    def test_no_error_tip_names_an_agent_specific_field(self, category, tip):
+        """A tip's ``agent.<field>`` override must be valid on every agent, so it must be a BaseAgentConfig field."""
+        fields = re.findall(r"\bagent\.([a-z_]+)", tip)
+        assert [f for f in fields if f not in BaseAgentConfig.model_fields] == [], category
+
+    def test_the_shared_provider_mapping_leaves_400_uncategorized(self):
+        """A 400 means a rejected request only where an adapter says so; the shared mapping stays neutral."""
+        assert provider_error_category(status_code=400) is None
+
     def test_categorize_agent_generic_exit_code_not_crash(self):
         """Generic mention of 'exit code' should NOT match AGENT_CRASH."""
         error = RuntimeError("Command returned exit code 1")
@@ -546,9 +557,10 @@ class TestExecuteWithRetry:
         assert mock_operation.call_count == 1
 
     @pytest.mark.asyncio
-    async def test_a_rejected_request_crash_is_attempted_once(self):
-        """An adapter-categorized HTTP 400 would fail the same way again, so it is not retried."""
-        crash = AgentCrashError("Grok error: Unsupported parameter", category=ErrorCategory.AGENT_INVALID_OUTPUT)
+    @pytest.mark.parametrize("category", [ErrorCategory.AGENT_INVALID_OUTPUT, ErrorCategory.AGENT_TIMEOUT])
+    async def test_an_adapter_categorized_crash_is_attempted_once(self, category):
+        """A rejected request or a deadline the CLI already spent would fail the same way again."""
+        crash = AgentCrashError("Grok error: m", category=category)
         mock_operation = AsyncMock(side_effect=crash)
 
         with patch("asyncio.sleep", new_callable=AsyncMock), pytest.raises(AgentCrashError):

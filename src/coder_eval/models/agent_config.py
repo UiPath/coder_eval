@@ -697,7 +697,7 @@ class PiAgentConfig(BaseAgentConfig):
 
 _ENV_VAR_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
-CLI_RESPONSE_DEFAULT_SECS = 300
+_GROK_CLI_RESPONSE_DEFAULT_SECS = 300
 
 
 class GrokBuildAgentConfig(BaseAgentConfig):
@@ -747,7 +747,7 @@ class GrokBuildAgentConfig(BaseAgentConfig):
         ge=1,
         description=(
             "Seconds the grok CLI waits for a model response before it gives up (its idle timeout and its "
-            f"headless retry deadline, both {CLI_RESPONSE_DEFAULT_SECS} by default). Raise it for slow "
+            f"headless retry deadline, both {_GROK_CLI_RESPONSE_DEFAULT_SECS} by default). Raise it for slow "
             "endpoints. run_limits.turn_timeout still bounds the whole turn."
         ),
     )
@@ -759,6 +759,13 @@ class GrokBuildAgentConfig(BaseAgentConfig):
     @classmethod
     def _validate_sdk_options(cls, v: dict[str, Any]) -> dict[str, Any]:
         return _validate_effort_only_sdk_options(v, options="Grok Build options", tiers=_GROK_EFFORT_TIERS)
+
+    @field_validator("response_timeout", mode="before")
+    @classmethod
+    def _reject_bool_response_timeout(cls, v: object) -> object:
+        if isinstance(v, bool):
+            raise ValueError("response_timeout must be a number of seconds, not a boolean")
+        return v
 
     @field_validator("base_url")
     @classmethod

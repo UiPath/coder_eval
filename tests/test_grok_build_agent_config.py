@@ -69,6 +69,8 @@ def test_trailing_slash_is_stripped() -> None:
         ({"unknown_field": True}, "unknown_field"),
         ({"response_timeout": 0}, "response_timeout"),
         ({"response_timeout": -5}, "response_timeout"),
+        ({"response_timeout": True}, "response_timeout"),
+        ({"response_timeout": "yes"}, "response_timeout"),
     ],
 )
 def test_invalid_configs_are_rejected(overrides: dict[str, Any], fragment: str) -> None:

@@ -1049,10 +1049,11 @@ error is `AgentConfigError`, so it is not retried.
 `end` with `stopReason: max_turn_requests`, and exit code 1, which is not a crash. A
 harness backstop would add a second path to `max_turns_exhausted` with a different count.
 
-**Error lines are classified, and HTTP 400 only here.** The CLI's `error` line holds
+**Error lines are classified, and a rejected 4xx only here.** The CLI's `error` line holds
 `Internal error: {json}` with `http_status` and sometimes `error_kind`. Without a
 category every one was `agent_crash` and retried twice, and a Bedrock 400 or a spent
-retry deadline only repeated itself. 400 maps to `agent_invalid_output` in the grok agent,
+retry deadline only repeated itself. A 4xx the shared mapping leaves open (not 408/409/425,
+which can be transient) maps to `agent_invalid_output` in the grok agent,
 not in the shared `provider_error_category`: that function also classifies any exception
 that carries a `status_code`, where an Anthropic 400 can mean billing ("credit balance is
 too low").

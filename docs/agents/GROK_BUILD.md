@@ -233,14 +233,20 @@ session, the next turn creates it again. `grok_session_id` is recorded under
 An `error` line ends the turn as a crash, classified from the structured status
 the CLI puts in it:
 
-- HTTP 400 (the provider rejected the request) is `agent_invalid_output`. It is
-  not retried: the same request would fail the same way.
-- The headless retry deadline (`error_kind: retry_deadline`) is `agent_timeout`.
-  It is not retried: the CLI already waited the whole deadline, retries included.
-  Raise `agent.response_timeout` for a slow endpoint.
-- 401/403 is `agent_auth_error` (not retried), 429 `agent_rate_limit` and 5xx
-  `agent_api_error` (both retried).
+- The headless retry deadline (`error_kind: retry_deadline`) is `agent_timeout`,
+  whatever the status. It is not retried: the CLI already waited the whole
+  deadline, retries included. Raise `agent.response_timeout` for a slow endpoint.
+- 401/403 is `agent_auth_error`, 402 `agent_billing_error` (both not retried),
+  429 `agent_rate_limit` and 5xx `agent_api_error` (both retried).
+- Any other 4xx (for example 400, 404, 413, 422: the provider rejected the
+  request) is `agent_invalid_output`. It is not retried: the same request would
+  fail the same way. 408, 409 and 425 can be transient and stay `agent_crash`.
 - Any other error line is `agent_crash`, which is retried.
+
+The crash reason keeps the line's `error_kind` and `http_status`. Runs from
+before this classification are not comparable on `error_category` or attempt
+counts: a retry deadline was `agent_crash` with three attempts and is now
+`agent_timeout` with one; a rejected 4xx is now `agent_invalid_output` with one.
 
 ### Drift is crashed, not scored
 
@@ -294,9 +300,8 @@ exist on the host, or the in-container `start()` fails and names it.
   the turn after 300 s as `agent_timeout`, which is not retried. For a slow
   endpoint (for example high effort with a long time to first token), set
   `agent.response_timeout` (seconds); it raises both limits. A `turn_timeout`
-  below the limit fires first. With `response_timeout` unset, a
-  `GROK_HEADLESS_RETRY_DEADLINE_SECS` exported on the host reaches the CLI; when
-  set, the field wins.
+  below the limit fires first. A `GROK_HEADLESS_RETRY_DEADLINE_SECS` exported on
+  the host never reaches the CLI: only `response_timeout` sets it.
 - **One side call gets a 404.** The CLI sends a session-title request to its own
   default title model. On a custom endpoint that model does not exist, so the call
   fails with no spend and no effect on the token totals.

@@ -125,7 +125,7 @@ test-smoke:  ## Run e2e smoke tests with real API (mirrors CI "E2E Smoke Tests" 
 
 docker-image:  ## Build the coder-eval-agent image (core + both agents baked in; no creds needed)
 	@VERSION=$$($(VERSION_CMD)); \
-	echo "Building coder-eval-agent:$$VERSION (core + claude + codex)"; \
+	echo "Building coder-eval-agent:$$VERSION (core + claude + codex$(if $(filter 1,$(INSTALL_GROK)), + grok))"; \
 	DOCKER_BUILDKIT=1 docker build -t coder-eval-agent:$$VERSION -t coder-eval-agent:latest -f docker/Dockerfile \
 		--build-arg CODER_EVAL_VERSION=$$VERSION \
 		--build-arg INSTALL_GROK=$(INSTALL_GROK) \
