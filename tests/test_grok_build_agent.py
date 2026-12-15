@@ -120,6 +120,23 @@ class TestRenderConfig:
         assert set(_config_doc(agent)["model"]) == {"grok-4.7"}
         await agent.stop()
 
+    def test_response_timeout_sets_the_global_idle_timeout(self) -> None:
+        doc = make_agent(response_timeout=900)._render_config()
+        assert doc["models"] == {"default": "grok-4.7", "inference_idle_timeout_secs": 900}
+
+    def test_no_response_timeout_leaves_the_cli_default(self) -> None:
+        assert make_agent()._render_config()["models"] == {"default": "grok-4.7"}
+
+    def test_response_timeout_without_a_model(self) -> None:
+        doc = make_agent(base_url=None, model=None, response_timeout=60)._render_config()
+        assert doc["models"] == {"inference_idle_timeout_secs": 60}
+
+    async def test_response_timeout_toml_parses(self, tmp_path, patch_exec) -> None:
+        agent, _ = await _started(tmp_path, FakeProcess([]), patch_exec, response_timeout=900)
+        assert _config_doc(agent)["models"]["inference_idle_timeout_secs"] == 900
+        assert agent.get_environment_info()["grok_response_timeout"] == 900
+        await agent.stop()
+
     async def test_rendered_toml_never_contains_the_key_value(self, tmp_path, patch_exec) -> None:
         agent, _ = await _started(tmp_path, FakeProcess([]), patch_exec)
         text = (Path(agent._grok_home or "") / "config.toml").read_text(encoding="utf-8")
@@ -219,6 +236,13 @@ class TestArgvAndEnv:
         assert env["PATH"].split(os.pathsep)[0] == "/mock/bin"
         assert env[KEY_ENV] == SENTINEL_KEY
         await agent.stop()
+
+    def test_response_timeout_sets_the_retry_deadline_env(self, monkeypatch) -> None:
+        monkeypatch.setenv("GROK_HEADLESS_RETRY_DEADLINE_SECS", "42")
+        assert make_agent(response_timeout=900)._build_env()["GROK_HEADLESS_RETRY_DEADLINE_SECS"] == "900"
+        monkeypatch.delenv("GROK_HEADLESS_RETRY_DEADLINE_SECS")
+        assert "GROK_HEADLESS_RETRY_DEADLINE_SECS" not in make_agent()._build_env()
+        assert "grok_response_timeout" not in make_agent().get_environment_info()
 
     def test_plugin_tools_dir_is_set_but_never_overrides_an_inherited_value(self, monkeypatch) -> None:
         monkeypatch.delenv("PLUGIN_TOOLS_DIR", raising=False)

@@ -150,6 +150,7 @@ applies.
 | `context_window` | `context_window` on the generated model entry |
 | `plugins` | each resolved skills dir is listed in the config's `[skills] paths` |
 | `max_turns` (run limit) | `--max-turns N` |
+| `response_timeout` | `[models] inference_idle_timeout_secs` in the generated config, and the env var `GROK_HEADLESS_RETRY_DEADLINE_SECS` |
 
 ### Unenforced config fields
 
@@ -264,9 +265,16 @@ exist on the host, or the in-container `start()` fails and names it.
 
 ## Known limitations
 
-- **The CLI retries for 300 s.** An unreachable endpoint ends the turn after the
-  CLI's own 300 s retry deadline with an `error` line, which is a crash. A
-  `turn_timeout` below 300 s fires first as a timeout.
+- **The CLI has two 300 s limits.** The *idle timeout* abandons a request when
+  no byte arrives for 300 s (also before the first byte) and sends it again. The
+  *headless retry deadline* ends the turn when the model has not answered within
+  300 s, across those retries. An unreachable or very slow endpoint therefore ends
+  the turn after 300 s as `agent_timeout`, which is not retried. For a slow
+  endpoint (for example high effort with a long time to first token), set
+  `agent.response_timeout` (seconds); it raises both limits. A `turn_timeout`
+  below the limit fires first. With `response_timeout` unset, a
+  `GROK_HEADLESS_RETRY_DEADLINE_SECS` exported on the host reaches the CLI; when
+  set, the field wins.
 - **One side call gets a 404.** The CLI sends a session-title request to its own
   default title model. On a custom endpoint that model does not exist, so the call
   fails with no spend and no effect on the token totals.

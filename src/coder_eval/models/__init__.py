@@ -6,6 +6,7 @@ which submodule they're defined in.
 
 # Agent config
 from coder_eval.models.agent_config import (
+    CLI_RESPONSE_DEFAULT_SECS,
     AgentConfig,
     AntigravityAgentConfig,
     BaseAgentConfig,
@@ -255,6 +256,7 @@ from coder_eval.models.templates import (
 
 __all__ = [  # noqa: RUF022 - Keep grouped by category for readability
     # Agent config
+    "CLI_RESPONSE_DEFAULT_SECS",
     "AgentConfig",
     "AntigravityAgentConfig",
     "BaseAgentConfig",

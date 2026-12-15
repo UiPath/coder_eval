@@ -37,6 +37,7 @@ def test_defaults() -> None:
     assert cfg.api_key_env == "XAI_API_KEY"
     assert cfg.base_url is None
     assert cfg.sdk_options == {}
+    assert cfg.response_timeout is None
 
 
 def test_foundry_shape_round_trips() -> None:
@@ -66,6 +67,8 @@ def test_trailing_slash_is_stripped() -> None:
         ({"base_url": "https://token@example-resource.openai.azure.com/openai/v1"}, "credentials"),
         ({"base_url": FOUNDRY_URL + "#frag"}, "fragment"),
         ({"unknown_field": True}, "unknown_field"),
+        ({"response_timeout": 0}, "response_timeout"),
+        ({"response_timeout": -5}, "response_timeout"),
     ],
 )
 def test_invalid_configs_are_rejected(overrides: dict[str, Any], fragment: str) -> None:
@@ -203,3 +206,19 @@ class TestModelThroughTheDefaultExperiment:
         assert isinstance(resolved.agent, GrokBuildAgentConfig)
         GrokBuildAgent(resolved.agent)._check_model()
         assert resolved.agent.model == "grok-4.7"
+
+
+def test_response_timeout_override_through_dash_d() -> None:
+    from coder_eval.models import FileExistsCriterion, TaskDefinition
+    from coder_eval.orchestration.overrides import apply_overrides
+
+    task = TaskDefinition(
+        task_id="t",
+        description="d",
+        initial_prompt="p",
+        agent=_foundry(),
+        success_criteria=[FileExistsCriterion(description="x", path="f.txt")],
+    )
+    apply_overrides(task, {"agent.response_timeout": "900"})
+    assert isinstance(task.agent, GrokBuildAgentConfig)
+    assert task.agent.response_timeout == 900

@@ -143,6 +143,7 @@ _COMPAT_CELLS: tuple[str, ...] = ("agents", "hooks", "mcps", "rules", "skills")
 _XAI_KEY_ENV = "XAI_API_KEY"
 _VERSION_TIMEOUT_SECONDS = 10.0
 _INTERNAL_ERROR_PREFIX = "Internal error: "
+_RETRY_DEADLINE_ENV = "GROK_HEADLESS_RETRY_DEADLINE_SECS"
 
 
 def _canonical_params(tool_name: str, params: dict[str, Any]) -> dict[str, Any]:
@@ -855,6 +856,8 @@ class GrokBuildAgent(Agent[GrokBuildAgentConfig]):
             info["grok_version"] = self._grok_version
         if self._skill_dirs:
             info["grok_skill_paths"] = list(self._skill_dirs)
+        if self.config.response_timeout is not None:
+            info["grok_response_timeout"] = self.config.response_timeout
         return info
 
     # --- command construction ---------------------------------------------
@@ -873,6 +876,8 @@ class GrokBuildAgent(Agent[GrokBuildAgentConfig]):
         model = self.config.model
         if model:
             doc["models"] = {"default": model}
+        if self.config.response_timeout is not None:
+            doc.setdefault("models", {})["inference_idle_timeout_secs"] = self.config.response_timeout
         entry: dict[str, Any] = {}
         if self.config.base_url is not None:
             effort = self.config.sdk_options.get("effort")
@@ -956,6 +961,8 @@ class GrokBuildAgent(Agent[GrokBuildAgentConfig]):
             env["GROK_HOME"] = self._grok_home
         env["GROK_DISABLE_AUTOUPDATER"] = "1"
         env["GROK_MEMORY"] = "0"
+        if self.config.response_timeout is not None:
+            env[_RETRY_DEADLINE_ENV] = str(self.config.response_timeout)
         if self.config.base_url is None and self.config.api_key_env != _XAI_KEY_ENV:
             env[_XAI_KEY_ENV] = os.environ.get(self.config.api_key_env, "")
         if self._env_path_prepend:

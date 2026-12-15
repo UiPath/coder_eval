@@ -697,6 +697,8 @@ class PiAgentConfig(BaseAgentConfig):
 
 _ENV_VAR_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
+CLI_RESPONSE_DEFAULT_SECS = 300
+
 
 class GrokBuildAgentConfig(BaseAgentConfig):
     """Grok Build agent configuration (xAI's ``grok`` CLI, driven headless over ``streaming-json``).
@@ -737,6 +739,16 @@ class GrokBuildAgentConfig(BaseAgentConfig):
             f"{sorted(_EFFORT_ONLY_SDK_OPTION_FIELDS)}. 'effort' is passed as --reasoning-effort; one "
             f"of {sorted(_GROK_EFFORT_TIERS)}, of which a model may accept fewer (Azure Foundry's "
             "grok-4.7 accepts minimal to xhigh). Unset sends no effort and the model's default applies."
+        ),
+    )
+
+    response_timeout: int | None = Field(
+        default=None,
+        ge=1,
+        description=(
+            "Seconds the grok CLI waits for a model response before it gives up (its idle timeout and its "
+            f"headless retry deadline, both {CLI_RESPONSE_DEFAULT_SECS} by default). Raise it for slow "
+            "endpoints. run_limits.turn_timeout still bounds the whole turn."
         ),
     )
 
