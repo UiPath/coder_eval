@@ -46,7 +46,8 @@ RESULT_STATUS: dict[ToolEndStatus, Literal["success", "error", "unknown"]] = {
 class TokenShapeWarning(Protocol):
     """A ``%``-style warning sink: ``warn("count %r", value)``."""
 
-    def __call__(self, message: str, /, *args: object) -> None: ...
+    def __call__(self, message: str, /, *args: object) -> None:
+        """Log ``message % args``."""
 
 
 def coerce_token_count(value: object, warn: TokenShapeWarning) -> int:

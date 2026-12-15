@@ -1105,7 +1105,6 @@ class GrokBuildAgent(Agent[GrokBuildAgentConfig]):
             state.finalize(status)
             record = collector.build_turn_record()
             self._end_turn_ok()
-            return record
 
         except (AgentCrashError, TurnTimeoutError):
             raise
@@ -1120,6 +1119,7 @@ class GrokBuildAgent(Agent[GrokBuildAgentConfig]):
                 stderr_drain.cancel()
             self._reap_orphaned_cli(proc)
             self._process = None
+        return record
 
     def _reap_orphaned_cli(self, proc: asyncio.subprocess.Process | None) -> None:
         """Kill a CLI still running as the turn unwinds, then sweep and forget its group.
