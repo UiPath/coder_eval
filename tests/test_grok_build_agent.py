@@ -23,6 +23,7 @@ from coder_eval.agents.grok_build_agent import (
     _effective_api_backend,
     _effective_reasoning_summary,
     _grok_error_detail,
+    _reasoning_in_output,
     _written_api_backend,
 )
 from coder_eval.errors import AgentConfigError, AgentCrashError, TurnTimeoutError
@@ -535,6 +536,22 @@ class TestBackendResolution:
         assert _effective_api_backend(config) == effective
         assert _effective_reasoning_summary(config) == summary
 
+    @pytest.mark.parametrize(
+        ("fields", "inside"),
+        [
+            ({"base_url": FOUNDRY_URL}, False),
+            ({}, False),
+            ({"base_url": "https://api.x.ai/v1"}, False),
+            ({"base_url": FOUNDRY_URL, "api_backend": "responses"}, True),
+            ({"base_url": BEDROCK_URL}, True),
+            ({"base_url": BEDROCK_URL, "api_backend": "chat_completions"}, True),
+            ({"base_url": "https://gateway.example/v1"}, True),
+            ({"base_url": FOUNDRY_URL, "api_backend": "messages"}, True),
+        ],
+    )
+    def test_reasoning_in_output(self, fields, inside) -> None:
+        assert _reasoning_in_output(_config(**fields)) is inside
+
 
 class TestCommunicate:
     async def test_happy_replay(self, tmp_path, patch_exec) -> None:
@@ -543,6 +560,17 @@ class TestCommunicate:
         assert record.crashed is False
         assert record.result_summary is not None and record.result_summary.subtype == AgentEndStatus.COMPLETED.value
         assert record.token_usage is not None and record.token_usage.uncached_input_tokens == 23832
+        assert record.token_usage.output_tokens == 186 + 186
+        await agent.stop()
+
+    async def test_bedrock_counts_reasoning_inside_output(self, tmp_path, patch_exec) -> None:
+        lines = [
+            usage_line(100, 50, reasoning=30),
+            end_line(usage={"input_tokens": 100, "output_tokens": 50, "reasoning_tokens": 30}),
+        ]
+        agent, _ = await _started(tmp_path, FakeProcess(lines), patch_exec, base_url=BEDROCK_URL, model=BEDROCK_MODEL)
+        record = await agent.communicate("go")
+        assert record.token_usage is not None and record.token_usage.output_tokens == 50
         await agent.stop()
 
     async def test_error_line_crashes_with_a_partial_record(self, tmp_path, patch_exec) -> None:

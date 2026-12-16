@@ -233,7 +233,14 @@ def _grok_build_turn() -> Turn:
 
     usage = {"type": "usage", "usage": {"input_tokens": 10, "output_tokens": 5}}
     clock = _InjectedClock()
-    state = _GrokTurnState(task_id="t", iteration=1, user_input="go", model="m", clock=clock)  # type: ignore[arg-type]
+    state = _GrokTurnState(
+        task_id="t",
+        iteration=1,
+        user_input="go",
+        model="m",
+        reasoning_in_output=False,
+        clock=clock,  # type: ignore[arg-type]
+    )
     commands: list[CommandTelemetry] = []
     state.bind(lambda e: commands.append(e.tool) if isinstance(e, ToolEndEvent) else None)
 

@@ -43,6 +43,7 @@ def _run(
     crashed: bool = False,
     crash_reason: str | None = None,
     model: str = "grok-4.7",
+    reasoning_in_output: bool = False,
 ) -> tuple[_GrokTurnState, TurnRecord, list[Any]]:
     collector = EventCollector()
     seen: list[Any] = []
@@ -51,7 +52,14 @@ def _run(
         seen.append(event)
         collector.on_event(event)
 
-    state = _GrokTurnState(task_id="t", iteration=1, user_input="go", model=model, clock=_StepClock())  # type: ignore[arg-type]
+    state = _GrokTurnState(
+        task_id="t",
+        iteration=1,
+        user_input="go",
+        model=model,
+        reasoning_in_output=reasoning_in_output,
+        clock=_StepClock(),  # type: ignore[arg-type]
+    )
     state.bind(emit)
     for obj in events:
         state.dispatch(obj)
@@ -194,6 +202,97 @@ class TestSubAgentFixture:
         assert [m.parent_tool_use_id for m in messages] == [None, None, None]
         assert messages[1].generation_duration_ms is None
         assert record.num_turns == 2
+
+
+class TestBedrockResponsesFixture:
+    """A real Bedrock Responses capture: reasoning is already inside output_tokens."""
+
+    @staticmethod
+    def _run_fixture() -> tuple[_GrokTurnState, TurnRecord, list[Any]]:
+        return _run(
+            _lines("grok_build_bedrock_responses_stream.jsonl"), reasoning_in_output=True, model="us.xai.grok-4.7"
+        )
+
+    def test_tokens_follow_the_wire(self) -> None:
+        state, record, _ = self._run_fixture()
+        messages = _assistant(record)
+        assert len(messages) == 7
+        assert [m.output_tokens for m in messages] == [289, 421, 65, 42, 65, 65, 65]
+        assert [m.reasoning_tokens for m in messages] == [220, 366, 28, 14, 19, 20, 37]
+        usage = record.token_usage
+        assert usage is not None
+        assert usage.output_tokens == 1012
+        assert usage.uncached_input_tokens == 26928
+        assert usage.cache_read_input_tokens == 67733
+        _assert_reconciles(record)
+        assert not [m for m in record.messages if isinstance(m, ReconciliationMessage)]
+        assert state.warned_token_shape is False
+
+    def test_the_responses_stream_keeps_the_vocabulary(self) -> None:
+        state, record, _ = self._run_fixture()
+        assert state.unrecognized_types == set()
+        assert [c.tool_name for c in record.commands] == ["Read", "Write", "Bash", "Bash", "Read", "Bash"]
+
+
+class TestReasoningFold:
+    def test_reasoning_inside_output_is_not_added(self) -> None:
+        _state, record, _ = _run([_usage(100, 50, reasoning=30)], reasoning_in_output=True)
+        [message] = _assistant(record)
+        assert (message.output_tokens, message.reasoning_tokens) == (50, 30)
+        assert record.token_usage is not None and record.token_usage.output_tokens == 50
+
+    def test_reasoning_outside_output_is_added(self) -> None:
+        _state, record, _ = _run([_usage(100, 50, reasoning=30)], reasoning_in_output=False)
+        assert _assistant(record)[0].output_tokens == 80
+        assert record.token_usage is not None and record.token_usage.output_tokens == 80
+
+    def test_reasoning_above_output_is_added_and_warns(self, caplog: pytest.LogCaptureFixture) -> None:
+        state, record, _ = _run([_usage(100, 10, reasoning=40)], reasoning_in_output=True)
+        assert _assistant(record)[0].output_tokens == 50
+        assert state.warned_token_shape is True
+        assert state.reasoning_in_output is False
+        assert "reports them apart" in caplog.text
+        _assert_reconciles(record)
+
+    def test_the_guard_is_sticky_for_the_turn(self, caplog: pytest.LogCaptureFixture) -> None:
+        events = [
+            _usage(10, 50, reasoning=2),
+            _usage(10, 5, reasoning=8),
+            _usage(10, 40, reasoning=4),
+            {
+                "type": "end",
+                "stopReason": "end_turn",
+                "usage": {"input_tokens": 30, "output_tokens": 95, "reasoning_tokens": 14},
+            },
+        ]
+        _state, record, _ = _run(events, reasoning_in_output=True)
+        assert [m.output_tokens for m in _assistant(record)] == [50, 13, 44]
+        assert record.token_usage is not None and record.token_usage.output_tokens == 109
+        [residual] = [m for m in record.messages if isinstance(m, ReconciliationMessage)]
+        assert residual.output_tokens == 2
+        assert caplog.text.count("unexpected token accounting") == 1
+        _assert_reconciles(record)
+
+    def test_the_switch_logs_after_an_earlier_token_warning(self, caplog: pytest.LogCaptureFixture) -> None:
+        events = [{"type": "usage", "usage": {"input_tokens": "lots"}}, _usage(10, 5, reasoning=8)]
+        state, record, _ = _run(events, reasoning_in_output=True)
+        assert state.reasoning_in_output is False
+        assert "reports them apart" in caplog.text
+        assert _assistant(record)[1].output_tokens == 13
+
+    def test_an_end_line_alone_can_trip_the_switch(self) -> None:
+        end = {
+            "type": "end",
+            "stopReason": "end_turn",
+            "usage": {"input_tokens": 9, "output_tokens": 3, "reasoning_tokens": 7},
+        }
+        state, record, _ = _run([{"type": "text", "data": "hi"}, end], reasoning_in_output=True)
+        assert state.reasoning_in_output is False
+        assert record.token_usage is not None and record.token_usage.output_tokens == 10
+
+    def test_the_turn_state_requires_the_convention(self) -> None:
+        with pytest.raises(TypeError, match="reasoning_in_output"):
+            _GrokTurnState(task_id="t", iteration=1, user_input="go", model="m")  # type: ignore[call-arg]
 
 
 class TestEdges:
@@ -366,7 +465,11 @@ class TestEdges:
         assert state.unrecognized_types == set()
 
     def test_every_recorded_fixture_opens_with_a_housekeeping_line(self) -> None:
-        for name in ("grok_build_happy_stream.jsonl", "grok_build_subagent_stream.jsonl"):
+        for name in (
+            "grok_build_happy_stream.jsonl",
+            "grok_build_subagent_stream.jsonl",
+            "grok_build_bedrock_responses_stream.jsonl",
+        ):
             first = _lines(name)[0]
             state, _record, _ = _run([first])
             assert first["type"] == "available_commands"
@@ -391,7 +494,9 @@ class TestEdges:
 
     def test_the_thread_id_is_the_session_id(self) -> None:
         seen: list[Any] = []
-        state = _GrokTurnState(task_id="t", iteration=1, user_input="go", model="grok-4.7", thread_id="sid")
+        state = _GrokTurnState(
+            task_id="t", iteration=1, user_input="go", model="grok-4.7", reasoning_in_output=False, thread_id="sid"
+        )
         state.bind(seen.append)
         state.dispatch({"type": "text", "data": "hi"})
         assert {e.thread_id for e in seen} == {"sid"}

@@ -52,6 +52,7 @@ from coder_eval.errors.categories import ErrorCategory
 from coder_eval.errors.categorization import provider_error_category
 from coder_eval.isolation.docker_runner import STDOUT_LINE_LIMIT_BYTES
 from coder_eval.models import (
+    GROK_XAI_HOST,
     IN_CONTAINER_ENV,
     AgentKind,
     AgentState,
@@ -184,6 +185,20 @@ def _effective_reasoning_summary(config: GrokBuildAgentConfig) -> str | None:
     return None
 
 
+def _reasoning_in_output(config: GrokBuildAgentConfig) -> bool:
+    """Whether the endpoint counts ``reasoning_tokens`` inside ``output_tokens``.
+
+    Only Chat Completions at an xAI-format endpoint (xAI itself, Azure Foundry) reports
+    them apart.
+
+    Rationale: .claude/notes/agents.md § Grok Build
+    """
+    if _effective_api_backend(config) != "chat_completions":
+        return True
+    host = _host(config.base_url)
+    return not (host is None or host == GROK_XAI_HOST or _FOUNDRY_HOST.fullmatch(host))
+
+
 def _canonical_params(tool_name: str, params: dict[str, Any]) -> dict[str, Any]:
     rename = _ARG_RENAME.get(tool_name)
     if not rename:
@@ -270,6 +285,9 @@ class _GrokTurnState:
     ``usage``. A generation opened while exactly one ``spawn_subagent`` call is open
     belongs to that sub-agent: it is tagged with ``parent_tool_use_id``, emits no
     turn events and does not count as a main turn.
+
+    ``reasoning_in_output`` says whether the endpoint reports ``reasoning_tokens`` inside
+    ``output_tokens``; see ``_reasoning_in_output``.
     """
 
     def __init__(
@@ -279,6 +297,7 @@ class _GrokTurnState:
         iteration: int,
         user_input: str,
         model: str | None,
+        reasoning_in_output: bool,
         thread_id: str | None = None,
         clock: TurnClock | None = None,
     ) -> None:
@@ -286,6 +305,7 @@ class _GrokTurnState:
         self.iteration = iteration
         self.user_input = user_input
         self.model = model
+        self.reasoning_in_output = reasoning_in_output
         self.clock = clock or TurnClock()
         self.started_at = time.monotonic()
         self.thread_id = thread_id
@@ -465,10 +485,28 @@ class _GrokTurnState:
         return close_window(mark=opened, now=completed, item_start=opened)
 
     def _fold(self, usage: dict[str, Any]) -> TokenUsage:
-        """One usage object as a ``TokenUsage``; reasoning bills at the output rate, so it folds into output."""
+        """One usage object as a ``TokenUsage``.
+
+        Reasoning bills at the output rate: it is added to output unless the endpoint already
+        counts it there. A line whose reasoning exceeds its output proves it does not, and
+        switches the rest of the turn to adding.
+        """
+        output = self._as_int(usage.get("output_tokens"))
+        reasoning = self._as_int(usage.get("reasoning_tokens"))
+        if self.reasoning_in_output and reasoning > output:
+            self.reasoning_in_output = False
+            self.warned_token_shape = True
+            logger.warning(
+                "grok-build: unexpected token accounting — reasoning_tokens %d exceed output_tokens %d, so this "
+                + "endpoint reports them apart; added for the rest of the turn",
+                reasoning,
+                output,
+            )
+        if not self.reasoning_in_output:
+            output += reasoning
         return TokenUsage(
             uncached_input_tokens=self._as_int(usage.get("input_tokens")),
-            output_tokens=self._as_int(usage.get("output_tokens")) + self._as_int(usage.get("reasoning_tokens")),
+            output_tokens=output,
             cache_creation_input_tokens=self._as_int(usage.get("cache_creation_input_tokens")),
             cache_read_input_tokens=self._as_int(usage.get("cache_read_input_tokens")),
         )
@@ -1089,6 +1127,7 @@ class GrokBuildAgent(Agent[GrokBuildAgentConfig]):
             iteration=self._iteration,
             user_input=user_input,
             model=self.config.model,
+            reasoning_in_output=_reasoning_in_output(self.config),
             thread_id=self._session_id,
         )
         state.bind(emit)
