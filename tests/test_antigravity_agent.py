@@ -13,7 +13,7 @@ from collections.abc import Callable
 from datetime import datetime, timedelta
 from itertools import pairwise
 from types import ModuleType, SimpleNamespace
-from typing import Any
+from typing import Any, get_args
 
 import pytest
 
@@ -27,6 +27,7 @@ from coder_eval.agents.antigravity_agent import (
 )
 from coder_eval.agents.registry import AgentRegistry
 from coder_eval.models import AgentKind, AntigravityAgentConfig, AssistantMessage, parse_agent_config
+from coder_eval.models.agent_config import ThinkingLevel
 from coder_eval.plugins import ensure_plugins_loaded
 from coder_eval.pricing import calculate_cost
 from tests._bracket_clock import AnchoredClock, assert_bracket_on_the_clock, assert_overhead_is_measured
@@ -59,7 +60,7 @@ def test_config_dispatch_and_thinking_default():
     assert cfg.model is None
 
 
-@pytest.mark.parametrize("level", ["minimal", "low", "medium", "high"])
+@pytest.mark.parametrize("level", ["minimal", "low", "medium", "high", "xhigh"])
 def test_config_accepts_valid_thinking_levels(level: str):
     cfg = parse_agent_config(type="antigravity", thinking_level=level)
     assert isinstance(cfg, AntigravityAgentConfig)
@@ -198,6 +199,12 @@ def test_tool_name_map_covers_core_builtins():
     assert _ANTIGRAVITY_TO_CLAUDE_TOOL_MAP["view_file"] == "Read"
 
 
+def test_both_subagent_builtins_report_as_task():
+    """A criterion that counts `Task` calls sees a single subagent and a workflow of them alike."""
+    assert _ANTIGRAVITY_TO_CLAUDE_TOOL_MAP["invoke_subagent"] == "Task"
+    assert _ANTIGRAVITY_TO_CLAUDE_TOOL_MAP["run_workflow"] == "Task"
+
+
 def test_every_web_builtin_reports_as_a_web_tool():
     """A run audited for web use finds both web builtins under their canonical names."""
     assert _ANTIGRAVITY_TO_CLAUDE_TOOL_MAP["search_web"] == "WebSearch"
@@ -207,6 +214,11 @@ def test_every_web_builtin_reports_as_a_web_tool():
 @pytest.mark.parametrize(
     "model",
     [
+        agent_module._DEFAULT_MODEL,
+        "gemini-4-carbon",
+        "gemini-4-argon",
+        "gemini-4-neon",
+        "gemini-4-hydrogen",
         "gemini-3.1-pro-preview",
         "gemini-3.1-pro-preview-customtools",
         "gemini-3-pro-preview",
@@ -507,7 +519,8 @@ class _FakeBuiltinTools(enum.StrEnum):
     EDIT_FILE = "edit_file"
     RUN_COMMAND = "run_command"
     ASK_QUESTION = "ask_question"
-    START_SUBAGENT = "start_subagent"
+    INVOKE_SUBAGENT = "invoke_subagent"
+    RUN_WORKFLOW = "run_workflow"
     GENERATE_IMAGE = "generate_image"
     SEARCH_WEB = "search_web"
     READ_URL_CONTENT = "read_url_content"
@@ -594,7 +607,7 @@ def test_has_orphaned_tool_call_detects_active_vs_other_statuses():
     # Only a run_command can be backgrounded: any other tool left ACTIVE never
     # resolves on its own, so it must not arm the poll loop.
     state._closed_tools = set()
-    for tool in ["edit_file", "view_file", "start_subagent"]:
+    for tool in ["edit_file", "view_file", "invoke_subagent"]:
         state._tool_raw_names = {"t1": tool}
         state._tool_last_status = {"t1": "ACTIVE"}
         assert state.has_orphaned_tool_call() is False, f"an ACTIVE {tool} must not trigger polling"
@@ -1560,7 +1573,7 @@ def test_tool_capabilities_none_without_tool_lists():
 
 def test_allowed_tools_map_to_enabled_builtins():
     """The default experiment allowlist enables exactly the matching default builtins, plus
-    `finish`, `schedule` and `start_subagent`.
+    `finish`, `schedule` and `invoke_subagent`.
 
     `Skill` has no builtin (skills load through skills_paths) and is skipped; `Glob` / `Grep`
     map to tools the harness ships off, so they stay off; web search and the rest stay off, as
@@ -1572,9 +1585,9 @@ def test_allowed_tools_map_to_enabled_builtins():
         "create_file",
         "edit_file",
         "finish",
+        "invoke_subagent",
         "run_command",
         "schedule",
-        "start_subagent",
         "view_file",
     ]
 
@@ -1582,13 +1595,22 @@ def test_allowed_tools_map_to_enabled_builtins():
 def test_allowlist_never_enables_tools_the_harness_ships_off():
     caps = _capabilities(allowed_tools=["Bash", "Glob", "Grep", "LS", "AskUserQuestion"])
 
-    assert {t.value for t in caps.enabled_tools} == {"run_command", "finish", "schedule", "start_subagent"}
+    assert {t.value for t in caps.enabled_tools} == {"run_command", "finish", "schedule", "invoke_subagent"}
 
 
 def test_disallowed_tools_map_to_disabled_builtins():
     caps = _capabilities(disallowed_tools=["Task", "WebSearch", "TodoWrite"])
 
-    assert [t.value for t in caps.disabled_tools] == ["search_web"]
+    assert [t.value for t in caps.disabled_tools] == ["run_workflow", "search_web"]
+
+
+def test_withheld_subagents_turn_off_the_workflow_builtin():
+    """`run_workflow` starts subagents too, so withholding `Task` turns it off on every path."""
+    allowed = _capabilities(allowed_tools=["Bash", "run_workflow"])
+    denied = _capabilities(disallowed_tools=["start_subagent"])
+
+    assert "run_workflow" not in {t.value for t in allowed.enabled_tools}
+    assert [t.value for t in denied.disabled_tools] == ["run_workflow"]
 
 
 def test_a_scoped_entry_restricts_because_builtins_cannot_be_scoped():
@@ -1603,7 +1625,13 @@ def test_disallowed_tools_are_removed_from_the_allowlist():
     """The SDK takes an allowlist OR a denylist, so with both the denied tools leave the allowlist."""
     caps = _capabilities(allowed_tools=["Bash", "Read", "WebSearch"], disallowed_tools=["WebSearch"])
 
-    assert {t.value for t in caps.enabled_tools} == {"run_command", "view_file", "finish", "schedule", "start_subagent"}
+    assert {t.value for t in caps.enabled_tools} == {
+        "run_command",
+        "view_file",
+        "finish",
+        "schedule",
+        "invoke_subagent",
+    }
 
 
 @pytest.mark.parametrize(
@@ -1611,15 +1639,16 @@ def test_disallowed_tools_are_removed_from_the_allowlist():
     [
         ({}, []),
         ({"allowed_tools": ["Bash", "Task"]}, []),
-        ({"allowed_tools": ["Bash", "Read"]}, ["invoke_subagent"]),
-        ({"disallowed_tools": ["Task"]}, ["invoke_subagent"]),
-        ({"allowed_tools": ["Bash", "Task"], "disallowed_tools": ["Task"]}, ["invoke_subagent"]),
+        ({"allowed_tools": ["Bash", "Read"]}, ["invoke_subagent", "run_workflow"]),
+        ({"disallowed_tools": ["Task"]}, ["invoke_subagent", "run_workflow"]),
+        ({"disallowed_tools": ["start_subagent"]}, ["invoke_subagent", "run_workflow"]),
+        ({"allowed_tools": ["Bash", "Task"], "disallowed_tools": ["Task"]}, ["invoke_subagent", "run_workflow"]),
     ],
 )
 async def test_subagent_calls_are_denied_unless_task_is_allowed(monkeypatch, tmp_path, cfg, denied):
-    """`start_subagent` stays on so the harness keeps its default system prompt, whose only
+    """`invoke_subagent` stays on so the harness keeps its default system prompt, whose only
     "you will be notified, do not poll" guidance sits in its subagents section. A subagent the
-    tool lists withhold is denied at the call that runs it instead."""
+    tool lists withhold is denied at both calls that can run one instead."""
     configs: list[Any] = []
 
     class _FakeSdkAgent:
@@ -1661,7 +1690,7 @@ async def test_start_passes_tool_capabilities_to_sdk_config(monkeypatch, tmp_pat
         "view_file",
         "finish",
         "schedule",
-        "start_subagent",
+        "invoke_subagent",
     }
 
 
@@ -1669,13 +1698,27 @@ def test_installed_sdk_accepts_the_tool_capabilities():
     """Pin the SDK-side half: the real CapabilitiesConfig takes what we build and
     every mapped name is a real builtin, so a renamed tool fails here, not live."""
     types = pytest.importorskip("google.antigravity").types
+    builtin = {t.value for t in types.BuiltinTools}
 
     mapped = set(agent_module._CLAUDE_TO_ANTIGRAVITY_TOOL_MAP.values()) | agent_module._ALWAYS_ENABLED_TOOLS
-    assert mapped <= {t.value for t in types.BuiltinTools}
+    assert mapped <= builtin
+    assert set(agent_module._ANTIGRAVITY_TO_CLAUDE_TOOL_MAP) <= builtin
     caps = _agent(allowed_tools=["Bash", "Read", "Write", "Edit", "Glob", "Grep", "Skill"])._tool_capabilities(types)
     assert isinstance(caps, types.CapabilitiesConfig)
-    assert types.BuiltinTools.START_SUBAGENT in caps.enabled_tools
+    assert types.BuiltinTools.INVOKE_SUBAGENT in caps.enabled_tools
     assert types.BuiltinTools.FIND_FILE not in caps.enabled_tools
+    denied = _agent(disallowed_tools=["Task"])._tool_capabilities(types)
+    assert denied.disabled_tools == [types.BuiltinTools.RUN_WORKFLOW]
+
+
+def test_the_stubbed_sdk_matches_the_installed_one():
+    """The fake builtins and the mirrored thinking levels track the real SDK, so a new
+    builtin or level fails here, not in a live run."""
+    types = pytest.importorskip("google.antigravity").types
+
+    assert {t.value for t in _FakeBuiltinTools} == {t.value for t in types.BuiltinTools}
+    assert {t.value for t in _FakeBuiltinTools.default()} == {t.value for t in types.BuiltinTools.default()}
+    assert set(get_args(ThinkingLevel.__value__)) == {level.value for level in types.ThinkingLevel}
 
 
 # --- max_turns cap -------------------------------------------------------------------

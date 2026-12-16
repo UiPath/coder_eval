@@ -123,7 +123,12 @@ jobs:
 
       # PHASE 3: Security scanning
       - name: Security - Dependency vulnerabilities (pip-audit)
-        run: .venv/bin/pip-audit --desc --skip-editable
+        # Ignored: orjson (uipath -> pysignalr), no fixed release yet. Keep in step with osv-scanner.toml.
+        run: >-
+          .venv/bin/pip-audit --desc --skip-editable
+          --ignore-vuln PYSEC-2026-4403
+          --ignore-vuln PYSEC-2026-4405
+          --ignore-vuln PYSEC-2026-4406
 
       - name: Security - OSV vulnerability scan (osv-scanner)
         # Complements pip-audit: pip-audit queries the PyPI advisory DB;

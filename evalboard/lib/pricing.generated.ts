@@ -5,7 +5,7 @@ import type { Pricing } from "./pricing";
 
 // Omitted (per_request_billing): the provider bills per request, so a static
 // rate here would replace the captured ACTUAL per-call cost with an estimate.
-// deepseek/deepseek-v4-pro, moonshotai/kimi-k3, z-ai/glm-5.2
+// deepseek/deepseek-v4-pro, moonshotai/kimi-k3, moonshotai/kimi-k3.1-pro, z-ai/glm-5.2, z-ai/glm-5.3, z-ai/glm-5.3-flash
 // Omitted (DELIBERATELY_UNMIRRORED in tests/lint/pricing_mirror.py): priced in
 // Python for the max_usd pre-flight, but no harness runs them on this board.
 // gpt-5.4-mini, gpt-5.4-nano, gpt-5.4-pro, gpt-5.5-pro
@@ -18,6 +18,7 @@ export const PRICING: Record<string, Pricing> = {
     "claude-3-sonnet-20240229": { inputPerMTok: 3.0, outputPerMTok: 15.0, cacheWritePerMTok: 3.75, cacheReadPerMTok: 0.3 },
     "claude-fable-5": { inputPerMTok: 10.0, outputPerMTok: 50.0, cacheWritePerMTok: 12.5, cacheReadPerMTok: 1.0 },
     "claude-fable-5-1": { inputPerMTok: 10.0, outputPerMTok: 50.0, cacheWritePerMTok: 12.5, cacheReadPerMTok: 0.25 },
+    "claude-fable-5-2": { inputPerMTok: 8.0, outputPerMTok: 40.0, cacheWritePerMTok: 10.0, cacheReadPerMTok: 0.2 },
     "claude-haiku-3-5": { inputPerMTok: 0.8, outputPerMTok: 4.0, cacheWritePerMTok: 1.0, cacheReadPerMTok: 0.08 },
     "claude-haiku-4-5": { inputPerMTok: 1.0, outputPerMTok: 5.0, cacheWritePerMTok: 1.25, cacheReadPerMTok: 0.1 },
     "claude-haiku-4-5-20251001": { inputPerMTok: 1.0, outputPerMTok: 5.0, cacheWritePerMTok: 1.25, cacheReadPerMTok: 0.1 },
@@ -54,6 +55,10 @@ export const PRICING: Record<string, Pricing> = {
     "gemini-3.6-flash": { inputPerMTok: 1.5, outputPerMTok: 7.5, cacheWritePerMTok: 1.5, cacheReadPerMTok: 0.15 },
     "gemini-3.7-flash": { inputPerMTok: 1.5, outputPerMTok: 7.5, cacheWritePerMTok: 1.5, cacheReadPerMTok: 0.15 },
     "gemini-3.8-flash": { inputPerMTok: 1.5, outputPerMTok: 7.5, cacheWritePerMTok: 1.5, cacheReadPerMTok: 0.15 },
+    "gemini-4-argon": { inputPerMTok: 4.0, outputPerMTok: 20.0, cacheWritePerMTok: 4.0, cacheReadPerMTok: 0.2 },
+    "gemini-4-carbon": { inputPerMTok: 4.0, outputPerMTok: 20.0, cacheWritePerMTok: 4.0, cacheReadPerMTok: 0.2 },
+    "gemini-4-hydrogen": { inputPerMTok: 1.5, outputPerMTok: 7.5, cacheWritePerMTok: 1.5, cacheReadPerMTok: 0.075 },
+    "gemini-4-neon": { inputPerMTok: 3.0, outputPerMTok: 15.0, cacheWritePerMTok: 3.0, cacheReadPerMTok: 0.15 },
     "glm-5-3-flash": { inputPerMTok: 0.15, outputPerMTok: 0.5, cacheWritePerMTok: 0.0, cacheReadPerMTok: 0.03 },
     "gpt-5": { inputPerMTok: 1.25, outputPerMTok: 10.0, cacheWritePerMTok: 1.25, cacheReadPerMTok: 0.125 },
     "gpt-5-4": { inputPerMTok: 2.5, outputPerMTok: 15.0, cacheWritePerMTok: 15.0, cacheReadPerMTok: 0.25 },
@@ -70,7 +75,7 @@ export const PRICING: Record<string, Pricing> = {
     "gpt-5.4": { inputPerMTok: 2.5, outputPerMTok: 15.0, cacheWritePerMTok: 2.5, cacheReadPerMTok: 0.25 },
     "gpt-5.5": { inputPerMTok: 5.0, outputPerMTok: 30.0, cacheWritePerMTok: 5.0, cacheReadPerMTok: 0.5 },
     "gpt-5.6-luna": { inputPerMTok: 0.2, outputPerMTok: 1.2, cacheWritePerMTok: 0.25, cacheReadPerMTok: 0.02 },
-    "gpt-5.6-sol": { inputPerMTok: 4.0, outputPerMTok: 20.0, cacheWritePerMTok: 5.0, cacheReadPerMTok: 0.4 },
+    "gpt-5.6-sol": { inputPerMTok: 5.0, outputPerMTok: 30.0, cacheWritePerMTok: 6.25, cacheReadPerMTok: 0.5 },
     "gpt-5.6-terra": { inputPerMTok: 2.0, outputPerMTok: 12.0, cacheWritePerMTok: 2.5, cacheReadPerMTok: 0.2 },
     "gpt-6-1-sol": { inputPerMTok: 2.0, outputPerMTok: 10.0, cacheWritePerMTok: 2.5, cacheReadPerMTok: 0.1 },
     "gpt-6-1-terra": { inputPerMTok: 1.0, outputPerMTok: 5.0, cacheWritePerMTok: 1.25, cacheReadPerMTok: 0.05 },
@@ -79,11 +84,17 @@ export const PRICING: Record<string, Pricing> = {
     "gpt-6-sol": { inputPerMTok: 2.0, outputPerMTok: 10.0, cacheWritePerMTok: 2.5, cacheReadPerMTok: 0.2 },
     "gpt-6.1-sol": { inputPerMTok: 2.0, outputPerMTok: 10.0, cacheWritePerMTok: 2.5, cacheReadPerMTok: 0.1 },
     "gpt-6.1-terra": { inputPerMTok: 1.0, outputPerMTok: 5.0, cacheWritePerMTok: 1.25, cacheReadPerMTok: 0.05 },
+    "gpt-6.2-astra": { inputPerMTok: 8.0, outputPerMTok: 40.0, cacheWritePerMTok: 10.0, cacheReadPerMTok: 0.4 },
+    "gpt-6.2-sol": { inputPerMTok: 2.0, outputPerMTok: 10.0, cacheWritePerMTok: 2.5, cacheReadPerMTok: 0.1 },
     "jev-1.13.0": { inputPerMTok: 0.042, outputPerMTok: 0.0, cacheWritePerMTok: 0.042, cacheReadPerMTok: 0.0 },
     "jev-latest": { inputPerMTok: 0.042, outputPerMTok: 0.0, cacheWritePerMTok: 0.042, cacheReadPerMTok: 0.0 },
     "kimi-k2-7-code": { inputPerMTok: 0.95, outputPerMTok: 4.0, cacheWritePerMTok: 0.0, cacheReadPerMTok: 0.19 },
     "moonshotai.kimi-k2.5": { inputPerMTok: 0.72, outputPerMTok: 3.6, cacheWritePerMTok: 0.72, cacheReadPerMTok: 0.0 },
+    "moonshotai.kimi-k3": { inputPerMTok: 3.0, outputPerMTok: 15.0, cacheWritePerMTok: 3.75, cacheReadPerMTok: 0.3 },
+    "moonshotai.kimi-k3.1": { inputPerMTok: 4.0, outputPerMTok: 20.0, cacheWritePerMTok: 5.0, cacheReadPerMTok: 0.2 },
     "virtuoso-1-5": { inputPerMTok: 0.95, outputPerMTok: 4.0, cacheWritePerMTok: 0.0, cacheReadPerMTok: 0.16 },
     "virtuoso-2-0": { inputPerMTok: 0.95, outputPerMTok: 4.0, cacheWritePerMTok: 0.0, cacheReadPerMTok: 0.19 },
+    "xai.grok-4.7": { inputPerMTok: 2.0, outputPerMTok: 6.0, cacheWritePerMTok: 2.0, cacheReadPerMTok: 0.5 },
     "zai.glm-5": { inputPerMTok: 1.2, outputPerMTok: 3.84, cacheWritePerMTok: 1.2, cacheReadPerMTok: 0.0 },
+    "zai.glm-5.3": { inputPerMTok: 1.68, outputPerMTok: 5.28, cacheWritePerMTok: 2.1, cacheReadPerMTok: 0.312 },
 };

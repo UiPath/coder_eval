@@ -502,7 +502,7 @@ class CodexAgentConfig(BaseAgentConfig):
 
 # Mirrors google.antigravity.types.ThinkingLevel as a plain Literal so this module
 # imports without the optional SDK -- base installs must load every config class.
-type ThinkingLevel = Literal["minimal", "low", "medium", "high"]
+type ThinkingLevel = Literal["minimal", "low", "medium", "high", "xhigh"]
 _ANTIGRAVITY_THINKING_LEVELS: frozenset[str] = frozenset(get_args(ThinkingLevel.__value__))
 
 
@@ -511,8 +511,7 @@ class AntigravityAgentConfig(BaseAgentConfig):
 
     Runs via the ``google-antigravity`` SDK's local harness, authenticated with
     ``GEMINI_API_KEY``. ``model`` defaults (when unset on the task / ``--model`` /
-    ``ANTIGRAVITY_MODEL``) to the recommended Gemini 3.1 Pro coding model
-    (``gemini-3.1-pro-preview``).
+    ``ANTIGRAVITY_MODEL``) to the SDK's own default, ``gemini-4-hydrogen``.
     """
 
     type: Literal[AgentKind.ANTIGRAVITY]  # type: ignore[assignment]
@@ -520,8 +519,8 @@ class AntigravityAgentConfig(BaseAgentConfig):
     thinking_level: ThinkingLevel = Field(
         default="medium",
         description=(
-            "Gemini reasoning effort (minimal/low/medium/high). 'medium' is Google's recommended "
-            "daily-driver default — the API otherwise defaults to the more expensive 'high'."
+            f"Gemini reasoning effort, one of {list(get_args(ThinkingLevel.__value__))}. 'medium' is Google's "
+            "recommended daily-driver default — the API otherwise defaults to the more expensive 'high'."
         ),
     )
 

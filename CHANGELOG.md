@@ -2,6 +2,41 @@
 
 <!-- version list -->
 
+## v0.12.20 (2026-12-11)
+
+### Bug Fixes
+
+- **antigravity**: Gate run_workflow with Task and keep start_subagent as an alias
+  ([#276](https://github.com/UiPath/coder_eval/pull/276),
+  [`022f28c`](https://github.com/UiPath/coder_eval/commit/022f28c3dbe1601995b4fe8a8b34c98e499b1991))
+
+- **deps**: Bump filelock to 4.3.3 to clear new pip-audit advisories
+  ([#276](https://github.com/UiPath/coder_eval/pull/276),
+  [`022f28c`](https://github.com/UiPath/coder_eval/commit/022f28c3dbe1601995b4fe8a8b34c98e499b1991))
+
+### Code Style
+
+- **antigravity**: Ruff format the renamed subagent test
+  ([#276](https://github.com/UiPath/coder_eval/pull/276),
+  [`022f28c`](https://github.com/UiPath/coder_eval/commit/022f28c3dbe1601995b4fe8a8b34c98e499b1991))
+
+### Continuous Integration
+
+- Ignore the three unfixed orjson advisories in pip-audit and osv-scanner
+  ([#276](https://github.com/UiPath/coder_eval/pull/276),
+  [`022f28c`](https://github.com/UiPath/coder_eval/commit/022f28c3dbe1601995b4fe8a8b34c98e499b1991))
+
+### Features
+
+- **antigravity**: Bump google-antigravity to 0.1.24 and refresh the rate card
+  ([#276](https://github.com/UiPath/coder_eval/pull/276),
+  [`022f28c`](https://github.com/UiPath/coder_eval/commit/022f28c3dbe1601995b4fe8a8b34c98e499b1991))
+
+- **antigravity**: Bump google-antigravity to 0.1.24, default to gemini-4-hydrogen, refresh the rate
+  card ([#276](https://github.com/UiPath/coder_eval/pull/276),
+  [`022f28c`](https://github.com/UiPath/coder_eval/commit/022f28c3dbe1601995b4fe8a8b34c98e499b1991))
+
+
 ## v0.12.19 (2026-12-04)
 
 ### Bug Fixes

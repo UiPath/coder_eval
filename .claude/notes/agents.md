@@ -572,7 +572,7 @@ on their own.
 
 It is also an allowlist on the TOOL: only a `run_command` can be backgrounded. Any other
 tool left ACTIVE never resolved in practice: an `edit_file` on the read-only skill mount,
-a `view_file` paged at a large `content_offset`, a `start_subagent`. In a 370-task
+a `view_file` paged at a large `content_offset`, an `invoke_subagent`. In a 370-task
 SkillSpec run, 12 of 21 turns that polled to the deadline were waiting on one of those,
 after the model had already finished. `finalize` force-closes them as unresolved.
 
@@ -582,7 +582,7 @@ after the model had already finished. `finalize` force-closes them as unresolved
 (`CapabilitiesConfig.enabled_tools` / `disabled_tools`) through
 `_CLAUDE_TO_ANTIGRAVITY_TOOL_MAP`, so an experiment's allowlist confines Antigravity the
 way it confines Claude Code. Without it Antigravity ran with every builtin, including
-`start_subagent` and `search_web`, under a list that gave Claude Code neither. `Skill` and
+`invoke_subagent` and `search_web`, under a list that gave Claude Code neither. `Skill` and
 `TodoWrite` have no builtin (skills load through `skills_paths`) and are skipped. `finish`
 and `schedule` stay on under any allowlist: `finish` returns structured output, and
 `schedule` is the timer the model sleeps on while a backgrounded `run_command` finishes.
@@ -597,8 +597,8 @@ harness ships off, so an allowlist naming them leaves them off. Turned on, Gemin
 in place of shell scripts (1,429 calls in 333 of 348 SkillsBench rows, none before), often
 one search per turn.
 
-`start_subagent` also stays on under any allowlist, because the harness builds its system
-prompt from the toolset: with `start_subagent` off it drops the whole subagents section
+`invoke_subagent` also stays on under any allowlist, because the harness builds its system
+prompt from the toolset: with the subagent tool off it drops the whole subagents section
 (4,801 → 2,783 characters), and with it the prompt's only "you do NOT need to poll ... you
 will be notified" guidance. With it on, the system prompt is byte-identical to 0.12.9's.
 The section alone does not stop Gemini polling a long job with status checks: in a 48-row
@@ -610,6 +610,14 @@ built-in `research` subagent and one the model defines with `define_subagent`; b
 `search_web` regardless of the parent's toolset, and a parent policy on `search_web` does
 not reach a model-defined one. The SDK takes an allowlist OR a denylist, so with both set
 the denied tools are removed from the allowlist, except the always-enabled ones.
+
+SDK 0.1.24 renamed `start_subagent` to `invoke_subagent` (the old name is a deprecated
+alias) and added `run_workflow`, which runs a script of subagents and is in the default
+toolset. The SDK treats subagents as off only when both tools are off. So withheld
+subagents also turn `run_workflow` off and deny it by policy: a denylist of only `Task`
+otherwise left it on, and a model could start subagents through it. `run_workflow` also
+records as `Task`, so a criterion that counts subagents sees both calls. A tool list that
+names `start_subagent` is read as `invoke_subagent`, not dropped.
 
 ## Antigravity non-interactive commands
 
