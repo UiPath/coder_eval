@@ -657,7 +657,7 @@ def _env_passthrough_names(task: TaskDefinition) -> list[str]:
     from that one. Minus :data:`_HARBOR_ENV_PASSTHROUGH_EXCLUDE`, entries whose coder-eval-driver
     behavior does not carry over to a Harbor-built container.
     """
-    return sorted(forwarded_env_names(task) - _HARBOR_ENV_PASSTHROUGH_EXCLUDE)
+    return sorted(forwarded_env_names(task, os.environ) - _HARBOR_ENV_PASSTHROUGH_EXCLUDE)
 
 
 def _env_template_dict(names: list[str]) -> dict[str, str]:

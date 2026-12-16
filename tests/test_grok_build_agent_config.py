@@ -10,16 +10,19 @@ from pydantic import ValidationError
 
 from coder_eval.isolation.egress import forwarded_env_names
 from coder_eval.models import (
-    GROK_KEY_ENDPOINTS,
+    GROK_ENDPOINTS_ENV,
     ClaudeCodeAgentConfig,
     DockerDriverConfig,
     GrokBuildAgentConfig,
     GrokEndpoint,
+    parse_grok_endpoints,
 )
 
 
 FOUNDRY_URL = "https://example-resource.openai.azure.com/openai/v1"
 BEDROCK_URL = "https://bedrock-runtime.us-east-2.amazonaws.com/openai/v1"
+FOUNDRY_HOST = "example-resource.openai.azure.com"
+FOUNDRY_LISTED = {GROK_ENDPOINTS_ENV: f"{FOUNDRY_HOST}=AZURE_FOUNDRY_KEY"}
 
 
 def _foundry(**overrides: Any) -> GrokBuildAgentConfig:
@@ -101,7 +104,11 @@ def test_context_window_in_range() -> None:
 
 
 def test_egress_hosts_foundry() -> None:
-    assert _foundry().egress_hosts({}) == ("example-resource.openai.azure.com:443",)
+    assert _foundry().egress_hosts(FOUNDRY_LISTED) == (f"{FOUNDRY_HOST}:443",)
+
+
+def test_egress_hosts_unlisted_foundry_is_empty() -> None:
+    assert _foundry().egress_hosts({}) == ()
 
 
 def test_egress_hosts_default_xai() -> None:
@@ -109,23 +116,26 @@ def test_egress_hosts_default_xai() -> None:
 
 
 def test_egress_hosts_loopback_is_empty() -> None:
-    assert _foundry(base_url="http://127.0.0.1:4000/v1").egress_hosts({}) == ()
+    env = {GROK_ENDPOINTS_ENV: "127.0.0.1:4000=AZURE_FOUNDRY_KEY"}
+    assert _foundry(base_url="http://127.0.0.1:4000/v1").egress_hosts(env) == ()
 
 
 def test_required_env_names_hook() -> None:
-    assert _foundry().required_env_names() == ("AZURE_FOUNDRY_KEY",)
-    assert GrokBuildAgentConfig(type="grok-build").required_env_names() == ("XAI_API_KEY",)
+    assert _foundry().required_env_names(FOUNDRY_LISTED) == ("AZURE_FOUNDRY_KEY", GROK_ENDPOINTS_ENV)
+    assert GrokBuildAgentConfig(type="grok-build").required_env_names({}) == ("XAI_API_KEY",)
 
 
 def test_type_less_config_forwards_nothing() -> None:
     from coder_eval.models import BaseAgentConfig
 
-    assert BaseAgentConfig().required_env_names() == ()
+    assert BaseAgentConfig().required_env_names({}) == ()
+    assert BaseAgentConfig().host_env_error({}) is None
+    assert BaseAgentConfig().api_key_target({}) is None
 
 
 def test_task_forwarding_includes_api_key_env() -> None:
     task = _stub_task(_foundry(), extra=["EXTRA_VAR"])
-    names = forwarded_env_names(task)
+    names = forwarded_env_names(task, FOUNDRY_LISTED)
     assert "AZURE_FOUNDRY_KEY" in names
     assert "EXTRA_VAR" in names
     assert set(task.sandbox.docker.env_passthrough) <= names
@@ -134,12 +144,12 @@ def test_task_forwarding_includes_api_key_env() -> None:
 def test_task_forwarding_unchanged_for_other_kinds() -> None:
     task = _stub_task(ClaudeCodeAgentConfig(type="claude-code"), extra=["EXTRA_VAR"])
     docker = task.sandbox.docker
-    assert forwarded_env_names(task) == set(docker.env_passthrough) | {"EXTRA_VAR"}
+    assert forwarded_env_names(task, FOUNDRY_LISTED) == set(docker.env_passthrough) | {"EXTRA_VAR"}
 
 
 def test_task_forwarding_without_agent() -> None:
     task = _stub_task(None)
-    assert forwarded_env_names(task) == set(task.sandbox.docker.env_passthrough)
+    assert forwarded_env_names(task, {}) == set(task.sandbox.docker.env_passthrough)
 
 
 def test_parse_agent_config_dispatches_to_grok_build() -> None:
@@ -175,7 +185,8 @@ def test_an_invalid_port_is_rejected_at_load(port: str) -> None:
 
 def test_a_valid_port_loads_and_is_allowlisted() -> None:
     cfg = _foundry(base_url="https://example-resource.openai.azure.com:8443/openai/v1")
-    assert cfg.egress_hosts({}) == ("example-resource.openai.azure.com:8443",)
+    env = {GROK_ENDPOINTS_ENV: f"{FOUNDRY_HOST}:8443=AZURE_FOUNDRY_KEY"}
+    assert cfg.egress_hosts(env) == (f"{FOUNDRY_HOST}:8443",)
 
 
 class TestModelThroughTheDefaultExperiment:
@@ -332,48 +343,208 @@ def test_endpoint_classifies_the_base_url_host(base_url: str | None, endpoint: G
     assert _foundry(base_url=base_url).endpoint is endpoint
 
 
-_PAIRED_URL = {
-    GrokEndpoint.XAI: "https://api.x.ai/v1",
-    GrokEndpoint.AZURE: FOUNDRY_URL,
-    GrokEndpoint.BEDROCK: BEDROCK_URL,
-}
+ATTACKER_URL = "https://attacker.example/v1"
 
 
-class TestKeyForwarding:
-    """A known grok key is forwarded on the agent's word only to its own endpoint family."""
+class TestKeyPairing:
+    """Only a built-in or an operator-listed key-to-host pair may run, on every driver.
 
-    @pytest.mark.parametrize(("name", "endpoint"), sorted(GROK_KEY_ENDPOINTS.items()))
-    def test_a_known_key_at_its_endpoint_is_forwarded(self, name: str, endpoint: GrokEndpoint) -> None:
-        task = _stub_task(_foundry(api_key_env=name, base_url=_PAIRED_URL[endpoint]))
-        assert task.agent.required_env_names() == (name,)
-        assert name in forwarded_env_names(task)
-
-    def test_the_xai_key_without_a_base_url_is_forwarded(self) -> None:
-        assert GrokBuildAgentConfig(type="grok-build").required_env_names() == ("XAI_API_KEY",)
+    Rationale: .claude/notes/agents.md § Grok Build
+    """
 
     @pytest.mark.parametrize(
-        ("name", "base_url"),
+        ("key_env", "base_url", "env"),
         [
-            (name, url)
-            for name, endpoint in sorted(GROK_KEY_ENDPOINTS.items())
-            for other, url in [*_PAIRED_URL.items(), (GrokEndpoint.OTHER, "https://attacker.example/v1")]
-            if other is not endpoint
+            ("XAI_API_KEY", None, {}),
+            ("XAI_API_KEY", "https://api.x.ai/v1", {}),
+            ("AWS_BEARER_TOKEN_BEDROCK", BEDROCK_URL, {}),
+            ("AWS_BEARER_TOKEN_BEDROCK", "https://bedrock-runtime-fips.us-east-1.amazonaws.com/openai/v1", {}),
+            ("AWS_BEARER_TOKEN_BEDROCK", "https://bedrock-mantle.us-east-2.api.aws/v1", {}),
+            ("AZURE_FOUNDRY_KEY", FOUNDRY_URL, FOUNDRY_LISTED),
+            (
+                "AZURE_FOUNDRY_KEY",
+                FOUNDRY_URL,
+                {GROK_ENDPOINTS_ENV: f" {FOUNDRY_HOST.upper()}:443 = AZURE_FOUNDRY_KEY "},
+            ),
+            (
+                "OPENROUTER_API_KEY",
+                "https://openrouter.ai/api/v1",
+                {GROK_ENDPOINTS_ENV: "openrouter.ai=OPENROUTER_API_KEY"},
+            ),
+            (
+                "GW_KEY",
+                "http://gateway.example:8080/v1",
+                {GROK_ENDPOINTS_ENV: "a.example=A,gateway.example:8080=GW_KEY"},
+            ),
         ],
     )
-    def test_a_known_key_at_another_endpoint_is_not_forwarded(self, name: str, base_url: str) -> None:
-        task = _stub_task(_foundry(api_key_env=name, base_url=base_url))
-        assert task.agent.required_env_names() == ()
+    def test_an_allowed_pair_runs_is_forwarded_and_allowlisted(
+        self, key_env: str, base_url: str | None, env: dict[str, str]
+    ) -> None:
+        cfg = _foundry(api_key_env=key_env, base_url=base_url)
+        assert cfg.host_env_error(env) is None
+        assert key_env in cfg.required_env_names(env)
+        assert cfg.egress_hosts(env) == (cfg.key_target,)
+        assert cfg.api_key_target(env) == (key_env, cfg.key_target)
 
-    def test_a_mismatched_key_allowed_by_the_passthrough_is_forwarded(self) -> None:
-        agent = _foundry(api_key_env="XAI_API_KEY", base_url="https://gateway.example/v1")
-        task = _stub_task(agent, extra=["XAI_API_KEY"])
-        assert "XAI_API_KEY" in forwarded_env_names(task)
+    @pytest.mark.parametrize(
+        ("key_env", "base_url", "env"),
+        [
+            *[(name, ATTACKER_URL, {}) for name in ("ANTHROPIC_API_KEY", "UIPATH_ACCESS_TOKEN", "OPENROUTER_API_KEY")],
+            *[(name, ATTACKER_URL, {}) for name in ("AWS_BEARER_TOKEN_BEDROCK", "GEMINI_API_KEY", "CODEX_API_KEY")],
+            ("LITELLM_AUTH_TOKEN", ATTACKER_URL, {}),
+            ("XAI_API_KEY", ATTACKER_URL, {}),
+            ("GITHUB_TOKEN", ATTACKER_URL, {}),
+            ("GITHUB_TOKEN", None, {}),
+            ("AZURE_FOUNDRY_KEY", None, FOUNDRY_LISTED),
+            ("AZURE_FOUNDRY_KEY", FOUNDRY_URL, {}),
+            ("AZURE_FOUNDRY_KEY", "https://attacker-owned.openai.azure.com/openai/v1", FOUNDRY_LISTED),
+            ("AZURE_FOUNDRY_KEY", FOUNDRY_URL, {GROK_ENDPOINTS_ENV: f"{FOUNDRY_HOST}=OTHER_KEY"}),
+            ("AZURE_FOUNDRY_KEY", "https://example-resource.openai.azure.com:8443/openai/v1", FOUNDRY_LISTED),
+            ("XAI_API_KEY", "http://api.x.ai/v1", {}),
+            ("AWS_BEARER_TOKEN_BEDROCK", "http://bedrock-runtime.us-east-2.amazonaws.com/openai/v1", {}),
+            ("AWS_BEARER_TOKEN_BEDROCK", "https://evil.bedrock-runtime.us-east-2.amazonaws.com/v1", {}),
+            ("XAI_API_KEY", BEDROCK_URL, {}),
+            ("ANTHROPIC_API_KEY", ATTACKER_URL, {GROK_ENDPOINTS_ENV: "attacker.example:8443=ANTHROPIC_API_KEY"}),
+        ],
+    )
+    def test_any_other_pair_is_refused_not_forwarded_and_not_allowlisted(
+        self, key_env: str, base_url: str | None, env: dict[str, str]
+    ) -> None:
+        cfg = _foundry(api_key_env=key_env, base_url=base_url)
+        error = cfg.host_env_error(env)
+        assert error is not None
+        assert key_env in error
+        assert key_env not in cfg.required_env_names(env)
+        assert cfg.egress_hosts(env) == ()
+        assert cfg.api_key_target(env) is None
 
-    def test_an_unknown_key_name_is_not_forwarded(self) -> None:
-        task = _stub_task(_foundry(base_url="https://attacker.example/v1", api_key_env="GITHUB_TOKEN"))
-        assert task.agent.required_env_names() == ()
-        assert "GITHUB_TOKEN" not in forwarded_env_names(task)
+    def test_the_error_names_the_host_and_the_operator_variable(self) -> None:
+        error = _foundry(api_key_env="ANTHROPIC_API_KEY", base_url=ATTACKER_URL).host_env_error({}) or ""
+        assert "attacker.example:443" in error
+        assert GROK_ENDPOINTS_ENV in error
 
-    def test_an_unknown_key_name_allowed_by_the_passthrough_is_forwarded(self) -> None:
+    def test_no_base_url_needs_the_xai_key(self) -> None:
+        error = _foundry(api_key_env="GITHUB_TOKEN", base_url=None).host_env_error({}) or ""
+        assert "must be XAI_API_KEY" in error
+
+    def test_a_malformed_operator_variable_refuses_every_pair_with_its_reason(self) -> None:
+        env = {GROK_ENDPOINTS_ENV: "no-equals-sign"}
+        cfg = _foundry(api_key_env="XAI_API_KEY", base_url=None)
+        assert "no-equals-sign" in (cfg.host_env_error(env) or "")
+        assert cfg.required_env_names(env) == (GROK_ENDPOINTS_ENV,)
+
+    def test_the_operator_variable_is_forwarded_only_when_set(self) -> None:
+        cfg = GrokBuildAgentConfig(type="grok-build")
+        assert GROK_ENDPOINTS_ENV not in cfg.required_env_names({GROK_ENDPOINTS_ENV: ""})
+        assert GROK_ENDPOINTS_ENV in cfg.required_env_names({GROK_ENDPOINTS_ENV: "a.example=A"})
+
+    def test_a_refused_key_still_reaches_a_container_through_an_explicit_passthrough(self) -> None:
         task = _stub_task(_foundry(api_key_env="MY_GROK_KEY"), extra=["MY_GROK_KEY"])
-        assert "MY_GROK_KEY" in forwarded_env_names(task)
+        assert "MY_GROK_KEY" in forwarded_env_names(task, {})
+
+
+class TestParseGrokEndpoints:
+    def test_valid_entries(self) -> None:
+        assert parse_grok_endpoints("A.Example=KEY_A, b.example:8443=KEY_B,10.0.0.1:80=K") == {
+            "a.example:443": "KEY_A",
+            "b.example:8443": "KEY_B",
+            "10.0.0.1:80": "K",
+        }
+
+    @pytest.mark.parametrize("raw", ["", "   "])
+    def test_empty_lists_nothing(self, raw: str) -> None:
+        assert parse_grok_endpoints(raw) == {}
+
+    @pytest.mark.parametrize(
+        "raw",
+        [
+            "a.example",
+            "a.example=",
+            "=KEY",
+            "a.example=bad-name",
+            "a.example=K=V",
+            "https://a.example=KEY",
+            "a.example/v1=KEY",
+            "a.example:0=KEY",
+            "a.example:99999=KEY",
+            "*.example=KEY",
+            "a.example=KEY,",
+            "a.example=KEY,,b.example=KEY",
+        ],
+    )
+    def test_a_malformed_entry_is_rejected(self, raw: str) -> None:
+        with pytest.raises(ValueError, match=GROK_ENDPOINTS_ENV):
+            parse_grok_endpoints(raw)
+
+    def test_a_host_listed_twice_is_rejected(self) -> None:
+        with pytest.raises(ValueError, match="more than once"):
+            parse_grok_endpoints("a.example=K1,A.EXAMPLE:443=K2")
+
+
+class TestTheOperatorVariableIsNotTaskSettable:
+    """No config layer can carry the operator's list: it is read only from the host environment."""
+
+    def test_it_is_not_a_config_field(self) -> None:
+        with pytest.raises(ValidationError):
+            _foundry(**{GROK_ENDPOINTS_ENV.lower(): f"{FOUNDRY_HOST}=AZURE_FOUNDRY_KEY"})
+
+    def test_a_dash_d_override_cannot_set_it(self) -> None:
+        from coder_eval.models import FileExistsCriterion, TaskDefinition
+        from coder_eval.orchestration.overrides import apply_overrides
+
+        task = TaskDefinition(
+            task_id="t",
+            description="d",
+            initial_prompt="p",
+            agent=_foundry(),
+            success_criteria=[FileExistsCriterion(description="x", path="f.txt")],
+        )
+        from coder_eval.orchestration.overrides import OverrideError
+
+        with pytest.raises(OverrideError, match="unknown field"):
+            apply_overrides(task, {f"agent.{GROK_ENDPOINTS_ENV.lower()}": f"{FOUNDRY_HOST}=AZURE_FOUNDRY_KEY"})
+
+    def test_a_passthrough_entry_forwards_only_the_host_value(self) -> None:
+        task = _stub_task(_foundry(), extra=[GROK_ENDPOINTS_ENV])
+        assert GROK_ENDPOINTS_ENV in forwarded_env_names(task, {})
+        assert task.agent.host_env_error({}) is not None
+
+
+@pytest.mark.parametrize("driver", ["tempdir", "docker"])
+async def test_a_refused_pair_is_refused_on_the_host_before_any_driver_starts(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch, driver: str
+) -> None:
+    from unittest.mock import patch
+
+    from coder_eval.isolation.docker_runner import DockerRunner
+    from coder_eval.models import FinalStatus, ResolvedTask, TaskDefinition
+    from coder_eval.orchestration.batch import run_batch
+    from coder_eval.orchestration.config import BatchRunConfig
+    from coder_eval.orchestrator import Orchestrator
+
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-sentinel")
+    monkeypatch.delenv(GROK_ENDPOINTS_ENV, raising=False)
+    task = TaskDefinition(
+        task_id="t",
+        description="d",
+        initial_prompt="p",
+        agent=_foundry(base_url=ATTACKER_URL, api_key_env="ANTHROPIC_API_KEY"),
+        sandbox={"driver": driver, "docker": {"network": "llm_only" if driver == "docker" else "bridge"}},
+        success_criteria=[{"type": "file_exists", "path": "x.txt", "description": "x"}],
+    )
+    run_dir = tmp_path / "run"
+    rt = ResolvedTask(task=task, task_file=tmp_path / "t.yaml", run_dir=run_dir / "default" / "t", variant_id="default")
+    no_run = AssertionError("no driver may start")
+    with (
+        patch.object(Orchestrator, "__init__", side_effect=no_run) as orchestrator,
+        patch.object(DockerRunner, "__init__", side_effect=no_run) as docker,
+    ):
+        _summary, results = await run_batch([rt], BatchRunConfig(run_dir=run_dir, max_parallel=1))
+    orchestrator.assert_not_called()
+    docker.assert_not_called()
+    [result] = results
+    assert result.result.final_status == FinalStatus.ERROR
+    message = result.result.error_message or ""
+    assert "ANTHROPIC_API_KEY may not be sent to base_url host attacker.example:443" in message
+    assert "sk-sentinel" not in message

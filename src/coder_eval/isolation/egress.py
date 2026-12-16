@@ -63,20 +63,20 @@ def rewrite_loopback_for_container(url: str) -> str | None:
     return urlunsplit((parts.scheme, netloc, parts.path, parts.query, parts.fragment))
 
 
-def forwarded_env_names(task: TaskDefinition) -> set[str]:
-    """Names of the host variables the container receives.
+def forwarded_env_names(task: TaskDefinition, env: Mapping[str, str]) -> set[str]:
+    """Names of the host variables the container receives, given the host environment ``env``.
 
     ``env_passthrough`` plus ``env_passthrough_extra`` plus the agent config's own
-    ``required_env_names()`` (e.g. Grok Build's ``api_key_env`` when it is a known key at its own endpoint).
+    ``required_env_names(env)`` (e.g. Grok Build's ``api_key_env`` when its key-to-host pair is allowed).
     """
     docker = task.sandbox.docker
-    agent_names = task.agent.required_env_names() if task.agent is not None else ()
+    agent_names = task.agent.required_env_names(env) if task.agent is not None else ()
     return set(docker.env_passthrough) | set(docker.env_passthrough_extra) | set(agent_names)
 
 
 def forwarded_env(task: TaskDefinition, env: Mapping[str, str]) -> dict[str, str]:
     """The forwarded variables that are set (non-empty) in ``env``, with their values."""
-    return {name: env[name] for name in forwarded_env_names(task) if env.get(name)}
+    return {name: env[name] for name in forwarded_env_names(task, env) if env.get(name)}
 
 
 def agent_egress_hosts(task: TaskDefinition, env: Mapping[str, str]) -> tuple[list[str], str | None]:

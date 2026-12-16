@@ -19,7 +19,7 @@ from unittest.mock import patch
 
 from coder_eval.agents.grok_build_agent import GrokBuildAgent
 from coder_eval.errors import AgentCrashError
-from coder_eval.models import GrokBuildAgentConfig
+from coder_eval.models import GROK_ENDPOINTS_ENV, GrokBuildAgentConfig
 
 
 _FIXTURES = Path(__file__).resolve().parents[2] / "fixtures"
@@ -30,6 +30,10 @@ SUBAGENT_STREAM = (_FIXTURES / "grok_build_subagent_stream.jsonl").read_text(enc
 AVAILABLE_COMMANDS = HAPPY_STREAM[0]
 
 KEY_ENV = "GROK_BUILD_TEST_KEY"
+FIXTURE_HOST = "example-resource.openai.azure.com"
+OPERATOR_ENV = {
+    GROK_ENDPOINTS_ENV: f"{FIXTURE_HOST}={KEY_ENV},bedrock-runtime.us-east-2.amazonaws.com={KEY_ENV}",
+}
 VERSION_LINE = b"grok 1.0.112 (87734434fd21)\n"
 
 
@@ -163,7 +167,7 @@ def make_agent(**overrides: Any) -> GrokBuildAgent:
     fields: dict[str, Any] = {
         "type": "grok-build",
         "model": "grok-4.7",
-        "base_url": "https://example-resource.openai.azure.com/openai/v1",
+        "base_url": f"https://{FIXTURE_HOST}/openai/v1",
         "api_key_env": KEY_ENV,
         "sdk_options": {"effort": "low"},
     }
@@ -196,7 +200,7 @@ async def run_grok_build_scenario(scenario: GrokBuildScenario, working_dir: str)
         patch("shutil.which", lambda _name: "/usr/local/bin/grok"),
         patch.object(os, "killpg", lambda _pgid, _sig: None, create=True),
         patch("coder_eval.agents.grok_build_agent.kill_descendants", lambda _pid: None),
-        patch.dict(os.environ, {KEY_ENV: "sentinel-not-a-key"}),
+        patch.dict(os.environ, {KEY_ENV: "sentinel-not-a-key", **OPERATOR_ENV}),
     ):
         await agent.start(working_dir)
         try:

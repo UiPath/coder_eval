@@ -58,4 +58,4 @@ class TestEnvPassthroughExtra:
         from coder_eval.models import GrokBuildAgentConfig
 
         assert "XAI_API_KEY" not in DockerDriverConfig().env_passthrough
-        assert GrokBuildAgentConfig(type="grok-build").required_env_names() == ("XAI_API_KEY",)
+        assert GrokBuildAgentConfig(type="grok-build").required_env_names({}) == ("XAI_API_KEY",)

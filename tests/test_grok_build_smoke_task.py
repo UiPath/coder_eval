@@ -57,4 +57,6 @@ def test_cli_overrides_point_it_at_azure_foundry():
     assert task.agent.base_url == "https://example-resource.openai.azure.com/openai/v1"
     assert task.agent.api_key_env == "AZURE_FOUNDRY_KEY"
     assert task.agent.sdk_options == {"effort": "high"}
-    assert task.agent.egress_hosts({}) == ("example-resource.openai.azure.com:443",)
+    listed = {"CODER_EVAL_GROK_ENDPOINTS": "example-resource.openai.azure.com=AZURE_FOUNDRY_KEY"}
+    assert task.agent.egress_hosts(listed) == ("example-resource.openai.azure.com:443",)
+    assert task.agent.egress_hosts({}) == ()

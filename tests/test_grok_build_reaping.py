@@ -13,7 +13,7 @@ import pytest
 from coder_eval.agents import grok_build_agent
 from coder_eval.agents._cli_harness import kill_descendants
 from coder_eval.errors import TurnTimeoutError
-from tests._fixtures.golden_streams.grok_build_fixtures import KEY_ENV, make_agent
+from tests._fixtures.golden_streams.grok_build_fixtures import KEY_ENV, OPERATOR_ENV, make_agent
 
 
 pytestmark = pytest.mark.skipif(os.name != "posix", reason="process-tree teardown is POSIX-only by design")
@@ -77,6 +77,8 @@ def fake_grok(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{os.environ.get('PATH', '')}")
     monkeypatch.setenv("FAKE_GROK_PIDFILE", str(pidfile))
     monkeypatch.setenv(KEY_ENV, "sentinel-not-a-key")
+    for name, value in OPERATOR_ENV.items():
+        monkeypatch.setenv(name, value)
     return pidfile
 
 

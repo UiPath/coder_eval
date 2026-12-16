@@ -555,7 +555,7 @@ class TestEnvPassthroughSections:
         # No literal value ever appears -- only the `${NAME:-}` template (empty default, never required).
         assert "$" in doc["environment"]["env"]["ANTHROPIC_API_KEY"]
 
-    def test_agent_forwarded_env_names_are_included(self) -> None:
+    def test_agent_forwarded_env_names_are_included(self, monkeypatch: pytest.MonkeyPatch) -> None:
         from types import SimpleNamespace
 
         from coder_eval.models import DockerDriverConfig, GrokBuildAgentConfig
@@ -566,6 +566,9 @@ class TestEnvPassthroughSections:
             api_key_env="AZURE_FOUNDRY_KEY",
         )
         task = SimpleNamespace(sandbox=SimpleNamespace(docker=DockerDriverConfig()), agent=agent)
+        monkeypatch.delenv("CODER_EVAL_GROK_ENDPOINTS", raising=False)
+        assert "AZURE_FOUNDRY_KEY" not in packager._env_passthrough_names(task)  # type: ignore[arg-type]
+        monkeypatch.setenv("CODER_EVAL_GROK_ENDPOINTS", "example-resource.openai.azure.com=AZURE_FOUNDRY_KEY")
 
         names = packager._env_passthrough_names(task)  # type: ignore[arg-type]
 

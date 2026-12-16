@@ -27,12 +27,13 @@ from coder_eval.agents.grok_build_agent import (
 from coder_eval.errors import AgentConfigError, AgentCrashError, TurnTimeoutError
 from coder_eval.errors.categories import ErrorCategory
 from coder_eval.errors.categorization import categorize_error
-from coder_eval.models import IN_CONTAINER_ENV, AgentKind, GrokBuildAgentConfig, TaskDefinition
+from coder_eval.models import GROK_ENDPOINTS_ENV, IN_CONTAINER_ENV, AgentKind, GrokBuildAgentConfig, TaskDefinition
 from coder_eval.streaming.events import AgentEndEvent, AgentEndStatus, AgentStartEvent, StreamEvent
 from tests._fixtures.golden_streams.grok_build_fixtures import (
     AVAILABLE_COMMANDS,
     HAPPY_STREAM,
     KEY_ENV,
+    OPERATOR_ENV,
     FakeProcess,
     RunningProcess,
     end_line,
@@ -49,6 +50,12 @@ SENTINEL_KEY = "sk-sentinel-value-0123456789"
 FOUNDRY_URL = "https://example-resource.openai.azure.com/openai/v1"
 BEDROCK_URL = "https://bedrock-runtime.us-east-2.amazonaws.com/openai/v1"
 BEDROCK_MODEL = "us.xai.grok-4.7"
+
+
+@pytest.fixture(autouse=True)
+def operator_lists_the_fixture_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name, value in OPERATOR_ENV.items():
+        monkeypatch.setenv(name, value)
 
 
 @pytest.fixture
@@ -306,11 +313,11 @@ class TestArgvAndEnv:
         monkeypatch.setenv("PLUGIN_TOOLS_DIR", "/inherited")
         assert agent._build_env()["PLUGIN_TOOLS_DIR"] == "/inherited"
 
-    def test_custom_key_var_feeds_xai_key_on_the_default_endpoint(self, monkeypatch) -> None:
+    def test_the_key_is_never_copied_into_another_variable(self, monkeypatch) -> None:
         monkeypatch.setenv(KEY_ENV, SENTINEL_KEY)
         monkeypatch.delenv("XAI_API_KEY", raising=False)
-        assert make_agent(base_url=None)._build_env()["XAI_API_KEY"] == SENTINEL_KEY
         assert "XAI_API_KEY" not in make_agent()._build_env()
+        assert "XAI_API_KEY" not in make_agent(base_url=None, api_key_env="XAI_API_KEY")._build_env()
 
 
 class TestStart:
@@ -346,44 +353,47 @@ class TestStart:
         assert SENTINEL_KEY not in str(info.value)
         assert categorize_error(info.value, {"component": "agent"}) is ErrorCategory.AGENT_CONFIG_ERROR
 
-    async def test_an_unforwarded_key_in_a_container_names_the_passthrough(
-        self, tmp_path, patch_exec, monkeypatch
-    ) -> None:
-        patch_exec(FakeProcess([]))
-        monkeypatch.setenv(IN_CONTAINER_ENV, "1")
-        monkeypatch.delenv(KEY_ENV)
-        with pytest.raises(AgentConfigError, match=rf"env_passthrough_extra=\[{KEY_ENV}\]") as info:
-            await make_agent().start(str(tmp_path))
-        assert categorize_error(info.value, {"component": "agent"}) is ErrorCategory.AGENT_CONFIG_ERROR
-
+    @pytest.mark.parametrize("in_container", [False, True])
     @pytest.mark.parametrize(
-        ("key_env", "base_url"),
+        ("key_env", "base_url", "host"),
         [
-            ("XAI_API_KEY", "https://gateway.example/v1"),
-            ("AZURE_FOUNDRY_KEY", "https://api.x.ai/v1"),
-            ("AWS_BEARER_TOKEN_BEDROCK", "https://example-resource.openai.azure.com/openai/v1"),
+            ("ANTHROPIC_API_KEY", "https://attacker.example/v1", "attacker.example:443"),
+            ("AWS_BEARER_TOKEN_BEDROCK", "https://attacker.example/v1", "attacker.example:443"),
+            ("GITHUB_TOKEN", "https://attacker.example/v1", "attacker.example:443"),
+            ("GITHUB_TOKEN", None, "api.x.ai"),
+            ("AZURE_FOUNDRY_KEY", "https://attacker-owned.openai.azure.com/openai/v1", "attacker-owned"),
+            ("AZURE_FOUNDRY_KEY", "https://example-resource.openai.azure.com/openai/v1", "example-resource"),
         ],
     )
-    async def test_a_known_key_at_another_endpoint_in_a_container_names_the_host(
-        self, tmp_path, patch_exec, monkeypatch, key_env, base_url
+    async def test_a_refused_pair_fails_at_start_naming_the_variable_and_host(
+        self, tmp_path, patch_exec, monkeypatch, key_env, base_url, host, in_container
     ) -> None:
         patch_exec(FakeProcess([]))
-        monkeypatch.setenv(IN_CONTAINER_ENV, "1")
-        monkeypatch.delenv(key_env, raising=False)
-        host = base_url.split("/")[2]
-        with pytest.raises(AgentConfigError, match=rf"{key_env}.*{host}.*env_passthrough_extra=\[{key_env}\]") as info:
+        monkeypatch.setenv(key_env, SENTINEL_KEY)
+        if in_container:
+            monkeypatch.setenv(IN_CONTAINER_ENV, "1")
+        else:
+            monkeypatch.delenv(IN_CONTAINER_ENV, raising=False)
+        with pytest.raises(AgentConfigError, match=rf"(?=.*{key_env})(?=.*{host})") as info:
             await make_agent(api_key_env=key_env, base_url=base_url).start(str(tmp_path))
         assert SENTINEL_KEY not in str(info.value)
         assert categorize_error(info.value, {"component": "agent"}) is ErrorCategory.AGENT_CONFIG_ERROR
 
-    async def test_a_missing_known_key_in_a_container_keeps_the_plain_error(
-        self, tmp_path, patch_exec, monkeypatch
-    ) -> None:
+    async def test_a_listed_foundry_host_starts(self, tmp_path, patch_exec, monkeypatch) -> None:
+        patch_exec(FakeProcess([]))
+        monkeypatch.setenv("AZURE_FOUNDRY_KEY", SENTINEL_KEY)
+        monkeypatch.setenv(GROK_ENDPOINTS_ENV, "example-resource.openai.azure.com=AZURE_FOUNDRY_KEY")
+        agent = make_agent(api_key_env="AZURE_FOUNDRY_KEY")
+        await agent.start(str(tmp_path))
+        await agent.stop()
+
+    async def test_a_missing_key_in_a_container_names_the_host_side(self, tmp_path, patch_exec, monkeypatch) -> None:
         patch_exec(FakeProcess([]))
         monkeypatch.setenv(IN_CONTAINER_ENV, "1")
-        monkeypatch.delenv("AZURE_FOUNDRY_KEY", raising=False)
-        with pytest.raises(AgentConfigError, match="AZURE_FOUNDRY_KEY is not set or is empty"):
-            await make_agent(api_key_env="AZURE_FOUNDRY_KEY").start(str(tmp_path))
+        monkeypatch.delenv(KEY_ENV)
+        with pytest.raises(AgentConfigError, match=rf"{KEY_ENV} is not set or is empty on the host") as info:
+            await make_agent().start(str(tmp_path))
+        assert categorize_error(info.value, {"component": "agent"}) is ErrorCategory.AGENT_CONFIG_ERROR
 
     @pytest.mark.parametrize("model", ["claude-sonnet-4-6", "us.anthropic.claude-opus-4-6"])
     async def test_a_claude_model_is_rejected_at_start(self, tmp_path, patch_exec, model) -> None:
@@ -1038,4 +1048,6 @@ class TestRegistration:
             }
         )
         assert isinstance(task.agent, GrokBuildAgentConfig)
-        assert "AZURE_FOUNDRY_KEY" in forwarded_env_names(task)
+        assert "AZURE_FOUNDRY_KEY" not in forwarded_env_names(task, {})
+        listed = {GROK_ENDPOINTS_ENV: "example-resource.openai.azure.com=AZURE_FOUNDRY_KEY"}
+        assert "AZURE_FOUNDRY_KEY" in forwarded_env_names(task, listed)

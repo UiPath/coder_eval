@@ -51,7 +51,6 @@ from coder_eval.errors.categories import ErrorCategory
 from coder_eval.errors.categorization import provider_error_category
 from coder_eval.isolation.docker_runner import STDOUT_LINE_LIMIT_BYTES
 from coder_eval.models import (
-    GROK_KEY_ENDPOINTS,
     IN_CONTAINER_ENV,
     AgentKind,
     AgentState,
@@ -145,7 +144,6 @@ _DISABLED_FEATURES: tuple[str, ...] = (
     "voice_mode",
 )
 _COMPAT_CELLS: tuple[str, ...] = ("agents", "hooks", "mcps", "rules", "skills")
-_XAI_KEY_ENV = "XAI_API_KEY"
 _VERSION_TIMEOUT_SECONDS = 10.0
 _INTERNAL_ERROR_PREFIX = "Internal error: "
 _RETRY_DEADLINE_ENV = "GROK_HEADLESS_RETRY_DEADLINE_SECS"
@@ -788,9 +786,9 @@ class GrokBuildAgent(Agent[GrokBuildAgentConfig]):
         """Check the CLI, key and config, then write ``GROK_HOME``.
 
         Raises:
-            AgentConfigError: the CLI is not on PATH, the key variable is empty, the
-                model is missing or is a Claude id, or reasoning_summary is set off the
-                Responses API. Not retried.
+            AgentConfigError: the CLI is not on PATH, ``api_key_env`` may not be sent to the
+                ``base_url`` host, the key variable is empty, the model is missing or is a
+                Claude id, or reasoning_summary is set off the Responses API. Not retried.
         """
         self._check_config()
         self._skill_dirs = _plugin_skill_dirs(self.config.plugins, log=logger, harness="grok-build")
@@ -830,36 +828,16 @@ class GrokBuildAgent(Agent[GrokBuildAgentConfig]):
             )
         self._check_model()
         self._check_api_backend()
+        pairing_error = self.config.host_env_error(os.environ)
+        if pairing_error is not None:
+            raise AgentConfigError(pairing_error)
         key_env = self.config.api_key_env
-        if os.environ.get(key_env):
-            return
-        if os.environ.get(IN_CONTAINER_ENV) == "1" and key_env not in self.config.required_env_names():
-            raise AgentConfigError(self._unforwarded_key_message(key_env))
-        raise AgentConfigError(
-            f"grok-build: the API key variable {key_env} is not set or is empty "
-            + "(agent.api_key_env names it; see docs/agents/GROK_BUILD.md)."
-        )
-
-    def _unforwarded_key_message(self, key_env: str) -> str:
-        """Why ``key_env`` did not reach the container, naming the variable and host, never a value."""
-        endpoint = GROK_KEY_ENDPOINTS.get(key_env)
-        if endpoint is None:
-            reason = (
-                "The docker driver forwards by itself only the known grok key variables "
-                + f"({', '.join(sorted(GROK_KEY_ENDPOINTS))}), each to its own endpoint"
+        if not os.environ.get(key_env):
+            where = " on the host (driver: docker forwards it)" if os.environ.get(IN_CONTAINER_ENV) == "1" else ""
+            raise AgentConfigError(
+                f"grok-build: the API key variable {key_env} is not set or is empty{where} "
+                + "(agent.api_key_env names it; see docs/agents/GROK_BUILD.md)."
             )
-        else:
-            host = _host(self.config.base_url)
-            reason = (
-                f"The docker driver forwards {key_env} by itself only to its own endpoint family ({endpoint}), "
-                + f"and base_url host {host} is not in it"
-            )
-        return (
-            f"grok-build: the API key variable {key_env} is not set on the host or not forwarded into the "
-            + f"container. {reason}. To forward {key_env}, set it on the host and add it to "
-            + f"sandbox.docker.env_passthrough_extra (e.g. -D 'sandbox.docker.env_passthrough_extra=[{key_env}]'; "
-            + "see docs/agents/GROK_BUILD.md)."
-        )
 
     def _check_model(self) -> None:
         """Reject a missing model the endpoint needs, and a Claude id; warn on an unpriced model.
@@ -1115,10 +1093,8 @@ class GrokBuildAgent(Agent[GrokBuildAgentConfig]):
         """The CLI's full environment: the host's, plus ``GROK_HOME`` and the sandbox's contributions.
 
         The PATH prepend is the mock-shadowing contract (``Agent.start``).
-        ``PLUGIN_TOOLS_DIR`` never overrides an inherited value. With no ``base_url``
-        the CLI reads its key from ``XAI_API_KEY``, so a differently named
-        ``api_key_env`` is copied there. A host ``GROK_HEADLESS_RETRY_DEADLINE_SECS``
-        is dropped: only ``response_timeout`` sets it.
+        ``PLUGIN_TOOLS_DIR`` never overrides an inherited value. A host
+        ``GROK_HEADLESS_RETRY_DEADLINE_SECS`` is dropped: only ``response_timeout`` sets it.
         """
         env = dict(os.environ)
         if self._grok_home is not None:
@@ -1128,8 +1104,6 @@ class GrokBuildAgent(Agent[GrokBuildAgentConfig]):
         env.pop(_RETRY_DEADLINE_ENV, None)
         if self.config.response_timeout is not None:
             env[_RETRY_DEADLINE_ENV] = str(self.config.response_timeout)
-        if self.config.base_url is None and self.config.api_key_env != _XAI_KEY_ENV:
-            env[_XAI_KEY_ENV] = os.environ.get(self.config.api_key_env, "")
         if self._env_path_prepend:
             env["PATH"] = os.pathsep.join([*self._env_path_prepend, env.get("PATH", "")])
         if self._plugin_tools_dir and "PLUGIN_TOOLS_DIR" not in env:

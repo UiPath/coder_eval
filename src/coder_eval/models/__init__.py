@@ -6,6 +6,7 @@ which submodule they're defined in.
 
 # Agent config
 from coder_eval.models.agent_config import (
+    GROK_ENDPOINTS_ENV,
     GROK_KEY_ENDPOINTS,
     GROK_XAI_HOST,
     AgentConfig,
@@ -26,6 +27,7 @@ from coder_eval.models.agent_config import (
     SystemPromptMode,
     SystemPromptSemantics,
     parse_agent_config,
+    parse_grok_endpoints,
 )
 
 # Argv matching (shared by cli_called and record_cli response rules)
@@ -266,6 +268,7 @@ __all__ = [  # noqa: RUF022 - Keep grouped by category for readability
     "ClaudeCodeAgentConfig",
     "CodexAgentConfig",
     "DelegateAgentConfig",
+    "GROK_ENDPOINTS_ENV",
     "GROK_KEY_ENDPOINTS",
     "GROK_XAI_HOST",
     "GrokApiBackend",
@@ -280,6 +283,7 @@ __all__ = [  # noqa: RUF022 - Keep grouped by category for readability
     "SystemPromptMode",
     "SystemPromptSemantics",
     "parse_agent_config",
+    "parse_grok_endpoints",
     # Enums
     "AgentKind",
     "AgentState",

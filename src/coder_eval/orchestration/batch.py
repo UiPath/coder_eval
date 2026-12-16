@@ -11,12 +11,14 @@ upstream by resolve_all_tasks() in experiment.py.
 import asyncio
 import json
 import logging
+import os
 import shutil
 from collections.abc import Callable, Iterator
 from datetime import datetime
 from pathlib import Path
 from typing import Any, NamedTuple
 
+from ..errors import AgentConfigError
 from ..models import (
     AgentKind,
     EvaluationResult,
@@ -199,6 +201,9 @@ async def run_batch(
                         + "without the container the agent would get the full host network. "
                         + "Set driver: docker or pass --driver docker."
                     )
+                env_error = rt.task.agent.host_env_error(os.environ) if rt.task.agent is not None else None
+                if env_error is not None:
+                    raise AgentConfigError(env_error)
                 preservation_mode = resolve_preservation_mode(config.preservation_mode, driver)
                 # DIRECT_WRITE on a non-docker host re-opens the parent-dir
                 # node_modules contamination MOVE_ON_WRITE exists to prevent
