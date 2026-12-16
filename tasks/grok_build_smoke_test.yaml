@@ -15,7 +15,8 @@ run_limits:
 agent:
   type: "grok-build"
   # No endpoint here on purpose: an Azure Foundry resource URL is per user. Point
-  # the run at one from the command line:
+  # the run at one from the command line, and list the resource on the host:
+  #   CODER_EVAL_GROK_ENDPOINTS=<resource>.openai.azure.com=AZURE_FOUNDRY_KEY
   #   -D agent.base_url=https://<resource>.openai.azure.com/openai/v1
   #   -D agent.api_key_env=AZURE_FOUNDRY_KEY
   # Without them the CLI uses xAI's own endpoint with XAI_API_KEY.

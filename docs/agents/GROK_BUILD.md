@@ -69,6 +69,43 @@ export AZURE_FOUNDRY_KEY="..."          # or a key for a custom endpoint
 
 Coder Eval also reads keys from `.env`.
 
+### 3. Which key may go to which endpoint
+
+`api_key_env` and `base_url` come from the task file, from `-D`, or (for
+`evaluate <run_dir>` and `--resume`) from a recorded config. A task that you did
+not write could otherwise send any host variable to a host that it chooses. Thus
+the agent sends a key only to an endpoint that is paired with it. Two pairs are
+built in:
+
+| `api_key_env` | Allowed `base_url` |
+|---|---|
+| `XAI_API_KEY` | unset, or `https://api.x.ai/...` |
+| `AWS_BEARER_TOKEN_BEDROCK` | `https://` on a Bedrock host (see [AWS Bedrock](#aws-bedrock)) |
+
+With no `base_url`, only `XAI_API_KEY` is allowed. Every other pair, Azure
+Foundry included, must be listed by the operator in the host variable
+`CODER_EVAL_GROK_ENDPOINTS`:
+
+```bash
+export CODER_EVAL_GROK_ENDPOINTS="myres.openai.azure.com=AZURE_FOUNDRY_KEY,openrouter.ai=OPENROUTER_API_KEY"
+```
+
+- The value is a comma-separated list of `host=KEY_VAR` or `host:port=KEY_VAR`
+  entries. A bare host means port 443, so `http://` or another port needs an
+  explicit port (`gateway.local:8080=GW_KEY`).
+- The host is compared exactly (case-insensitive) with the `base_url` host and
+  port. There are no wildcards: list each Azure resource by its own name.
+- Each host has one key variable. A malformed entry, or a host that is listed two
+  times, stops every grok-build task with an error that names the entry.
+- It is not a config field. A task file, a variant, `-D` and a recorded config
+  cannot set it. Only the environment of the process that runs `coder-eval`
+  (or its `.env`) sets it. List a host only if you trust it with that key.
+
+A pair that is not allowed fails before the task starts, on every driver, with an
+`agent_config_error` that names the variable and the host (never the key value).
+Under `driver: docker` the key is then not forwarded into the container, and
+under `network: llm_only` the host is not allowlisted.
+
 ## Azure Foundry
 
 Set `base_url` to the Foundry resource's OpenAI-compatible base and name the key
@@ -91,6 +128,14 @@ agent:
     effort: "low"
 ```
 
+An Azure host is not a built-in pair: anybody can create an Azure resource. List
+your resource on the host before you run (see
+[Which key may go to which endpoint](#3-which-key-may-go-to-which-endpoint)):
+
+```bash
+export CODER_EVAL_GROK_ENDPOINTS="<resource>.openai.azure.com=AZURE_FOUNDRY_KEY"
+```
+
 - Do not append `/chat/completions` or `/responses`: the CLI adds the path itself,
   and the config rejects a `base_url` that ends with one of them, or that has a
   query string.
@@ -102,12 +147,15 @@ agent:
 - The agent knows a host as Azure when it is
   `<name>.openai.azure.com`, `<name>.services.ai.azure.com` or
   `<name>.cognitiveservices.azure.com`, or the same name under `azure.us` or
-  `azure.cn`. Token counting and key forwarding in Docker use this list.
+  `azure.cn`. Token counting and the API backend warning use this list. It does
+  not allow a key: only `CODER_EVAL_GROK_ENDPOINTS` does.
 
 ## AWS Bedrock
 
 Bedrock serves Grok 4.7 on its OpenAI-compatible endpoint. The model id is
-`us.xai.grok-4.7`, and the key is a Bedrock API key (bearer token):
+`us.xai.grok-4.7`, and the key is a Bedrock API key (bearer token).
+`AWS_BEARER_TOKEN_BEDROCK` to a Bedrock host is a built-in pair, so
+`CODER_EVAL_GROK_ENDPOINTS` is not necessary:
 
 ```bash
 uv run coder-eval run tasks/my_task.yaml --type grok-build \
@@ -147,10 +195,22 @@ Raise `run_limits.turn_timeout` and `run_limits.task_timeout` too: their default
 ### Command line
 
 ```bash
+CODER_EVAL_GROK_ENDPOINTS="<resource>.openai.azure.com=AZURE_FOUNDRY_KEY" \
 uv run coder-eval run tasks/grok_build_smoke_test.yaml \
   -D agent.base_url=https://<resource>.openai.azure.com/openai/v1 \
   -D agent.api_key_env=AZURE_FOUNDRY_KEY
 uv run coder-eval run tasks/my_task.yaml --type grok-build -D agent.model=grok-4.7
+```
+
+### Other OpenAI-compatible gateways
+
+Any other endpoint works when the operator lists it with its key variable:
+
+```bash
+export CODER_EVAL_GROK_ENDPOINTS="openrouter.ai=OPENROUTER_API_KEY"
+uv run coder-eval run tasks/my_task.yaml --type grok-build \
+  -D agent.base_url=https://openrouter.ai/api/v1 \
+  -D agent.api_key_env=OPENROUTER_API_KEY -D agent.model=x-ai/grok-4.7
 ```
 
 ### Task definition (YAML)
@@ -164,9 +224,9 @@ agent:
     effort: "medium"
 ```
 
-With no `base_url`, the CLI uses xAI's own endpoint with `XAI_API_KEY`. If
-`api_key_env` names another variable, its value is passed to the CLI as
-`XAI_API_KEY`. This route is supported in code but was not verified live.
+With no `base_url`, the CLI uses xAI's own endpoint with `XAI_API_KEY`, and
+`api_key_env` must be `XAI_API_KEY`. This route is supported in code but was not
+verified live.
 
 ### Reasoning effort
 
@@ -363,38 +423,29 @@ at `start()` with an `agent_config_error` that names `make docker-image-grok`, a
 it is not retried.
 
 The docker driver forwards the variable that `agent.api_key_env` names only when
-it is a known grok key variable and `base_url` is a host of that key's provider:
+its pair is allowed (see
+[Which key may go to which endpoint](#3-which-key-may-go-to-which-endpoint)), so
+a Foundry or Bedrock key reaches the container with no `env_passthrough_extra`,
+and other agents' containers do not get it. The host checks the pair before it
+builds the image, and a refused pair starts no container.
 
-| `api_key_env` | Forwarded when `base_url` is |
-|---|---|
-| `XAI_API_KEY` | unset, or `api.x.ai` |
-| `AZURE_FOUNDRY_KEY` | an Azure host (see [Azure Foundry](#azure-foundry)) |
-| `AWS_BEARER_TOKEN_BEDROCK` | a Bedrock host (see [AWS Bedrock](#aws-bedrock)) |
+The container also receives `CODER_EVAL_GROK_ENDPOINTS` with the host's value
+(empty when unset), so the in-container `start()` makes the same decision. The
+driver sets this value explicitly, so an `ENV` line in a task Dockerfile cannot
+change it, and an `env_passthrough_extra` entry can only forward the host's own
+value.
 
-Thus a Foundry or Bedrock key reaches the container with no
-`env_passthrough_extra`, and other agents' containers do not get it. Any other
-name, or a known key with a host of another provider (for example `XAI_API_KEY`
-with a gateway `base_url`), is not forwarded unless you add it to the passthrough
-yourself:
-
-```bash
--D 'sandbox.docker.env_passthrough_extra=[MY_GROK_KEY]'
-```
-
-Without it, the in-container `start()` fails with an `agent_config_error` that
-names the variable, the `base_url` host and this setting. The reason:
-`api_key_env` and `base_url` come from the task file (or, for
-`evaluate <run_dir>`, from the recorded config), so a task could otherwise send a
-host variable to its own `base_url` host. A name in the default `env_passthrough`
-(such as `ANTHROPIC_API_KEY` or `AWS_BEARER_TOKEN_BEDROCK`) is forwarded anyway,
-so a task can still send it to its own `base_url`. Review the `base_url` of a
-task you did not write. The consent prompt of `evaluate <run_dir>` lists the
-forwarded variables outside the default `env_passthrough`, and it names the
-`base_url` host only under `network: llm_only`. Read the recorded config for the
-full picture:
+A name in `env_passthrough` or `env_passthrough_extra` is still forwarded
+because the task asks for it, but the agent does not send it to a host unless the
+pair is allowed. The pairing check does not make a container a boundary: under
+`network: bridge` the agent's own tools can read every forwarded variable, and a
+task image can replace the agent code. `network: llm_only` limits where they can
+send it. The consent prompt of `evaluate <run_dir>` names the agent's key variable
+and its endpoint when the pair is allowed.
 
 ```bash
 export AZURE_FOUNDRY_KEY="..."
+export CODER_EVAL_GROK_ENDPOINTS="<resource>.openai.azure.com=AZURE_FOUNDRY_KEY"
 uv run coder-eval run tasks/grok_build_smoke_test.yaml --driver docker \
   -D agent.base_url=https://<resource>.openai.azure.com/openai/v1 \
   -D agent.api_key_env=AZURE_FOUNDRY_KEY

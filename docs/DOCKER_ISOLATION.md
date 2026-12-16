@@ -112,7 +112,7 @@ call a model, and adds nothing for the parts that do not:
 | Source | Hosts added |
 |---|---|
 | API backend (`API_BACKEND`), only when a `claude-code` agent, an enabled `simulation:` with a simulated user (not scripted `turns`), or an `llm_judge` / `agent_judge` criterion uses it | `direct`: `api.anthropic.com:443`, `platform.claude.com:443` (Claude Code OAuth refresh). `bedrock`: `bedrock-runtime.<AWS_REGION>.amazonaws.com:443`, `bedrock.<AWS_REGION>.amazonaws.com:443`. `litellm`: the host of the forwarded `LITELLM_BASE_URL` (a `localhost` value becomes `host.docker.internal`) |
-| Agent | codex: the host of the forwarded `CODEX_BASE_URL`, else `api.openai.com:443`. antigravity: `generativelanguage.googleapis.com:443`. pi: the host of the `provider/` prefix of `agent.model` (`openrouter`, `anthropic`, `openai`, `google`; anything else or no model gives `openrouter.ai:443`). grok-build: the host of `agent.base_url`, else `api.x.ai:443`. claude-code, opencode, delegate, none: nothing beyond the backend row |
+| Agent | codex: the host of the forwarded `CODEX_BASE_URL`, else `api.openai.com:443`. antigravity: `generativelanguage.googleapis.com:443`. pi: the host of the `provider/` prefix of `agent.model` (`openrouter`, `anthropic`, `openai`, `google`; anything else or no model gives `openrouter.ai:443`). grok-build: the host of `agent.base_url`, else `api.x.ai:443`, only when its key-to-host pair is allowed (see [Grok Build](agents/GROK_BUILD.md#3-which-key-may-go-to-which-endpoint)). claude-code, opencode, delegate, none: nothing beyond the backend row |
 | `system_one_judge` criteria | the host of each `base_url` (default `api.typesafe.ai:443`) |
 | `egress_allowlist` | your entries |
 
@@ -533,7 +533,7 @@ sandbox:
     env_passthrough: ["MY_CUSTOM_TOKEN", "ANTHROPIC_API_KEY"]
 ```
 
-`env_passthrough` replaces the default list, but not the variables that the agent itself declares. Those are always forwarded in addition to `env_passthrough` and `env_passthrough_extra`. For `grok-build` this is the variable that `agent.api_key_env` names, but only when it is a known grok key variable (`XAI_API_KEY`, `AZURE_FOUNDRY_KEY`, `AWS_BEARER_TOKEN_BEDROCK`) and `base_url` is a host of that key's provider. Any other name, or a known key with a host of another provider, must be added to `env_passthrough_extra`: the task file names it, so the agent alone cannot cause a host variable to be forwarded (see [Grok Build § Running in Docker](agents/GROK_BUILD.md#running-in-docker)).
+`env_passthrough` replaces the default list, but not the variables that the agent itself declares. Those are always forwarded in addition to `env_passthrough` and `env_passthrough_extra`. For `grok-build` this is the variable that `agent.api_key_env` names, but only when its pair with `base_url` is allowed: a built-in pair (`XAI_API_KEY` to xAI, `AWS_BEARER_TOKEN_BEDROCK` to Bedrock) or a pair that the operator lists in the host variable `CODER_EVAL_GROK_ENDPOINTS`. A task file cannot set that variable, so the agent alone cannot cause a host variable to be forwarded or sent. Every container receives `CODER_EVAL_GROK_ENDPOINTS` with the host's value (empty when unset), set explicitly so that an image `ENV` cannot change it (see [Grok Build § Running in Docker](agents/GROK_BUILD.md#running-in-docker)).
 
 ### `HOME` is forwarded by default
 

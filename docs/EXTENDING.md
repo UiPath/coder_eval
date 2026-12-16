@@ -89,14 +89,17 @@ into a target). An agent that does neither can reach no model under `llm_only`. 
 [Docker Isolation § The derived allowlist](DOCKER_ISOLATION.md#the-derived-allowlist).
 
 If the agent reads its key from a variable that the docker driver does not forward by
-default, override `required_env_names(self) -> tuple[str, ...]` to return the NAMES of
-those variables (never their values). The docker driver forwards them into the container
-in addition to `env_passthrough` and `env_passthrough_extra`, and `evaluate <run_dir>`
-names them in its consent prompt. Return only names your agent owns, not a name
-copied from the task config: the task file is untrusted, so a config field that
-names a variable would let a task forward any host variable. Grok Build returns
-its `api_key_env` here only when it is a known grok key variable and `base_url`
-is a host of that key's provider.
+default, override `required_env_names(self, env) -> tuple[str, ...]` to return the NAMES of
+those variables (never their values; `env` is the host environment). The docker driver
+forwards them into the container in addition to `env_passthrough` and
+`env_passthrough_extra`, and `evaluate <run_dir>` names them in its consent prompt. Return
+only names your agent owns, not a name copied from the task config: the task file is
+untrusted, so a config field that names a variable would let a task forward any host
+variable. If a config field does choose the key or its host, override
+`host_env_error(self, env) -> str | None` to refuse a pair that is not allowed (the batch
+dispatcher checks it on the host before any driver starts) and `api_key_target(self, env)`
+so the consent prompt names the key and its host. Grok Build does all three from one
+decision: a built-in pair, or one the operator lists in `CODER_EVAL_GROK_ENDPOINTS`.
 
 To accept `agent.context_window`, declare the inclusive range of tokens your harness
 can cap its context window to, and apply `self.config.context_window` when the agent

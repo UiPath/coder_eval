@@ -1081,7 +1081,7 @@ arbitrate. The provider's own `total` (proxy logs) shows:
 
 So `_reasoning_in_output` is false only for `chat_completions` at an xAI-format endpoint
 (`GrokEndpoint.XAI` or `.AZURE`). The host classes live once, in `GrokBuildAgentConfig.endpoint`
-(models), so the fold rule, the Bedrock default and the docker key pairing cannot disagree.
+(models), so the fold rule, the Bedrock default and the key pairing cannot disagree.
 Azure covers `openai`, `services.ai` and `cognitiveservices` under `azure.com|us|cn`: an
 AIServices resource's portal endpoint is `<name>.cognitiveservices.azure.com`, and the first
 regex, which knew only two forms, under-counted it (review finding A8).
@@ -1103,27 +1103,41 @@ prior again. Before this rule the fold always added, which booked a Bedrock run'
 backend was removed (delete before you guard): no endpoint serving Grok over it was
 tested, the agent cannot send Anthropic's `x-api-key`, and its fold rule was a guess.
 
-**Only a known key at its own endpoint is forwarded into docker.** `required_env_names()`
-returns `api_key_env` only when `GROK_KEY_ENDPOINTS` pairs it with the config's `endpoint`
-(`XAI_API_KEY` ↔ no `base_url` or `api.x.ai`, `AZURE_FOUNDRY_KEY` ↔ Azure,
-`AWS_BEARER_TOKEN_BEDROCK` ↔ Bedrock). `api_key_env` and `base_url` are
-both task-authored (and, for `evaluate <run_dir>`, read from an untrusted record), so
-before this a task with `base_url: https://attacker.example/v1` and
-`api_key_env: GITHUB_TOKEN` had the host's token forwarded into the container and its
-own host allowlisted under `llm_only` (Odin review finding on PR #280). Any other name
-must be in `env_passthrough` / `env_passthrough_extra`, where the operator sees it and the
-regrade consent lists it. Those lists are task-authored too, so this is not a hard
-boundary; it removes the path where a config field silently widens the passthrough. The
-docker runner, the regrade consent and the harbor packager all read
-`forwarded_env_names()`, so one rule covers the three. Under `tempdir` the agent has the
-host environment anyway. The in-container `start()` tests the same
-`required_env_names()` and names the variable, the `base_url` host and the passthrough
-setting when the key is missing.
-The first version checked only the name, so a task could point `base_url` at its own host
-and receive the operator's `XAI_API_KEY`; the key-to-host pairing closes that. What is
-left: a name in `DEFAULT_ENV_PASSTHROUGH` (`ANTHROPIC_API_KEY`, `AWS_BEARER_TOKEN_BEDROCK`,
-…) is forwarded by the operator's defaults whatever the host, and the regrade consent
-hides default names and names the host only under `llm_only`.
+**Known key-to-host pairs only, on every driver.** `api_key_env` and `base_url` are both
+task-authored (and, for `evaluate <run_dir>` / `--resume`, read from an untrusted record).
+`GrokBuildAgentConfig.host_env_error(env)` is the one decision: allowed are the built-in
+pairs in `GROK_KEY_ENDPOINTS` (`XAI_API_KEY` ↔ no `base_url` or `api.x.ai`,
+`AWS_BEARER_TOKEN_BEDROCK` ↔ a Bedrock host, both https only; with no `base_url` only
+`XAI_API_KEY`) and the exact `host:port=KEY_VAR` entries the operator lists in the host
+variable `CODER_EVAL_GROK_ENDPOINTS` (`parse_grok_endpoints`, strict; a malformed value
+refuses every pair). Everything reads that one decision: `start()` (`_check_config`, on
+the host for tempdir and in the container for docker), the batch dispatcher before any
+driver starts (so a refused pair spins up no container), `required_env_names(env)` (the
+docker forward and the harbor export), `egress_hosts` (the `llm_only` allowlist) and
+`api_key_target` (the regrade consent names the key and host, even a default-passthrough
+name).
+
+Why it is shaped like this (Odin review findings on PR #280, three HIGH, one root cause):
+the previous fix only limited which variable docker FORWARDED. (1) A name already in
+`DEFAULT_ENV_PASSTHROUGH` (`ANTHROPIC_API_KEY`, `AWS_BEARER_TOKEN_BEDROCK`, …) is in every
+container anyway, and `egress_hosts` allowlisted the task's own `base_url`, so the key left
+even under `llm_only`. (2) Under tempdir nothing was enforced: the CLI inherits the host
+env, so any variable went to any host, and with no `base_url` a non-xAI `api_key_env` was
+copied into `XAI_API_KEY` (that copy is gone). (3) Azure was a built-in family, so a task
+could point at an attacker-owned `*.openai.azure.com` resource and receive
+`AZURE_FOUNDRY_KEY`; anybody can create an Azure resource, so Azure is operator-listed only.
+Bedrock stays built in because its hosts are AWS-owned and the token is AWS-scoped.
+
+The operator variable is not a config field, so no task, variant, `-D` or record can set
+it. Docker passes it with an explicit value (`--env NAME=value`, empty when unset; it holds
+only host and variable names), so a task Dockerfile `ENV` cannot preset it, and an
+`env_passthrough_extra` entry only forwards the host's value. This is not a boundary inside
+the container: a task image can replace the agent code, and under `network: bridge` the
+agent's tools can read every forwarded variable. The host-side forward and allowlist are
+what hold. `_build_env` still passes the full host env to the CLI: the tool shells need a
+normal environment, and under tempdir the agent can read the host env through its tools
+anyway, so trimming the CLI's env would close nothing. The pairing check controls what the
+CLI itself SENDS (`env_key` is the only variable it reads for auth).
 
 **Max turns.** `--max-turns N` is the only cap. The CLI ends with `max_turns_reached`, an
 `end` with `stopReason: max_turn_requests`, and exit code 1, which is not a crash. A
