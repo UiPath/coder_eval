@@ -307,6 +307,12 @@ def _row_agent_wall_ms(row: dict[str, Any]) -> float | None:
     return sum(seconds) * 1000.0 if seconds else None
 
 
+_GENERATION_METRICS_NOTE = (
+    "_Total Latency = Setup + Agent Wall + Grading + a few seconds of untimed overhead. "
+    + "Startup + Generation + Tool exec + Teardown ≈ Agent Wall._"
+)
+
+
 def _fmt_seconds_ms(ms: float | None) -> str:
     """``ms`` as ``12.3s``, or ``N/A`` when it was not measured (never ``0.0s``)."""
     return f"{ms / 1000.0:.1f}s" if ms is not None else "N/A"
@@ -393,10 +399,10 @@ class ReportGenerator:
         lines = [
             "## Generation Metrics",
             "",
-            "| Task ID | Total Latency (end-to-end) | Agent Wall | Turns | Asst Turns | Avg Turn Latency "
-            + "| Startup | Generation | Tool exec | Teardown |",
-            "|---------|----------------------------|------------|-------|------------|------------------"
-            + "|---------|------------|-----------|----------|",
+            "| Task ID | Total Latency (end-to-end) | Setup | Agent Wall | Grading | Turns | Asst Turns "
+            + "| Avg Turn Latency | Startup | Generation | Tool exec | Teardown |",
+            "|---------|----------------------------|-------|------------|---------|-------|------------"
+            + "|------------------|---------|------------|-----------|----------|",
         ]
 
         for task in task_results:
@@ -421,12 +427,17 @@ class ReportGenerator:
                 format_ms(task.get(key)) for key in ("startup_ms", "generation_ms", "tool_ms", "teardown_ms")
             )
 
+            # Setup, Agent Wall and Grading split Total Latency, so a slow sandbox or
+            # checker is not read as a slow agent (#212).
+            setup = _fmt_seconds_ms(task.get("setup_ms"))
             agent_wall = _fmt_seconds_ms(_row_agent_wall_ms(task))
+            grading = _fmt_seconds_ms(task.get("grading_ms"))
             lines.append(
-                f"| {task_id} | {total_latency} | {agent_wall} | {num_turns} | {asst_turns} "
-                + f"| {avg_turn_str} | {buckets} |"
+                f"| {task_id} | {total_latency} | {setup} | {agent_wall} | {grading} | {num_turns} "
+                + f"| {asst_turns} | {avg_turn_str} | {buckets} |"
             )
 
+        lines.extend(["", _GENERATION_METRICS_NOTE])
         return lines
 
     @staticmethod
