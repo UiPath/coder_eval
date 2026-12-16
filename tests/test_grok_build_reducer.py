@@ -249,9 +249,24 @@ class TestReasoningFold:
     def test_reasoning_above_output_is_added_and_warns(self, caplog: pytest.LogCaptureFixture) -> None:
         state, record, _ = _run([_usage(100, 10, reasoning=40)], reasoning_in_output=True)
         assert _assistant(record)[0].output_tokens == 50
-        assert state.warned_token_shape is True
-        assert state.reasoning_in_output is False
+        assert state.adding_reasoning is True
+        assert state.reasoning_in_output is True
         assert "reports them apart" in caplog.text
+        _assert_reconciles(record)
+
+    def test_the_switch_keeps_later_token_shape_warnings(self, caplog: pytest.LogCaptureFixture) -> None:
+        events = [_usage(10, 5, reasoning=8), {"type": "usage", "usage": {"input_tokens": "lots"}}]
+        state, _record, _ = _run(events, reasoning_in_output=True)
+        assert state.warned_token_shape is True
+        assert "'lots' was not parseable" in caplog.text
+
+    def test_a_turn_without_an_end_line_rebooks_reasoning_from_before_the_switch(self) -> None:
+        events = [_usage(10, 50, reasoning=2), _usage(10, 5, reasoning=8), _usage(10, 40, reasoning=4)]
+        _state, record, _ = _run(events, status=AgentEndStatus.CRASHED, crashed=True, reasoning_in_output=True)
+        assert [m.output_tokens for m in _assistant(record)] == [50, 13, 44]
+        assert record.token_usage is not None and record.token_usage.output_tokens == 109
+        [residual] = [m for m in record.messages if isinstance(m, ReconciliationMessage)]
+        assert residual.output_tokens == 2
         _assert_reconciles(record)
 
     def test_the_guard_is_sticky_for_the_turn(self, caplog: pytest.LogCaptureFixture) -> None:
@@ -276,7 +291,7 @@ class TestReasoningFold:
     def test_the_switch_logs_after_an_earlier_token_warning(self, caplog: pytest.LogCaptureFixture) -> None:
         events = [{"type": "usage", "usage": {"input_tokens": "lots"}}, _usage(10, 5, reasoning=8)]
         state, record, _ = _run(events, reasoning_in_output=True)
-        assert state.reasoning_in_output is False
+        assert state.adding_reasoning is True
         assert "reports them apart" in caplog.text
         assert _assistant(record)[1].output_tokens == 13
 
@@ -287,7 +302,7 @@ class TestReasoningFold:
             "usage": {"input_tokens": 9, "output_tokens": 3, "reasoning_tokens": 7},
         }
         state, record, _ = _run([{"type": "text", "data": "hi"}, end], reasoning_in_output=True)
-        assert state.reasoning_in_output is False
+        assert state.adding_reasoning is True
         assert record.token_usage is not None and record.token_usage.output_tokens == 10
 
     def test_the_turn_state_requires_the_convention(self) -> None:

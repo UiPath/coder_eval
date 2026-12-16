@@ -533,7 +533,7 @@ sandbox:
     env_passthrough: ["MY_CUSTOM_TOKEN", "ANTHROPIC_API_KEY"]
 ```
 
-`env_passthrough` replaces the default list, but not the variables that the agent itself declares. Those are always forwarded in addition to `env_passthrough` and `env_passthrough_extra`. For `grok-build` this is the variable that `agent.api_key_env` names, but only when it is a known grok key variable (`XAI_API_KEY`, `AZURE_FOUNDRY_KEY`, `AWS_BEARER_TOKEN_BEDROCK`). Any other name must be added to `env_passthrough_extra`: the task file names it, so the agent alone cannot cause a host variable to be forwarded (see [Grok Build § Running in Docker](agents/GROK_BUILD.md#running-in-docker)).
+`env_passthrough` replaces the default list, but not the variables that the agent itself declares. Those are always forwarded in addition to `env_passthrough` and `env_passthrough_extra`. For `grok-build` this is the variable that `agent.api_key_env` names, but only when it is a known grok key variable (`XAI_API_KEY`, `AZURE_FOUNDRY_KEY`, `AWS_BEARER_TOKEN_BEDROCK`) and `base_url` is a host of that key's provider. Any other name, or a known key with a host of another provider, must be added to `env_passthrough_extra`: the task file names it, so the agent alone cannot cause a host variable to be forwarded (see [Grok Build § Running in Docker](agents/GROK_BUILD.md#running-in-docker)).
 
 ### `HOME` is forwarded by default
 

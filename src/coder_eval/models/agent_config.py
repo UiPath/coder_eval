@@ -5,6 +5,8 @@ from __future__ import annotations
 import dataclasses
 import re
 from collections.abc import Mapping
+from enum import StrEnum
+from types import MappingProxyType
 from typing import Annotated, Any, ClassVar, Literal, Self, TypedDict, get_args
 from urllib.parse import urlsplit
 
@@ -701,7 +703,40 @@ _GROK_CLI_RESPONSE_DEFAULT_SECS = 300
 _GROK_CLI_APPENDED_PATHS = ("/chat/completions", "/responses")
 
 GROK_XAI_HOST = "api.x.ai"
-GROK_KEY_ENV_NAMES = frozenset({"XAI_API_KEY", "AZURE_FOUNDRY_KEY", "AWS_BEARER_TOKEN_BEDROCK"})
+
+type GrokApiBackend = Literal["chat_completions", "responses"]
+type GrokReasoningSummary = Literal["none", "auto", "concise", "detailed"]
+
+
+class GrokEndpoint(StrEnum):
+    """The provider family of a Grok Build ``base_url`` host; no ``base_url`` is xAI."""
+
+    XAI = "xai"
+    AZURE = "azure"
+    BEDROCK = "bedrock"
+    OTHER = "other"
+
+
+_GROK_ENDPOINT_HOSTS: tuple[tuple[GrokEndpoint, re.Pattern[str]], ...] = (
+    (GrokEndpoint.XAI, re.compile(re.escape(GROK_XAI_HOST))),
+    (
+        GrokEndpoint.AZURE,
+        re.compile(r"[a-z0-9-]+\.(?:openai|services\.ai|cognitiveservices)\.azure\.(?:com|us|cn)"),
+    ),
+    (
+        GrokEndpoint.BEDROCK,
+        re.compile(r"bedrock-runtime(?:-fips)?\.[a-z0-9-]+\.amazonaws\.com|bedrock-mantle\.[a-z0-9-]+\.api\.aws"),
+    ),
+)
+
+GROK_KEY_ENDPOINTS: Mapping[str, GrokEndpoint] = MappingProxyType(
+    {
+        "XAI_API_KEY": GrokEndpoint.XAI,
+        "AZURE_FOUNDRY_KEY": GrokEndpoint.AZURE,
+        "AWS_BEARER_TOKEN_BEDROCK": GrokEndpoint.BEDROCK,
+    }
+)
+"""Each known grok key variable and the only endpoint family it is forwarded to on the agent's word."""
 
 
 class GrokBuildAgentConfig(BaseAgentConfig):
@@ -755,16 +790,16 @@ class GrokBuildAgentConfig(BaseAgentConfig):
             "endpoints. run_limits.turn_timeout still bounds the whole turn."
         ),
     )
-    api_backend: Literal["chat_completions", "responses", "messages"] | None = Field(
+    api_backend: GrokApiBackend | None = Field(
         default=None,
         description=(
             "API format the grok CLI uses for this model, written as api_backend on the model's generated "
             "entry. Unset means 'responses' when base_url is an AWS Bedrock host "
             "(bedrock-runtime[-fips].<region>.amazonaws.com, bedrock-mantle.<region>.api.aws), else the CLI's "
-            "default 'chat_completions'. 'messages' (Anthropic Messages) is untested. Requires 'model'."
+            "default 'chat_completions'. Requires 'model'."
         ),
     )
-    reasoning_summary: Literal["none", "auto", "concise", "detailed"] | None = Field(
+    reasoning_summary: GrokReasoningSummary | None = Field(
         default=None,
         description=(
             "Responses API only: written as reasoning_summary on the model's generated entry. 'none' omits "
@@ -834,15 +869,23 @@ class GrokBuildAgentConfig(BaseAgentConfig):
         target = url_egress_target("agent.base_url", self.base_url)
         return (target,) if target is not None else ()
 
-    def required_env_names(self) -> tuple[str, ...]:
-        """``api_key_env`` when it is one of ``GROK_KEY_ENV_NAMES``.
+    @property
+    def endpoint(self) -> GrokEndpoint:
+        """The provider family of the ``base_url`` host."""
+        if self.base_url is None:
+            return GrokEndpoint.XAI
+        host = urlsplit(self.base_url).hostname or ""
+        return next((kind for kind, pattern in _GROK_ENDPOINT_HOSTS if pattern.fullmatch(host)), GrokEndpoint.OTHER)
 
-        Any other name reaches a container only through ``sandbox.docker.env_passthrough`` or
-        ``env_passthrough_extra``.
+    def required_env_names(self) -> tuple[str, ...]:
+        """``api_key_env`` when ``GROK_KEY_ENDPOINTS`` pairs it with this config's ``endpoint``.
+
+        Any other name, or a known name at another endpoint, reaches a container only through
+        ``sandbox.docker.env_passthrough`` or ``env_passthrough_extra``.
 
         Rationale: .claude/notes/agents.md § Grok Build
         """
-        return (self.api_key_env,) if self.api_key_env in GROK_KEY_ENV_NAMES else ()
+        return (self.api_key_env,) if GROK_KEY_ENDPOINTS.get(self.api_key_env) is self.endpoint else ()
 
 
 class DelegateAgentConfig(BaseAgentConfig):

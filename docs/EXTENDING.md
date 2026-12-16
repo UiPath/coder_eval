@@ -95,7 +95,8 @@ in addition to `env_passthrough` and `env_passthrough_extra`, and `evaluate <run
 names them in its consent prompt. Return only names your agent owns, not a name
 copied from the task config: the task file is untrusted, so a config field that
 names a variable would let a task forward any host variable. Grok Build returns
-its `api_key_env` here only when it is a known grok key variable.
+its `api_key_env` here only when it is a known grok key variable and `base_url`
+is a host of that key's provider.
 
 To accept `agent.context_window`, declare the inclusive range of tokens your harness
 can cap its context window to, and apply `self.config.context_window` when the agent

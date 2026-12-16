@@ -560,7 +560,11 @@ class TestEnvPassthroughSections:
 
         from coder_eval.models import DockerDriverConfig, GrokBuildAgentConfig
 
-        agent = GrokBuildAgentConfig(type="grok-build", api_key_env="AZURE_FOUNDRY_KEY")
+        agent = GrokBuildAgentConfig(
+            type="grok-build",
+            base_url="https://example-resource.openai.azure.com/openai/v1",
+            api_key_env="AZURE_FOUNDRY_KEY",
+        )
         task = SimpleNamespace(sandbox=SimpleNamespace(docker=DockerDriverConfig()), agent=agent)
 
         names = packager._env_passthrough_names(task)  # type: ignore[arg-type]

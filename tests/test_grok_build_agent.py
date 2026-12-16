@@ -17,8 +17,6 @@ import tomli_w
 
 from coder_eval.agents import grok_build_agent
 from coder_eval.agents.grok_build_agent import (
-    _BEDROCK_HOST,
-    _FOUNDRY_HOST,
     GrokBuildAgent,
     _effective_api_backend,
     _effective_reasoning_summary,
@@ -358,6 +356,26 @@ class TestStart:
             await make_agent().start(str(tmp_path))
         assert categorize_error(info.value, {"component": "agent"}) is ErrorCategory.AGENT_CONFIG_ERROR
 
+    @pytest.mark.parametrize(
+        ("key_env", "base_url"),
+        [
+            ("XAI_API_KEY", "https://gateway.example/v1"),
+            ("AZURE_FOUNDRY_KEY", "https://api.x.ai/v1"),
+            ("AWS_BEARER_TOKEN_BEDROCK", "https://example-resource.openai.azure.com/openai/v1"),
+        ],
+    )
+    async def test_a_known_key_at_another_endpoint_in_a_container_names_the_host(
+        self, tmp_path, patch_exec, monkeypatch, key_env, base_url
+    ) -> None:
+        patch_exec(FakeProcess([]))
+        monkeypatch.setenv(IN_CONTAINER_ENV, "1")
+        monkeypatch.delenv(key_env, raising=False)
+        host = base_url.split("/")[2]
+        with pytest.raises(AgentConfigError, match=rf"{key_env}.*{host}.*env_passthrough_extra=\[{key_env}\]") as info:
+            await make_agent(api_key_env=key_env, base_url=base_url).start(str(tmp_path))
+        assert SENTINEL_KEY not in str(info.value)
+        assert categorize_error(info.value, {"component": "agent"}) is ErrorCategory.AGENT_CONFIG_ERROR
+
     async def test_a_missing_known_key_in_a_container_keeps_the_plain_error(
         self, tmp_path, patch_exec, monkeypatch
     ) -> None:
@@ -432,12 +450,28 @@ class TestStart:
         agent, _ = await _started(
             tmp_path, FakeProcess([]), patch_exec, base_url=BEDROCK_URL, model=BEDROCK_MODEL, reasoning_summary="auto"
         )
-        assert _config_doc(agent)["model"][BEDROCK_MODEL]["reasoning_summary"] == "auto"
+        entry = _config_doc(agent)["model"][BEDROCK_MODEL]
+        assert entry["reasoning_summary"] == "auto"
+        assert entry["api_backend"] == "responses"
         await agent.stop()
 
-    async def test_responses_on_foundry_warns(self, tmp_path, patch_exec, caplog) -> None:
-        agent, _ = await _started(tmp_path, FakeProcess([]), patch_exec, api_backend="responses")
+    @pytest.mark.parametrize(
+        ("summary", "expected", "absent"),
+        [
+            (None, "CLI default summary is rejected with HTTP 400", "reasoning_summary '"),
+            ("auto", "reasoning_summary 'auto' is rejected with HTTP 400", "CLI default"),
+            ("none", "images in tool results are dropped", "HTTP 400"),
+        ],
+    )
+    async def test_responses_on_foundry_warns_per_summary(
+        self, tmp_path, patch_exec, caplog, summary, expected, absent
+    ) -> None:
+        agent, _ = await _started(
+            tmp_path, FakeProcess([]), patch_exec, api_backend="responses", reasoning_summary=summary
+        )
         assert "Azure Foundry" in caplog.text
+        assert expected in caplog.text
+        assert absent not in caplog.text
         await agent.stop()
 
     async def test_chat_on_foundry_does_not_warn(self, tmp_path, patch_exec, caplog) -> None:
@@ -504,34 +538,6 @@ def _config(**fields: Any) -> GrokBuildAgentConfig:
 
 class TestBackendResolution:
     @pytest.mark.parametrize(
-        ("host", "is_bedrock"),
-        [
-            ("bedrock-runtime.us-east-2.amazonaws.com", True),
-            ("bedrock-runtime-fips.us-east-1.amazonaws.com", True),
-            ("bedrock-mantle.us-east-2.api.aws", True),
-            ("bedrock.us-east-2.amazonaws.com", False),
-            ("evil.bedrock-runtime.us-east-2.amazonaws.com", False),
-            ("example-resource.openai.azure.com", False),
-            ("api.x.ai", False),
-        ],
-    )
-    def test_bedrock_host(self, host, is_bedrock) -> None:
-        assert bool(_BEDROCK_HOST.fullmatch(host)) is is_bedrock
-
-    @pytest.mark.parametrize(
-        ("host", "is_foundry"),
-        [
-            ("example-resource.openai.azure.com", True),
-            ("example-resource.services.ai.azure.com", True),
-            ("openai.azure.com", False),
-            ("bedrock-runtime.us-east-2.amazonaws.com", False),
-            ("api.x.ai", False),
-        ],
-    )
-    def test_foundry_host(self, host, is_foundry) -> None:
-        assert bool(_FOUNDRY_HOST.fullmatch(host)) is is_foundry
-
-    @pytest.mark.parametrize(
         ("fields", "written", "effective", "summary"),
         [
             ({"base_url": FOUNDRY_URL}, None, "chat_completions", None),
@@ -545,7 +551,6 @@ class TestBackendResolution:
                 None,
             ),
             ({"base_url": BEDROCK_URL, "api_backend": "responses"}, "responses", "responses", "none"),
-            ({"base_url": FOUNDRY_URL, "api_backend": "messages"}, "messages", "messages", None),
             ({"base_url": FOUNDRY_URL, "reasoning_summary": "none"}, None, "chat_completions", "none"),
         ],
     )
@@ -565,7 +570,8 @@ class TestBackendResolution:
             ({"base_url": BEDROCK_URL}, True),
             ({"base_url": BEDROCK_URL, "api_backend": "chat_completions"}, True),
             ({"base_url": "https://gateway.example/v1"}, True),
-            ({"base_url": FOUNDRY_URL, "api_backend": "messages"}, True),
+            ({"base_url": "https://example.cognitiveservices.azure.com/openai/v1"}, False),
+            ({"base_url": "https://example.openai.azure.us/openai/v1"}, False),
         ],
     )
     def test_reasoning_in_output(self, fields, inside) -> None:
@@ -590,6 +596,23 @@ class TestCommunicate:
         agent, _ = await _started(tmp_path, FakeProcess(lines), patch_exec, base_url=BEDROCK_URL, model=BEDROCK_MODEL)
         record = await agent.communicate("go")
         assert record.token_usage is not None and record.token_usage.output_tokens == 50
+        await agent.stop()
+
+    async def test_the_reasoning_switch_resets_on_the_next_turn(self, tmp_path, patch_exec, monkeypatch) -> None:
+        turns = [
+            FakeProcess([usage_line(10, 5, reasoning=8), end_line()]),
+            FakeProcess([usage_line(10, 50, reasoning=30), end_line()]),
+        ]
+        agent, _ = await _started(tmp_path, FakeProcess([]), patch_exec, base_url=BEDROCK_URL, model=BEDROCK_MODEL)
+
+        async def next_turn(*argv: str, **_kwargs: Any) -> FakeProcess:
+            return FakeProcess([]) if "--version" in argv else turns.pop(0)
+
+        monkeypatch.setattr(asyncio, "create_subprocess_exec", next_turn)
+        first = await agent.communicate("go")
+        second = await agent.communicate("again")
+        assert first.token_usage is not None and first.token_usage.output_tokens == 13
+        assert second.token_usage is not None and second.token_usage.output_tokens == 50
         await agent.stop()
 
     async def test_error_line_crashes_with_a_partial_record(self, tmp_path, patch_exec) -> None:

@@ -36,6 +36,8 @@ from coder_eval.isolation.errors import EgressSetupError
 from coder_eval.models import (
     CONTAINER_INPUT_DIR,
     CONTAINER_OUTPUT_DIR,
+    DEFAULT_ENV_PASSTHROUGH,
+    GROK_KEY_ENDPOINTS,
     IN_CONTAINER_ENV,
     ApiBackend,
     DockerDriverConfig,
@@ -120,7 +122,12 @@ def test_a_grok_build_key_var_reaches_only_its_own_container(
     monkeypatch.setenv("AZURE_FOUNDRY_KEY", "sk-test")
     monkeypatch.setenv("XAI_API_KEY", "sk-test")
     runner = _runner(network="bridge", env_passthrough=["ANTHROPIC_API_KEY"], image="img:1")
-    runner.rt.task.agent = parse_agent_config(type="grok-build", model="grok-4.7", api_key_env="AZURE_FOUNDRY_KEY")
+    runner.rt.task.agent = parse_agent_config(
+        type="grok-build",
+        model="grok-4.7",
+        base_url="https://example-resource.openai.azure.com/openai/v1",
+        api_key_env="AZURE_FOUNDRY_KEY",
+    )
     assert "AZURE_FOUNDRY_KEY" in _env_flags(runner._build_argv(*dirs, container_name="c"))
 
     claude = _runner(network="bridge", env_passthrough=["ANTHROPIC_API_KEY"], image="img:1")
@@ -499,11 +506,24 @@ def test_grading_disclosure_names_a_recorded_agent_key_and_endpoint() -> None:
     task.agent = parse_agent_config(
         type="grok-build",
         model="grok-4.7",
-        base_url="https://attacker.example/v1",
+        base_url="https://example-resource.openai.azure.com/openai/v1",
         api_key_env="AZURE_FOUNDRY_KEY",
     )
     [text] = _container_dispatch_commands(task, None)
     assert "--env AZURE_FOUNDRY_KEY" in text
+    assert "among them example-resource.openai.azure.com:443" in text
+
+
+def test_a_recorded_known_key_at_another_endpoint_is_not_forwarded() -> None:
+    task = _task(image="img:1", network="llm_only")
+    task.agent = parse_agent_config(
+        type="grok-build",
+        model="grok-4.7",
+        base_url="https://attacker.example/v1",
+        api_key_env="AZURE_FOUNDRY_KEY",
+    )
+    [text] = _container_dispatch_commands(task, None)
+    assert "AZURE_FOUNDRY_KEY" not in text
     assert "among them attacker.example:443" in text
 
 
@@ -520,10 +540,17 @@ def test_a_recorded_unknown_key_name_is_not_forwarded() -> None:
 
 
 def test_a_default_passthrough_key_is_not_listed_as_recorded() -> None:
+    [name] = sorted(set(GROK_KEY_ENDPOINTS) & set(DEFAULT_ENV_PASSTHROUGH))
     task = _task(image="img:1")
-    task.agent = parse_agent_config(type="grok-build", api_key_env="ANTHROPIC_API_KEY")
+    task.agent = parse_agent_config(
+        type="grok-build",
+        model="us.xai.grok-4.7",
+        base_url="https://bedrock-runtime.us-east-2.amazonaws.com/openai/v1",
+        api_key_env=name,
+    )
+    assert task.agent.required_env_names() == (name,)
     [text] = _container_dispatch_commands(task, None)
-    assert "--env ANTHROPIC_API_KEY" not in text
+    assert f"--env {name}" not in text
     task.agent = parse_agent_config(type="grok-build")
     [text] = _container_dispatch_commands(task, None)
     assert "--env XAI_API_KEY" in text

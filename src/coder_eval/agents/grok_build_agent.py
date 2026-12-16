@@ -24,14 +24,13 @@ import contextlib
 import json
 import logging
 import os
-import re
 import shutil
 import tempfile
 import time
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
-from typing import Any, ClassVar, NoReturn
+from typing import Any, ClassVar, Final, NoReturn
 from urllib.parse import urlsplit
 from uuid import uuid4
 
@@ -52,8 +51,7 @@ from coder_eval.errors.categories import ErrorCategory
 from coder_eval.errors.categorization import provider_error_category
 from coder_eval.isolation.docker_runner import STDOUT_LINE_LIMIT_BYTES
 from coder_eval.models import (
-    GROK_KEY_ENV_NAMES,
-    GROK_XAI_HOST,
+    GROK_KEY_ENDPOINTS,
     IN_CONTAINER_ENV,
     AgentKind,
     AgentState,
@@ -61,7 +59,10 @@ from coder_eval.models import (
     AssistantMessage,
     CommandTelemetry,
     ContentBlock,
+    GrokApiBackend,
     GrokBuildAgentConfig,
+    GrokEndpoint,
+    GrokReasoningSummary,
     PermissionMode,
     ResultSummary,
     SystemPromptSemantics,
@@ -151,41 +152,33 @@ _RETRY_DEADLINE_ENV = "GROK_HEADLESS_RETRY_DEADLINE_SECS"
 _RESPONSE_TIMEOUT_HINT = "For a slow endpoint, raise -D agent.response_timeout=<seconds>."
 _TRANSIENT_4XX = frozenset({408, 409, 425})
 
-_BEDROCK_HOST = re.compile(
-    r"bedrock-runtime(?:-fips)?\.[a-z0-9-]+\.amazonaws\.com|bedrock-mantle\.[a-z0-9-]+\.api\.aws"
-)
-_FOUNDRY_HOST = re.compile(r"[a-z0-9-]+\.(?:openai\.azure\.com|services\.ai\.azure\.com)")
-_CLI_DEFAULT_BACKEND = "chat_completions"
+_CLI_DEFAULT_BACKEND: Final[GrokApiBackend] = "chat_completions"
+_XAI_FORMAT_ENDPOINTS = frozenset({GrokEndpoint.XAI, GrokEndpoint.AZURE})
 
 
 def _host(base_url: str | None) -> str | None:
     return None if base_url is None else urlsplit(base_url).hostname
 
 
-def _on_bedrock(config: GrokBuildAgentConfig) -> bool:
-    host = _host(config.base_url)
-    return host is not None and _BEDROCK_HOST.fullmatch(host) is not None
-
-
-def _written_api_backend(config: GrokBuildAgentConfig) -> str | None:
+def _written_api_backend(config: GrokBuildAgentConfig) -> GrokApiBackend | None:
     """The ``api_backend`` written on the model entry: the configured one, else ``responses`` on Bedrock.
 
     Rationale: .claude/notes/agents.md § Grok Build
     """
     if config.api_backend is not None:
         return config.api_backend
-    return "responses" if _on_bedrock(config) else None
+    return "responses" if config.endpoint is GrokEndpoint.BEDROCK else None
 
 
-def _effective_api_backend(config: GrokBuildAgentConfig) -> str:
+def _effective_api_backend(config: GrokBuildAgentConfig) -> GrokApiBackend:
     return _written_api_backend(config) or _CLI_DEFAULT_BACKEND
 
 
-def _effective_reasoning_summary(config: GrokBuildAgentConfig) -> str | None:
+def _effective_reasoning_summary(config: GrokBuildAgentConfig) -> GrokReasoningSummary | None:
     """The configured summary, else ``none`` for the Responses API on Bedrock, else None."""
     if config.reasoning_summary is not None:
         return config.reasoning_summary
-    if _on_bedrock(config) and _effective_api_backend(config) == "responses":
+    if config.endpoint is GrokEndpoint.BEDROCK and _effective_api_backend(config) == "responses":
         return "none"
     return None
 
@@ -193,15 +186,11 @@ def _effective_reasoning_summary(config: GrokBuildAgentConfig) -> str | None:
 def _reasoning_in_output(config: GrokBuildAgentConfig) -> bool:
     """Whether the endpoint counts ``reasoning_tokens`` inside ``output_tokens``.
 
-    Only Chat Completions at an xAI-format endpoint (xAI itself, Azure Foundry) reports
-    them apart.
+    Only Chat Completions at an xAI-format endpoint (xAI itself, Azure) reports them apart.
 
     Rationale: .claude/notes/agents.md § Grok Build
     """
-    if _effective_api_backend(config) != "chat_completions":
-        return True
-    host = _host(config.base_url)
-    return not (host is None or host == GROK_XAI_HOST or _FOUNDRY_HOST.fullmatch(host))
+    return _effective_api_backend(config) == "responses" or config.endpoint not in _XAI_FORMAT_ENDPOINTS
 
 
 def _canonical_params(tool_name: str, params: dict[str, Any]) -> dict[str, Any]:
@@ -291,8 +280,9 @@ class _GrokTurnState:
     belongs to that sub-agent: it is tagged with ``parent_tool_use_id``, emits no
     turn events and does not count as a main turn.
 
-    ``reasoning_in_output`` says whether the endpoint reports ``reasoning_tokens`` inside
-    ``output_tokens``; see ``_reasoning_in_output``.
+    ``reasoning_in_output`` is the config's prior for whether the endpoint reports
+    ``reasoning_tokens`` inside ``output_tokens`` (see ``_reasoning_in_output``);
+    ``adding_reasoning`` is the live decision, which the fold guard can switch on mid-turn.
     """
 
     def __init__(
@@ -310,7 +300,9 @@ class _GrokTurnState:
         self.iteration = iteration
         self.user_input = user_input
         self.model = model
-        self.reasoning_in_output = reasoning_in_output
+        self.reasoning_in_output: Final = reasoning_in_output
+        self.adding_reasoning = not reasoning_in_output
+        self.unadded_reasoning = 0
         self.clock = clock or TurnClock()
         self.started_at = time.monotonic()
         self.thread_id = thread_id
@@ -430,6 +422,8 @@ class _GrokTurnState:
         usage = raw_usage if isinstance(raw_usage, dict) else {}
         step = self._fold(usage)
         reasoning = self._as_int(usage.get("reasoning_tokens"))
+        if not self.adding_reasoning:
+            self.unadded_reasoning += reasoning
         self._open_generation()
         self.line_usage = self.line_usage + step
 
@@ -493,21 +487,25 @@ class _GrokTurnState:
         """One usage object as a ``TokenUsage``.
 
         Reasoning bills at the output rate: it is added to output unless the endpoint already
-        counts it there. A line whose reasoning exceeds its output proves it does not, and
-        switches the rest of the turn to adding.
+        counts it there. A line whose reasoning exceeds its output proves it does not: the
+        rest of the turn adds it, and the reasoning of the lines before is added to the line
+        sum as one amount that no message carries.
         """
         output = self._as_int(usage.get("output_tokens"))
         reasoning = self._as_int(usage.get("reasoning_tokens"))
-        if self.reasoning_in_output and reasoning > output:
-            self.reasoning_in_output = False
-            self.warned_token_shape = True
+        if not self.adding_reasoning and reasoning > output:
+            self.adding_reasoning = True
+            self.line_usage = self.line_usage.model_copy(
+                update={"output_tokens": self.line_usage.output_tokens + self.unadded_reasoning}
+            )
+            self.unadded_reasoning = 0
             logger.warning(
                 "grok-build: unexpected token accounting — reasoning_tokens %d exceed output_tokens %d, so this "
-                + "endpoint reports them apart; added for the rest of the turn",
+                + "endpoint reports them apart; added for the whole turn",
                 reasoning,
                 output,
             )
-        if not self.reasoning_in_output:
+        if self.adding_reasoning:
             output += reasoning
         return TokenUsage(
             uncached_input_tokens=self._as_int(usage.get("input_tokens")),
@@ -835,17 +833,32 @@ class GrokBuildAgent(Agent[GrokBuildAgentConfig]):
         key_env = self.config.api_key_env
         if os.environ.get(key_env):
             return
-        if os.environ.get(IN_CONTAINER_ENV) == "1" and key_env not in GROK_KEY_ENV_NAMES:
-            raise AgentConfigError(
-                f"grok-build: the API key variable {key_env} is not set on the host or not forwarded into the "
-                + "container. The docker driver forwards only the known grok key variables "
-                + f"({', '.join(sorted(GROK_KEY_ENV_NAMES))}) by itself; to forward {key_env}, set it on the host "
-                + "and add it to sandbox.docker.env_passthrough_extra "
-                + f"(e.g. -D 'sandbox.docker.env_passthrough_extra=[{key_env}]'; see docs/agents/GROK_BUILD.md)."
-            )
+        if os.environ.get(IN_CONTAINER_ENV) == "1" and key_env not in self.config.required_env_names():
+            raise AgentConfigError(self._unforwarded_key_message(key_env))
         raise AgentConfigError(
             f"grok-build: the API key variable {key_env} is not set or is empty "
             + "(agent.api_key_env names it; see docs/agents/GROK_BUILD.md)."
+        )
+
+    def _unforwarded_key_message(self, key_env: str) -> str:
+        """Why ``key_env`` did not reach the container, naming the variable and host, never a value."""
+        endpoint = GROK_KEY_ENDPOINTS.get(key_env)
+        if endpoint is None:
+            reason = (
+                "The docker driver forwards by itself only the known grok key variables "
+                + f"({', '.join(sorted(GROK_KEY_ENDPOINTS))}), each to its own endpoint"
+            )
+        else:
+            host = _host(self.config.base_url)
+            reason = (
+                f"The docker driver forwards {key_env} by itself only to its own endpoint family ({endpoint}), "
+                + f"and base_url host {host} is not in it"
+            )
+        return (
+            f"grok-build: the API key variable {key_env} is not set on the host or not forwarded into the "
+            + f"container. {reason}. To forward {key_env}, set it on the host and add it to "
+            + f"sandbox.docker.env_passthrough_extra (e.g. -D 'sandbox.docker.env_passthrough_extra=[{key_env}]'; "
+            + "see docs/agents/GROK_BUILD.md)."
         )
 
     def _check_model(self) -> None:
@@ -895,13 +908,21 @@ class GrokBuildAgent(Agent[GrokBuildAgentConfig]):
                 f"grok-build: reasoning_summary is a Responses API setting, but api_backend is {backend!r}. "
                 + "Set -D agent.api_backend=responses or drop reasoning_summary (see docs/agents/GROK_BUILD.md)."
             )
-        host = _host(self.config.base_url)
-        if backend == "responses" and host is not None and _FOUNDRY_HOST.fullmatch(host):
-            logger.warning(
-                "grok-build: api_backend=responses on Azure Foundry: images in tool results are dropped without "
-                + "an error, no reasoning is carried between steps, and a reasoning summary is rejected (set "
-                + "reasoning_summary=none); prefer chat_completions (see docs/agents/GROK_BUILD.md)."
-            )
+        if backend != "responses" or self.config.endpoint is not GrokEndpoint.AZURE:
+            return
+        summary = self.config.reasoning_summary
+        if summary == "none":
+            summary_clause = ""
+        elif summary is None:
+            summary_clause = " The CLI default summary is rejected with HTTP 400; set reasoning_summary=none."
+        else:
+            summary_clause = f" reasoning_summary {summary!r} is rejected with HTTP 400; set reasoning_summary=none."
+        logger.warning(
+            "grok-build: api_backend=responses on Azure Foundry: images in tool results are dropped without an "
+            + "error and no reasoning is carried between steps; prefer chat_completions (see "
+            + "docs/agents/GROK_BUILD.md).%s",
+            summary_clause,
+        )
 
     def _prepare_grok_home(self) -> None:
         """Create a fresh ``GROK_HOME`` and write its ``config.toml``, dropping a prior start()'s dir."""

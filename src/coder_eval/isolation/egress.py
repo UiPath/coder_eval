@@ -67,7 +67,7 @@ def forwarded_env_names(task: TaskDefinition) -> set[str]:
     """Names of the host variables the container receives.
 
     ``env_passthrough`` plus ``env_passthrough_extra`` plus the agent config's own
-    ``required_env_names()`` (e.g. Grok Build's ``api_key_env``).
+    ``required_env_names()`` (e.g. Grok Build's ``api_key_env`` when it is a known key at its own endpoint).
     """
     docker = task.sandbox.docker
     agent_names = task.agent.required_env_names() if task.agent is not None else ()

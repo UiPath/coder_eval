@@ -99,6 +99,10 @@ agent:
   `high` and `xhigh`. It rejects `none` and `max` with HTTP 400.
 - Keep the default API backend (`chat_completions`). See
   [API backend](#api-backend).
+- The agent knows a host as Azure when it is
+  `<name>.openai.azure.com`, `<name>.services.ai.azure.com` or
+  `<name>.cognitiveservices.azure.com`, or the same name under `azure.us` or
+  `azure.cn`. Token counting and key forwarding in Docker use this list.
 
 ## AWS Bedrock
 
@@ -188,7 +192,10 @@ on the model's entry in the generated config, so `model` must be set.
 |---|---|---|
 | `chat_completions` | `POST <base_url>/chat/completions` | the CLI's default; verified on Azure Foundry; on Bedrock it fails on the first image in a tool result |
 | `responses` | `POST <base_url>/responses` | the default on Bedrock hosts; verified on Bedrock |
-| `messages` | Anthropic Messages | untested: no tested endpoint serves Grok over it, and the agent cannot send Anthropic's `x-api-key` header |
+
+The CLI also has an Anthropic Messages backend. The config does not accept it:
+no tested endpoint serves Grok over it, and the agent cannot send Anthropic's
+`x-api-key` header.
 
 Unset means `responses` on a Bedrock host (see [AWS Bedrock](#aws-bedrock)) and
 the CLI's default `chat_completions` everywhere else (nothing is written).
@@ -273,11 +280,13 @@ session, the next turn creates it again. `grok_session_id` is recorded under
   cache buckets. `reasoning_tokens` bill at the output rate and stay visible as
   `reasoning_tokens` per message. The CLI passes the provider's numbers through,
   and providers count reasoning differently. Chat Completions at xAI's endpoint
-  and at Azure Foundry reports reasoning apart from output, so the agent adds it
-  to `output_tokens`. Bedrock, any Responses endpoint and other hosts count it
-  inside output, so the agent does not add it. A line whose reasoning is larger
-  than its output proves that the endpoint reports them apart: the agent adds it
-  from that line to the end of the turn and logs a warning.
+  and at an Azure host (see [Azure Foundry](#azure-foundry)) reports reasoning
+  apart from output, so the agent adds it to `output_tokens`. Bedrock, any
+  Responses endpoint and other hosts count it inside output, so the agent does
+  not add it. A line whose reasoning is larger than its output proves that the
+  endpoint reports them apart: the agent then adds reasoning for the whole turn
+  (the earlier lines' reasoning goes into the turn total as one amount) and logs
+  a warning. The next turn starts again from the host rule.
   `environment_info.grok_api_backend` and `grok_base_url_host` record the inputs
   of this rule. The turn total is `end.usage` when the stream reports a complete
   one, else the sum of the lines. Summing the buckets across
@@ -354,25 +363,35 @@ at `start()` with an `agent_config_error` that names `make docker-image-grok`, a
 it is not retried.
 
 The docker driver forwards the variable that `agent.api_key_env` names only when
-it is a known grok key variable: `XAI_API_KEY`, `AZURE_FOUNDRY_KEY` or
-`AWS_BEARER_TOKEN_BEDROCK`. Thus a Foundry or Bedrock key reaches the container
-with no `env_passthrough_extra`, and other agents' containers do not get it. Any
-other name is not forwarded unless you add it to the passthrough yourself:
+it is a known grok key variable and `base_url` is a host of that key's provider:
+
+| `api_key_env` | Forwarded when `base_url` is |
+|---|---|
+| `XAI_API_KEY` | unset, or `api.x.ai` |
+| `AZURE_FOUNDRY_KEY` | an Azure host (see [Azure Foundry](#azure-foundry)) |
+| `AWS_BEARER_TOKEN_BEDROCK` | a Bedrock host (see [AWS Bedrock](#aws-bedrock)) |
+
+Thus a Foundry or Bedrock key reaches the container with no
+`env_passthrough_extra`, and other agents' containers do not get it. Any other
+name, or a known key with a host of another provider (for example `XAI_API_KEY`
+with a gateway `base_url`), is not forwarded unless you add it to the passthrough
+yourself:
 
 ```bash
 -D 'sandbox.docker.env_passthrough_extra=[MY_GROK_KEY]'
 ```
 
 Without it, the in-container `start()` fails with an `agent_config_error` that
-names the variable and this setting. The reason: `api_key_env` and `base_url`
-come from the task file (or, for `evaluate <run_dir>`, from the recorded config),
-so a task could otherwise name any host variable and send it to its own
-`base_url` host. The rule checks the name, not the destination: a task can still
-send a variable that is forwarded anyway (a known grok key, or a name in the
-default `env_passthrough` such as `ANTHROPIC_API_KEY`) to its own `base_url`.
-Review the `base_url` of a task you did not write. `evaluate <run_dir>` names the
-`base_url` host, and the forwarded variables outside the default
-`env_passthrough`, in its consent prompt:
+names the variable, the `base_url` host and this setting. The reason:
+`api_key_env` and `base_url` come from the task file (or, for
+`evaluate <run_dir>`, from the recorded config), so a task could otherwise send a
+host variable to its own `base_url` host. A name in the default `env_passthrough`
+(such as `ANTHROPIC_API_KEY` or `AWS_BEARER_TOKEN_BEDROCK`) is forwarded anyway,
+so a task can still send it to its own `base_url`. Review the `base_url` of a
+task you did not write. The consent prompt of `evaluate <run_dir>` lists the
+forwarded variables outside the default `env_passthrough`, and it names the
+`base_url` host only under `network: llm_only`. Read the recorded config for the
+full picture:
 
 ```bash
 export AZURE_FOUNDRY_KEY="..."
@@ -399,9 +418,9 @@ exist on the host, or the in-container `start()` fails and names it.
   the host never reaches the CLI: only `response_timeout` sets it. For Bedrock
   values, see [AWS Bedrock](#aws-bedrock).
 - **Unknown gateways are assumed to count reasoning inside output.** A gateway
-  other than Azure Foundry that relays xAI's Chat Completions format reports
-  reasoning apart, so its output is under-counted. The warning catches only the
-  lines whose reasoning is larger than their output.
+  that relays xAI's Chat Completions format, on a host that is not xAI or Azure,
+  reports reasoning apart, so its output is under-counted until a line's
+  reasoning is larger than its output.
 - **One side call gets a 404.** The CLI sends a session-title request to its own
   default title model. On a custom endpoint that model does not exist, so the call
   fails with no spend and no effect on the token totals.

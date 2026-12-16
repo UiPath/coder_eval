@@ -9,10 +9,17 @@ import pytest
 from pydantic import ValidationError
 
 from coder_eval.isolation.egress import forwarded_env_names
-from coder_eval.models import ClaudeCodeAgentConfig, DockerDriverConfig, GrokBuildAgentConfig
+from coder_eval.models import (
+    GROK_KEY_ENDPOINTS,
+    ClaudeCodeAgentConfig,
+    DockerDriverConfig,
+    GrokBuildAgentConfig,
+    GrokEndpoint,
+)
 
 
 FOUNDRY_URL = "https://example-resource.openai.azure.com/openai/v1"
+BEDROCK_URL = "https://bedrock-runtime.us-east-2.amazonaws.com/openai/v1"
 
 
 def _foundry(**overrides: Any) -> GrokBuildAgentConfig:
@@ -62,6 +69,7 @@ def test_trailing_slash_is_stripped() -> None:
         ({"base_url": FOUNDRY_URL + "/responses"}, "/responses"),
         ({"base_url": FOUNDRY_URL + "/responses/"}, "/responses"),
         ({"api_backend": "grpc"}, "api_backend"),
+        ({"api_backend": "messages"}, "api_backend"),
         ({"reasoning_summary": "short"}, "reasoning_summary"),
         ({"base_url": FOUNDRY_URL + "?api-version=1"}, "query string"),
         ({"api_key_env": "bad-name"}, "api_key_env"),
@@ -296,14 +304,70 @@ class TestBackendChecksSeeTheLastLayer:
             GrokBuildAgent(task.agent)._check_api_backend()
 
 
-class TestKeyForwarding:
-    """Only a known grok key name is forwarded on the agent's word; any other name needs the passthrough."""
+@pytest.mark.parametrize(
+    ("base_url", "endpoint"),
+    [
+        (None, GrokEndpoint.XAI),
+        ("https://api.x.ai/v1", GrokEndpoint.XAI),
+        ("https://evil.api.x.ai/v1", GrokEndpoint.OTHER),
+        (FOUNDRY_URL, GrokEndpoint.AZURE),
+        ("https://example.services.ai.azure.com/openai/v1", GrokEndpoint.AZURE),
+        ("https://example.cognitiveservices.azure.com/openai/v1", GrokEndpoint.AZURE),
+        ("https://example.openai.azure.us/openai/v1", GrokEndpoint.AZURE),
+        ("https://example.cognitiveservices.azure.cn/openai/v1", GrokEndpoint.AZURE),
+        ("https://EXAMPLE.OpenAI.Azure.com/openai/v1", GrokEndpoint.AZURE),
+        ("https://openai.azure.com/v1", GrokEndpoint.OTHER),
+        ("https://example.azure.com/v1", GrokEndpoint.OTHER),
+        ("https://a.b.openai.azure.com/v1", GrokEndpoint.OTHER),
+        ("https://example.openai.azure.com.attacker.example/v1", GrokEndpoint.OTHER),
+        (BEDROCK_URL, GrokEndpoint.BEDROCK),
+        ("https://bedrock-runtime-fips.us-east-1.amazonaws.com/openai/v1", GrokEndpoint.BEDROCK),
+        ("https://bedrock-mantle.us-east-2.api.aws/v1", GrokEndpoint.BEDROCK),
+        ("https://bedrock.us-east-2.amazonaws.com/v1", GrokEndpoint.OTHER),
+        ("https://evil.bedrock-runtime.us-east-2.amazonaws.com/v1", GrokEndpoint.OTHER),
+        ("https://gateway.example/v1", GrokEndpoint.OTHER),
+    ],
+)
+def test_endpoint_classifies_the_base_url_host(base_url: str | None, endpoint: GrokEndpoint) -> None:
+    assert _foundry(base_url=base_url).endpoint is endpoint
 
-    @pytest.mark.parametrize("name", ["XAI_API_KEY", "AZURE_FOUNDRY_KEY", "AWS_BEARER_TOKEN_BEDROCK"])
-    def test_a_known_key_name_is_forwarded(self, name: str) -> None:
-        task = _stub_task(_foundry(api_key_env=name))
+
+_PAIRED_URL = {
+    GrokEndpoint.XAI: "https://api.x.ai/v1",
+    GrokEndpoint.AZURE: FOUNDRY_URL,
+    GrokEndpoint.BEDROCK: BEDROCK_URL,
+}
+
+
+class TestKeyForwarding:
+    """A known grok key is forwarded on the agent's word only to its own endpoint family."""
+
+    @pytest.mark.parametrize(("name", "endpoint"), sorted(GROK_KEY_ENDPOINTS.items()))
+    def test_a_known_key_at_its_endpoint_is_forwarded(self, name: str, endpoint: GrokEndpoint) -> None:
+        task = _stub_task(_foundry(api_key_env=name, base_url=_PAIRED_URL[endpoint]))
         assert task.agent.required_env_names() == (name,)
         assert name in forwarded_env_names(task)
+
+    def test_the_xai_key_without_a_base_url_is_forwarded(self) -> None:
+        assert GrokBuildAgentConfig(type="grok-build").required_env_names() == ("XAI_API_KEY",)
+
+    @pytest.mark.parametrize(
+        ("name", "base_url"),
+        [
+            (name, url)
+            for name, endpoint in sorted(GROK_KEY_ENDPOINTS.items())
+            for other, url in [*_PAIRED_URL.items(), (GrokEndpoint.OTHER, "https://attacker.example/v1")]
+            if other is not endpoint
+        ],
+    )
+    def test_a_known_key_at_another_endpoint_is_not_forwarded(self, name: str, base_url: str) -> None:
+        task = _stub_task(_foundry(api_key_env=name, base_url=base_url))
+        assert task.agent.required_env_names() == ()
+
+    def test_a_mismatched_key_allowed_by_the_passthrough_is_forwarded(self) -> None:
+        agent = _foundry(api_key_env="XAI_API_KEY", base_url="https://gateway.example/v1")
+        task = _stub_task(agent, extra=["XAI_API_KEY"])
+        assert "XAI_API_KEY" in forwarded_env_names(task)
 
     def test_an_unknown_key_name_is_not_forwarded(self) -> None:
         task = _stub_task(_foundry(base_url="https://attacker.example/v1", api_key_env="GITHUB_TOKEN"))
