@@ -38,6 +38,8 @@ def test_defaults() -> None:
     assert cfg.base_url is None
     assert cfg.sdk_options == {}
     assert cfg.response_timeout is None
+    assert cfg.api_backend is None
+    assert cfg.reasoning_summary is None
 
 
 def test_foundry_shape_round_trips() -> None:
@@ -57,6 +59,10 @@ def test_trailing_slash_is_stripped() -> None:
         ({"base_url": "ftp://x"}, "http(s)"),
         ({"base_url": "https://"}, "http(s)"),
         ({"base_url": FOUNDRY_URL + "/chat/completions"}, "/chat/completions"),
+        ({"base_url": FOUNDRY_URL + "/responses"}, "/responses"),
+        ({"base_url": FOUNDRY_URL + "/responses/"}, "/responses"),
+        ({"api_backend": "grpc"}, "api_backend"),
+        ({"reasoning_summary": "short"}, "reasoning_summary"),
         ({"base_url": FOUNDRY_URL + "?api-version=1"}, "query string"),
         ({"api_key_env": "bad-name"}, "api_key_env"),
         ({"sdk_options": {"effort": "turbo"}}, "effort"),
@@ -224,3 +230,67 @@ def test_response_timeout_override_through_dash_d() -> None:
     apply_overrides(task, {"agent.response_timeout": "900"})
     assert isinstance(task.agent, GrokBuildAgentConfig)
     assert task.agent.response_timeout == 900
+
+
+def test_api_backend_and_reasoning_summary_validate() -> None:
+    cfg = GrokBuildAgentConfig(type="grok-build", api_backend="responses", reasoning_summary="none")
+    assert (cfg.api_backend, cfg.reasoning_summary) == ("responses", "none")
+
+
+def test_a_summary_without_a_backend_constructs() -> None:
+    assert _foundry(reasoning_summary="concise").reasoning_summary == "concise"
+
+
+def test_api_backend_and_summary_override_through_dash_d() -> None:
+    from coder_eval.models import FileExistsCriterion, TaskDefinition
+    from coder_eval.orchestration.overrides import apply_overrides
+
+    task = TaskDefinition(
+        task_id="t",
+        description="d",
+        initial_prompt="p",
+        agent=_foundry(),
+        success_criteria=[FileExistsCriterion(description="x", path="f.txt")],
+    )
+    apply_overrides(task, {"agent.api_backend": "responses", "agent.reasoning_summary": "none"})
+    assert isinstance(task.agent, GrokBuildAgentConfig)
+    assert task.agent.api_backend == "responses"
+    assert task.agent.reasoning_summary == "none"
+
+
+class TestBackendChecksSeeTheLastLayer:
+    """The summary check runs at start(), on the config after every -D override."""
+
+    @staticmethod
+    def _task(**agent: Any) -> Any:
+        from coder_eval.models import FileExistsCriterion, TaskDefinition
+
+        return TaskDefinition(
+            task_id="t",
+            description="d",
+            initial_prompt="p",
+            agent=_foundry(**agent),
+            success_criteria=[FileExistsCriterion(description="x", path="f.txt")],
+        )
+
+    def test_a_cli_backend_satisfies_a_task_summary(self) -> None:
+        from coder_eval.agents.grok_build_agent import GrokBuildAgent
+        from coder_eval.orchestration.overrides import apply_overrides
+
+        task = self._task(reasoning_summary="none")
+        apply_overrides(task, {"agent.api_backend": "responses"})
+        assert isinstance(task.agent, GrokBuildAgentConfig)
+        GrokBuildAgent(task.agent)._check_api_backend()
+
+    def test_a_cli_chat_backend_on_bedrock_rejects_a_task_summary(self) -> None:
+        from coder_eval.agents.grok_build_agent import GrokBuildAgent
+        from coder_eval.errors import AgentConfigError
+        from coder_eval.orchestration.overrides import apply_overrides
+
+        task = self._task(
+            base_url="https://bedrock-runtime.us-east-2.amazonaws.com/openai/v1", reasoning_summary="auto"
+        )
+        apply_overrides(task, {"agent.api_backend": "chat_completions"})
+        assert isinstance(task.agent, GrokBuildAgentConfig)
+        with pytest.raises(AgentConfigError, match="reasoning_summary is a Responses API setting"):
+            GrokBuildAgent(task.agent)._check_api_backend()

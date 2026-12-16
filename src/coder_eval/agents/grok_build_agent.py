@@ -24,6 +24,7 @@ import contextlib
 import json
 import logging
 import os
+import re
 import shutil
 import tempfile
 import time
@@ -147,6 +148,40 @@ _INTERNAL_ERROR_PREFIX = "Internal error: "
 _RETRY_DEADLINE_ENV = "GROK_HEADLESS_RETRY_DEADLINE_SECS"
 _RESPONSE_TIMEOUT_HINT = "For a slow endpoint, raise -D agent.response_timeout=<seconds>."
 _TRANSIENT_4XX = frozenset({408, 409, 425})
+
+_BEDROCK_HOST = re.compile(
+    r"bedrock-runtime(?:-fips)?\.[a-z0-9-]+\.amazonaws\.com|bedrock-mantle\.[a-z0-9-]+\.api\.aws"
+)
+_FOUNDRY_HOST = re.compile(r"[a-z0-9-]+\.(?:openai\.azure\.com|services\.ai\.azure\.com)")
+_CLI_DEFAULT_BACKEND = "chat_completions"
+
+
+def _host(base_url: str | None) -> str | None:
+    return None if base_url is None else urlsplit(base_url).hostname
+
+
+def _written_api_backend(config: GrokBuildAgentConfig) -> str | None:
+    """The ``api_backend`` written on the model entry: the configured one, else ``responses`` on Bedrock.
+
+    Rationale: .claude/notes/agents.md § Grok Build
+    """
+    if config.api_backend is not None:
+        return config.api_backend
+    host = _host(config.base_url)
+    return "responses" if host is not None and _BEDROCK_HOST.fullmatch(host) else None
+
+
+def _effective_api_backend(config: GrokBuildAgentConfig) -> str:
+    return _written_api_backend(config) or _CLI_DEFAULT_BACKEND
+
+
+def _effective_reasoning_summary(config: GrokBuildAgentConfig) -> str | None:
+    """The configured summary, else ``none`` when the Bedrock default backend applies, else None."""
+    if config.reasoning_summary is not None:
+        return config.reasoning_summary
+    if config.api_backend is None and _written_api_backend(config) == "responses":
+        return "none"
+    return None
 
 
 def _canonical_params(tool_name: str, params: dict[str, Any]) -> dict[str, Any]:
@@ -712,8 +747,9 @@ class GrokBuildAgent(Agent[GrokBuildAgentConfig]):
         """Check the CLI, key and config, then write ``GROK_HOME``.
 
         Raises:
-            AgentConfigError: the CLI is not on PATH, the key variable is empty, or the
-                model is missing or is a Claude id. Not retried.
+            AgentConfigError: the CLI is not on PATH, the key variable is empty, the
+                model is missing or is a Claude id, or reasoning_summary is set off the
+                Responses API. Not retried.
         """
         self._check_config()
         self._skill_dirs = _plugin_skill_dirs(self.config.plugins, log=logger, harness="grok-build")
@@ -752,6 +788,7 @@ class GrokBuildAgent(Agent[GrokBuildAgentConfig]):
                 ", ".join(ignored),
             )
         self._check_model()
+        self._check_api_backend()
         if not os.environ.get(self.config.api_key_env):
             raise AgentConfigError(
                 f"grok-build: the API key variable {self.config.api_key_env} is not set or is empty "
@@ -767,7 +804,12 @@ class GrokBuildAgent(Agent[GrokBuildAgentConfig]):
         model = self.config.model
         needs_model = [
             name
-            for name, value in (("base_url", self.config.base_url), ("context_window", self.config.context_window))
+            for name, value in (
+                ("base_url", self.config.base_url),
+                ("context_window", self.config.context_window),
+                ("api_backend", self.config.api_backend),
+                ("reasoning_summary", self.config.reasoning_summary),
+            )
             if value is not None
         ]
         if needs_model and not model:
@@ -787,6 +829,25 @@ class GrokBuildAgent(Agent[GrokBuildAgentConfig]):
                 + "so cost books as 0 and run_limits.max_usd cannot fire. Name the deployment after a priced "
                 + "model id or register a rate with register_pricing() (see docs/agents/GROK_BUILD.md).",
                 model,
+            )
+
+    def _check_api_backend(self) -> None:
+        """Reject a summary off the effective Responses API; warn on Responses at Azure Foundry.
+
+        Rationale: .claude/notes/agents.md § Grok Build
+        """
+        backend = _effective_api_backend(self.config)
+        if self.config.reasoning_summary is not None and backend != "responses":
+            raise AgentConfigError(
+                f"grok-build: reasoning_summary is a Responses API setting, but api_backend is {backend!r}. "
+                + "Set -D agent.api_backend=responses or drop reasoning_summary (see docs/agents/GROK_BUILD.md)."
+            )
+        host = _host(self.config.base_url)
+        if backend == "responses" and host is not None and _FOUNDRY_HOST.fullmatch(host):
+            logger.warning(
+                "grok-build: api_backend=responses on Azure Foundry: images in tool results are dropped without "
+                + "an error, no reasoning is carried between steps, and a reasoning summary is rejected (set "
+                + "reasoning_summary=none); prefer chat_completions (see docs/agents/GROK_BUILD.md)."
             )
 
     def _prepare_grok_home(self) -> None:
@@ -867,7 +928,11 @@ class GrokBuildAgent(Agent[GrokBuildAgentConfig]):
             "grok_effort": self.config.sdk_options.get("effort"),
         }
         if self.config.base_url is not None:
-            info["grok_base_url_host"] = urlsplit(self.config.base_url).hostname
+            info["grok_base_url_host"] = _host(self.config.base_url)
+        info["grok_api_backend"] = _effective_api_backend(self.config)
+        summary = _effective_reasoning_summary(self.config)
+        if summary is not None:
+            info["grok_reasoning_summary"] = summary
         if self._session_id:
             info["grok_session_id"] = self._session_id
         if self._grok_version:
@@ -905,6 +970,12 @@ class GrokBuildAgent(Agent[GrokBuildAgentConfig]):
                 entry["reasoning_efforts"] = [{"value": effort, "label": effort}]
         if self.config.context_window is not None:
             entry["context_window"] = self.config.context_window
+        backend = _written_api_backend(self.config)
+        if backend is not None:
+            entry["api_backend"] = backend
+        summary = _effective_reasoning_summary(self.config)
+        if summary is not None:
+            entry["reasoning_summary"] = summary
         if entry:
             doc["model"] = {model: entry}
         if self._skill_dirs:

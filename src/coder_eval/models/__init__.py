@@ -6,6 +6,7 @@ which submodule they're defined in.
 
 # Agent config
 from coder_eval.models.agent_config import (
+    GROK_XAI_HOST,
     AgentConfig,
     AntigravityAgentConfig,
     BaseAgentConfig,
@@ -261,6 +262,7 @@ __all__ = [  # noqa: RUF022 - Keep grouped by category for readability
     "ClaudeCodeAgentConfig",
     "CodexAgentConfig",
     "DelegateAgentConfig",
+    "GROK_XAI_HOST",
     "GrokBuildAgentConfig",
     "LocalPluginConfig",
     "NoneAgentConfig",

@@ -16,7 +16,15 @@ import pytest
 import tomli_w
 
 from coder_eval.agents import grok_build_agent
-from coder_eval.agents.grok_build_agent import GrokBuildAgent, _grok_error_detail
+from coder_eval.agents.grok_build_agent import (
+    _BEDROCK_HOST,
+    _FOUNDRY_HOST,
+    GrokBuildAgent,
+    _effective_api_backend,
+    _effective_reasoning_summary,
+    _grok_error_detail,
+    _written_api_backend,
+)
 from coder_eval.errors import AgentConfigError, AgentCrashError, TurnTimeoutError
 from coder_eval.errors.categories import ErrorCategory
 from coder_eval.errors.categorization import categorize_error
@@ -39,6 +47,9 @@ from tests._fixtures.golden_streams.grok_build_fixtures import (
 
 
 SENTINEL_KEY = "sk-sentinel-value-0123456789"
+FOUNDRY_URL = "https://example-resource.openai.azure.com/openai/v1"
+BEDROCK_URL = "https://bedrock-runtime.us-east-2.amazonaws.com/openai/v1"
+BEDROCK_MODEL = "us.xai.grok-4.7"
 
 
 @pytest.fixture
@@ -118,6 +129,51 @@ class TestRenderConfig:
         text = (Path(agent._grok_home or "") / "config.toml").read_text(encoding="utf-8")
         assert '[model."grok-4.7"]' in text
         assert set(_config_doc(agent)["model"]) == {"grok-4.7"}
+        await agent.stop()
+
+    def test_foundry_default_entry_is_unchanged(self) -> None:
+        assert make_agent()._render_config()["model"]["grok-4.7"] == {
+            "model": "grok-4.7",
+            "base_url": FOUNDRY_URL,
+            "env_key": KEY_ENV,
+            "supports_reasoning_effort": True,
+            "reasoning_efforts": [{"value": "low", "label": "low"}],
+        }
+
+    def test_bedrock_defaults_to_responses_without_a_summary(self) -> None:
+        entry = make_agent(base_url=BEDROCK_URL, model=BEDROCK_MODEL)._render_config()["model"][BEDROCK_MODEL]
+        assert entry["api_backend"] == "responses"
+        assert entry["reasoning_summary"] == "none"
+
+    def test_bedrock_explicit_chat_completions_is_written_without_a_summary(self) -> None:
+        agent = make_agent(base_url=BEDROCK_URL, model=BEDROCK_MODEL, api_backend="chat_completions")
+        entry = agent._render_config()["model"][BEDROCK_MODEL]
+        assert entry["api_backend"] == "chat_completions"
+        assert "reasoning_summary" not in entry
+
+    def test_explicit_backend_and_summary_are_written_as_given(self) -> None:
+        agent = make_agent(
+            base_url=BEDROCK_URL, model=BEDROCK_MODEL, api_backend="responses", reasoning_summary="concise"
+        )
+        entry = agent._render_config()["model"][BEDROCK_MODEL]
+        assert (entry["api_backend"], entry["reasoning_summary"]) == ("responses", "concise")
+
+    def test_responses_on_another_host_leaves_the_cli_summary(self) -> None:
+        agent = make_agent(base_url="https://gateway.example/v1", api_backend="responses")
+        entry = agent._render_config()["model"]["grok-4.7"]
+        assert entry["api_backend"] == "responses"
+        assert "reasoning_summary" not in entry
+
+    def test_api_backend_without_base_url_is_a_partial_override(self) -> None:
+        doc = make_agent(base_url=None, api_backend="responses")._render_config()
+        assert doc["model"] == {"grok-4.7": {"api_backend": "responses"}}
+
+    async def test_bedrock_toml_carries_the_backend_keys(self, tmp_path, patch_exec) -> None:
+        agent, _ = await _started(tmp_path, FakeProcess([]), patch_exec, base_url=BEDROCK_URL, model=BEDROCK_MODEL)
+        text = (Path(agent._grok_home or "") / "config.toml").read_text(encoding="utf-8")
+        assert f'[model."{BEDROCK_MODEL}"]' in text
+        entry = _config_doc(agent)["model"][BEDROCK_MODEL]
+        assert (entry["api_backend"], entry["reasoning_summary"]) == ("responses", "none")
         await agent.stop()
 
     def test_response_timeout_sets_the_global_idle_timeout(self) -> None:
@@ -329,6 +385,46 @@ class TestStart:
         with pytest.raises(AgentConfigError, match=f"{field} set but model is not"):
             await make_agent(**overrides).start(str(tmp_path))
 
+    async def test_api_backend_without_model_fails_at_start(self, tmp_path, patch_exec) -> None:
+        patch_exec(FakeProcess([]))
+        with pytest.raises(AgentConfigError, match="api_backend set but model is not"):
+            await make_agent(base_url=None, model=None, api_backend="responses").start(str(tmp_path))
+
+    @pytest.mark.parametrize(
+        "overrides",
+        [
+            {"reasoning_summary": "none"},
+            {
+                "base_url": BEDROCK_URL,
+                "model": BEDROCK_MODEL,
+                "api_backend": "chat_completions",
+                "reasoning_summary": "auto",
+            },
+        ],
+    )
+    async def test_a_summary_off_the_responses_api_fails_at_start(self, tmp_path, patch_exec, overrides) -> None:
+        patch_exec(FakeProcess([]))
+        with pytest.raises(AgentConfigError, match=r"api_backend=responses") as info:
+            await make_agent(**overrides).start(str(tmp_path))
+        assert categorize_error(info.value, {"component": "agent"}) is ErrorCategory.AGENT_CONFIG_ERROR
+
+    async def test_a_summary_on_bedrock_uses_the_default_backend(self, tmp_path, patch_exec) -> None:
+        agent, _ = await _started(
+            tmp_path, FakeProcess([]), patch_exec, base_url=BEDROCK_URL, model=BEDROCK_MODEL, reasoning_summary="auto"
+        )
+        assert _config_doc(agent)["model"][BEDROCK_MODEL]["reasoning_summary"] == "auto"
+        await agent.stop()
+
+    async def test_responses_on_foundry_warns(self, tmp_path, patch_exec, caplog) -> None:
+        agent, _ = await _started(tmp_path, FakeProcess([]), patch_exec, api_backend="responses")
+        assert "Azure Foundry" in caplog.text
+        await agent.stop()
+
+    async def test_chat_on_foundry_does_not_warn(self, tmp_path, patch_exec, caplog) -> None:
+        agent, _ = await _started(tmp_path, FakeProcess([]), patch_exec)
+        assert "Azure Foundry" not in caplog.text
+        await agent.stop()
+
     async def test_an_unpriced_model_warns_once_at_start(self, tmp_path, patch_exec, caplog) -> None:
         agent, _ = await _started(tmp_path, FakeProcess([]), patch_exec, model="my-grok-deployment")
         warnings = [r for r in caplog.records if "no rate-card entry" in r.getMessage()]
@@ -349,6 +445,15 @@ class TestStart:
         assert info["grok_session_id"] == agent._session_id
         assert info["grok_version"] == "grok 1.0.112 (87734434fd21)"
         assert info["system_prompt_semantics"] == "append"
+        assert info["grok_api_backend"] == "chat_completions"
+        assert "grok_reasoning_summary" not in info
+        await agent.stop()
+
+    async def test_environment_info_on_bedrock(self, tmp_path, patch_exec) -> None:
+        agent, _ = await _started(tmp_path, FakeProcess([]), patch_exec, base_url=BEDROCK_URL, model=BEDROCK_MODEL)
+        info = agent.get_environment_info()
+        assert info["grok_api_backend"] == "responses"
+        assert info["grok_reasoning_summary"] == "none"
         await agent.stop()
 
     async def test_a_hung_version_probe_is_killed(self, tmp_path, patch_exec, monkeypatch) -> None:
@@ -371,6 +476,64 @@ class TestStart:
         agent, _ = await _started(tmp_path, FakeProcess([]), patch_exec, allowed_tools=["Bash"])
         assert "allowed_tools" in caplog.text
         await agent.stop()
+
+
+def _config(**fields: Any) -> GrokBuildAgentConfig:
+    return GrokBuildAgentConfig(type="grok-build", model="grok-4.7", **fields)
+
+
+class TestBackendResolution:
+    @pytest.mark.parametrize(
+        ("host", "is_bedrock"),
+        [
+            ("bedrock-runtime.us-east-2.amazonaws.com", True),
+            ("bedrock-runtime-fips.us-east-1.amazonaws.com", True),
+            ("bedrock-mantle.us-east-2.api.aws", True),
+            ("bedrock.us-east-2.amazonaws.com", False),
+            ("evil.bedrock-runtime.us-east-2.amazonaws.com", False),
+            ("example-resource.openai.azure.com", False),
+            ("api.x.ai", False),
+        ],
+    )
+    def test_bedrock_host(self, host, is_bedrock) -> None:
+        assert bool(_BEDROCK_HOST.fullmatch(host)) is is_bedrock
+
+    @pytest.mark.parametrize(
+        ("host", "is_foundry"),
+        [
+            ("example-resource.openai.azure.com", True),
+            ("example-resource.services.ai.azure.com", True),
+            ("openai.azure.com", False),
+            ("bedrock-runtime.us-east-2.amazonaws.com", False),
+            ("api.x.ai", False),
+        ],
+    )
+    def test_foundry_host(self, host, is_foundry) -> None:
+        assert bool(_FOUNDRY_HOST.fullmatch(host)) is is_foundry
+
+    @pytest.mark.parametrize(
+        ("fields", "written", "effective", "summary"),
+        [
+            ({"base_url": FOUNDRY_URL}, None, "chat_completions", None),
+            ({}, None, "chat_completions", None),
+            ({"base_url": BEDROCK_URL}, "responses", "responses", "none"),
+            ({"base_url": BEDROCK_URL, "reasoning_summary": "auto"}, "responses", "responses", "auto"),
+            (
+                {"base_url": BEDROCK_URL, "api_backend": "chat_completions"},
+                "chat_completions",
+                "chat_completions",
+                None,
+            ),
+            ({"base_url": BEDROCK_URL, "api_backend": "responses"}, "responses", "responses", None),
+            ({"base_url": FOUNDRY_URL, "api_backend": "messages"}, "messages", "messages", None),
+            ({"base_url": FOUNDRY_URL, "reasoning_summary": "none"}, None, "chat_completions", "none"),
+        ],
+    )
+    def test_effective_values(self, fields, written, effective, summary) -> None:
+        config = _config(**fields)
+        assert _written_api_backend(config) == written
+        assert _effective_api_backend(config) == effective
+        assert _effective_reasoning_summary(config) == summary
 
 
 class TestCommunicate:

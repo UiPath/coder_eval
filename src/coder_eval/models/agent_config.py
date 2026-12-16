@@ -698,6 +698,9 @@ class PiAgentConfig(BaseAgentConfig):
 _ENV_VAR_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 _GROK_CLI_RESPONSE_DEFAULT_SECS = 300
+_GROK_CLI_APPENDED_PATHS = ("/chat/completions", "/responses")
+
+GROK_XAI_HOST = "api.x.ai"
 
 
 class GrokBuildAgentConfig(BaseAgentConfig):
@@ -718,10 +721,10 @@ class GrokBuildAgentConfig(BaseAgentConfig):
     base_url: str | None = Field(
         default=None,
         description=(
-            "OpenAI-compatible base URL the CLI sends chat completions to, e.g. "
-            "'https://<resource>.openai.azure.com/openai/v1' for Azure Foundry. The CLI appends "
-            "'/chat/completions' itself. None keeps grok's built-in xAI endpoint. Requires 'model', which "
-            "any config layer may supply."
+            "OpenAI-compatible base URL of the model endpoint, e.g. "
+            "'https://<resource>.openai.azure.com/openai/v1' for Azure Foundry. The CLI appends the API path "
+            "itself ('/chat/completions' or '/responses', see api_backend). None keeps grok's built-in xAI "
+            "endpoint. Requires 'model', which any config layer may supply."
         ),
     )
     api_key_env: str = Field(
@@ -749,6 +752,24 @@ class GrokBuildAgentConfig(BaseAgentConfig):
             "Seconds the grok CLI waits for a model response before it gives up (its idle timeout and its "
             f"headless retry deadline, both {_GROK_CLI_RESPONSE_DEFAULT_SECS} by default). Raise it for slow "
             "endpoints. run_limits.turn_timeout still bounds the whole turn."
+        ),
+    )
+    api_backend: Literal["chat_completions", "responses", "messages"] | None = Field(
+        default=None,
+        description=(
+            "API format the grok CLI uses for this model, written as api_backend on the model's generated "
+            "entry. Unset means 'responses' when base_url is an AWS Bedrock host "
+            "(bedrock-runtime.<region>.amazonaws.com, bedrock-mantle.<region>.api.aws), else the CLI's "
+            "default 'chat_completions'. 'messages' (Anthropic Messages) is untested. Requires 'model'."
+        ),
+    )
+    reasoning_summary: Literal["none", "auto", "concise", "detailed"] | None = Field(
+        default=None,
+        description=(
+            "Responses API only: written as reasoning_summary on the model's generated entry. 'none' omits "
+            "the field (Bedrock Mantle and Azure Foundry reject a summary). Unset means 'none' with the "
+            "Bedrock default backend, else the CLI's default ('concise'). A value with an api_backend other "
+            "than 'responses' fails at start. Requires 'model'."
         ),
     )
 
@@ -786,11 +807,12 @@ class GrokBuildAgentConfig(BaseAgentConfig):
         if not valid_port:
             raise ValueError("base_url has an invalid port: it must be a number from 1 to 65535")
         v = v.rstrip("/")
-        if v.endswith("/chat/completions"):
-            raise ValueError(
-                "base_url must not end in /chat/completions: the grok CLI appends that path itself "
-                + "(use e.g. https://<resource>.openai.azure.com/openai/v1)"
-            )
+        for suffix in _GROK_CLI_APPENDED_PATHS:
+            if v.endswith(suffix):
+                raise ValueError(
+                    f"base_url must not end in {suffix}: the grok CLI appends that path itself "
+                    + "(use e.g. https://<resource>.openai.azure.com/openai/v1)"
+                )
         return v
 
     @field_validator("api_key_env")
@@ -801,13 +823,13 @@ class GrokBuildAgentConfig(BaseAgentConfig):
         return v
 
     def egress_hosts(self, env: Mapping[str, str]) -> tuple[str, ...]:
-        """The ``base_url`` host when set, else ``api.x.ai``.
+        """The ``base_url`` host when set, else ``GROK_XAI_HOST``.
 
         Raises:
             ValueError: ``base_url`` names a host or port that cannot be allowlisted.
         """
         if self.base_url is None:
-            return ("api.x.ai:443",)
+            return (f"{GROK_XAI_HOST}:443",)
         target = url_egress_target("agent.base_url", self.base_url)
         return (target,) if target is not None else ()
 
