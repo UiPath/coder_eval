@@ -567,7 +567,9 @@ class TestEnvPassthroughSections:
         )
         task = SimpleNamespace(sandbox=SimpleNamespace(docker=DockerDriverConfig()), agent=agent)
         monkeypatch.delenv("CODER_EVAL_GROK_ENDPOINTS", raising=False)
-        assert "AZURE_FOUNDRY_KEY" not in packager._env_passthrough_names(task)  # type: ignore[arg-type]
+        unset = packager._env_passthrough_names(task)  # type: ignore[arg-type]
+        assert "AZURE_FOUNDRY_KEY" not in unset
+        assert "CODER_EVAL_GROK_ENDPOINTS" in unset
         monkeypatch.setenv("CODER_EVAL_GROK_ENDPOINTS", "example-resource.openai.azure.com=AZURE_FOUNDRY_KEY")
 
         names = packager._env_passthrough_names(task)  # type: ignore[arg-type]

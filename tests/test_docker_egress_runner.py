@@ -111,7 +111,7 @@ def test_bridge_and_none_argv_is_unchanged(hermetic_env: None, dirs: tuple[Path,
     assert argv == [
         *["docker", "run", "--rm", "--name", "c", "--entrypoint", CONTAINER_ENTRYPOINT],
         *["--cap-drop", "DAC_OVERRIDE", "--cap-drop", "DAC_READ_SEARCH", "--network", network],
-        *["--env", "ANTHROPIC_API_KEY", "--env", f"{IN_CONTAINER_ENV}=1", "--env", f"{GROK_ENDPOINTS_ENV}="],
+        *["--env", "ANTHROPIC_API_KEY", "--env", f"{IN_CONTAINER_ENV}=1"],
         *["--env", "TELEMETRY_ENABLED=false"],
         *["-v", f"{input_dir.resolve()}:{CONTAINER_INPUT_DIR}", "-v", f"{output_dir}:{CONTAINER_OUTPUT_DIR}"],
         *["img:1", "--output", CONTAINER_OUTPUT_DIR],
@@ -530,6 +530,7 @@ def test_grading_disclosure_names_a_recorded_agent_key_and_endpoint(monkeypatch:
     [text] = _container_dispatch_commands(task, None)
     assert "--env AZURE_FOUNDRY_KEY" in text
     assert "(--env AZURE_FOUNDRY_KEY, the agent's API key for example-resource.openai.azure.com:443)" in text
+    assert text.count("AZURE_FOUNDRY_KEY") == 1
     assert "among them example-resource.openai.azure.com:443" in text
 
 

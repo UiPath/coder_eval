@@ -1110,10 +1110,13 @@ pairs in `GROK_KEY_ENDPOINTS` (`XAI_API_KEY` ↔ no `base_url` or `api.x.ai`,
 `AWS_BEARER_TOKEN_BEDROCK` ↔ a Bedrock host, both https only; with no `base_url` only
 `XAI_API_KEY`) and the exact `host:port=KEY_VAR` entries the operator lists in the host
 variable `CODER_EVAL_GROK_ENDPOINTS` (`parse_grok_endpoints`, strict; a malformed value
-refuses every pair). Everything reads that one decision: `start()` (`_check_config`, on
+refuses every pair). A bare listed host means https on port 443 only; an explicit
+`host:port` entry also allows plain http on that port, because the operator typed the port.
+The parse error names an entry by its position, never its text: an operator can paste a key
+value in place of its variable name, and the message reaches task.json and run.json. Everything reads that one decision: `start()` (`_check_config`, on
 the host for tempdir and in the container for docker), the batch dispatcher before any
 driver starts (so a refused pair spins up no container), `required_env_names(env)` (the
-docker forward and the harbor export), `egress_hosts` (the `llm_only` allowlist) and
+docker forward and the harbor export), `egress_hosts(env)` (the `llm_only` allowlist) and
 `api_key_target` (the regrade consent names the key and host, even a default-passthrough
 name).
 
@@ -1129,8 +1132,9 @@ could point at an attacker-owned `*.openai.azure.com` resource and receive
 Bedrock stays built in because its hosts are AWS-owned and the token is AWS-scoped.
 
 The operator variable is not a config field, so no task, variant, `-D` or record can set
-it. Docker passes it with an explicit value (`--env NAME=value`, empty when unset; it holds
-only host and variable names), so a task Dockerfile `ENV` cannot preset it, and an
+it. `container_env(env)` returns it, so Docker passes it with an explicit value (`--env
+NAME=value`, empty when unset; it holds only host and variable names) and a Harbor export
+always declares it, so a task Dockerfile `ENV` cannot preset it, and an
 `env_passthrough_extra` entry only forwards the host's value. This is not a boundary inside
 the container: a task image can replace the agent code, and under `network: bridge` the
 agent's tools can read every forwarded variable. The host-side forward and allowlist are

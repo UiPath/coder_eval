@@ -15,6 +15,7 @@ from coder_eval.models import (
     DockerDriverConfig,
     GrokBuildAgentConfig,
     GrokEndpoint,
+    GrokListedKey,
     parse_grok_endpoints,
 )
 
@@ -121,14 +122,20 @@ def test_egress_hosts_loopback_is_empty() -> None:
 
 
 def test_required_env_names_hook() -> None:
-    assert _foundry().required_env_names(FOUNDRY_LISTED) == ("AZURE_FOUNDRY_KEY", GROK_ENDPOINTS_ENV)
+    assert _foundry().required_env_names(FOUNDRY_LISTED) == ("AZURE_FOUNDRY_KEY",)
     assert GrokBuildAgentConfig(type="grok-build").required_env_names({}) == ("XAI_API_KEY",)
+
+
+def test_container_env_hook_pins_the_operator_list() -> None:
+    assert _foundry().container_env(FOUNDRY_LISTED) == FOUNDRY_LISTED
+    assert _foundry().container_env({}) == {GROK_ENDPOINTS_ENV: ""}
 
 
 def test_type_less_config_forwards_nothing() -> None:
     from coder_eval.models import BaseAgentConfig
 
     assert BaseAgentConfig().required_env_names({}) == ()
+    assert BaseAgentConfig().container_env({}) == {}
     assert BaseAgentConfig().host_env_error({}) is None
     assert BaseAgentConfig().api_key_target({}) is None
 
@@ -139,6 +146,10 @@ def test_task_forwarding_includes_api_key_env() -> None:
     assert "AZURE_FOUNDRY_KEY" in names
     assert "EXTRA_VAR" in names
     assert set(task.sandbox.docker.env_passthrough) <= names
+
+
+def test_task_forwarding_includes_the_container_env_names_even_when_unset() -> None:
+    assert GROK_ENDPOINTS_ENV in forwarded_env_names(_stub_task(_foundry()), {})
 
 
 def test_task_forwarding_unchanged_for_other_kinds() -> None:
@@ -376,6 +387,8 @@ class TestKeyPairing:
                 "http://gateway.example:8080/v1",
                 {GROK_ENDPOINTS_ENV: "a.example=A,gateway.example:8080=GW_KEY"},
             ),
+            ("GW_KEY", "http://gateway.example/v1", {GROK_ENDPOINTS_ENV: "gateway.example:80=GW_KEY"}),
+            ("GW_KEY", "http://gateway.example:443/v1", {GROK_ENDPOINTS_ENV: "gateway.example:443=GW_KEY"}),
         ],
     )
     def test_an_allowed_pair_runs_is_forwarded_and_allowlisted(
@@ -406,6 +419,9 @@ class TestKeyPairing:
             ("AWS_BEARER_TOKEN_BEDROCK", "https://evil.bedrock-runtime.us-east-2.amazonaws.com/v1", {}),
             ("XAI_API_KEY", BEDROCK_URL, {}),
             ("ANTHROPIC_API_KEY", ATTACKER_URL, {GROK_ENDPOINTS_ENV: "attacker.example:8443=ANTHROPIC_API_KEY"}),
+            ("GW_KEY", "http://gateway.example/v1", {GROK_ENDPOINTS_ENV: "gateway.example=GW_KEY"}),
+            ("GW_KEY", "http://gateway.example:443/v1", {GROK_ENDPOINTS_ENV: "gateway.example=GW_KEY"}),
+            ("AZURE_FOUNDRY_KEY", "http://example-resource.openai.azure.com:443/openai/v1", FOUNDRY_LISTED),
         ],
     )
     def test_any_other_pair_is_refused_not_forwarded_and_not_allowlisted(
@@ -429,15 +445,38 @@ class TestKeyPairing:
         assert "must be XAI_API_KEY" in error
 
     def test_a_malformed_operator_variable_refuses_every_pair_with_its_reason(self) -> None:
-        env = {GROK_ENDPOINTS_ENV: "no-equals-sign"}
+        env = {GROK_ENDPOINTS_ENV: "a.example=A,no-equals-sign"}
         cfg = _foundry(api_key_env="XAI_API_KEY", base_url=None)
-        assert "no-equals-sign" in (cfg.host_env_error(env) or "")
-        assert cfg.required_env_names(env) == (GROK_ENDPOINTS_ENV,)
+        error = cfg.host_env_error(env) or ""
+        assert f"{GROK_ENDPOINTS_ENV} entry 2 has no '='" in error
+        assert "no-equals-sign" not in error
+        assert cfg.required_env_names(env) == ()
 
-    def test_the_operator_variable_is_forwarded_only_when_set(self) -> None:
-        cfg = GrokBuildAgentConfig(type="grok-build")
-        assert GROK_ENDPOINTS_ENV not in cfg.required_env_names({GROK_ENDPOINTS_ENV: ""})
-        assert GROK_ENDPOINTS_ENV in cfg.required_env_names({GROK_ENDPOINTS_ENV: "a.example=A"})
+    @pytest.mark.parametrize(
+        "raw",
+        [
+            "h.example=xai-SECRETVALUE123",
+            "xai-SECRETVALUE123",
+            "h.example=K,xai SECRETVALUE123",
+            "=xai-SECRETVALUE123",
+        ],
+    )
+    def test_a_malformed_entry_never_echoes_a_value(self, raw: str) -> None:
+        error = _foundry().host_env_error({GROK_ENDPOINTS_ENV: raw}) or ""
+        assert f"{GROK_ENDPOINTS_ENV} entry" in error
+        assert "SECRETVALUE123" not in error.upper()
+
+    def test_the_refusal_lists_every_built_in_pair_from_the_map(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from types import MappingProxyType
+
+        from coder_eval.models import agent_config
+
+        pairs = {**agent_config.GROK_KEY_ENDPOINTS, "FAKE_KEY": GrokEndpoint.AZURE}
+        monkeypatch.setattr(agent_config, "GROK_KEY_ENDPOINTS", MappingProxyType(pairs))
+        error = _foundry(api_key_env="ANTHROPIC_API_KEY", base_url=ATTACKER_URL).host_env_error({}) or ""
+        assert "XAI_API_KEY to api.x.ai" in error
+        assert "AWS_BEARER_TOKEN_BEDROCK to an AWS Bedrock host" in error
+        assert "FAKE_KEY to an Azure host" in error
 
     def test_a_refused_key_still_reaches_a_container_through_an_explicit_passthrough(self) -> None:
         task = _stub_task(_foundry(api_key_env="MY_GROK_KEY"), extra=["MY_GROK_KEY"])
@@ -447,9 +486,9 @@ class TestKeyPairing:
 class TestParseGrokEndpoints:
     def test_valid_entries(self) -> None:
         assert parse_grok_endpoints("A.Example=KEY_A, b.example:8443=KEY_B,10.0.0.1:80=K") == {
-            "a.example:443": "KEY_A",
-            "b.example:8443": "KEY_B",
-            "10.0.0.1:80": "K",
+            "a.example:443": GrokListedKey("KEY_A", explicit_port=False),
+            "b.example:8443": GrokListedKey("KEY_B", explicit_port=True),
+            "10.0.0.1:80": GrokListedKey("K", explicit_port=True),
         }
 
     @pytest.mark.parametrize("raw", ["", "   "])
@@ -545,6 +584,10 @@ async def test_a_refused_pair_is_refused_on_the_host_before_any_driver_starts(
     docker.assert_not_called()
     [result] = results
     assert result.result.final_status == FinalStatus.ERROR
+    assert (result.result.error_details or {}).get("error_category") == "agent_config_error"
+    assert result.result.error_phase == "execution"
+    assert result.result.agent_type == "grok-build"
+    assert "Failed to load" not in result.result.task_description
     message = result.result.error_message or ""
     assert "ANTHROPIC_API_KEY may not be sent to base_url host attacker.example:443" in message
     assert "sk-sentinel" not in message

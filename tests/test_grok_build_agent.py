@@ -317,7 +317,7 @@ class TestArgvAndEnv:
         monkeypatch.setenv(KEY_ENV, SENTINEL_KEY)
         monkeypatch.delenv("XAI_API_KEY", raising=False)
         assert "XAI_API_KEY" not in make_agent()._build_env()
-        assert "XAI_API_KEY" not in make_agent(base_url=None, api_key_env="XAI_API_KEY")._build_env()
+        assert "XAI_API_KEY" not in make_agent(base_url=None, api_key_env=KEY_ENV)._build_env()
 
 
 class TestStart:

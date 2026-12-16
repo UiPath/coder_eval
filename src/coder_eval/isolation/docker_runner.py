@@ -51,7 +51,6 @@ from coder_eval.models import (
     CONTAINER_REFERENCE_DIR,
     CONTAINER_TASK_DIR,
     CONTAINER_WORK_DIR,
-    GROK_ENDPOINTS_ENV,
     IN_CONTAINER_ENV,
     RESERVED_CONTAINER_DIRS,
     AgentKind,
@@ -1549,10 +1548,12 @@ class DockerRunner:
         # from our env at run time, so secrets stay out of the argv we log.
         # Rationale: .claude/notes/isolation.md § Environment forwarding
         merged_allowlist = forwarded_env_names(self.rt.task, os.environ)
+        agent = self.rt.task.agent
+        pinned_env = agent.container_env(os.environ) if agent is not None else {}
         for env_var in merged_allowlist:
             # LITELLM_BASE_URL / LITELLM_COST_LOG are forwarded below with a value
-            # rewrite (host alias / absolute mount path), and GROK_ENDPOINTS_ENV with an explicit value.
-            if env_var in ("LITELLM_BASE_URL", "LITELLM_COST_LOG", GROK_ENDPOINTS_ENV):
+            # rewrite (host alias / absolute mount path), and the agent's container_env with an explicit value.
+            if env_var in ("LITELLM_BASE_URL", "LITELLM_COST_LOG") or env_var in pinned_env:
                 continue
             # Under llm_only a forwarded host proxy setting must never shadow the sidecar's.
             if egress is not None and env_var in PROXY_ENV_NAMES:
@@ -1587,9 +1588,9 @@ class DockerRunner:
         # Codex reads it to fall back to its full-access sandbox.
         argv += ["--env", f"{IN_CONTAINER_ENV}=1"]
 
-        # The operator's key-to-host list, never the image's: an explicit value (empty when
-        # unset) overrides an ENV a task Dockerfile bakes in. Host names and variable names only.
-        argv += ["--env", f"{GROK_ENDPOINTS_ENV}={os.environ.get(GROK_ENDPOINTS_ENV, '')}"]
+        # An explicit value (empty when unset) overrides an ENV a task Dockerfile bakes in.
+        for name, value in pinned_env.items():
+            argv += ["--env", f"{name}={value}"]
 
         # The invariant is "container silent, host emits once": the host re-emits
         # CoderEval.Task.End after parsing the result. Explicit value, not

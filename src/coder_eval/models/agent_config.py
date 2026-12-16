@@ -7,7 +7,7 @@ import re
 from collections.abc import Mapping
 from enum import StrEnum
 from types import MappingProxyType
-from typing import Annotated, Any, ClassVar, Literal, Self, TypedDict, get_args
+from typing import Annotated, Any, ClassVar, Literal, NamedTuple, Self, TypedDict, get_args
 from urllib.parse import urlsplit
 
 from claude_agent_sdk import ClaudeAgentOptions
@@ -24,7 +24,7 @@ from pydantic import (
 
 from coder_eval.models.enums import AgentKind, PermissionMode
 from coder_eval.models.merge_strategy import MergeField
-from coder_eval.models.sandbox import normalize_egress_target, url_egress_target
+from coder_eval.models.sandbox import normalize_egress_target, url_egress_target, url_host_port
 
 
 type SettingSource = Literal["user", "project", "local"]
@@ -296,6 +296,15 @@ class BaseAgentConfig(BaseModel):
         Pure. Override on a plugin agent's config class.
         """
         return None
+
+    def container_env(self, env: Mapping[str, str]) -> Mapping[str, str]:
+        """Host-only variables the container must receive as an explicit ``NAME=value``, read from ``env``.
+
+        The docker driver passes each one as ``--env NAME=value`` (an empty value when unset on
+        the host), so an image ``ENV`` or a task's passthrough entry cannot set it. A value must
+        hold no secret: it appears in the logged argv. Pure. Override on a plugin agent's config class.
+        """
+        return {}
 
     def api_key_target(self, env: Mapping[str, str]) -> tuple[str, str] | None:
         """``(key variable, host:port)`` when this config names the key it sends and where, else None.
@@ -744,44 +753,71 @@ _GROK_ENDPOINT_HOSTS: tuple[tuple[GrokEndpoint, re.Pattern[str]], ...] = (
     ),
 )
 
+GROK_XAI_KEY_ENV = "XAI_API_KEY"
+"""The variable that holds the xAI key: the default ``api_key_env``, the only key allowed with no ``base_url``."""
+
 GROK_KEY_ENDPOINTS: Mapping[str, GrokEndpoint] = MappingProxyType(
     {
-        "XAI_API_KEY": GrokEndpoint.XAI,
+        GROK_XAI_KEY_ENV: GrokEndpoint.XAI,
         "AWS_BEARER_TOKEN_BEDROCK": GrokEndpoint.BEDROCK,
     }
 )
 """The built-in key pairs: a task may send each key only to its own endpoint family, over https."""
 
+_GROK_ENDPOINT_LABELS: Mapping[GrokEndpoint, str] = MappingProxyType(
+    {
+        GrokEndpoint.XAI: GROK_XAI_HOST,
+        GrokEndpoint.AZURE: "an Azure host",
+        GrokEndpoint.BEDROCK: "an AWS Bedrock host",
+        GrokEndpoint.OTHER: "another host",
+    }
+)
+
 GROK_ENDPOINTS_ENV = "CODER_EVAL_GROK_ENDPOINTS"
 """Host-only variable: the operator's ``host[:port]=KEY_VAR`` entries, the only other allowed pairs."""
 
+_GROK_ENDPOINTS_SHAPE = (
+    "each entry must be 'host=KEY_VAR' or 'host:port=KEY_VAR' "
+    + "(a DNS name or IPv4 address, port 1-65535, and an environment variable name)"
+)
 
-def parse_grok_endpoints(raw: str) -> dict[str, str]:
-    """Parse a ``CODER_EVAL_GROK_ENDPOINTS`` value into ``{host:port: key variable}``.
+
+class GrokListedKey(NamedTuple):
+    """One operator-listed pair: the key variable, and whether the entry gave an explicit port."""
+
+    key_env: str
+    explicit_port: bool
+    """A bare host allows only ``https`` on port 443; ``host:port`` allows ``http`` or ``https`` on that port."""
+
+
+def parse_grok_endpoints(raw: str) -> dict[str, GrokListedKey]:
+    """Parse a ``CODER_EVAL_GROK_ENDPOINTS`` value into ``{host:port: GrokListedKey}``.
 
     Entries are comma-separated ``host=KEY_VAR`` or ``host:port=KEY_VAR``. The host is
     lowercased, and a bare host means port 443. An empty value lists nothing.
 
     Raises:
-        ValueError: An entry is malformed, or a host is listed twice.
+        ValueError: An entry is malformed, or a host is listed twice. The message names
+            the entry by its 1-based position and never echoes its text, because a
+            malformed entry can hold a key value written by mistake.
     """
-    endpoints: dict[str, str] = {}
+    endpoints: dict[str, GrokListedKey] = {}
     if not raw.strip():
         return endpoints
-    for entry in raw.split(","):
-        target, sep, key_env = (part.strip() for part in entry.partition("="))
+    for index, entry in enumerate(raw.split(","), start=1):
+        host, sep, key_env = (part.strip() for part in entry.partition("="))
+        label = f"{GROK_ENDPOINTS_ENV} entry {index}"
+        if not sep:
+            raise ValueError(f"{label} has no '=': {_GROK_ENDPOINTS_SHAPE}")
         try:
-            target = normalize_egress_target(target) if sep else ""
+            target = normalize_egress_target(host)
         except ValueError:
-            target = ""
-        if not target or not _ENV_VAR_NAME.fullmatch(key_env):
-            raise ValueError(
-                f"{GROK_ENDPOINTS_ENV} entry {entry.strip()!r} must be 'host=KEY_VAR' or 'host:port=KEY_VAR' "
-                + "(a DNS name or IPv4 address, port 1-65535, and an environment variable name)"
-            )
+            raise ValueError(f"{label} has an invalid host: {_GROK_ENDPOINTS_SHAPE}") from None
+        if not _ENV_VAR_NAME.fullmatch(key_env):
+            raise ValueError(f"{label} (host {target}) has no variable name after '=': {_GROK_ENDPOINTS_SHAPE}")
         if target in endpoints:
             raise ValueError(f"{GROK_ENDPOINTS_ENV} lists {target} more than once")
-        endpoints[target] = key_env
+        endpoints[target] = GrokListedKey(key_env, explicit_port=":" in host)
     return endpoints
 
 
@@ -811,7 +847,7 @@ class GrokBuildAgentConfig(BaseAgentConfig):
         ),
     )
     api_key_env: str = Field(
-        default="XAI_API_KEY",
+        default=GROK_XAI_KEY_ENV,
         description=(
             "Name of the environment variable that holds the API key (sent as a Bearer token). "
             "Only the name reaches the CLI's config; under driver: docker the variable is forwarded "
@@ -913,10 +949,9 @@ class GrokBuildAgentConfig(BaseAgentConfig):
         """
         if self.host_env_error(env) is not None:
             return ()
-        if self.base_url is None:
-            return (f"{GROK_XAI_HOST}:443",)
-        target = url_egress_target("agent.base_url", self.base_url)
-        return (target,) if target is not None else ()
+        if self.base_url is not None and url_egress_target("agent.base_url", self.base_url) is None:
+            return ()
+        return (self.key_target,)
 
     @property
     def endpoint(self) -> GrokEndpoint:
@@ -929,18 +964,15 @@ class GrokBuildAgentConfig(BaseAgentConfig):
     @property
     def key_target(self) -> str:
         """The ``host:port`` the CLI sends the key to: the ``base_url``'s, else xAI's."""
-        if self.base_url is None:
-            return f"{GROK_XAI_HOST}:443"
-        parts = urlsplit(self.base_url)
-        port = parts.port or (443 if parts.scheme == "https" else 80)
-        return f"{parts.hostname}:{port}"
+        return f"{GROK_XAI_HOST}:443" if self.base_url is None else url_host_port(self.base_url)
 
     def host_env_error(self, env: Mapping[str, str]) -> str | None:
         """Refuse ``api_key_env`` at ``key_target`` unless it is a built-in or an operator-listed pair.
 
-        Built-in: ``XAI_API_KEY`` with no ``base_url`` or at xAI, ``AWS_BEARER_TOKEN_BEDROCK``
-        at a Bedrock host, both over https. Else ``GROK_ENDPOINTS_ENV`` in ``env`` must map
-        ``key_target`` to ``api_key_env``. The message names the variable and host, never a value.
+        Built-in: ``GROK_KEY_ENDPOINTS`` over https, and ``XAI_API_KEY`` with no ``base_url``.
+        Else ``GROK_ENDPOINTS_ENV`` in ``env`` must map ``key_target`` to ``api_key_env``, over
+        https unless the entry gave an explicit port. The message names the variable and host,
+        never a value.
 
         Rationale: .claude/notes/agents.md § Grok Build
         """
@@ -950,32 +982,40 @@ class GrokBuildAgentConfig(BaseAgentConfig):
         except ValueError as e:
             return f"grok-build: {e} (see docs/agents/GROK_BUILD.md)."
         if self.base_url is None:
-            if key_env == "XAI_API_KEY":
+            if key_env == GROK_XAI_KEY_ENV:
                 return None
             return (
                 f"grok-build: with no base_url the CLI sends its key to {GROK_XAI_HOST}, so api_key_env must be "
-                + f"XAI_API_KEY, not {key_env} (see docs/agents/GROK_BUILD.md)."
+                + f"{GROK_XAI_KEY_ENV}, not {key_env} (see docs/agents/GROK_BUILD.md)."
             )
         target = self.key_target
-        if listed.get(target) == key_env:
+        https = urlsplit(self.base_url).scheme == "https"
+        listing = listed.get(target)
+        if listing is not None and listing.key_env == key_env and (https or listing.explicit_port):
             return None
-        if GROK_KEY_ENDPOINTS.get(key_env) is self.endpoint and urlsplit(self.base_url).scheme == "https":
+        if GROK_KEY_ENDPOINTS.get(key_env) is self.endpoint and https:
             return None
+        pairs = " and ".join(
+            f"{name} to {_GROK_ENDPOINT_LABELS[endpoint]}" for name, endpoint in GROK_KEY_ENDPOINTS.items()
+        )
         return (
             f"grok-build: api_key_env {key_env} may not be sent to base_url host {target}. The built-in pairs are "
-            + "XAI_API_KEY to api.x.ai and AWS_BEARER_TOKEN_BEDROCK to an AWS Bedrock host, over https. Any other "
+            + f"{pairs}, over https. A listed bare host allows https only. Any other "
             + f"endpoint, Azure Foundry included, must be listed on the host in {GROK_ENDPOINTS_ENV} "
             + f"('{target}={key_env}'); list it only if you trust that host with that key "
             + "(see docs/agents/GROK_BUILD.md)."
         )
 
     def required_env_names(self, env: Mapping[str, str]) -> tuple[str, ...]:
-        """``api_key_env`` when ``host_env_error`` allows the pair, and ``GROK_ENDPOINTS_ENV`` when it is set.
+        """``api_key_env`` when ``host_env_error`` allows the pair.
 
         Rationale: .claude/notes/agents.md § Grok Build
         """
-        key = (self.api_key_env,) if self.host_env_error(env) is None else ()
-        return key + ((GROK_ENDPOINTS_ENV,) if env.get(GROK_ENDPOINTS_ENV) else ())
+        return (self.api_key_env,) if self.host_env_error(env) is None else ()
+
+    def container_env(self, env: Mapping[str, str]) -> Mapping[str, str]:
+        """``GROK_ENDPOINTS_ENV`` with the host's value, empty when unset: only the operator sets it."""
+        return {GROK_ENDPOINTS_ENV: env.get(GROK_ENDPOINTS_ENV, "")}
 
     def api_key_target(self, env: Mapping[str, str]) -> tuple[str, str] | None:
         """``(api_key_env, key_target)`` when ``host_env_error`` allows the pair."""

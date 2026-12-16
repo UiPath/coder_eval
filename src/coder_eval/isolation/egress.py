@@ -67,11 +67,13 @@ def forwarded_env_names(task: TaskDefinition, env: Mapping[str, str]) -> set[str
     """Names of the host variables the container receives, given the host environment ``env``.
 
     ``env_passthrough`` plus ``env_passthrough_extra`` plus the agent config's own
-    ``required_env_names(env)`` (e.g. Grok Build's ``api_key_env`` when its key-to-host pair is allowed).
+    ``required_env_names(env)`` (e.g. Grok Build's ``api_key_env`` when its key-to-host pair is allowed)
+    and its ``container_env(env)`` names, which the docker driver passes with an explicit value.
     """
     docker = task.sandbox.docker
-    agent_names = task.agent.required_env_names(env) if task.agent is not None else ()
-    return set(docker.env_passthrough) | set(docker.env_passthrough_extra) | set(agent_names)
+    agent = task.agent
+    agent_names = {*agent.required_env_names(env), *agent.container_env(env)} if agent is not None else set()
+    return set(docker.env_passthrough) | set(docker.env_passthrough_extra) | agent_names
 
 
 def forwarded_env(task: TaskDefinition, env: Mapping[str, str]) -> dict[str, str]:

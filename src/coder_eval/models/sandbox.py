@@ -136,6 +136,16 @@ LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 logger = logging.getLogger(__name__)
 
 
+def url_host_port(url: str) -> str:
+    """``host:port`` of an ``http(s)`` URL with a host: the host lowercased, the port the scheme's default if absent.
+
+    For any host ``normalize_egress_target`` accepts, the result is already normalized.
+    """
+    parts = urlsplit(url)
+    port = parts.port if parts.port is not None else (443 if parts.scheme == "https" else 80)
+    return f"{parts.hostname}:{port}"
+
+
 def url_egress_target(source: str, url: str) -> str | None:
     """Normalized ``host:port`` of an ``http(s)`` URL, or None when it has no host or another scheme.
 
@@ -153,8 +163,7 @@ def url_egress_target(source: str, url: str) -> str | None:
         if parts.hostname in LOOPBACK_HOSTS:
             logger.warning("%s points at a loopback host, which the egress sidecar cannot reach.", source)
             return None
-        port = parts.port if parts.port is not None else (443 if parts.scheme == "https" else 80)
-        return normalize_egress_target(f"{parts.hostname}:{port}")
+        return normalize_egress_target(url_host_port(url))
     except ValueError:
         raise ValueError(f"{source} has a host or port that network: llm_only cannot allowlist.") from None
 

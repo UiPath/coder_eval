@@ -101,6 +101,13 @@ dispatcher checks it on the host before any driver starts) and `api_key_target(s
 so the consent prompt names the key and its host. Grok Build does all three from one
 decision: a built-in pair, or one the operator lists in `CODER_EVAL_GROK_ENDPOINTS`.
 
+If the agent reads a host-only variable that a task must not set, override
+`container_env(self, env) -> Mapping[str, str]` to return it as `{NAME: value}` read from
+`env` (an empty value when unset). The docker driver passes each one as an explicit
+`--env NAME=value`, so an image `ENV` or an `env_passthrough_extra` entry cannot change it,
+and a Harbor export declares it. The value appears in the logged argv, so it must hold no
+secret. Grok Build returns `CODER_EVAL_GROK_ENDPOINTS` from it.
+
 To accept `agent.context_window`, declare the inclusive range of tokens your harness
 can cap its context window to, and apply `self.config.context_window` when the agent
 starts. A config class that declares nothing rejects the field at load, which is the

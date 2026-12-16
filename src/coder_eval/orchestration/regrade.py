@@ -292,8 +292,9 @@ def _container_dispatch_commands(task: TaskDefinition, task_file: Path | None) -
         parts.append(f"docker run {docker.image}")
     parts += [f"-v {mount}" for mount in docker.extra_mounts or []]
     parts += [f"-v {path}" for path in _dispatch_host_exposure(task, task_file)]
-    parts += [f"--env {name}" for name in _recorded_env_names(task)]
     key_target = task.agent.api_key_target(os.environ) if task.agent is not None else None
+    key_env = key_target[0] if key_target is not None else None
+    parts += [f"--env {name}" for name in _recorded_env_names(task) if name != key_env]
     if key_target is not None:
         parts.append(f"(--env {key_target[0]}, the agent's API key for {key_target[1]})")
     if docker.network == "llm_only" and docker.grading_network != "bridge":

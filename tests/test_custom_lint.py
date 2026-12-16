@@ -929,6 +929,14 @@ class TestCE027DocEnvVarParity:
         assert "CODER_EVAL_READ" in names
         assert "CODER_EVAL_UNREAD" not in names
 
+    def test_src_scan_counts_a_hook_env_mapping_read_of_a_constant(self, tmp_path: Path):
+        from tests.lint.doc_env_parity import src_env_literals
+
+        (tmp_path / "m.py").write_text(
+            'HOOK_ENV = "CODER_EVAL_HOOK"\ndef f(env):\n    return env.get(HOOK_ENV, "")\n', encoding="utf-8"
+        )
+        assert "CODER_EVAL_HOOK" in src_env_literals(tmp_path)
+
     def test_src_scan_requires_a_real_consumer_not_any_literal(self, tmp_path: Path):
         # A bare uppercase constant that no code reads must NOT count as "backed",
         # or it could silently mask a documented-but-unconsumed assignment.

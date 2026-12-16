@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from ..errors import AgentConfigError
+from ..errors.retry import create_error_context
 from ..models import (
     AgentKind,
     EvaluationResult,
@@ -263,10 +264,12 @@ async def run_batch(
             except (KeyboardInterrupt, SystemExit):
                 raise
             except Exception as exc:
+                agent = rt.task.agent
                 tr = _create_error_task_result(
                     rt.task_file,
                     exc,
                     task_id=rt.task.task_id,
+                    agent_type=agent.type if agent is not None and agent.type else AgentKind.UNKNOWN,
                     variant_id=rt.variant_id,
                     suite_id=rt.task.suite_id,
                     row_id=rt.task.row_id,
@@ -333,6 +336,7 @@ def _create_error_task_result(
     error: BaseException,
     *,
     task_id: str | None = None,
+    agent_type: str = AgentKind.UNKNOWN,
     variant_id: str,
     suite_id: str | None = None,
     row_id: str | None = None,
@@ -340,10 +344,14 @@ def _create_error_task_result(
 ) -> TaskResult:
     """Create a TaskResult for a failed task.
 
+    An ``AgentConfigError`` (a pre-dispatch refusal) is recorded as an execution ERROR
+    with its ``agent_config_error`` category, not as a task-load failure.
+
     Args:
         task_file: Path to task file that failed.
         error: Exception that was raised.
         task_id: Explicit task ID; falls back to task_file.stem when unavailable.
+        agent_type: The task's agent kind, when the task loaded.
         variant_id: Experiment variant ID.
         suite_id: Parent suite id (dataset expansion).
         row_id: Row id within the suite.
@@ -359,16 +367,30 @@ def _create_error_task_result(
 
     is_build_failure = isinstance(error, DockerBuildError)
     status = FinalStatus.BUILD_FAILED if is_build_failure else FinalStatus.ERROR
-    description = (
-        "Docker image build failed" if is_build_failure else f"Failed to load task from {task_file}: {error_type}"
-    )
+    resolved_task_id = task_id if task_id is not None else task_file.stem
+    error_details: dict[str, Any] | None = None
+    if is_build_failure:
+        description = "Docker image build failed"
+    elif isinstance(error, AgentConfigError):
+        description = f"Agent config refused before dispatch: {error_type}"
+        error_details = create_error_context(
+            error=error,
+            task_id=resolved_task_id,
+            attempt=1,
+            component="orchestration.dispatch",
+            agent_name=agent_type,
+        )
+    else:
+        description = f"Failed to load task from {task_file}: {error_type}"
     error_result = EvaluationResult(
-        task_id=task_id if task_id is not None else task_file.stem,
+        task_id=resolved_task_id,
         task_description=description,
         variant_id=variant_id,
-        agent_type=AgentKind.UNKNOWN,
+        agent_type=agent_type,
         started_at=datetime.now(),
         final_status=status,
+        error_phase="execution" if error_details is not None else None,
+        error_details=error_details,
         error_message=str(error),
         iteration_count=0,
         environment_info={},

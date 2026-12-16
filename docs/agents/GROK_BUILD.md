@@ -91,12 +91,16 @@ export CODER_EVAL_GROK_ENDPOINTS="myres.openai.azure.com=AZURE_FOUNDRY_KEY,openr
 ```
 
 - The value is a comma-separated list of `host=KEY_VAR` or `host:port=KEY_VAR`
-  entries. A bare host means port 443, so `http://` or another port needs an
-  explicit port (`gateway.local:8080=GW_KEY`).
+  entries. A bare host means `https://` on port 443 only. Plain `http://` or
+  another port needs an explicit port (`gateway.local:8080=GW_KEY`, or
+  `gateway.local:80=GW_KEY` for `http://gateway.local`). An entry with an explicit
+  port allows `http://` and `https://` on that port.
 - The host is compared exactly (case-insensitive) with the `base_url` host and
   port. There are no wildcards: list each Azure resource by its own name.
 - Each host has one key variable. A malformed entry, or a host that is listed two
-  times, stops every grok-build task with an error that names the entry.
+  times, stops every grok-build task with an error. The error gives the position
+  of the entry (for example `entry 2`), never its text, because the entry can
+  contain a key value by mistake.
 - It is not a config field. A task file, a variant, `-D` and a recorded config
   cannot set it. Only the environment of the process that runs `coder-eval`
   (or its `.env`) sets it. List a host only if you trust it with that key.

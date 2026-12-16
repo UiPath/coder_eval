@@ -7,7 +7,9 @@ The rule scans ``README.md``, ``action.yml`` and ``docs/**`` for assignments
 (``NAME=value``) whose name carries a ``FRAMEWORK_ENV_PREFIXES`` prefix. It flags a
 name that is neither a ``Settings`` field or alias nor consumed in ``src/``: an
 ``os.getenv`` / ``os.environ`` read, a ``"NAME=VALUE"`` child-process literal, or
-either of those through a named constant.
+either of those through a named constant. A pure agent-config hook reads the host
+environment as its ``env: Mapping[str, str]`` parameter, so ``env.get(CONST)`` counts
+as a read of a named constant too.
 
 Blind spot: only assignments are checked, never bare prose mentions, and third-party
 prefixes (``AWS_``, ``ANTHROPIC_``, ...) are not scanned.
@@ -54,7 +56,9 @@ _SRC_ENV_VALUE = re.compile(r"""['"]([A-Z][A-Z0-9_]{2,})=[^'"]*['"]""")
 # constant counts only when some module reads it; an unread ``CONST = "CODER_EVAL_BOGUS"`` stays unbacked
 # (pinned by ``test_src_scan_requires_a_real_consumer_not_any_literal``).
 _SRC_ENV_CONST_DEF = re.compile(r"""^([A-Z][A-Z0-9_]{2,})\s*(?::[^=\n]+)?=\s*['"]([A-Z][A-Z0-9_]{2,})['"]\s*$""", re.M)
-_SRC_ENV_CONST_READ = re.compile(r"""(?:getenv\(\s*|environ(?:\.get\(\s*|\[\s*))([A-Z][A-Z0-9_]{2,})\b""")
+_SRC_ENV_CONST_READ = re.compile(
+    r"""(?:getenv\(\s*|environ(?:\.get\(\s*|\[\s*)|\benv\.get\(\s*)([A-Z][A-Z0-9_]{2,})\b"""
+)
 _SRC_ENV_CONST_VALUE = re.compile(r"""f['"]\{([A-Z][A-Z0-9_]{2,})\}=[^'"]*['"]""")
 
 

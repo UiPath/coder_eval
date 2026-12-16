@@ -533,7 +533,7 @@ sandbox:
     env_passthrough: ["MY_CUSTOM_TOKEN", "ANTHROPIC_API_KEY"]
 ```
 
-`env_passthrough` replaces the default list, but not the variables that the agent itself declares. Those are always forwarded in addition to `env_passthrough` and `env_passthrough_extra`. For `grok-build` this is the variable that `agent.api_key_env` names, but only when its pair with `base_url` is allowed: a built-in pair (`XAI_API_KEY` to xAI, `AWS_BEARER_TOKEN_BEDROCK` to Bedrock) or a pair that the operator lists in the host variable `CODER_EVAL_GROK_ENDPOINTS`. A task file cannot set that variable, so the agent alone cannot cause a host variable to be forwarded or sent. Every container receives `CODER_EVAL_GROK_ENDPOINTS` with the host's value (empty when unset), set explicitly so that an image `ENV` cannot change it (see [Grok Build § Running in Docker](agents/GROK_BUILD.md#running-in-docker)).
+`env_passthrough` replaces the default list, but not the variables that the agent itself declares. Those are always forwarded in addition to `env_passthrough` and `env_passthrough_extra`. For `grok-build` this is the variable that `agent.api_key_env` names, but only when its pair with `base_url` is allowed: a built-in pair (`XAI_API_KEY` to xAI, `AWS_BEARER_TOKEN_BEDROCK` to Bedrock) or a pair that the operator lists in the host variable `CODER_EVAL_GROK_ENDPOINTS`. A task file cannot set that variable, so the agent alone cannot cause a host variable to be forwarded or sent. A `grok-build` container receives `CODER_EVAL_GROK_ENDPOINTS` with the host's value (empty when unset), set explicitly so that an image `ENV` cannot change it (see [Grok Build § Running in Docker](agents/GROK_BUILD.md#running-in-docker)).
 
 ### `HOME` is forwarded by default
 
