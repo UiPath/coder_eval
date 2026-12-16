@@ -1,8 +1,8 @@
 ---
 description: >-
   Run Grok Build, xAI's grok coding-agent CLI, as the agent under evaluation in
-  Coder Eval — installation, the xAI and Azure Foundry endpoints, reasoning
-  effort, the enforced and unenforced config fields, telemetry, and Docker.
+  Coder Eval — installation, the xAI, Azure Foundry and AWS Bedrock endpoints,
+  the API backend, reasoning effort, the enforced and unenforced config fields, telemetry, and Docker.
 ---
 
 # Running Grok Build in Coder Eval
@@ -28,7 +28,7 @@ stops the CLI from reading `~/.claude`, `~/.cursor` and Codex settings. The
 directory is removed when the agent stops.
 
 The harness was verified against `grok` **1.0.112** with Grok 4.7 served from
-Azure Foundry.
+Azure Foundry and AWS Bedrock.
 
 ## Setup
 
@@ -91,11 +91,53 @@ agent:
     effort: "low"
 ```
 
-- Do not append `/chat/completions`: the CLI adds the path itself, and the config
-  rejects a `base_url` that ends with it, or that has a query string.
+- Do not append `/chat/completions` or `/responses`: the CLI adds the path itself,
+  and the config rejects a `base_url` that ends with one of them, or that has a
+  query string.
 - Foundry accepts the key as `Authorization: Bearer`, which is what the CLI sends.
 - Foundry's `grok-4.7` accepts the effort tiers `minimal`, `low`, `medium`,
   `high` and `xhigh`. It rejects `none` and `max` with HTTP 400.
+
+- Keep the default API backend (`chat_completions`). See
+  [API backend](#api-backend).
+
+## AWS Bedrock
+
+Bedrock serves Grok 4.7 on its OpenAI-compatible endpoint. The model id is
+`us.xai.grok-4.7`, and the key is a Bedrock API key (bearer token):
+
+```bash
+uv run coder-eval run tasks/my_task.yaml --type grok-build \
+  -D agent.base_url=https://bedrock-runtime.us-east-2.amazonaws.com/openai/v1 \
+  -D agent.api_key_env=AWS_BEARER_TOKEN_BEDROCK \
+  -D agent.model=us.xai.grok-4.7 \
+  -D agent.response_timeout=1200 \
+  -D run_limits.turn_timeout=1800 -D run_limits.task_timeout=3600
+```
+
+On a Bedrock host (`bedrock-runtime.<region>.amazonaws.com`, its `-fips` form, or
+`bedrock-mantle.<region>.api.aws`) the agent sets `api_backend = "responses"` and
+`reasoning_summary = "none"` unless you set them. The reasons:
+
+- Chat Completions on Bedrock rejects an image inside a tool result with HTTP 400,
+  so the first screenshot or image read ends the turn. The Responses API accepts
+  images in a tool result.
+- On the Responses API the CLI sends the model's encrypted reasoning back on
+  every step, so the model reasons on each step. Chat Completions carries no
+  reasoning between steps.
+- `reasoning_summary = "none"` only omits the field. `bedrock-runtime` accepts a
+  summary, but `bedrock-mantle` rejects one.
+
+`-D agent.api_backend=responses -D agent.reasoning_summary=none` is the explicit
+equivalent. To opt out, set `-D agent.api_backend=chat_completions`. Other hosts
+in front of Bedrock (a trailing-dot host name, China regions, PrivateLink
+endpoints) are not detected: set `api_backend` yourself.
+
+**Timeouts.** With reasoning on every step, responses of 30k to 55k tokens are
+common, and Bedrock can send no byte while the model reasons. In one benchmark,
+`response_timeout=1200` worked and the CLI's 300 s default killed 3 of 95 runs.
+Raise `run_limits.turn_timeout` and `run_limits.task_timeout` too: their defaults
+(300 s and 600 s) end the turn first.
 
 ## Usage
 
@@ -138,6 +180,33 @@ applies.
 (`context_window = N`) and drives the CLI's auto-compaction. The range is
 `>= 32768` tokens, and `model` must be set.
 
+### API backend
+
+`api_backend` selects the API format the CLI uses for the model. It is written
+on the model's entry in the generated config, so `model` must be set.
+
+| Value | API | Status |
+|---|---|---|
+| `chat_completions` | `POST <base_url>/chat/completions` | the CLI's default; verified on Azure Foundry and Bedrock |
+| `responses` | `POST <base_url>/responses` | the default on Bedrock hosts; verified on Bedrock |
+| `messages` | Anthropic Messages | untested: no tested endpoint serves Grok over it, and the agent cannot send Anthropic's `x-api-key` header |
+
+Unset means `responses` on a Bedrock host (see [AWS Bedrock](#aws-bedrock)) and
+the CLI's default `chat_completions` everywhere else (nothing is written).
+`environment_info.grok_api_backend` records the value used.
+
+`reasoning_summary` (`none`, `auto`, `concise`, `detailed`) applies to the
+Responses API only. `none` omits the field; unset means `none` with the Bedrock
+default, else the CLI's default (`concise`). A `reasoning_summary` with any other
+effective backend fails at `start()` with `agent_config_error`. The check runs on
+the final config, so a task can set `reasoning_summary` and the command line can
+set `-D agent.api_backend=responses`.
+
+On Azure Foundry keep `chat_completions`. Foundry's Responses API drops images in
+tool results without an error, returns no reasoning to carry between steps, and
+rejects a summary (HTTP 400 unless `reasoning_summary=none`). The agent logs a
+warning when `api_backend` is `responses` on a Foundry host.
+
 ### Enforced config fields
 
 | Field | How |
@@ -148,6 +217,8 @@ applies.
 | `system_prompt` | `--rules <text>` (appended, semantics `append`) |
 | `permission_mode` | `--permission-mode plan` for `plan`; `--always-approve` otherwise |
 | `context_window` | `context_window` on the generated model entry |
+| `api_backend` | `api_backend` on the generated model entry (`responses` by default on Bedrock hosts) |
+| `reasoning_summary` | `reasoning_summary` on the generated model entry |
 | `plugins` | each resolved skills dir is listed in the config's `[skills] paths` |
 | `max_turns` (run limit) | `--max-turns N` |
 | `response_timeout` | `[models] inference_idle_timeout_secs` in the generated config, and the env var `GROK_HEADLESS_RETRY_DEADLINE_SECS` |
@@ -199,9 +270,16 @@ session, the next turn creates it again. `grok_session_id` is recorded under
 
 - **Tokens.** Each `usage` line is one model response. `input_tokens` is uncached
   input; `cache_read_input_tokens` and `cache_creation_input_tokens` map to the
-  cache buckets. `reasoning_tokens` bill at the output rate, so they fold into
-  `output_tokens` and also stay visible as `reasoning_tokens` per message. The
-  turn total is `end.usage` when the stream reports a complete one, else the sum
+  cache buckets. `reasoning_tokens` bill at the output rate and stay visible as
+  `reasoning_tokens` per message. The CLI passes the provider's numbers through,
+  and providers count reasoning differently. Chat Completions at xAI's endpoint
+  and at Azure Foundry reports reasoning apart from output, so the agent adds it
+  to `output_tokens`. Bedrock, any Responses endpoint and other hosts count it
+  inside output, so the agent does not add it. A line whose reasoning is larger
+  than its output proves that the endpoint reports them apart: the agent adds it
+  from that line to the end of the turn and logs a warning.
+  `environment_info.grok_api_backend` and `grok_base_url_host` record the inputs
+  of this rule. The turn total is `end.usage` when the stream reports a complete one, else the sum
   of the lines. Summing the buckets across `TurnRecord.messages` equals
   `token_usage`.
 - **Cost.** On Azure Foundry the stream carries no cost, so the rate card prices
@@ -301,7 +379,12 @@ exist on the host, or the in-container `start()` fails and names it.
   endpoint (for example high effort with a long time to first token), set
   `agent.response_timeout` (seconds); it raises both limits. A `turn_timeout`
   below the limit fires first. A `GROK_HEADLESS_RETRY_DEADLINE_SECS` exported on
-  the host never reaches the CLI: only `response_timeout` sets it.
+  the host never reaches the CLI: only `response_timeout` sets it. For Bedrock
+  values, see [AWS Bedrock](#aws-bedrock).
+- **Unknown gateways are assumed to count reasoning inside output.** A gateway
+  other than Azure Foundry that relays xAI's Chat Completions format reports
+  reasoning apart, so its output is under-counted. The warning catches only the
+  lines whose reasoning is larger than their output.
 - **One side call gets a 404.** The CLI sends a session-title request to its own
   default title model. On a custom endpoint that model does not exist, so the call
   fails with no spend and no effect on the token totals.

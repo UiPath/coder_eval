@@ -372,13 +372,17 @@ cost bills it at the input rate and the cache buckets separately.
   own `total` arbitrates, so a CLI upgrade that flips the convention re-classifies itself
   instead of silently mis-booking a bucket. With no cache traffic the conventions agree.
 - **Pi** reports the fresh slice directly, so it maps straight across.
+- **Grok Build** passes the provider's usage through, so where reasoning is counted
+  depends on the endpoint and the API backend. See § Grok Build, "Where reasoning is
+  counted".
 - **Gemini/Antigravity** reports `prompt` (with `cached` a subset), `candidates` and
   `thoughts`. Fresh input is `prompt - cached`, cache_read is `cached`, cache_creation is
   0 (no cache-write fee), and output is `candidates + thoughts` — Gemini bills thinking as
   output.
 
-`reasoning` bills at the output rate everywhere but is reported apart from `output`, so it
-is folded into the turn total while the per-message record keeps it separately.
+`reasoning` bills at the output rate everywhere and is often reported apart from `output`
+(not on Bedrock or any Responses endpoint — see § Grok Build). Where it is apart, it is
+folded into the turn total while the per-message record keeps it separately.
 
 ## Why token-shape drift warns instead of raising
 
@@ -1043,7 +1047,44 @@ layer changes only `type`. A grok-build row with no model of its own would then 
 Claude id to a Grok endpoint and price Grok tokens at Claude rates. The check is in
 `start()`, not in a config validator: the merge validates the layer-1-4 result BEFORE the
 layer-5 `-D agent.model=` applies, so a validator would reject the documented fix. The
-error is `AgentConfigError`, so it is not retried.
+error is `AgentConfigError`, so it is not retried. The `reasoning_summary` check
+(Responses only) is at `start()` for the same reason, and because it must see the
+Bedrock auto-default: a task can set the summary while the CLI line sets
+`-D agent.api_backend=responses`.
+
+**The API backend default.** Unset `api_backend` is `responses` on a Bedrock host, and an
+unset `reasoning_summary` is then `none`. Measured 2026-12-16 (grok 1.0.112, proxy logs):
+Bedrock Chat Completions answers the turn after an image read with HTTP 400
+(`messages[5].content[1]`, the image in the tool message), and returns no reasoning to
+carry; Bedrock Responses read the image correctly, returned `encrypted_content` on 13/13
+calls, and the CLI sends it back (`store: false`). `bedrock-runtime` accepts a summary, but
+the CLI's own Mantle recipe needs `none`, and `none` only omits the field, so one rule
+covers both hosts. Azure Foundry is excluded on purpose: its Responses API drops the image
+in `function_call_output` silently (the model invented the text), rejects the CLI's default
+summary with HTTP 400, and returns no reasoning item. So on Foundry Responses is worse than
+Chat Completions, and `responses` there only warns (Foundry may fix it; an error would
+block that). The rule is host-based because the backend's quality is per provider; an
+explicit `api_backend` always wins.
+
+**Where reasoning is counted.** The CLI copies the provider's usage onto each `usage`
+line (`output_tokens` = the wire `completion_tokens` / `output_tokens`), and its `end`
+line's `total_tokens` is CLI-derived (`input + cache_read + output`), so the stream cannot
+arbitrate. The provider's own `total` (proxy logs) shows:
+
+- Foundry Chat Completions: `total = in + out + reasoning` — reasoning OUTSIDE output.
+- Bedrock Chat Completions, Bedrock Responses, Foundry Responses: `total = in + out` —
+  INSIDE.
+- xAI `api.x.ai` Chat Completions: inferred OUTSIDE (Foundry relays xAI's raw format;
+  not probed).
+- Unknown hosts: INSIDE, the OpenAI convention the CLI itself assumes.
+
+So `_reasoning_in_output` is false only for `chat_completions` at an xAI-format endpoint.
+No line-level rule works: Foundry chat has lines with output ≥ reasoning that are still
+OUTSIDE. Only `reasoning > output` proves OUTSIDE, so it is a one-way guard: it switches
+the rest of the turn (lines and `end.usage`) to adding and warns once; earlier lines stay
+as booked and `end.usage` wins, so the reconciliation row carries the residual. Before this
+rule the fold always added, which booked a Bedrock run's output 70 % too high (1716 vs
+1012 on the recorded fixture).
 
 **Max turns.** `--max-turns N` is the only cap. The CLI ends with `max_turns_reached`, an
 `end` with `stopReason: max_turn_requests`, and exit code 1, which is not a crash. A
