@@ -11,6 +11,7 @@ import {
     taskCarriesRepoTag,
     taskMatchesTag,
     timePerPassedTaskForTasks,
+    costPerPassedTaskForTasks,
     turnBudgetRateForTasks,
     withinExpectedTimeRateForTasks,
     type PerRun,
@@ -368,6 +369,40 @@ describe("timePerPassedTaskForTasks", () => {
                 task({ durationSeconds: 330, agentSeconds: 300 }),
             ]),
         ).toBe(200);
+    });
+});
+
+describe("costPerPassedTaskForTasks", () => {
+    test("divides all cost that ran by the number that passed", () => {
+        expect(
+            costPerPassedTaskForTasks([
+                task({ totalCostUsd: 1 }),
+                task({ status: "FAILURE", totalCostUsd: 3 }),
+            ]),
+        ).toBe(4);
+    });
+
+    test("mature-skipped passes leave both sides of the ratio", () => {
+        expect(
+            costPerPassedTaskForTasks([
+                task({ totalCostUsd: 2 }),
+                task({ totalCostUsd: 0, matureSkipped: true }),
+            ]),
+        ).toBe(2);
+    });
+
+    test("null when nothing passed", () => {
+        expect(
+            costPerPassedTaskForTasks([
+                task({ status: "FAILURE", totalCostUsd: 3 }),
+            ]),
+        ).toBeNull();
+    });
+
+    test("null when no task recorded a cost", () => {
+        expect(
+            costPerPassedTaskForTasks([task({ totalCostUsd: null })]),
+        ).toBeNull();
     });
 });
 

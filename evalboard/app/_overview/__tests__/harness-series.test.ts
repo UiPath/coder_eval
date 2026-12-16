@@ -22,6 +22,7 @@ function point(
         turnBudgetRate: null,
         withinExpectedTimeRate,
         timePerPassedTask: null,
+        costPerPassedTask: null,
     };
 }
 
