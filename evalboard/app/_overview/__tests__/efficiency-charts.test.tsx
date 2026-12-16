@@ -12,6 +12,7 @@ function point(overrides: Partial<RunPoint> = {}): RunPoint {
         turnBudgetRate: 87,
         withinExpectedTimeRate: 78,
         timePerPassedTask: 192,
+        costPerPassedTask: 1.25,
         ...overrides,
     };
 }
@@ -55,6 +56,15 @@ describe("EfficiencyCharts", () => {
             "aria-selected",
             "false",
         );
+    });
+
+    test("the Cost tab shows cost per passed task", () => {
+        renderCharts();
+        fireEvent.click(screen.getByRole("tab", { name: "Cost" }));
+        expect(screen.getByRole("heading")).toHaveTextContent(
+            "Cost per Passed Task",
+        );
+        expect(screen.getByText(/USD of every task that ran/)).toBeInTheDocument();
     });
 
     test("switching back restores the wall-clock blurb", () => {

@@ -53,6 +53,10 @@ export interface RunPoint {
     // scoped task set. Failures stay in the numerator on purpose. null when
     // nothing in scope passed or no duration was recorded.
     timePerPassedTask: number | null;
+    // USD of every task that ran over the number that passed — the cost sibling
+    // of timePerPassedTask, same scoping and same rules. null when nothing in
+    // scope passed or no task recorded a cost.
+    costPerPassedTask: number | null;
 }
 
 // The % of budgeted tasks whose visible turns stayed within 1.5× their
@@ -152,6 +156,28 @@ export function timePerPassedTaskForTasks(
     if (!passed) return null;
     const total = executed.reduce((a, t) => a + (t.agentSeconds ?? 0), 0);
     return total > 0 ? total / passed : null;
+}
+
+// USD of every task that ran, over the number that passed. The cost sibling of
+// timePerPassedTaskForTasks, with the same rules: failures stay in the
+// numerator (spend that bought nothing makes the run dearer), and
+// mature-skipped rows leave both sides (carried-forward passes cost nothing
+// because they never ran). A task with no recorded cost adds nothing; a run
+// where no task recorded one is null rather than a fabricated $0.
+export function costPerPassedTaskForTasks(
+    tasks: RunOverviewTask[],
+): number | null {
+    const executed = tasks.filter((t) => !t.matureSkipped);
+    const passed = executed.filter((t) => isPassStatus(t.status)).length;
+    if (!passed) return null;
+    let total = 0;
+    let recorded = false;
+    for (const t of executed) {
+        if (t.totalCostUsd == null) continue;
+        total += t.totalCostUsd;
+        recorded = true;
+    }
+    return recorded ? total / passed : null;
 }
 
 export interface TagCount {
@@ -827,6 +853,7 @@ export async function getOverview(
                 scoped.tasks,
             ),
             timePerPassedTask: timePerPassedTaskForTasks(scoped.tasks),
+            costPerPassedTask: costPerPassedTaskForTasks(scoped.tasks),
         });
     }
     runPoints.sort((a, b) => a.timestamp - b.timestamp);

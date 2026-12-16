@@ -16,7 +16,8 @@ export type HarnessMetric =
     | "successRate"
     | "turnBudgetRate"
     | "withinExpectedTimeRate"
-    | "timePerPassedTask";
+    | "timePerPassedTask"
+    | "costPerPassedTask";
 
 export interface HarnessSeries {
     harness: string;
