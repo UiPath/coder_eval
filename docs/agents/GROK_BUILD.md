@@ -97,7 +97,6 @@ agent:
 - Foundry accepts the key as `Authorization: Bearer`, which is what the CLI sends.
 - Foundry's `grok-4.7` accepts the effort tiers `minimal`, `low`, `medium`,
   `high` and `xhigh`. It rejects `none` and `max` with HTTP 400.
-
 - Keep the default API backend (`chat_completions`). See
   [API backend](#api-backend).
 
@@ -128,8 +127,8 @@ On a Bedrock host (`bedrock-runtime.<region>.amazonaws.com`, its `-fips` form, o
 - `reasoning_summary = "none"` only omits the field. `bedrock-runtime` accepts a
   summary, but `bedrock-mantle` rejects one.
 
-`-D agent.api_backend=responses -D agent.reasoning_summary=none` is the explicit
-equivalent. To opt out, set `-D agent.api_backend=chat_completions`. Other hosts
+`-D agent.api_backend=responses` is the explicit equivalent: on a Bedrock host,
+an unset `reasoning_summary` is `none` with it too. To opt out, set `-D agent.api_backend=chat_completions`. Other hosts
 in front of Bedrock (a trailing-dot host name, China regions, PrivateLink
 endpoints) are not detected: set `api_backend` yourself.
 
@@ -187,17 +186,18 @@ on the model's entry in the generated config, so `model` must be set.
 
 | Value | API | Status |
 |---|---|---|
-| `chat_completions` | `POST <base_url>/chat/completions` | the CLI's default; verified on Azure Foundry and Bedrock |
+| `chat_completions` | `POST <base_url>/chat/completions` | the CLI's default; verified on Azure Foundry; on Bedrock it fails on the first image in a tool result |
 | `responses` | `POST <base_url>/responses` | the default on Bedrock hosts; verified on Bedrock |
 | `messages` | Anthropic Messages | untested: no tested endpoint serves Grok over it, and the agent cannot send Anthropic's `x-api-key` header |
 
 Unset means `responses` on a Bedrock host (see [AWS Bedrock](#aws-bedrock)) and
 the CLI's default `chat_completions` everywhere else (nothing is written).
-`environment_info.grok_api_backend` records the value used.
+`environment_info.grok_api_backend` records the backend used, and
+`environment_info.grok_reasoning_summary` the summary written (when one is).
 
 `reasoning_summary` (`none`, `auto`, `concise`, `detailed`) applies to the
-Responses API only. `none` omits the field; unset means `none` with the Bedrock
-default, else the CLI's default (`concise`). A `reasoning_summary` with any other
+Responses API only. `none` omits the field; unset means `none` on the Responses
+API at a Bedrock host, else the CLI's default (`concise`). A `reasoning_summary` with any other
 effective backend fails at `start()` with `agent_config_error`. The check runs on
 the final config, so a task can set `reasoning_summary` and the command line can
 set `-D agent.api_backend=responses`.
@@ -279,9 +279,9 @@ session, the next turn creates it again. `grok_session_id` is recorded under
   than its output proves that the endpoint reports them apart: the agent adds it
   from that line to the end of the turn and logs a warning.
   `environment_info.grok_api_backend` and `grok_base_url_host` record the inputs
-  of this rule. The turn total is `end.usage` when the stream reports a complete one, else the sum
-  of the lines. Summing the buckets across `TurnRecord.messages` equals
-  `token_usage`.
+  of this rule. The turn total is `end.usage` when the stream reports a complete
+  one, else the sum of the lines. Summing the buckets across
+  `TurnRecord.messages` equals `token_usage`.
 - **Cost.** On Azure Foundry the stream carries no cost, so the rate card prices
   the turn (`grok-4.7`: $2.00 input, $0.50 cached input, $6.00 output per 1M
   tokens). The rate card is keyed by `agent.model`, which is also the deployment

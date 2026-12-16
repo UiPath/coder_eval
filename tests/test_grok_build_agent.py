@@ -525,7 +525,7 @@ class TestBackendResolution:
                 "chat_completions",
                 None,
             ),
-            ({"base_url": BEDROCK_URL, "api_backend": "responses"}, "responses", "responses", None),
+            ({"base_url": BEDROCK_URL, "api_backend": "responses"}, "responses", "responses", "none"),
             ({"base_url": FOUNDRY_URL, "api_backend": "messages"}, "messages", "messages", None),
             ({"base_url": FOUNDRY_URL, "reasoning_summary": "none"}, None, "chat_completions", "none"),
         ],

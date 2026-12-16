@@ -381,7 +381,7 @@ cost bills it at the input rate and the cache buckets separately.
   output.
 
 `reasoning` bills at the output rate everywhere and is often reported apart from `output`
-(not on Bedrock or any Responses endpoint — see § Grok Build). Where it is apart, it is
+(not on Bedrock, any Responses endpoint or an unknown host — see § Grok Build). Where it is apart, it is
 folded into the turn total while the per-message record keeps it separately.
 
 ## Why token-shape drift warns instead of raising
@@ -1053,7 +1053,8 @@ Bedrock auto-default: a task can set the summary while the CLI line sets
 `-D agent.api_backend=responses`.
 
 **The API backend default.** Unset `api_backend` is `responses` on a Bedrock host, and an
-unset `reasoning_summary` is then `none`. Measured 2026-12-16 (grok 1.0.112, proxy logs):
+unset `reasoning_summary` is `none` whenever the backend there is `responses` (set or
+defaulted, so the explicit form behaves like the default). Measured 2026-12-16 (grok 1.0.112, proxy logs):
 Bedrock Chat Completions answers the turn after an image read with HTTP 400
 (`messages[5].content[1]`, the image in the tool message), and returns no reasoning to
 carry; Bedrock Responses read the image correctly, returned `encrypted_content` on 13/13

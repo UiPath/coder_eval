@@ -759,7 +759,7 @@ class GrokBuildAgentConfig(BaseAgentConfig):
         description=(
             "API format the grok CLI uses for this model, written as api_backend on the model's generated "
             "entry. Unset means 'responses' when base_url is an AWS Bedrock host "
-            "(bedrock-runtime.<region>.amazonaws.com, bedrock-mantle.<region>.api.aws), else the CLI's "
+            "(bedrock-runtime[-fips].<region>.amazonaws.com, bedrock-mantle.<region>.api.aws), else the CLI's "
             "default 'chat_completions'. 'messages' (Anthropic Messages) is untested. Requires 'model'."
         ),
     )
@@ -767,8 +767,8 @@ class GrokBuildAgentConfig(BaseAgentConfig):
         default=None,
         description=(
             "Responses API only: written as reasoning_summary on the model's generated entry. 'none' omits "
-            "the field (Bedrock Mantle and Azure Foundry reject a summary). Unset means 'none' with the "
-            "Bedrock default backend, else the CLI's default ('concise'). A value with an api_backend other "
+            "the field (Bedrock Mantle and Azure Foundry reject a summary). Unset means 'none' on the "
+            "Responses API at a Bedrock host, else the CLI's default ('concise'). A value with an api_backend other "
             "than 'responses' fails at start. Requires 'model'."
         ),
     )

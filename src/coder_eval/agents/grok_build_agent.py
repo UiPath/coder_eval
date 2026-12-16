@@ -161,6 +161,11 @@ def _host(base_url: str | None) -> str | None:
     return None if base_url is None else urlsplit(base_url).hostname
 
 
+def _on_bedrock(config: GrokBuildAgentConfig) -> bool:
+    host = _host(config.base_url)
+    return host is not None and _BEDROCK_HOST.fullmatch(host) is not None
+
+
 def _written_api_backend(config: GrokBuildAgentConfig) -> str | None:
     """The ``api_backend`` written on the model entry: the configured one, else ``responses`` on Bedrock.
 
@@ -168,8 +173,7 @@ def _written_api_backend(config: GrokBuildAgentConfig) -> str | None:
     """
     if config.api_backend is not None:
         return config.api_backend
-    host = _host(config.base_url)
-    return "responses" if host is not None and _BEDROCK_HOST.fullmatch(host) else None
+    return "responses" if _on_bedrock(config) else None
 
 
 def _effective_api_backend(config: GrokBuildAgentConfig) -> str:
@@ -177,10 +181,10 @@ def _effective_api_backend(config: GrokBuildAgentConfig) -> str:
 
 
 def _effective_reasoning_summary(config: GrokBuildAgentConfig) -> str | None:
-    """The configured summary, else ``none`` when the Bedrock default backend applies, else None."""
+    """The configured summary, else ``none`` for the Responses API on Bedrock, else None."""
     if config.reasoning_summary is not None:
         return config.reasoning_summary
-    if config.api_backend is None and _written_api_backend(config) == "responses":
+    if _on_bedrock(config) and _effective_api_backend(config) == "responses":
         return "none"
     return None
 
