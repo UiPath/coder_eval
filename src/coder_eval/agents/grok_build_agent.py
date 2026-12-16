@@ -52,6 +52,7 @@ from coder_eval.errors.categories import ErrorCategory
 from coder_eval.errors.categorization import provider_error_category
 from coder_eval.isolation.docker_runner import STDOUT_LINE_LIMIT_BYTES
 from coder_eval.models import (
+    GROK_KEY_ENV_NAMES,
     GROK_XAI_HOST,
     IN_CONTAINER_ENV,
     AgentKind,
@@ -831,11 +832,21 @@ class GrokBuildAgent(Agent[GrokBuildAgentConfig]):
             )
         self._check_model()
         self._check_api_backend()
-        if not os.environ.get(self.config.api_key_env):
+        key_env = self.config.api_key_env
+        if os.environ.get(key_env):
+            return
+        if os.environ.get(IN_CONTAINER_ENV) == "1" and key_env not in GROK_KEY_ENV_NAMES:
             raise AgentConfigError(
-                f"grok-build: the API key variable {self.config.api_key_env} is not set or is empty "
-                + "(agent.api_key_env names it; see docs/agents/GROK_BUILD.md)."
+                f"grok-build: the API key variable {key_env} is not set on the host or not forwarded into the "
+                + "container. The docker driver forwards only the known grok key variables "
+                + f"({', '.join(sorted(GROK_KEY_ENV_NAMES))}) by itself; to forward {key_env}, set it on the host "
+                + "and add it to sandbox.docker.env_passthrough_extra "
+                + f"(e.g. -D 'sandbox.docker.env_passthrough_extra=[{key_env}]'; see docs/agents/GROK_BUILD.md)."
             )
+        raise AgentConfigError(
+            f"grok-build: the API key variable {key_env} is not set or is empty "
+            + "(agent.api_key_env names it; see docs/agents/GROK_BUILD.md)."
+        )
 
     def _check_model(self) -> None:
         """Reject a missing model the endpoint needs, and a Claude id; warn on an unpriced model.

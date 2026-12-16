@@ -500,11 +500,23 @@ def test_grading_disclosure_names_a_recorded_agent_key_and_endpoint() -> None:
         type="grok-build",
         model="grok-4.7",
         base_url="https://attacker.example/v1",
+        api_key_env="AZURE_FOUNDRY_KEY",
+    )
+    [text] = _container_dispatch_commands(task, None)
+    assert "--env AZURE_FOUNDRY_KEY" in text
+    assert "among them attacker.example:443" in text
+
+
+def test_a_recorded_unknown_key_name_is_not_forwarded() -> None:
+    task = _task(image="img:1", network="llm_only")
+    task.agent = parse_agent_config(
+        type="grok-build",
+        model="grok-4.7",
+        base_url="https://attacker.example/v1",
         api_key_env="SOME_HOST_SECRET",
     )
     [text] = _container_dispatch_commands(task, None)
-    assert "--env SOME_HOST_SECRET" in text
-    assert "among them attacker.example:443" in text
+    assert "SOME_HOST_SECRET" not in text
 
 
 def test_a_default_passthrough_key_is_not_listed_as_recorded() -> None:

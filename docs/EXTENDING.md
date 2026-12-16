@@ -92,7 +92,10 @@ If the agent reads its key from a variable that the docker driver does not forwa
 default, override `required_env_names(self) -> tuple[str, ...]` to return the NAMES of
 those variables (never their values). The docker driver forwards them into the container
 in addition to `env_passthrough` and `env_passthrough_extra`, and `evaluate <run_dir>`
-names them in its consent prompt. Grok Build returns its `api_key_env` here.
+names them in its consent prompt. Return only names your agent owns, not a name
+copied from the task config: the task file is untrusted, so a config field that
+names a variable would let a task forward any host variable. Grok Build returns
+its `api_key_env` here only when it is a known grok key variable.
 
 To accept `agent.context_window`, declare the inclusive range of tokens your harness
 can cap its context window to, and apply `self.config.context_window` when the agent

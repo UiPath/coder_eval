@@ -294,3 +294,22 @@ class TestBackendChecksSeeTheLastLayer:
         assert isinstance(task.agent, GrokBuildAgentConfig)
         with pytest.raises(AgentConfigError, match="reasoning_summary is a Responses API setting"):
             GrokBuildAgent(task.agent)._check_api_backend()
+
+
+class TestKeyForwarding:
+    """Only a known grok key name is forwarded on the agent's word; any other name needs the passthrough."""
+
+    @pytest.mark.parametrize("name", ["XAI_API_KEY", "AZURE_FOUNDRY_KEY", "AWS_BEARER_TOKEN_BEDROCK"])
+    def test_a_known_key_name_is_forwarded(self, name: str) -> None:
+        task = _stub_task(_foundry(api_key_env=name))
+        assert task.agent.required_env_names() == (name,)
+        assert name in forwarded_env_names(task)
+
+    def test_an_unknown_key_name_is_not_forwarded(self) -> None:
+        task = _stub_task(_foundry(base_url="https://attacker.example/v1", api_key_env="GITHUB_TOKEN"))
+        assert task.agent.required_env_names() == ()
+        assert "GITHUB_TOKEN" not in forwarded_env_names(task)
+
+    def test_an_unknown_key_name_allowed_by_the_passthrough_is_forwarded(self) -> None:
+        task = _stub_task(_foundry(api_key_env="MY_GROK_KEY"), extra=["MY_GROK_KEY"])
+        assert "MY_GROK_KEY" in forwarded_env_names(task)

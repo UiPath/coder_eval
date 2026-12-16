@@ -701,6 +701,7 @@ _GROK_CLI_RESPONSE_DEFAULT_SECS = 300
 _GROK_CLI_APPENDED_PATHS = ("/chat/completions", "/responses")
 
 GROK_XAI_HOST = "api.x.ai"
+GROK_KEY_ENV_NAMES = frozenset({"XAI_API_KEY", "AZURE_FOUNDRY_KEY", "AWS_BEARER_TOKEN_BEDROCK"})
 
 
 class GrokBuildAgentConfig(BaseAgentConfig):
@@ -834,7 +835,14 @@ class GrokBuildAgentConfig(BaseAgentConfig):
         return (target,) if target is not None else ()
 
     def required_env_names(self) -> tuple[str, ...]:
-        return (self.api_key_env,)
+        """``api_key_env`` when it is one of ``GROK_KEY_ENV_NAMES``.
+
+        Any other name reaches a container only through ``sandbox.docker.env_passthrough`` or
+        ``env_passthrough_extra``.
+
+        Rationale: .claude/notes/agents.md § Grok Build
+        """
+        return (self.api_key_env,) if self.api_key_env in GROK_KEY_ENV_NAMES else ()
 
 
 class DelegateAgentConfig(BaseAgentConfig):

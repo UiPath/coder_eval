@@ -351,11 +351,28 @@ make docker-image-grok        # = make docker-image INSTALL_GROK=1
 With `INSTALL_GROK=1`, `docker/Dockerfile` installs the pinned `grok` binary and
 checks its SHA-256 (x86_64 and aarch64). On an image without `grok`, the task fails
 at `start()` with an `agent_config_error` that names `make docker-image-grok`, and
-it is not retried. The docker driver forwards the variable that `agent.api_key_env` names (default
-`XAI_API_KEY`), so a Foundry key reaches the container with no
-`env_passthrough_extra`. Other agents' containers do not get it. `evaluate
-<run_dir>` names this variable and the `base_url` host in its consent prompt,
-because both come from the recorded config:
+it is not retried.
+
+The docker driver forwards the variable that `agent.api_key_env` names only when
+it is a known grok key variable: `XAI_API_KEY`, `AZURE_FOUNDRY_KEY` or
+`AWS_BEARER_TOKEN_BEDROCK`. Thus a Foundry or Bedrock key reaches the container
+with no `env_passthrough_extra`, and other agents' containers do not get it. Any
+other name is not forwarded unless you add it to the passthrough yourself:
+
+```bash
+-D 'sandbox.docker.env_passthrough_extra=[MY_GROK_KEY]'
+```
+
+Without it, the in-container `start()` fails with an `agent_config_error` that
+names the variable and this setting. The reason: `api_key_env` and `base_url`
+come from the task file (or, for `evaluate <run_dir>`, from the recorded config),
+so a task could otherwise name any host variable and send it to its own
+`base_url` host. The rule checks the name, not the destination: a task can still
+send a variable that is forwarded anyway (a known grok key, or a name in the
+default `env_passthrough` such as `ANTHROPIC_API_KEY`) to its own `base_url`.
+Review the `base_url` of a task you did not write. `evaluate <run_dir>` names the
+`base_url` host, and the forwarded variables outside the default
+`env_passthrough`, in its consent prompt:
 
 ```bash
 export AZURE_FOUNDRY_KEY="..."

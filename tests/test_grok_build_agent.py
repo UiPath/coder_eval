@@ -348,6 +348,25 @@ class TestStart:
         assert SENTINEL_KEY not in str(info.value)
         assert categorize_error(info.value, {"component": "agent"}) is ErrorCategory.AGENT_CONFIG_ERROR
 
+    async def test_an_unforwarded_key_in_a_container_names_the_passthrough(
+        self, tmp_path, patch_exec, monkeypatch
+    ) -> None:
+        patch_exec(FakeProcess([]))
+        monkeypatch.setenv(IN_CONTAINER_ENV, "1")
+        monkeypatch.delenv(KEY_ENV)
+        with pytest.raises(AgentConfigError, match=rf"env_passthrough_extra=\[{KEY_ENV}\]") as info:
+            await make_agent().start(str(tmp_path))
+        assert categorize_error(info.value, {"component": "agent"}) is ErrorCategory.AGENT_CONFIG_ERROR
+
+    async def test_a_missing_known_key_in_a_container_keeps_the_plain_error(
+        self, tmp_path, patch_exec, monkeypatch
+    ) -> None:
+        patch_exec(FakeProcess([]))
+        monkeypatch.setenv(IN_CONTAINER_ENV, "1")
+        monkeypatch.delenv("AZURE_FOUNDRY_KEY", raising=False)
+        with pytest.raises(AgentConfigError, match="AZURE_FOUNDRY_KEY is not set or is empty"):
+            await make_agent(api_key_env="AZURE_FOUNDRY_KEY").start(str(tmp_path))
+
     @pytest.mark.parametrize("model", ["claude-sonnet-4-6", "us.anthropic.claude-opus-4-6"])
     async def test_a_claude_model_is_rejected_at_start(self, tmp_path, patch_exec, model) -> None:
         patch_exec(FakeProcess([]))
