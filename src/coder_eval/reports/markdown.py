@@ -367,6 +367,7 @@ class ReportGenerator:
                 params_str = params_full[:SLOW_PARAMS_PREVIEW_CHARS]
                 if len(params_full) > SLOW_PARAMS_PREVIEW_CHARS:
                     params_str += "..."
+                params_str = params_str.replace("|", "\\|")
                 lines.append(f"| {cmd.tool} | {cmd.duration_ms:.0f}ms | {params_str} |")
 
         if stats.most_common_sequence:
