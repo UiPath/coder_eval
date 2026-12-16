@@ -88,6 +88,26 @@ model through `API_BACKEND` (as `claude-code` does), and override
 into a target). An agent that does neither can reach no model under `llm_only`. See
 [Docker Isolation § The derived allowlist](DOCKER_ISOLATION.md#the-derived-allowlist).
 
+If the agent reads its key from a variable that the docker driver does not forward by
+default, override `required_env_names(self, env) -> tuple[str, ...]` to return the NAMES of
+those variables (never their values; `env` is the host environment). The docker driver
+forwards them into the container in addition to `env_passthrough` and
+`env_passthrough_extra`, and `evaluate <run_dir>` names them in its consent prompt. Return
+only names your agent owns, not a name copied from the task config: the task file is
+untrusted, so a config field that names a variable would let a task forward any host
+variable. If a config field does choose the key or its host, override
+`host_env_error(self, env) -> str | None` to refuse a pair that is not allowed (the batch
+dispatcher checks it on the host before any driver starts) and `api_key_target(self, env)`
+so the consent prompt names the key and its host. Grok Build does all three from one
+decision: a built-in pair, or one the operator lists in `CODER_EVAL_GROK_ENDPOINTS`.
+
+If the agent reads a host-only variable that a task must not set, override
+`container_env(self, env) -> Mapping[str, str]` to return it as `{NAME: value}` read from
+`env` (an empty value when unset). The docker driver passes each one as an explicit
+`--env NAME=value`, so an image `ENV` or an `env_passthrough_extra` entry cannot change it,
+and a Harbor export declares it. The value appears in the logged argv, so it must hold no
+secret. Grok Build returns `CODER_EVAL_GROK_ENDPOINTS` from it.
+
 To accept `agent.context_window`, declare the inclusive range of tokens your harness
 can cap its context window to, and apply `self.config.context_window` when the agent
 starts. A config class that declares nothing rejects the field at load, which is the
@@ -310,7 +330,7 @@ The base package ships **no** plugin rates; only the built-in table.
 
 - [Claude Code](agents/CLAUDE_CODE.md) · [Codex](agents/CODEX.md) ·
   [Antigravity](agents/ANTIGRAVITY.md) · [OpenCode](agents/OPENCODE.md) ·
-  [Pi](agents/PI.md) · [Delegate](agents/DELEGATE.md) — the built-in agents,
+  [Pi](agents/PI.md) · [Grok Build](agents/GROK_BUILD.md) · [Delegate](agents/DELEGATE.md) — the built-in agents,
   each registered via this same SPI
 - [Task Definition Guide](TASK_DEFINITION_GUIDE.md) — the criterion catalogue
 - [CLAUDE.md](https://github.com/UiPath/coder_eval/blob/main/CLAUDE.md) — architecture

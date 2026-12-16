@@ -51,3 +51,11 @@ class TestEnvPassthroughExtra:
         env_passthrough_extra. Read the default off the model so the assertion
         survives future additions to the allowlist."""
         assert "OPENROUTER_API_KEY" in DockerDriverConfig().env_passthrough
+
+    def test_xai_api_key_is_forwarded_by_the_agent_not_the_default_allowlist(self):
+        """Grok Build's key reaches the container through the agent config's
+        required_env_names (default XAI_API_KEY), so no other task's container gets it."""
+        from coder_eval.models import GrokBuildAgentConfig
+
+        assert "XAI_API_KEY" not in DockerDriverConfig().env_passthrough
+        assert GrokBuildAgentConfig(type="grok-build").required_env_names({}) == ("XAI_API_KEY",)

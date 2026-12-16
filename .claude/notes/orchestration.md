@@ -740,6 +740,16 @@ copy of `~/.claude`, `.credentials.json` included. Networking defaults to bridge
 anything the container can read it can also send. Disclosing only `sandbox.docker.*`
 would ask the operator to consent to a strict subset of what actually happens.
 
+It also names the agent config's own forwarding and egress. An agent's
+`required_env_names(env)` and `egress_hosts(env)` read recorded fields: a Grok Build record
+picks both `api_key_env` and `base_url`. The agent refuses any pair that is not built in
+or listed in the grader's own `CODER_EVAL_GROK_ENDPOINTS` (a record cannot set it; see
+agents.md § Grok Build), and the prompt still names what is left: each forwarded variable
+as `--env NAME` (unless the default `env_passthrough` already carries it), the agent's key
+and its host (`api_key_target`, default-passthrough names included; it replaces that
+name's plain `--env NAME` entry, so the key is named once), and the agent's hosts
+as derived from the grader's own environment.
+
 `docker build` deserves its own line in the prompt because it runs every RUN step in the
 recorded Dockerfile on this host and expands recorded build args against the GRADER's
 environment — so a `${ANTHROPIC_API_KEY}` arg is exfiltratable by a RUN step, and

@@ -667,7 +667,8 @@ shipped. An id is a permanent documentation anchor: a suppression comment carryi
 an older branch, review or commit message must never start meaning something new. CE023 is
 retired the same way, after the rule was deleted with the package it guarded.
 
-Claim 069 next, and note 065 IS TAKEN without being in `ALL_RULES`: doc-surface and
+Claim 073 next: 069 and 070 are claimed on the unmerged `feat/harness-contract` branch.
+Note also that 065 IS TAKEN without being in `ALL_RULES`: doc-surface and
 whole-tree rules are `@pytest.mark.lint` classes in `tests/test_custom_lint.py` rather than
 `BaseRule`s, so `runner.py`'s uniqueness assert cannot see them. Enumerating them in a
 comment is how that note fell behind CE044, so grep instead:
@@ -975,3 +976,16 @@ scope: it is unpatched, and its runner scores passed / total, so a skip lowers
 the reward instead of passing it. Real PDF regression tests, including two
 whole-verifier pytest runs, anchor the court-form field names, extraction and
 exit code to the shipped input.
+
+## CE072
+
+`GrokBuildAgentConfig` validated `api_key_env` with `re.compile(r"^[A-Za-z_]...$").match`,
+which accepted `"XAI_API_KEY\n"`: `$` also matches just before a trailing newline. The
+bad name then reached the generated config, the docker env forwarding and the regrade
+disclosure, and the run failed later with an error that blamed an unset variable. It was
+the second time this shape shipped, after `normalize_egress_target`. A pattern that ends in
+`$` always means the whole string, so the rule does not have to judge whether a regex is a
+validator: it rejects `.match` on any `$`-anchored literal, and `.fullmatch` is the fix.
+When the rule landed, five other sites were switched to `.fullmatch`; on each the input was
+already stripped or split into lines, so none changed behaviour except to reject a trailing
+newline.

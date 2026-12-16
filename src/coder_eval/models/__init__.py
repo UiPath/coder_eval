@@ -6,12 +6,20 @@ which submodule they're defined in.
 
 # Agent config
 from coder_eval.models.agent_config import (
+    GROK_ENDPOINTS_ENV,
+    GROK_KEY_ENDPOINTS,
+    GROK_XAI_HOST,
     AgentConfig,
     AntigravityAgentConfig,
     BaseAgentConfig,
     ClaudeCodeAgentConfig,
     CodexAgentConfig,
     DelegateAgentConfig,
+    GrokApiBackend,
+    GrokBuildAgentConfig,
+    GrokEndpoint,
+    GrokListedKey,
+    GrokReasoningSummary,
     LocalPluginConfig,
     NoneAgentConfig,
     OpenCodeAgentConfig,
@@ -20,6 +28,7 @@ from coder_eval.models.agent_config import (
     SystemPromptMode,
     SystemPromptSemantics,
     parse_agent_config,
+    parse_grok_endpoints,
 )
 
 # Argv matching (shared by cli_called and record_cli response rules)
@@ -184,6 +193,7 @@ from coder_eval.models.routing import (
 
 # Sandbox
 from coder_eval.models.sandbox import (
+    DEFAULT_ENV_PASSTHROUGH,
     LOOPBACK_HOSTS,
     RECORD_CLI_DIR,
     RECORD_CLI_LOG,
@@ -259,6 +269,14 @@ __all__ = [  # noqa: RUF022 - Keep grouped by category for readability
     "ClaudeCodeAgentConfig",
     "CodexAgentConfig",
     "DelegateAgentConfig",
+    "GROK_ENDPOINTS_ENV",
+    "GROK_KEY_ENDPOINTS",
+    "GROK_XAI_HOST",
+    "GrokApiBackend",
+    "GrokBuildAgentConfig",
+    "GrokEndpoint",
+    "GrokListedKey",
+    "GrokReasoningSummary",
     "LocalPluginConfig",
     "NoneAgentConfig",
     "OpenCodeAgentConfig",
@@ -267,6 +285,7 @@ __all__ = [  # noqa: RUF022 - Keep grouped by category for readability
     "SystemPromptMode",
     "SystemPromptSemantics",
     "parse_agent_config",
+    "parse_grok_endpoints",
     # Enums
     "AgentKind",
     "AgentState",
@@ -338,6 +357,7 @@ __all__ = [  # noqa: RUF022 - Keep grouped by category for readability
     "path_uses_token",
     "CONTAINER_WORK_DIR",
     "RESERVED_CONTAINER_DIRS",
+    "DEFAULT_ENV_PASSTHROUGH",
     "DockerDriverConfig",
     "NodeEnvConfig",
     "PythonEnvConfig",

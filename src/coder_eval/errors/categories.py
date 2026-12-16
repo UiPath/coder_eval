@@ -43,7 +43,7 @@ class ErrorCategory(Enum):
     AGENT_AUTH_ERROR = "agent_auth_error"  # Invalid API key (NOT retryable)
     AGENT_BILLING_ERROR = "agent_billing_error"  # Insufficient credits/billing issue (NOT retryable)
     AGENT_CRASH = "agent_crash"  # Agent process crashed (retryable — CLI crashes are often transient)
-    AGENT_INVALID_OUTPUT = "agent_invalid_output"  # Malformed response (NOT retryable)
+    AGENT_INVALID_OUTPUT = "agent_invalid_output"  # Request rejected (HTTP 400) or malformed response (NOT retryable)
     AGENT_CONFIG_ERROR = "agent_config_error"  # Missing prerequisite/misconfiguration (NOT retryable)
 
     # Sandbox Errors - Environment setup and execution
@@ -158,7 +158,8 @@ RETRY_CONFIG: dict[ErrorCategory, RetryConfig] = {
 ERROR_TIPS = {
     ErrorCategory.AGENT_TIMEOUT: (
         "Agent or task timed out. Consider increasing the limit "
-        "(-D run_limits.turn_timeout=… or -D run_limits.task_timeout=…), "
+        "(-D run_limits.turn_timeout=… or -D run_limits.task_timeout=…; if the agent's CLI gave up waiting "
+        "for the model, the agent's own response limit, see its setup page under docs/agents/), "
         "or simplifying the task to require fewer iterations."
     ),
     ErrorCategory.AGENT_RATE_LIMIT: (
@@ -166,7 +167,8 @@ ERROR_TIPS = {
         "or check your API key quota at your provider's dashboard."
     ),
     ErrorCategory.AGENT_AUTH_ERROR: (
-        "Authentication failed. Verify your ANTHROPIC_API_KEY is set correctly in .env file and has not expired."
+        "Authentication failed. Check that the API key variable the agent reads is set (for example in .env) "
+        "and has not expired; see the agent's setup page under docs/agents/."
     ),
     ErrorCategory.PACKAGE_INSTALL_ERROR: (
         "Package installation failed. Check your network connection, or try clearing pip cache with 'pip cache purge'."
@@ -189,9 +191,13 @@ ERROR_TIPS = {
         "at your provider's dashboard."
     ),
     ErrorCategory.AGENT_CRASH: (
-        "Claude CLI process exited unexpectedly. Common causes: insufficient API credits, "
-        "invalid API key, or network issues. Run 'claude --version' to verify the CLI works, "
-        "then try running your prompt directly with 'claude' to see the actual error."
+        "The agent's CLI process exited unexpectedly. Common causes: invalid API key, exhausted credits, "
+        "an unreachable endpoint, or a CLI version the harness does not support. See error_message and "
+        "agent_stderr, and the agent's setup page under docs/agents/."
+    ),
+    ErrorCategory.AGENT_INVALID_OUTPUT: (
+        "The provider rejected the request (for example HTTP 400) or returned output the harness could not "
+        "use. A retry would send the same request, so none is made. Read error_message for the provider's reason."
     ),
     ErrorCategory.BUDGET_EXCEEDED: (
         "RunLimits budget exceeded. Raise the cap in the task's run_limits block, or simplify "

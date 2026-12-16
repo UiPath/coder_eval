@@ -5,6 +5,7 @@ from coder_eval.agents.antigravity_agent import AntigravityAgent
 from coder_eval.agents.claude_code_agent import ClaudeCodeAgent
 from coder_eval.agents.codex_agent import CodexAgent
 from coder_eval.agents.delegate_agent import DelegateAgent
+from coder_eval.agents.grok_build_agent import GrokBuildAgent
 from coder_eval.agents.noop_agent import NoOpAgent
 from coder_eval.agents.opencode_agent import OpenCodeAgent
 from coder_eval.agents.pi_agent import PiAgent
@@ -13,7 +14,7 @@ from coder_eval.models import AgentKind
 
 
 def register_builtins(registry: type[AgentRegistry]) -> None:
-    """Register the built-in agents (Claude/Codex/Antigravity/OpenCode/Pi/Delegate/NoOp) onto ``registry``.
+    """Register the built-in agents (Claude/Codex/Antigravity/OpenCode/Pi/Grok Build/Delegate/NoOp) onto ``registry``.
 
     This is the target of coder-eval's own ``coder_eval.plugins`` entry point, so
     the built-in agents travel the identical discovery path as any third-party
@@ -29,7 +30,16 @@ def register_builtins(registry: type[AgentRegistry]) -> None:
     """
     # Reference the imported classes so the registration side effect is explicit
     # and a future refactor that drops the top-level imports fails loudly here.
-    _ = (ClaudeCodeAgent, CodexAgent, AntigravityAgent, OpenCodeAgent, PiAgent, DelegateAgent, NoOpAgent)
+    _ = (
+        ClaudeCodeAgent,
+        CodexAgent,
+        AntigravityAgent,
+        OpenCodeAgent,
+        PiAgent,
+        GrokBuildAgent,
+        DelegateAgent,
+        NoOpAgent,
+    )
     # The decorators fire on import, but assert anyway: a lazy-import refactor
     # would leave the import-cached modules' decorators un-run, and this fails
     # loudly instead of registering nothing.
@@ -39,6 +49,7 @@ def register_builtins(registry: type[AgentRegistry]) -> None:
         AgentKind.ANTIGRAVITY,
         AgentKind.OPENCODE,
         AgentKind.PI,
+        AgentKind.GROK_BUILD,
         AgentKind.DELEGATE,
         AgentKind.NONE,
     ):
@@ -52,6 +63,7 @@ __all__ = [
     "ClaudeCodeAgent",
     "CodexAgent",
     "DelegateAgent",
+    "GrokBuildAgent",
     "NoOpAgent",
     "OpenCodeAgent",
     "PiAgent",

@@ -4,6 +4,7 @@ Unit tests for error_handling module.
 Tests error categorization, retry logic, exponential backoff, and error context creation.
 """
 
+import re
 from unittest.mock import AsyncMock, patch
 
 import httpx2
@@ -12,9 +13,10 @@ from anthropic import APIStatusError
 
 from coder_eval.errors import AgentConfigError, AgentCrashError, BudgetExceededError, EvaluationTimeoutError
 from coder_eval.errors.categories import ERROR_TIPS, RETRY_CONFIG, ErrorCategory, RetryConfig
-from coder_eval.errors.categorization import categorize_error
+from coder_eval.errors.categorization import categorize_error, provider_error_category
 from coder_eval.errors.executor import execute_with_retry
 from coder_eval.errors.retry import create_error_context, should_retry, truncate_log
+from coder_eval.models import BaseAgentConfig
 
 
 class TestErrorCategory:
@@ -281,12 +283,22 @@ class TestCategorizeError:
         assert ErrorCategory.AGENT_CONFIG_ERROR not in RETRY_CONFIG
         assert should_retry(ErrorCategory.AGENT_CONFIG_ERROR, 0) is False
 
-    def test_agent_config_error_tip_is_generic(self):
-        """The tip exists, is non-empty, and stays provider-agnostic."""
-        tip = ERROR_TIPS[ErrorCategory.AGENT_CONFIG_ERROR]
+    @pytest.mark.parametrize(("category", "tip"), list(ERROR_TIPS.items()), ids=[c.name for c in ERROR_TIPS])
+    def test_no_error_tip_names_an_agent(self, category, tip):
+        """Tips are keyed by category alone, so every agent shows them: none may name one agent."""
         assert tip
-        assert "npm" not in tip.lower()
-        assert "delegate" not in tip.lower()
+        hit = re.search(r"\b(claude|anthropic|codex|grok|pi|opencode|antigravity|delegate|npm)\b", tip, re.IGNORECASE)
+        assert hit is None, f"{category}: tip names {hit.group(0)!r}"
+
+    @pytest.mark.parametrize(("category", "tip"), list(ERROR_TIPS.items()), ids=[c.name for c in ERROR_TIPS])
+    def test_no_error_tip_names_an_agent_specific_field(self, category, tip):
+        """A tip's ``agent.<field>`` override must be valid on every agent, so it must be a BaseAgentConfig field."""
+        fields = re.findall(r"\bagent\.([a-z_]+)", tip)
+        assert [f for f in fields if f not in BaseAgentConfig.model_fields] == [], category
+
+    def test_the_shared_provider_mapping_leaves_400_uncategorized(self):
+        """A 400 means a rejected request only where an adapter says so; the shared mapping stays neutral."""
+        assert provider_error_category(status_code=400) is None
 
     def test_categorize_agent_generic_exit_code_not_crash(self):
         """Generic mention of 'exit code' should NOT match AGENT_CRASH."""
@@ -538,6 +550,20 @@ class TestExecuteWithRetry:
         mock_operation = AsyncMock(side_effect=Exception("Invalid API key"))
 
         with pytest.raises(Exception, match="Invalid API key"):
+            await execute_with_retry(
+                operation=mock_operation, operation_name="Test operation", context={"component": "agent"}
+            )
+
+        assert mock_operation.call_count == 1
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("category", [ErrorCategory.AGENT_INVALID_OUTPUT, ErrorCategory.AGENT_TIMEOUT])
+    async def test_an_adapter_categorized_crash_is_attempted_once(self, category):
+        """A rejected request or a deadline the CLI already spent would fail the same way again."""
+        crash = AgentCrashError("Grok error: m", category=category)
+        mock_operation = AsyncMock(side_effect=crash)
+
+        with patch("asyncio.sleep", new_callable=AsyncMock), pytest.raises(AgentCrashError):
             await execute_with_retry(
                 operation=mock_operation, operation_name="Test operation", context={"component": "agent"}
             )

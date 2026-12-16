@@ -42,6 +42,30 @@ RUN curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
 ARG PI_VERSION=0.87.1
 RUN npm install -g @earendil-works/pi-coding-agent@${PI_VERSION}
 
+# Grok Build CLI (xAI's `grok`, a single Rust binary), pinned for the same reason
+# as the CLIs above. xAI publishes no checksum, so the SHA-256 of each
+# decompressed 1.0.112 binary is pinned here; a re-published artifact fails the
+# build instead of changing the agent silently.
+# Off by default: the download comes from x.ai, not a registry.
+# `make docker-image-grok` (build arg INSTALL_GROK=1) turns it on.
+ARG INSTALL_GROK=0
+ARG GROK_VERSION=1.0.112
+ARG GROK_SHA256_X86_64=ceafd11e39f97a608b7ff467bc7830a4f2102ae5ca2465445f032c12e2233145
+ARG GROK_SHA256_AARCH64=9c6df4f65f27989298260b52bc206404472b2b878b803cf094115fbac07b9d27
+RUN set -eu; \
+    if [ "${INSTALL_GROK}" != "1" ]; then echo "grok: skipped (INSTALL_GROK=${INSTALL_GROK})"; exit 0; fi; \
+    case "$(uname -m)" in \
+      x86_64) arch=x86_64; sum="${GROK_SHA256_X86_64}" ;; \
+      aarch64) arch=aarch64; sum="${GROK_SHA256_AARCH64}" ;; \
+      *) echo "unsupported arch $(uname -m)" >&2; exit 1 ;; \
+    esac; \
+    curl -fsSL "https://x.ai/cli/grok-${GROK_VERSION}-linux-${arch}.gz" -o /tmp/grok.gz; \
+    gzip -dc /tmp/grok.gz > /usr/local/bin/grok; \
+    rm /tmp/grok.gz; \
+    echo "${sum}  /usr/local/bin/grok" | sha256sum -c -; \
+    chmod 0755 /usr/local/bin/grok; \
+    grok --version
+
 # uv: matches host sandbox.py's `uv venv` + `uv pip install` fast path.
 # Pinned for the same reason as the CLIs above: agents run `uv` themselves
 # (coded-agent / function tasks build a venv in the workspace), so its speed is
@@ -80,7 +104,10 @@ COPY experiments/default.yaml ./experiments/default.yaml
 #
 # `pi` IS baked above (pinned PI_VERSION) and its OPENROUTER_API_KEY provider
 # credential is in DockerDriverConfig.env_passthrough, so `--driver docker --type pi`
-# is supported. NOT every built-in agent ships here, though: `opencode` is
+# is supported. `grok` is baked only with INSTALL_GROK=1 (`make docker-image-grok`;
+# pinned GROK_VERSION, checksummed): the agent config forwards its agent.api_key_env
+# (default XAI_API_KEY) itself, so `--driver docker --type grok-build` works on that image.
+# NOT every built-in agent ships here, though: `opencode` is
 # registered unconditionally but its CLI is a Node package
 # (`npm install -g opencode-ai`), absent from this image -- so `--driver docker`
 # does not support it. (OPENROUTER_API_KEY IS now in env_passthrough, added for Pi,

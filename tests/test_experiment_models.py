@@ -105,6 +105,15 @@ class TestExperimentDefinition:
         with pytest.raises(ValueError, match="kebab-case"):
             ExperimentDefinition(experiment_id="Bad Name!", variants=[ExperimentVariant(variant_id="x")])
 
+    def test_experiment_id_with_a_trailing_newline_is_rejected(self):
+        with pytest.raises(ValueError, match="kebab-case"):
+            ExperimentDefinition(experiment_id="ok\n", variants=[ExperimentVariant(variant_id="x")])
+
+    @pytest.mark.parametrize("tag", ["smoke\n", "lifecycle:generate\n"])
+    def test_a_task_tag_with_a_trailing_newline_is_rejected(self, tag: str):
+        with pytest.raises(ValueError, match="kebab-case"):
+            TaskDefinition(task_id="t", description="d", initial_prompt="p", tags=[tag], success_criteria=[])
+
 
 class TestTaskDefinitionOptionalAgent:
     def test_task_without_agent(self):

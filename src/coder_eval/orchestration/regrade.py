@@ -29,7 +29,9 @@ from typing import Any, TypedDict
 
 from coder_eval.errors import GradingError, ReferenceTamperedError
 from coder_eval.errors.retry import create_error_context
+from coder_eval.isolation.egress import agent_egress_hosts, forwarded_env_names
 from coder_eval.models import (
+    DEFAULT_ENV_PASSTHROUGH,
     IN_CONTAINER_ENV,
     EvaluationResult,
     GradingErrorInfo,
@@ -290,14 +292,43 @@ def _container_dispatch_commands(task: TaskDefinition, task_file: Path | None) -
         parts.append(f"docker run {docker.image}")
     parts += [f"-v {mount}" for mount in docker.extra_mounts or []]
     parts += [f"-v {path}" for path in _dispatch_host_exposure(task, task_file)]
-    parts += [f"--env {name}" for name in docker.env_passthrough_extra or []]
+    key_target = task.agent.api_key_target(os.environ) if task.agent is not None else None
+    key_env = key_target[0] if key_target is not None else None
+    parts += [f"--env {name}" for name in _recorded_env_names(task) if name != key_env]
+    if key_target is not None:
+        parts.append(f"(--env {key_target[0]}, the agent's API key for {key_target[1]})")
     if docker.network == "llm_only" and docker.grading_network != "bridge":
         parts.append("--network llm_only")
-        allowed = list(dict.fromkeys([*docker.egress_allowlist, *docker.grading_egress_allowlist]))
-        if allowed:
-            parts.append(f"(egress allowed to: {', '.join(allowed)} plus the derived model-API hosts)")
+        parts += _egress_clause(task)
     parts.append("(with your credentials in its environment and a writable copy of ~/.claude)")
     return [" ".join(parts)]
+
+
+def _recorded_env_names(task: TaskDefinition) -> list[str]:
+    """Host variables the container receives beyond the built-in ``env_passthrough`` default.
+
+    The recorded ``env_passthrough`` is as untrusted as the rest of the record, so only the
+    model default is a baseline: a name the record added to it is disclosed too.
+    """
+    return sorted(forwarded_env_names(task, os.environ) - set(DEFAULT_ENV_PASSTHROUGH))
+
+
+def _egress_clause(task: TaskDefinition) -> list[str]:
+    """The ``llm_only`` egress the dispatch allows, as zero or one clause.
+
+    The agent's hosts are derived from this host's environment. Recorded fields such
+    as Grok Build's ``base_url`` choose them, so they are named. An endpoint that
+    cannot be derived is named as such, never dropped.
+    """
+    docker = task.sandbox.docker
+    allowed = list(dict.fromkeys([*docker.egress_allowlist, *docker.grading_egress_allowlist]))
+    hosts, error = agent_egress_hosts(task, os.environ)
+    if error is not None:
+        hosts.append(f"an endpoint that cannot be allowlisted ({error.rstrip('.')})")
+    if not (allowed or hosts):
+        return []
+    among = f", among them {', '.join(hosts)}" if hosts else ""
+    return [f"(egress allowed to: {', '.join(allowed) or 'nothing extra'} plus the derived model-API hosts{among})"]
 
 
 def _dispatch_host_exposure(task: TaskDefinition, task_file: Path | None) -> list[str]:

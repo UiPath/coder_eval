@@ -1,0 +1,27 @@
+{
+  "agent_output": "",
+  "assistant_turn_count": 0,
+  "commands": [],
+  "crash_reason": "Grok Build exited cleanly but the turn captured no content events. Unrecognized event types seen: brand_new_event. The CLI's event schema may have changed \u2014 see docs/agents/GROK_BUILD.md before trusti\u2026",
+  "crashed": true,
+  "duration_seconds": "<scrubbed>",
+  "harness_startup_ms": null,
+  "harness_teardown_ms": null,
+  "iteration": 1,
+  "max_turns_exhausted": false,
+  "messages": [],
+  "model_used": "grok-4.7",
+  "num_turns": 0,
+  "provider_errors": [],
+  "record_kind": "agent",
+  "result_summary": {
+    "is_error": true,
+    "result": "Grok Build exited cleanly but the turn captured no content events. Unrecognized event types seen: brand_new_event. The CLI's event schema may have changed \u2014 see docs/agents/GROK_BUILD.md before trusti\u2026",
+    "stop_reason": null,
+    "subtype": "crashed"
+  },
+  "timestamp": "<scrubbed>",
+  "token_usage": null,
+  "tool_union_ms": null,
+  "user_input": "do it"
+}

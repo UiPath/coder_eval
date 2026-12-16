@@ -23,11 +23,10 @@ import json
 import logging
 import os
 import shutil
-import signal
 import time
 from collections.abc import Callable
 from datetime import datetime
-from typing import Any, ClassVar, Literal, NoReturn
+from typing import Any, ClassVar, NoReturn
 
 from coder_eval.agent import Agent
 from coder_eval.errors import AgentConfigError, AgentCrashError, TurnTimeoutError
@@ -65,27 +64,14 @@ from coder_eval.streaming.events import (
 )
 from coder_eval.timing import close_window
 
+from ._cli_harness import DRAIN_SECONDS, RESULT_STATUS, SIGKILL, TERM_GRACE_SECONDS, coerce_token_count
 from ._skills import _plugin_skill_dirs
 from .registry import AgentRegistry
 
 
 logger = logging.getLogger(__name__)
 
-# Grace period between SIGTERM and SIGKILL when tearing down the CLI subprocess.
-# Doubles as the post-EOF exit grace in _settle_turn when no deadline is set.
-_TERM_GRACE_SECONDS = 5.0
 _MODELS_LIST_TIMEOUT_SECONDS = 30.0
-
-# SIGKILL does not exist on Windows (where the process-group sweep is a no-op
-# anyway); resolve it dynamically so the module imports and typechecks on every
-# platform, falling back to SIGTERM for the direct-pid kill_sync path.
-_SIGKILL: signal.Signals = getattr(signal, "SIGKILL", signal.SIGTERM)
-
-# How long to keep draining stdout/stderr after the CLI has been reaped:
-# `opencode run` leaves a server child holding the pipes open, so EOF never
-# arrives on its own.
-# Rationale: .claude/notes/agents.md § Reaping the CLI harnesses
-_DRAIN_SECONDS = 2.0
 
 # The CLI's OWN compact vocabulary, captured from a live run — NOT the
 # `session.next.*` names in the server's OpenAPI schema, which describe
@@ -167,14 +153,6 @@ _UNSUPPORTED_CONFIG_FIELDS: tuple[str, ...] = (
 # Only the SKILLS half of a plugin is honored.
 # Rationale: .claude/notes/agents.md § Skills, per harness
 _CONFIG_CONTENT_ENV = "OPENCODE_CONFIG_CONTENT"
-
-# ToolEndStatus -> CommandTelemetry.result_status (the persisted tri-state).
-_RESULT_STATUS: dict[ToolEndStatus, Literal["success", "error", "unknown"]] = {
-    ToolEndStatus.OK: "success",
-    ToolEndStatus.ERROR: "error",
-    ToolEndStatus.PERMISSION_DENIED: "error",
-    ToolEndStatus.UNRESOLVED: "unknown",
-}
 
 
 def _unwrap(obj: dict[str, Any]) -> tuple[str, dict[str, Any]]:
@@ -409,7 +387,7 @@ class _OpenCodeTurnState:
         telemetry.execution_completed_at = completed
         if telemetry.execution_started_at is not None:
             telemetry.duration_ms = (completed - telemetry.execution_started_at).total_seconds() * 1000
-        telemetry.result_status = _RESULT_STATUS[status]
+        telemetry.result_status = RESULT_STATUS[status]
         # Stored untruncated by design (sub-agent returns must survive whole).
         telemetry.result_summary = summary
         telemetry.error_message = error
@@ -475,26 +453,18 @@ class _OpenCodeTurnState:
 
         Rationale: .claude/notes/agents.md § Why token-shape drift warns instead of raising
         """
-        if isinstance(value, bool) or not isinstance(value, int | float | str):
-            if value is not None:
-                self._warn_token_shape(
-                    "tokens.%s is %r (%s), not a number; counting it as 0 — the CLI's token schema "
-                    + "may have changed, so re-check docs/agents/OPENCODE.md before trusting cost",
-                    bucket,
-                    value,
-                    type(value).__name__,
-                )
-            return 0
-        try:
-            return int(value)
-        except (TypeError, ValueError):
+
+        def warn(message: str, *args: Any) -> None:
             self._warn_token_shape(
-                "tokens.%s is %r, which is not convertible to a number; counting it as 0 — the CLI's "
-                + "token schema may have changed, so re-check docs/agents/OPENCODE.md before trusting cost",
+                "tokens.%s: "
+                + message
+                + " — the CLI's token schema may have changed, so re-check "
+                + "docs/agents/OPENCODE.md before trusting cost",
                 bucket,
-                value,
+                *args,
             )
-            return 0
+
+        return coerce_token_count(value, warn)
 
     def _fresh_input_slice(
         self, tokens: dict[str, Any], raw_in: int, raw_out: int, reasoning: int, cw: int, cr: int
@@ -923,7 +893,7 @@ class OpenCodeAgent(Agent[OpenCodeAgentConfig]):
             with contextlib.suppress(ProcessLookupError):
                 proc.terminate()
             with contextlib.suppress(TimeoutError, asyncio.TimeoutError):
-                await asyncio.wait_for(proc.wait(), timeout=_TERM_GRACE_SECONDS)
+                await asyncio.wait_for(proc.wait(), timeout=TERM_GRACE_SECONDS)
             if proc.returncode is None:
                 with contextlib.suppress(ProcessLookupError):
                     proc.kill()
@@ -934,7 +904,7 @@ class OpenCodeAgent(Agent[OpenCodeAgentConfig]):
         proc = self._process
         if proc is not None and proc.returncode is None:
             with contextlib.suppress(ProcessLookupError, PermissionError):
-                os.kill(proc.pid, _SIGKILL)
+                os.kill(proc.pid, SIGKILL)
         self._sweep_process_groups()
 
     def _sweep_process_groups(self) -> None:
@@ -949,7 +919,7 @@ class OpenCodeAgent(Agent[OpenCodeAgentConfig]):
             return
         for pgid in self._spawned_pgids:
             with contextlib.suppress(ProcessLookupError, PermissionError, OSError):
-                os.killpg(pgid, _SIGKILL)
+                os.killpg(pgid, SIGKILL)
         self._spawned_pgids.clear()
 
     def get_environment_info(self) -> dict[str, Any]:
@@ -1142,7 +1112,7 @@ class OpenCodeAgent(Agent[OpenCodeAgentConfig]):
                         # Exited with the read still pending: bound the tail rather
                         # than wait on the grandchild's open write end.
                         try:
-                            await asyncio.wait_for(asyncio.shield(read_task), _DRAIN_SECONDS)
+                            await asyncio.wait_for(asyncio.shield(read_task), DRAIN_SECONDS)
                         except TimeoutError:
                             break
                     line = read_task.result()
@@ -1240,7 +1210,7 @@ class OpenCodeAgent(Agent[OpenCodeAgentConfig]):
         # and an unbounded wait here would outlive the turn deadline.
         remaining = None if deadline is None else max(0.0, deadline - time.monotonic())
         try:
-            await asyncio.wait_for(proc.wait(), timeout=_TERM_GRACE_SECONDS if remaining is None else remaining)
+            await asyncio.wait_for(proc.wait(), timeout=TERM_GRACE_SECONDS if remaining is None else remaining)
         except TimeoutError:
             if remaining is not None:
                 await self._timeout_turn(state, collector, timeout or 0.0)
@@ -1248,14 +1218,14 @@ class OpenCodeAgent(Agent[OpenCodeAgentConfig]):
             self._crash_turn(
                 state,
                 collector,
-                f"OpenCode closed its event stream but did not exit within {_TERM_GRACE_SECONDS:.0f}s",
+                f"OpenCode closed its event stream but did not exit within {TERM_GRACE_SECONDS:.0f}s",
             )
         # Bounded for the same reason as the read loop: the inherited stderr pipe
         # outlives the CLI. Shielded so the timeout doesn't kill it early.
         stderr_bytes = b""
         if stderr_drain is not None:
             with contextlib.suppress(TimeoutError):
-                stderr_bytes = await asyncio.wait_for(asyncio.shield(stderr_drain), timeout=_DRAIN_SECONDS)
+                stderr_bytes = await asyncio.wait_for(asyncio.shield(stderr_drain), timeout=DRAIN_SECONDS)
 
         if state.error_message is not None:
             self._crash_turn(state, collector, f"OpenCode error: {state.error_message}")

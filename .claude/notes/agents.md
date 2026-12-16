@@ -296,7 +296,14 @@ matter how much the run actually billed. So the CLI harnesses crash rather than 
 - **Vocabulary drift** — a clean exit that recognized NO event from the harness's known
   set. This has happened: OpenCode once parsed the `session.next.*` server vocabulary
   instead of the CLI's own and scored SUCCESS 1.0 with zero turns and zero tokens.
-- **Finished steps with no tokens** (OpenCode) — the same outcome one layer down. Keying
+  Only CONTENT events may count. A housekeeping event that every stream sends (grok's
+  opening `available_commands`) satisfies a "recognized anything" guard on every real
+  stream, so a CLI release that renames the content events would still score. Grok Build
+  keeps one `{event_type: handler}` table that is both the router and the counted set;
+  housekeeping events are known but not counted. Pi still counts its startup `session`
+  event (tracked in `.claude/harness-candidates.md`).
+- **Finished steps with no tokens** (OpenCode; Grok Build keys on its `end` line) — the
+  same outcome one layer down. Keying
   on "recognized nothing" alone left it reachable: a `step_finish` carrying no `tokens`
   key recognizes three events, books an all-zero `TokenUsage`, and `EventCollector` maps
   that to `token_usage=None` — a COMPLETED turn with no tokens, no cost, no warning. The
@@ -365,13 +372,17 @@ cost bills it at the input rate and the cache buckets separately.
   own `total` arbitrates, so a CLI upgrade that flips the convention re-classifies itself
   instead of silently mis-booking a bucket. With no cache traffic the conventions agree.
 - **Pi** reports the fresh slice directly, so it maps straight across.
+- **Grok Build** passes the provider's usage through, so where reasoning is counted
+  depends on the endpoint and the API backend. See § Grok Build, "Where reasoning is
+  counted".
 - **Gemini/Antigravity** reports `prompt` (with `cached` a subset), `candidates` and
   `thoughts`. Fresh input is `prompt - cached`, cache_read is `cached`, cache_creation is
   0 (no cache-write fee), and output is `candidates + thoughts` — Gemini bills thinking as
   output.
 
-`reasoning` bills at the output rate everywhere but is reported apart from `output`, so it
-is folded into the turn total while the per-message record keeps it separately.
+`reasoning` bills at the output rate everywhere and is often reported apart from `output`
+(not on Bedrock, any Responses endpoint or an unknown host — see § Grok Build). Where it is apart, it is
+folded into the turn total while the per-message record keeps it separately.
 
 ## Why token-shape drift warns instead of raising
 
@@ -799,6 +810,39 @@ invocation spawned; each read races against process exit, and a bounded drain co
 tail. Sessions are persisted on disk, so killing a turn's server does not lose `--session`
 continuity.
 
+**The process group is NOT all that an invocation spawned.** The assumption above holds for
+`opencode run`, but grok 1.0.112 runs each `run_terminal_command` as
+`/bin/bash -O extglob -c ... __grok_user_cmd` in its OWN session. `killpg` of the CLI's
+group cannot reach that shell, and when the CLI dies the shell and its children (a
+`sleep 300`, a dev server) are reparented to PID 1 and keep running in the sandbox cwd.
+They can write the files that the criteria grade, and race a retry's second CLI. A live
+`smoke_task_timeout` run under the tempdir driver showed this.
+
+So Grok Build calls `_cli_harness.kill_descendants(pid)` BEFORE it signals the CLI, in
+`kill()`, `kill_sync()` and `_reap_orphaned_cli()`. `kill()` runs it in a thread, because
+without `/proc` it runs `ps`, which must not block the event loop that other tasks share;
+`_reap_orphaned_cli()` stays synchronous for the cancellation reason below. A process
+table that cannot be read (no `/proc`, `ps` missing or failed) logs one warning per
+process, because an empty table silently turns the reaping off. It walks the `ppid` links of a process
+table (`/proc` on Linux, `ps -A -o pid=,ppid=,pgid=` elsewhere; no new dependency, and the
+slim docker image has `/proc` but no `procps`), SIGSTOPs each new descendant in rounds until
+no new one appears, then SIGKILLs every group they are in and every pid. The freeze stops a
+descendant from forking a child that escapes the snapshot. The order matters: once the CLI
+exits, its children are reparented and the `ppid` link that finds them is gone. The CLI's
+own group is spared so `kill()` can still give the CLI its SIGTERM grace.
+
+Known gap: when the CLI exits BY ITSELF, a process its tool shell left running in another
+session (`server &`) is already detached and is not found. Under `driver: docker` the
+container removes it. `PR_SET_CHILD_SUBREAPER` would close the gap on Linux only, and only on
+a dedicated launcher process, because the coder-eval process itself must not adopt unknown
+children; it is tracked in `.claude/harness-candidates.md`.
+
+A turn's pgid is swept and forgotten as soon as the turn ends, a clean exit included. A
+straggler in the group keeps the pgid from being reused; an empty group's id can be reused
+by an unrelated process, so a pgid kept for a later `stop()` could SIGKILL it. Pi and
+OpenCode still keep the old pattern, and nobody has checked whether their tool shells call
+`setsid`.
+
 stderr is drained CONCURRENTLY from the moment the CLI starts. Reading it only after exit
 deadlocks the pair: a child that fills the ~64 KiB stderr pipe blocks on write, stops
 emitting stdout, and never exits, so the turn hangs to its deadline. `docker_runner` dodges
@@ -823,10 +867,14 @@ orchestrator's mid-turn backstop calls `kill()`, and dropping the dir there woul
 resume across a retried turn. `_cleanup` always calls `stop()` after any `kill()`, so the
 tempdir is still reclaimed.
 
-`_TERM_GRACE_SECONDS` is re-declared at the same value in both nd-JSON harnesses rather
-than shared: the CLI-driver hoist that would unify their teardown constants and reducers is
-a tracked follow-up. The shared plugin→skills resolver already lives in `agents/_skills.py`,
-and `STDOUT_LINE_LIMIT_BYTES`, which IS canonical, is imported.
+The teardown constants (`TERM_GRACE_SECONDS`, `SIGKILL`, `DRAIN_SECONDS`), the
+`RESULT_STATUS` tri-state map and `coerce_token_count` live once in
+`agents/_cli_harness.py`, shared by Pi, OpenCode and Grok Build. `kill_descendants` lives
+there too, used by Grok Build only so far. The subprocess turn loop
+itself is still copied per harness: the `SubprocessJsonlAgent` hoist is a tracked
+follow-up on its own branch, and a parallel extraction would conflict with it. The shared
+plugin→skills resolver lives in `agents/_skills.py`, and `STDOUT_LINE_LIMIT_BYTES`, which
+IS canonical, is imported.
 
 ## The system_prompt_semantics marker
 
@@ -941,6 +989,182 @@ The session id is sanitized because dataset-row tasks have path-shaped ids
 (`suite/row_3`, set in `task_loader`) and Pi derives its session file from the id under
 `--session-dir` — so a raw `/` resolves to a non-existent subdir and fails the row before
 any work is done.
+
+## Grok Build
+
+**Why `streaming-json`, not `streaming-messages-json`.** The second format is
+Claude-shaped, but it drops `reasoning_tokens`, reports an unknown cost as `0.0`, and
+serializes tool results as raw JSON with byte arrays. `streaming-json` keeps every token
+bucket, and its `end` line has no cost unless the server stamps a complete one.
+
+**Tool calls arrive after their own `usage`.** For each model response the order is
+`text*` → `usage` → `tool_call*` → `tool_call_update*`. So `usage` closes the generation,
+and the `tool_call` lines that follow attach to that message (`tool_use_ids` and a
+`tool_use` block). Only `text`/`thought` after a closed `usage` opens a new generation. A
+`usage` with nothing before it opens and closes one generation.
+
+**Sub-agent attribution.** Sub-agent generations and tool calls are interleaved in the
+same stream with no parent tag. They are the lines seen while a `spawn_subagent` call is
+open. With exactly one open, a generation gets `parent_tool_use_id` = that call id, emits
+no turn events, and does not count as a main turn (the CLI's `num_turns` counts main
+rounds only, and so does `--max-turns`). With two or more open, the generation is
+unattributed: `parent_tool_use_id=None` and `generation_duration_ms=None`, so it does not
+enter the main thread's tiling. If per-sub-agent cost matters later, ACP mode tags
+sessions.
+
+**A non-zero shell exit is a tool error.** grok marks `exit 3` as `completed` and puts the
+code in `rawOutput.exit_code`. Claude's Bash marks it as an error, and criteria are
+written against Claude's vocabulary. `rawOutput.output` is a byte array and is never read.
+
+**`message_id` is synthesized** (`<turn_id>-msg-<n>`): the `chat_completions` stream has no
+response id, and CE060 requires an identity per message.
+
+**The generated `GROK_HOME`.** Each agent writes its own `config.toml` into a tempdir and
+points `GROK_HOME` at it. The config turns off telemetry, auto-update, turn summaries,
+title refresh, image/video tools and the `compat.*` scans of `~/.claude`, `~/.cursor` and
+the Codex dirs. Without that, one prompt made extra model calls (one of them billed), and
+the tool list and prompt were larger. Sessions, the leader socket and logs also live under
+`GROK_HOME`, so concurrent tasks never share state. The directory is removed in `stop()`,
+not in `kill()`, for the same reason as Pi's session dir. The key is never written: only
+the NAME of its env var (`env_key`).
+
+**`models.session_summary` stays unset.** The CLI then sends its title side-call to its
+own default title model. On a custom endpoint that model does not exist, so the call gets
+a 404: no spend and no usage drift. Pointing it at the endpoint's model would bill hidden
+tokens.
+
+**Why `--prompt-file`.** A prompt passed in argv is limited by the argv length, and a
+prompt that starts with `-` reads as a flag. The prompt goes to a 0600 file in
+`GROK_HOME`, with `--verbatim`.
+
+**Sessions.** The first `communicate()` passes `-s <uuid>` (create), later ones `-r <uuid>`
+(resume). `-s` on an id that exists fails, and `-r` on one that does not exist fails, so a
+crashed first turn is detected by whether `$GROK_HOME/sessions/` holds the id.
+
+**A Claude model is rejected at `start()`.** `experiments/default.yaml` sets
+`model: claude-sonnet-4-6` at the default layer, and the merge keeps it when a higher
+layer changes only `type`. A grok-build row with no model of its own would then send a
+Claude id to a Grok endpoint and price Grok tokens at Claude rates. The check is in
+`start()`, not in a config validator: the merge validates the layer-1-4 result BEFORE the
+layer-5 `-D agent.model=` applies, so a validator would reject the documented fix. The
+error is `AgentConfigError`, so it is not retried. The `reasoning_summary` check
+(Responses only) is at `start()` for the same reason, and because it must see the
+Bedrock auto-default: a task can set the summary while the CLI line sets
+`-D agent.api_backend=responses`.
+
+**The API backend default.** Unset `api_backend` is `responses` on a Bedrock host, and an
+unset `reasoning_summary` is `none` whenever the backend there is `responses` (set or
+defaulted, so the explicit form behaves like the default). Measured 2026-12-16 (grok 1.0.112, proxy logs):
+Bedrock Chat Completions answers the turn after an image read with HTTP 400
+(`messages[5].content[1]`, the image in the tool message), and returns no reasoning to
+carry; Bedrock Responses read the image correctly, returned `encrypted_content` on 13/13
+calls, and the CLI sends it back (`store: false`). `bedrock-runtime` accepts a summary, but
+the CLI's own Mantle recipe needs `none`, and `none` only omits the field, so one rule
+covers both hosts. Azure Foundry is excluded on purpose: its Responses API drops the image
+in `function_call_output` silently (the model invented the text), rejects the CLI's default
+summary with HTTP 400, and returns no reasoning item. So on Foundry Responses is worse than
+Chat Completions, and `responses` there only warns (Foundry may fix it; an error would
+block that). The rule is host-based because the backend's quality is per provider; an
+explicit `api_backend` always wins.
+
+**Where reasoning is counted.** The CLI copies the provider's usage onto each `usage`
+line (`output_tokens` = the wire `completion_tokens` / `output_tokens`), and its `end`
+line's `total_tokens` is CLI-derived (`input + cache_read + output`), so the stream cannot
+arbitrate. The provider's own `total` (proxy logs) shows:
+
+- Foundry Chat Completions: `total = in + out + reasoning` — reasoning OUTSIDE output.
+- Bedrock Chat Completions, Bedrock Responses, Foundry Responses: `total = in + out` —
+  INSIDE.
+- xAI `api.x.ai` Chat Completions: inferred OUTSIDE (Foundry relays xAI's raw format;
+  not probed).
+- Unknown hosts: INSIDE, the OpenAI convention the CLI itself assumes.
+
+So `_reasoning_in_output` is false only for `chat_completions` at an xAI-format endpoint
+(`GrokEndpoint.XAI` or `.AZURE`). The host classes live once, in `GrokBuildAgentConfig.endpoint`
+(models), so the fold rule, the Bedrock default and the key pairing cannot disagree.
+Azure covers `openai`, `services.ai` and `cognitiveservices` under `azure.com|us|cn`: an
+AIServices resource's portal endpoint is `<name>.cognitiveservices.azure.com`, and the first
+regex, which knew only two forms, under-counted it (review finding A8).
+No line-level rule works: Foundry chat has lines with output ≥ reasoning that are still
+OUTSIDE. Only `reasoning > output` proves OUTSIDE, so it is a one-way guard: it switches
+`adding_reasoning` on for the rest of the turn (lines and `end.usage`), warns once, and adds
+the reasoning of the lines folded before it to `line_usage` as one amount. Without that
+re-booking a turn with no `end.usage` (crash, timeout, incomplete usage) kept the
+under-count, because only `end.usage` hid it. The amount is on no message, so the
+collector's reconciliation row carries it and the bucket sum still equals `token_usage`.
+The guard does not touch the token-shape warning latch: it once set it, which silenced
+later coercion warnings in the turn. `reasoning_in_output` (the config prior) and
+`adding_reasoning` (the live decision) are separate names so a reader cannot take the
+mutable one for an endpoint fact. The state is per `communicate()`; turn 2 starts from the
+prior again. Before this rule the fold always added, which booked a Bedrock run's output
+70 % too high (1716 vs 1012 on the recorded fixture).
+
+`api_backend` accepts only `chat_completions` and `responses`. The CLI's `messages`
+backend was removed (delete before you guard): no endpoint serving Grok over it was
+tested, the agent cannot send Anthropic's `x-api-key`, and its fold rule was a guess.
+
+**Known key-to-host pairs only, on every driver.** `api_key_env` and `base_url` are both
+task-authored (and, for `evaluate <run_dir>` / `--resume`, read from an untrusted record).
+`GrokBuildAgentConfig.host_env_error(env)` is the one decision: allowed are the built-in
+pairs in `GROK_KEY_ENDPOINTS` (`XAI_API_KEY` ↔ no `base_url` or `api.x.ai`,
+`AWS_BEARER_TOKEN_BEDROCK` ↔ a Bedrock host, both https only; with no `base_url` only
+`XAI_API_KEY`) and the exact `host:port=KEY_VAR` entries the operator lists in the host
+variable `CODER_EVAL_GROK_ENDPOINTS` (`parse_grok_endpoints`, strict; a malformed value
+refuses every pair). A bare listed host means https on port 443 only; an explicit
+`host:port` entry also allows plain http on that port, because the operator typed the port.
+The parse error names an entry by its position, never its text: an operator can paste a key
+value in place of its variable name, and the message reaches task.json and run.json. Everything reads that one decision: `start()` (`_check_config`, on
+the host for tempdir and in the container for docker), the batch dispatcher before any
+driver starts (so a refused pair spins up no container), `required_env_names(env)` (the
+docker forward and the harbor export), `egress_hosts(env)` (the `llm_only` allowlist) and
+`api_key_target` (the regrade consent names the key and host, even a default-passthrough
+name).
+
+Why it is shaped like this (Odin review findings on PR #280, three HIGH, one root cause):
+the previous fix only limited which variable docker FORWARDED. (1) A name already in
+`DEFAULT_ENV_PASSTHROUGH` (`ANTHROPIC_API_KEY`, `AWS_BEARER_TOKEN_BEDROCK`, …) is in every
+container anyway, and `egress_hosts` allowlisted the task's own `base_url`, so the key left
+even under `llm_only`. (2) Under tempdir nothing was enforced: the CLI inherits the host
+env, so any variable went to any host, and with no `base_url` a non-xAI `api_key_env` was
+copied into `XAI_API_KEY` (that copy is gone). (3) Azure was a built-in family, so a task
+could point at an attacker-owned `*.openai.azure.com` resource and receive
+`AZURE_FOUNDRY_KEY`; anybody can create an Azure resource, so Azure is operator-listed only.
+Bedrock stays built in because its hosts are AWS-owned and the token is AWS-scoped.
+
+The operator variable is not a config field, so no task, variant, `-D` or record can set
+it. `container_env(env)` returns it, so Docker passes it with an explicit value (`--env
+NAME=value`, empty when unset; it holds only host and variable names) and a Harbor export
+always declares it, so a task Dockerfile `ENV` cannot preset it, and an
+`env_passthrough_extra` entry only forwards the host's value. This is not a boundary inside
+the container: a task image can replace the agent code, and under `network: bridge` the
+agent's tools can read every forwarded variable. The host-side forward and allowlist are
+what hold. `_build_env` still passes the full host env to the CLI: the tool shells need a
+normal environment, and under tempdir the agent can read the host env through its tools
+anyway, so trimming the CLI's env would close nothing. The pairing check controls what the
+CLI itself SENDS (`env_key` is the only variable it reads for auth).
+
+**Max turns.** `--max-turns N` is the only cap. The CLI ends with `max_turns_reached`, an
+`end` with `stopReason: max_turn_requests`, and exit code 1, which is not a crash. A
+harness backstop would add a second path to `max_turns_exhausted` with a different count.
+
+**Error lines are classified, and a rejected 4xx only here.** The CLI's `error` line holds
+`Internal error: {json}` with `http_status` and sometimes `error_kind`. Without a
+category every one was `agent_crash` and retried twice, and a Bedrock 400 or a spent
+retry deadline only repeated itself. A 4xx the shared mapping leaves open (not 408/409/425,
+which can be transient) maps to `agent_invalid_output` in the grok agent,
+not in the shared `provider_error_category`: that function also classifies any exception
+that carries a `status_code`, where an Anthropic 400 can mean billing ("credit balance is
+too low").
+
+**The two 300 s limits.** grok 1.0.112 has a per-chunk *idle timeout*
+(`[models] inference_idle_timeout_secs`, default 300) that also applies before the first
+byte: it abandons the request and sends it again, which restarts a slow generation from
+zero. Its *headless retry deadline* (env `GROK_HEADLESS_RETRY_DEADLINE_SECS`, default 300;
+no config key works) bounds the time until the model answers, across those retries, and
+does not cut a stream that is already producing. A slow endpoint needs both raised, so
+one field, `response_timeout`, sets both. It is a field and not derived from
+`run_limits.turn_timeout` because the config is written in `start()`, before
+`communicate()` gets the turn timeout.
 
 ## The sdk_options pass-through
 

@@ -201,9 +201,11 @@ validates its own keys at YAML load:
   model's variants. See the [OpenCode guide](agents/OPENCODE.md#variant).
 - `antigravity` — only `effort`, used as the thinking level (`minimal`, `low`,
   `medium`, `high` or `xhigh`). See the [Antigravity guide](agents/ANTIGRAVITY.md#thinking_level).
+- `grok-build` — only `effort`, sent as `--reasoning-effort`. See the
+  [Grok Build guide](agents/GROK_BUILD.md#reasoning-effort).
 - `delegate` — only `effort`. See the [Delegate guide](agents/DELEGATE.md).
 
-`-D agent.sdk_options.effort=high` sets the reasoning effort on all five of these agent types.
+`-D agent.sdk_options.effort=high` sets the reasoning effort on all six of these agent types.
 
 Deep-merged across the 5-layer config chain. Override via CLI with the
 repeatable `-D agent.sdk_options.KEY=VALUE`.

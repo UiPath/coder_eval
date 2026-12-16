@@ -1,7 +1,7 @@
 [project]
 name = "coder-eval"
 version = "0.12.20"
-description = "Evaluate, benchmark, and A/B-test AI coding agents (Claude Code, Codex, Gemini/Antigravity, OpenCode, Pi, Delegate) with sandboxed, reproducible YAML task suites."
+description = "Evaluate, benchmark, and A/B-test AI coding agents (Claude Code, Codex, Gemini/Antigravity, OpenCode, Pi, Grok Build, Delegate) with sandboxed, reproducible YAML task suites."
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.13"
@@ -9,7 +9,7 @@ authors = [{ name = "UiPath", email = "coder-eval@uipath.com" }]
 keywords = [
     "ai", "llm", "agent", "coding-agent", "evaluation", "eval", "evals",
     "benchmark", "swe-bench", "claude", "claude-code", "codex", "anthropic",
-    "gemini", "antigravity", "opencode", "pi", "delegate", "uipath", "sandbox", "code-generation", "agent-evaluation",
+    "gemini", "antigravity", "opencode", "pi", "grok", "grok-build", "delegate", "uipath", "sandbox", "code-generation", "agent-evaluation",
     "llm-evaluation", "llm-eval", "ai-evaluation", "skills-evaluation",
     "claude-skills", "claude-code-skills", "agent-skills", "skillsbench",
     "agent-testing", "llmops",
@@ -167,6 +167,15 @@ opencode = []
 # the CLI on PATH the framework still installs and runs; Pi tasks fail at start()
 # with a clear hint pointing here. See docs/agents/PI.md.
 pi = []
+# Optional extra that enables Grok Build agent support.
+#
+# Deliberately EMPTY, like `pi` above. Grok Build ships as a single Rust binary
+# (`curl -fsSL https://x.ai/cli/install.sh | bash`), and GrokBuildAgent drives it
+# over a subprocess reading `grok --output-format streaming-json` — it imports no
+# third-party Python package. On `--driver docker` the pinned, checksummed binary
+# is baked into docker/Dockerfile. Without the CLI on PATH, Grok Build tasks fail
+# at start() with a clear hint. See docs/agents/GROK_BUILD.md.
+grok-build = []
 # Optional extra for the Harbor-interop direction: coder-eval AS a Harbor agent
 # (`coder_eval.harbor.agent:CoderEvalAgent`, a `harbor.agents.installed.base.BaseInstalledAgent`
 # subclass) run via `harbor run -a coder_eval.harbor.agent:CoderEvalAgent`. `harbor` itself
@@ -313,6 +322,7 @@ external = [
     "CE066",
     "CE068",
     "CE071",
+    "CE072",
 ]  # custom architectural lint rules (tests/lint/)
 
 [tool.ruff.lint.pylint]

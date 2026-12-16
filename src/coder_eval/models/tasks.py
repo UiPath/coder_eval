@@ -863,9 +863,9 @@ class TaskDefinition(BaseModel):  # noqa: CE009 -- soft-launch: see _warn_on_unk
         'connector:google-tasks'. Rejected: leading/trailing colons, multiple colons,
         underscores, uppercase, spaces.
         """
-        tag_pattern = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*(:[a-z0-9]+(-[a-z0-9]+)*)?$")
+        tag_pattern = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*(:[a-z0-9]+(-[a-z0-9]+)*)?")
         for tag in v:
-            if not tag_pattern.match(tag):
+            if not tag_pattern.fullmatch(tag):
                 msg = (
                     f"Tag '{tag}' must be lowercase kebab-case, optionally namespaced as "
                     "'key:value' (e.g., 'smoke', 'uipath-python', 'lifecycle:generate')"

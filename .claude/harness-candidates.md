@@ -1041,3 +1041,48 @@ re-derive from scratch.
   (`c/YYYY-MM-DD-*.md`) or a plan decision id (`decision D<n>`). A notes section cited
   "PI decision D1", which a reader of the repo cannot open. Deferred because there was one
   hit and review caught it; promote it on a second hit — caught in the code review.
+
+## From the grok-build-agent plan (2026-12-14)
+
+- [ ] Port `GrokBuildAgent` onto `SubprocessJsonlAgent` when `origin/feat/harness-turn-emitter-and-ports` lands — the subprocess turn loop is copied a third time on purpose (plan decision D11) — caught in plan review.
+- [ ] `assistant_turn_index` contract test across reducers — the field is "0-indexed position among AssistantMessage entries", but `pi_agent.py` stamps the 1-based `turn_count`; no test pins the contract per harness — caught in the grok-build Phase 2 review.
+- [ ] Pi and OpenCode should adopt `_cli_harness.kill_descendants` in `kill()`, `kill_sync()` and `_reap_orphaned_cli()`, and sweep and forget a turn's pgid right after a clean exit (Grok Build does both). Nobody has checked whether their tool shells call `setsid`; if they do, a timeout or stop leaks the shell exactly as Grok Build did (`.claude/notes/agents.md` § Reaping the CLI harnesses). Do it with the D11 extraction above, so the fix lands once — caught in the 2026-12-14 grok-build code review (A6 critical).
+- [ ] A1 medium (deferred by D11): the turn loop and teardown (`kill`, `kill_sync`, `_sweep_process_groups`, the drain loop, `_reap_orphaned_cli`, `_settle_turn`, `_crash_turn`, `_timeout_turn`) and the accumulator scaffolding (`_MAX_UNRECOGNIZED_TYPES`, `bind`, `saw_cost` / `_rate_card_cost` / `_resolve_cost`) are copied in grok, pi and opencode. `GrokBuildAgent.communicate` has CC 25. Tracked by the `SubprocessJsonlAgent` item above — caught in the 2026-12-14 grok-build code review.
+- [ ] Clean-exit gap in tool-shell reaping: when the CLI exits by itself, a process its tool shell left running in another session (`server &`) is reparented and `kill_descendants` cannot find it. Options: Linux-only `PR_SET_CHILD_SUBREAPER` on a small per-turn launcher (not on the coder-eval process, whose asyncio child watcher must not adopt unknown children), or a tree snapshot at each `tool_call` line. Under `driver: docker` the container removes it — caught in the 2026-12-14 grok-build code review.
+
+### Harness & Lint proposals from the 2026-12-14 grok-build code review (`tmp/code-review-261214-2102/`)
+
+CE072 (a `$`-anchored regex applied with `.match(`) was promoted to a rule in the fix run. The rest stay candidates; claim real ids at promotion time (069 and 070 are claimed on `feat/harness-contract`).
+
+- [ ] CE073 — a field-wise `TokenUsage(...)` sum (`a.x + b.x` for two or more buckets) outside `models/telemetry.py` is forbidden; use `TokenUsage.__add__`. Could be a second check inside CE016. Prevents the Grok `_add()` copy that would drop a new bucket.
+- [ ] CE074 — one seam for process-tree teardown: `os.killpg`, `asyncio.shield(read_task)` drain loops and module-level `TERM_GRACE_SECONDS` / `SIGKILL` / `DRAIN_SECONDS` copies are forbidden in `agents/` outside `_cli_harness.py` (or the extracted base), and so are `kill_sync` / `_sweep_process_groups` / `_reap_orphaned_cli` / `_settle_turn` defs. Ship it with the `SubprocessJsonlAgent` extraction (a cap rule sets its limit below the current value).
+- [ ] CE075 — near-duplicate helper bodies across `agents/*.py`: hash the normalized AST of each function of six or more statements; fail on a hash shared by two modules. Seed a shrink-only allowlist with the D11 copies.
+- [ ] CE076 — `<config>.required_env_names()` may be called only in `isolation/egress.py`; every other consumer calls `egress.forwarded_env_names(task, env)`, so the forwarded set has one derivation.
+- [ ] CE077 — one shared URL validator in `models/` (rejects userinfo, query and fragment); forbid a bare `urlsplit(` / `urlparse(` inside a `@field_validator` in `models/` outside it. Move `GrokBuildAgentConfig._validate_base_url` onto the helper first.
+- [ ] CE078 — a cross-field presence check must not run per config layer: flag a `@model_validator(mode="after")` on a merged sub-model that raises on `not self.<f>` when a later layer (variant, `--model`, `-D`) can supply `<f>`. Lexical; a helper-mediated check is a blind spot. Prevents the Grok `check_base_url_has_model` defect.
+- [ ] pyright: consider `reportUnnecessaryIsInstance` / `reportUnnecessaryComparison` for `src/coder_eval/agents/`, which would have flagged the redundant `isinstance(m, AssistantMessage)` filters in the Grok reducer. Measure the hit count on the whole tree first.
+
+### From the PR #280 maintainer review (2026-12-14, `tmp/pr280/review.md`)
+
+Parallel-path items, deliberately not changed in the grok-build PR:
+
+- [ ] Pi has the Grok drift-guard hole: `pi_agent.py` `_RECOGNIZED_EVENTS` counts the startup `session` event (and `agent_start`), so its `recognized_events == 0` crash cannot fire when only content events are renamed. Count only content events (one `{event_type: handler}` table, as Grok Build now does) and add the "clean end with no usage = crash" arm. Do it with the D11 extraction.
+- [ ] Pi `start()` (`pi_agent.py`, "CLI not found on PATH") and OpenCode `start()` raise a plain `RuntimeError`, which `categorize_error` classes as the retryable `AGENT_API_ERROR` (about 35 s of backoff per task, wrong `error_category`). Raise `AgentConfigError`, as Grok Build now does.
+- [ ] Per-agent credential forwarding has two mechanisms: the `required_env_names()` hook and the global `DockerDriverConfig.env_passthrough` default (`DEFAULT_ENV_PASSTHROUGH`), which still carries CODEX_*, GEMINI_API_KEY, ANTIGRAVITY_MODEL and OPENROUTER_API_KEY into every container. Move those onto per-agent `required_env_names()` overrides.
+- [ ] A task with no `model` inherits `claude-sonnet-4-6` from `experiments/default.yaml` on codex and pi too. Grok Build rejects a Claude id at `start()`; decide per agent (an accepted-model predicate, or a per-agent default in the default layer).
+
+Lint and harness proposals (claim real ids at promotion time):
+
+- [ ] CE079 — in the `start()` of an `Agent` subclass, forbid `raise RuntimeError(`; raise `AgentConfigError` or another typed error. Fix Pi, OpenCode, Codex and Antigravity in the same change. Blind spot: a raise in a helper that `start()` calls.
+- [ ] CE080 — an instance attribute that `__init__` sets to the constant `None` must be stored again somewhere in `src/`; otherwise it is a constant that reads like state (caught `_GrokTurnState.thread_id`; `_PiTurnState.thread_id` is the remaining hit).
+- [ ] CE081 — stringly field access: `getattr(obj, name)` over a literal tuple of field names, and `<Model>.model_fields["<literal>"]` outside `models/` (`criteria/__init__.py` reads the `type` discriminator legitimately; noqa it).
+- [ ] CE072, second check — a `^`/`$` anchor is redundant when every use of the pattern is `.fullmatch`.
+- [ ] CE082 — meta-lint over `tests/test_custom_lint.py`: every `TestCEnnn` class has a positive case that runs the rule and asserts its id.
+- [ ] CE083 — radon CC cap (10) for `src/coder_eval/agents/` with a shrink-only allowlist; ship with the D11 extraction.
+- [ ] Extend CE047 with the HARNESS_PARITY.md "Reproducing" list (`--type <kind>` for every built-in `AgentKind`).
+- [ ] pyright: narrow `GrokBuildAgentConfig.permission_mode` to `Literal["plan", "bypassPermissions"]`, the modes the harness can honour.
+- [ ] ruff ANN401 scoped to `agents/_cli_harness.py` (and the D11 base when it exists).
+- [ ] Contract tests: a cross-harness vocabulary-drift test built by renaming the content events of each recorded fixture; a per-`AgentKind` default-model resolution test through `experiments/default.yaml`; a validator/egress parity test for URL fields; a shared subprocess-teardown suite (EOF-but-alive with and without a deadline); a docker argv parity test per `AgentKind`; a per-`AgentKind` `start()` error-category test.
+- [ ] A diff-coverage gate on changed lines, and a `make test-stress` target that repeats the real-process reaping tests under `-n auto`.
+- [ ] No CI job builds the grok agent image since `INSTALL_GROK` defaults to 0, so the pinned `GROK_VERSION` URL, the `GROK_SHA256_*` digests and the install steps in `docker/Dockerfile` run nowhere automated. Add an opt-in or scheduled job (weekly, or on a `docker/Dockerfile` path filter) that runs `make docker-image-grok` and `docker run … grok --version`. It cannot be static: it needs the download and the checksum check.
+- [ ] An agent config's `required_env_names()` must not return a name copied from a task-authored field without an allowlist — no AST rule can tell an owned constant from a config-derived name cheaply — caught in the Odin finding on PR #280 (grok-build api_key_env)

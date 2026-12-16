@@ -555,6 +555,28 @@ class TestEnvPassthroughSections:
         # No literal value ever appears -- only the `${NAME:-}` template (empty default, never required).
         assert "$" in doc["environment"]["env"]["ANTHROPIC_API_KEY"]
 
+    def test_agent_forwarded_env_names_are_included(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from types import SimpleNamespace
+
+        from coder_eval.models import DockerDriverConfig, GrokBuildAgentConfig
+
+        agent = GrokBuildAgentConfig(
+            type="grok-build",
+            base_url="https://example-resource.openai.azure.com/openai/v1",
+            api_key_env="AZURE_FOUNDRY_KEY",
+        )
+        task = SimpleNamespace(sandbox=SimpleNamespace(docker=DockerDriverConfig()), agent=agent)
+        monkeypatch.delenv("CODER_EVAL_GROK_ENDPOINTS", raising=False)
+        unset = packager._env_passthrough_names(task)  # type: ignore[arg-type]
+        assert "AZURE_FOUNDRY_KEY" not in unset
+        assert "CODER_EVAL_GROK_ENDPOINTS" in unset
+        monkeypatch.setenv("CODER_EVAL_GROK_ENDPOINTS", "example-resource.openai.azure.com=AZURE_FOUNDRY_KEY")
+
+        names = packager._env_passthrough_names(task)  # type: ignore[arg-type]
+
+        assert "AZURE_FOUNDRY_KEY" in names
+        assert "HOME" not in names
+
     def test_home_is_excluded_even_though_it_is_in_the_default_allowlist(self, tmp_path: Path) -> None:
         # HOME is intentional in coder-eval's OWN docker driver only because it also
         # bind-mounts ~/.claude; Harbor's container has no such mount, so forwarding

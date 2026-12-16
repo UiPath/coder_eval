@@ -1,4 +1,7 @@
-.PHONY: help install format check typecheck test test-live test-smoke verify verify-noextra evalboard-verify clean run lint docs-indexes plugin-reference pricing-mirror docs-budget docker-image docker-image-full coder-eval-runtime docker-images
+.PHONY: help install format check typecheck test test-live test-smoke verify verify-noextra evalboard-verify clean run lint docs-indexes plugin-reference pricing-mirror docs-budget docker-image docker-image-full docker-image-grok coder-eval-runtime docker-images
+
+# 1 bakes the grok-build CLI into coder-eval-agent (downloaded from x.ai); `make docker-image-grok` sets it.
+INSTALL_GROK ?= 0
 
 # Single source of the installed coder-eval version (used to tag the docker
 # images). Referenced lazily inside the docker recipes, so it doesn't run on
@@ -122,10 +125,14 @@ test-smoke:  ## Run e2e smoke tests with real API (mirrors CI "E2E Smoke Tests" 
 
 docker-image:  ## Build the coder-eval-agent image (core + both agents baked in; no creds needed)
 	@VERSION=$$($(VERSION_CMD)); \
-	echo "Building coder-eval-agent:$$VERSION (core + claude + codex)"; \
+	echo "Building coder-eval-agent:$$VERSION (core + claude + codex$(if $(filter 1,$(INSTALL_GROK)), + grok))"; \
 	DOCKER_BUILDKIT=1 docker build -t coder-eval-agent:$$VERSION -t coder-eval-agent:latest -f docker/Dockerfile \
 		--build-arg CODER_EVAL_VERSION=$$VERSION \
+		--build-arg INSTALL_GROK=$(INSTALL_GROK) \
 		.
+
+docker-image-grok:  ## Build the agent image with the grok-build CLI (downloads the pinned binary from x.ai)
+	@$(MAKE) docker-image INSTALL_GROK=1
 
 coder-eval-runtime:  ## Build the relocatable runtime kit image (COPY --from source for runtime-mode: inject)
 	@VERSION=$$($(VERSION_CMD)); \
@@ -143,6 +150,7 @@ docker-image-full:  ## Build with the UiPath extra (opt-in; uipath resolves from
 	docker buildx build -t coder-eval-agent:$$VERSION -t coder-eval-agent:latest -f docker/Dockerfile \
 		--build-arg CODER_EVAL_VERSION=$$VERSION \
 		--build-arg CODER_EVAL_UV_EXTRAS="--extra uipath" \
+		--build-arg INSTALL_GROK=$(INSTALL_GROK) \
 		.
 
 .DEFAULT_GOAL := help

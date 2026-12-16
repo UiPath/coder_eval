@@ -1,0 +1,189 @@
+{
+  "agent_output": "The subagent reported that `echo sub-ok` finished with exit code 0 and printed:\n\n```\nsub-ok\n```",
+  "assistant_turn_count": 2,
+  "commands": [
+    {
+      "assistant_turn_index": 0,
+      "duration_ms": "<scrubbed>",
+      "error_message": null,
+      "execution_completed_at": "<scrubbed>",
+      "execution_started_at": "<scrubbed>",
+      "generation_completed_at": null,
+      "parameters": {
+        "background": false,
+        "description": "Echo sub-ok command",
+        "prompt": "Run the shell command echo sub-ok and report its output."
+      },
+      "result_data": null,
+      "result_status": "success",
+      "result_summary": "The command finished with exit code 0 and printed:\n\n```\nsub-ok\n```\n\n<subagent_meta>id=01a2761d-d2f0-7903-abe7-b880a95988c3, tool_calls=1, turns=1, duration_ms=4908</subagent_meta>\n\n<subagent_result>\nsubagent_id: 01a2761d-d2f0-7903-abe7-b880a95988c3\nTo continue this subagent's conversation, use resume_from=\"01a2761d-d2f0-7903-abe7-b880a95988c3\".\n</subagent_result>",
+      "result_tokens": 92,
+      "sequence_number": 1,
+      "timestamp": "<scrubbed>",
+      "tool_id": "call-6363bdc0-34a7-46f1-9f5f-a0775ca88b08-0",
+      "tool_name": "Agent"
+    },
+    {
+      "assistant_turn_index": 1,
+      "duration_ms": "<scrubbed>",
+      "error_message": null,
+      "execution_completed_at": "<scrubbed>",
+      "execution_started_at": "<scrubbed>",
+      "generation_completed_at": null,
+      "parameters": {
+        "command": "echo sub-ok",
+        "description": "Echo sub-ok to stdout"
+      },
+      "result_data": null,
+      "result_status": "success",
+      "result_summary": "sub-ok\n",
+      "result_tokens": 2,
+      "sequence_number": 2,
+      "timestamp": "<scrubbed>",
+      "tool_id": "call-70c014e0-5253-48bf-a101-6896095f2ff0-0",
+      "tool_name": "Bash"
+    }
+  ],
+  "crash_reason": null,
+  "crashed": false,
+  "duration_seconds": "<scrubbed>",
+  "harness_startup_ms": "<scrubbed>",
+  "harness_teardown_ms": "<scrubbed>",
+  "iteration": 1,
+  "max_turns_exhausted": false,
+  "messages": [
+    {
+      "cache_creation_tokens": 0,
+      "cache_read_tokens": 0,
+      "completed_at": "<scrubbed>",
+      "content_blocks": [
+        {
+          "block_type": "tool_use",
+          "is_error": false,
+          "sequence": 0,
+          "signature": null,
+          "text": null,
+          "thinking": null,
+          "tool_use_id": "call-6363bdc0-34a7-46f1-9f5f-a0775ca88b08-0"
+        }
+      ],
+      "generation_duration_ms": "<scrubbed>",
+      "input_tokens": 8653,
+      "message_id": "turn_1-msg-0",
+      "model": "grok-4.7",
+      "output_tokens": 119,
+      "parent_tool_use_id": null,
+      "reasoning_tokens": 79,
+      "role": "assistant",
+      "started_at": "<scrubbed>",
+      "stop_reason": null,
+      "tool_use_ids": [
+        "call-6363bdc0-34a7-46f1-9f5f-a0775ca88b08-0"
+      ]
+    },
+    {
+      "cache_creation_tokens": 0,
+      "cache_read_tokens": 0,
+      "completed_at": "<scrubbed>",
+      "content_blocks": [
+        {
+          "block_type": "tool_use",
+          "is_error": false,
+          "sequence": 0,
+          "signature": null,
+          "text": null,
+          "thinking": null,
+          "tool_use_id": "call-70c014e0-5253-48bf-a101-6896095f2ff0-0"
+        }
+      ],
+      "generation_duration_ms": "<scrubbed>",
+      "input_tokens": 5782,
+      "message_id": "turn_1-msg-1",
+      "model": "grok-4.7",
+      "output_tokens": 43,
+      "parent_tool_use_id": "call-6363bdc0-34a7-46f1-9f5f-a0775ca88b08-0",
+      "reasoning_tokens": 15,
+      "role": "assistant",
+      "started_at": "<scrubbed>",
+      "stop_reason": null,
+      "tool_use_ids": [
+        "call-70c014e0-5253-48bf-a101-6896095f2ff0-0"
+      ]
+    },
+    {
+      "cache_creation_tokens": 0,
+      "cache_read_tokens": 5686,
+      "completed_at": "<scrubbed>",
+      "content_blocks": [
+        {
+          "block_type": "text",
+          "is_error": false,
+          "sequence": 0,
+          "signature": null,
+          "text": "The command finished with exit code 0 and printed:\n\n```\nsub-ok\n```",
+          "thinking": null,
+          "tool_use_id": null
+        }
+      ],
+      "generation_duration_ms": "<scrubbed>",
+      "input_tokens": 153,
+      "message_id": "turn_1-msg-2",
+      "model": "grok-4.7",
+      "output_tokens": 34,
+      "parent_tool_use_id": "call-6363bdc0-34a7-46f1-9f5f-a0775ca88b08-0",
+      "reasoning_tokens": 16,
+      "role": "assistant",
+      "started_at": "<scrubbed>",
+      "stop_reason": null,
+      "tool_use_ids": []
+    },
+    {
+      "cache_creation_tokens": 0,
+      "cache_read_tokens": 310,
+      "completed_at": "<scrubbed>",
+      "content_blocks": [
+        {
+          "block_type": "text",
+          "is_error": false,
+          "sequence": 0,
+          "signature": null,
+          "text": "The subagent reported that `echo sub-ok` finished with exit code 0 and printed:\n\n```\nsub-ok\n```",
+          "thinking": null,
+          "tool_use_id": null
+        }
+      ],
+      "generation_duration_ms": "<scrubbed>",
+      "input_tokens": 8566,
+      "message_id": "turn_2-msg-3",
+      "model": "grok-4.7",
+      "output_tokens": 44,
+      "parent_tool_use_id": null,
+      "reasoning_tokens": 17,
+      "role": "assistant",
+      "started_at": "<scrubbed>",
+      "stop_reason": null,
+      "tool_use_ids": []
+    }
+  ],
+  "model_used": "grok-4.7",
+  "num_turns": 2,
+  "provider_errors": [],
+  "record_kind": "agent",
+  "result_summary": {
+    "is_error": false,
+    "result": null,
+    "stop_reason": "end_turn",
+    "subtype": "completed"
+  },
+  "timestamp": "<scrubbed>",
+  "token_usage": {
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 5996,
+    "input_tokens": 29150,
+    "output_tokens": 240,
+    "total_cost_usd": "<scrubbed>",
+    "uncached_input_tokens": 23154
+  },
+  "tool_union_ms": "<scrubbed>",
+  "user_input": "do it"
+}

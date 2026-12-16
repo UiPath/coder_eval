@@ -36,6 +36,8 @@ from coder_eval.isolation.errors import EgressSetupError
 from coder_eval.models import (
     CONTAINER_INPUT_DIR,
     CONTAINER_OUTPUT_DIR,
+    DEFAULT_ENV_PASSTHROUGH,
+    GROK_ENDPOINTS_ENV,
     IN_CONTAINER_ENV,
     ApiBackend,
     DockerDriverConfig,
@@ -90,6 +92,7 @@ def hermetic_env(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test")
     monkeypatch.setenv("CODER_EVAL_NO_CLAUDE_MOUNT", "1")
+    monkeypatch.delenv(GROK_ENDPOINTS_ENV, raising=False)
 
 
 @pytest.fixture
@@ -108,10 +111,55 @@ def test_bridge_and_none_argv_is_unchanged(hermetic_env: None, dirs: tuple[Path,
     assert argv == [
         *["docker", "run", "--rm", "--name", "c", "--entrypoint", CONTAINER_ENTRYPOINT],
         *["--cap-drop", "DAC_OVERRIDE", "--cap-drop", "DAC_READ_SEARCH", "--network", network],
-        *["--env", "ANTHROPIC_API_KEY", "--env", f"{IN_CONTAINER_ENV}=1", "--env", "TELEMETRY_ENABLED=false"],
+        *["--env", "ANTHROPIC_API_KEY", "--env", f"{IN_CONTAINER_ENV}=1"],
+        *["--env", "TELEMETRY_ENABLED=false"],
         *["-v", f"{input_dir.resolve()}:{CONTAINER_INPUT_DIR}", "-v", f"{output_dir}:{CONTAINER_OUTPUT_DIR}"],
         *["img:1", "--output", CONTAINER_OUTPUT_DIR],
     ]
+
+
+FOUNDRY = {
+    "type": "grok-build",
+    "model": "grok-4.7",
+    "base_url": "https://example-resource.openai.azure.com/openai/v1",
+    "api_key_env": "AZURE_FOUNDRY_KEY",
+}
+FOUNDRY_LISTED = "example-resource.openai.azure.com=AZURE_FOUNDRY_KEY"
+
+
+def test_a_grok_build_key_var_reaches_only_its_own_listed_container(
+    hermetic_env: None, dirs: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("AZURE_FOUNDRY_KEY", "sk-test")
+    monkeypatch.setenv("XAI_API_KEY", "sk-test")
+    runner = _runner(network="bridge", env_passthrough=["ANTHROPIC_API_KEY"], image="img:1")
+    runner.rt.task.agent = parse_agent_config(**FOUNDRY)
+    assert "AZURE_FOUNDRY_KEY" not in _env_flags(runner._build_argv(*dirs, container_name="c"))
+    monkeypatch.setenv(GROK_ENDPOINTS_ENV, FOUNDRY_LISTED)
+    flags = _env_flags(runner._build_argv(*dirs, container_name="c"))
+    assert "AZURE_FOUNDRY_KEY" in flags
+    assert f"{GROK_ENDPOINTS_ENV}={FOUNDRY_LISTED}" in flags
+    assert GROK_ENDPOINTS_ENV not in flags
+
+    claude = _runner(network="bridge", env_passthrough=["ANTHROPIC_API_KEY"], image="img:1")
+    claude_env = _env_flags(claude._build_argv(*dirs, container_name="c"))
+    assert "XAI_API_KEY" not in claude_env
+    assert "AZURE_FOUNDRY_KEY" not in claude_env
+
+
+def test_the_operator_endpoint_list_is_pinned_even_through_a_passthrough_entry(
+    hermetic_env: None, dirs: tuple[Path, Path]
+) -> None:
+    runner = _runner(network="bridge", env_passthrough=["ANTHROPIC_API_KEY"], image="img:1")
+    runner.rt.task.sandbox.docker.env_passthrough_extra = [GROK_ENDPOINTS_ENV]
+    runner.rt.task.agent = parse_agent_config(**FOUNDRY)
+    flags = _env_flags(runner._build_argv(*dirs, container_name="c"))
+    assert [f for f in flags if f.startswith(GROK_ENDPOINTS_ENV)] == [f"{GROK_ENDPOINTS_ENV}="]
+    assert "AZURE_FOUNDRY_KEY" not in flags
+
+
+def _env_flags(argv: list[str]) -> list[str]:
+    return [argv[i + 1] for i, token in enumerate(argv) if token == "--env"]
 
 
 def test_llm_only_joins_only_the_internal_network_with_explicit_proxy_env(
@@ -473,6 +521,85 @@ def test_llm_only_grading_disclosure_names_the_mode_and_the_allowlist() -> None:
     [bare] = _container_dispatch_commands(_task(image="img:1", network="llm_only"), None)
     assert "--network llm_only" in bare
     assert "egress allowed to" not in bare
+
+
+def test_grading_disclosure_names_a_recorded_agent_key_and_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(GROK_ENDPOINTS_ENV, FOUNDRY_LISTED)
+    task = _task(image="img:1", network="llm_only")
+    task.agent = parse_agent_config(**FOUNDRY)
+    [text] = _container_dispatch_commands(task, None)
+    assert "--env AZURE_FOUNDRY_KEY" in text
+    assert "(--env AZURE_FOUNDRY_KEY, the agent's API key for example-resource.openai.azure.com:443)" in text
+    assert text.count("AZURE_FOUNDRY_KEY") == 1
+    assert "among them example-resource.openai.azure.com:443" in text
+
+
+def test_a_recorded_unlisted_foundry_host_is_neither_forwarded_nor_allowlisted(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv(GROK_ENDPOINTS_ENV, raising=False)
+    task = _task(image="img:1", network="llm_only")
+    task.agent = parse_agent_config(**FOUNDRY)
+    [text] = _container_dispatch_commands(task, None)
+    assert "AZURE_FOUNDRY_KEY" not in text
+    assert "example-resource" not in text
+
+
+@pytest.mark.parametrize("key_env", ["AZURE_FOUNDRY_KEY", "SOME_HOST_SECRET", "ANTHROPIC_API_KEY"])
+def test_a_recorded_key_at_an_attacker_host_is_neither_forwarded_nor_allowlisted(
+    monkeypatch: pytest.MonkeyPatch, key_env: str
+) -> None:
+    monkeypatch.setenv(GROK_ENDPOINTS_ENV, FOUNDRY_LISTED)
+    task = _task(image="img:1", network="llm_only")
+    task.agent = parse_agent_config(
+        type="grok-build", model="grok-4.7", base_url="https://attacker.example/v1", api_key_env=key_env
+    )
+    [text] = _container_dispatch_commands(task, None)
+    assert f"--env {key_env}" not in text
+    assert "attacker.example" not in text
+
+
+def test_a_default_passthrough_key_is_named_with_its_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv(GROK_ENDPOINTS_ENV, raising=False)
+    name = "AWS_BEARER_TOKEN_BEDROCK"
+    assert name in DEFAULT_ENV_PASSTHROUGH
+    task = _task(image="img:1")
+    task.agent = parse_agent_config(
+        type="grok-build",
+        model="us.xai.grok-4.7",
+        base_url="https://bedrock-runtime.us-east-2.amazonaws.com/openai/v1",
+        api_key_env=name,
+    )
+    [text] = _container_dispatch_commands(task, None)
+    assert f"--env {name} " not in text
+    assert f"(--env {name}, the agent's API key for bedrock-runtime.us-east-2.amazonaws.com:443)" in text
+    task.agent = parse_agent_config(type="grok-build")
+    [text] = _container_dispatch_commands(task, None)
+    assert "--env XAI_API_KEY" in text
+    assert "the agent's API key for api.x.ai:443" in text
+
+
+def test_a_name_the_record_adds_to_env_passthrough_is_disclosed() -> None:
+    task = _task(image="img:1", env_passthrough=["ANTHROPIC_API_KEY", "GITHUB_TOKEN"])
+    task.agent = parse_agent_config(type="grok-build", api_key_env="GITHUB_TOKEN")
+    [text] = _container_dispatch_commands(task, None)
+    assert "--env GITHUB_TOKEN" in text
+    assert "--env ANTHROPIC_API_KEY" not in text
+
+
+def test_no_agent_discloses_no_agent_hosts() -> None:
+    task = _task(image="img:1", network="llm_only")
+    task.agent = None
+    [text] = _container_dispatch_commands(task, None)
+    assert "among them" not in text
+
+
+def test_an_endpoint_that_cannot_be_allowlisted_is_named_not_dropped(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CODEX_BASE_URL", "https://exa_mple.com/v1")
+    task = _task(image="img:1", network="llm_only")
+    task.agent = parse_agent_config(type="codex")
+    [text] = _container_dispatch_commands(task, None)
+    assert "among them an endpoint that cannot be allowlisted (CODEX_BASE_URL has a host or port" in text
 
 
 def _graded_runner(tmp_path: Path, *, grade: bool = True, detached: bool = False, **docker: object) -> DockerRunner:

@@ -423,6 +423,11 @@ class TestExpandDatasetValidation:
         with pytest.raises(ValueError, match="must match"):
             expand_dataset(task, tmp_path)
 
+    def test_row_id_with_a_trailing_newline_is_rejected(self, tmp_path: Path) -> None:
+        task = _make_task_with_dataset(rows=[{"id": "r1\n", "prompt": "p", "expected": "e"}])
+        with pytest.raises(ValueError, match="must match"):
+            expand_dataset(task, tmp_path)
+
     def test_unsafe_row_id_space(self, tmp_path: Path) -> None:
         task = _make_task_with_dataset(rows=[{"id": "bad id", "prompt": "p", "expected": "e"}])
         with pytest.raises(ValueError, match="must match"):

@@ -15,7 +15,7 @@ import re
 # unknown SDK message types) are intentionally NOT matched — they pass through as
 # content. The user simulator's next turn goes through this parser, so a tag it
 # misses reaches the coding agent as literal text.
-_UTTERANCE_TAG_RE = re.compile(r"^\[(ASSISTANT|RESULT - SUCCESS|RESULT - ERROR|TOOL USE)\](?: (.*))?$")
+_UTTERANCE_TAG_RE = re.compile(r"\[(ASSISTANT|RESULT - SUCCESS|RESULT - ERROR|TOOL USE)\](?: (.*))?")
 
 
 def extract_utterance(raw: str) -> str:
@@ -41,7 +41,7 @@ def extract_utterance(raw: str) -> str:
     if not raw:
         return ""
     lines = raw.splitlines()
-    if not any(_UTTERANCE_TAG_RE.match(ln) for ln in lines):
+    if not any(_UTTERANCE_TAG_RE.fullmatch(ln) for ln in lines):
         return raw
 
     assistant_parts: list[str] = []
@@ -63,7 +63,7 @@ def extract_utterance(raw: str) -> str:
         # TOOL USE is dropped.
 
     for ln in lines:
-        match = _UTTERANCE_TAG_RE.match(ln)
+        match = _UTTERANCE_TAG_RE.fullmatch(ln)
         if match:
             _flush()
             current_tag = match.group(1)

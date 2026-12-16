@@ -156,3 +156,7 @@ def test_per_request_billing_model_is_still_priced_in_python():
     assert is_priced("moonshotai/kimi-k3")
     # 1M uncached input at $3/MTok.
     assert calculate_cost("moonshotai/kimi-k3", 1_000_000, 0) == 3.0
+
+
+def test_grok_4_7_foundry_rate():
+    assert calculate_cost("grok-4.7", 1_000_000, 1_000_000, 0, 1_000_000) == pytest.approx(2.0 + 6.0 + 0.5)

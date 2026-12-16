@@ -27,7 +27,7 @@ from ..models import (
 _SMOKE_SAMPLE_SEED = 0
 
 _ROW_VAR_PATTERN = re.compile(r"\$\{row\.([A-Za-z_][A-Za-z0-9_]*)\}")
-_ROW_ID_PATTERN = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.\-]*$")
+_ROW_ID_PATTERN = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.\-]*")
 _ENV_VAR_PATTERN = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)")
 
 
@@ -425,7 +425,7 @@ def expand_dataset(
         if id_field not in row:
             raise ValueError(f"Dataset row {i} for task '{task.task_id}' missing id_field '{id_field}': {row}")
         row_id = str(row[id_field])
-        if not _ROW_ID_PATTERN.match(row_id):
+        if not _ROW_ID_PATTERN.fullmatch(row_id):
             raise ValueError(
                 f"Dataset row id {row_id!r} must match {_ROW_ID_PATTERN.pattern}"
                 + " (letters, digits, underscore, hyphen, dot)"

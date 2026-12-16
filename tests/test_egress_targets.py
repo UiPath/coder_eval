@@ -37,6 +37,13 @@ OPENAI, GEMINI, OPENROUTER = "api.openai.com:443", "generativelanguage.googleapi
 LITELLM = ApiBackend.LITELLM
 BR = {"backend": ApiBackend.BEDROCK, "region": "eu-north-1"}
 CC, CODEX, PI, OPENCODE = {"type": "claude-code"}, {"type": "codex"}, {"type": "pi"}, {"type": "opencode"}
+GROK_FOUNDRY = {
+    "type": "grok-build",
+    "model": "grok-4.7",
+    "base_url": "https://example-resource.openai.azure.com/openai/v1",
+    "api_key_env": "AZURE_FOUNDRY_KEY",
+}
+GROK_LISTED = {"CODER_EVAL_GROK_ENDPOINTS": "example-resource.openai.azure.com=AZURE_FOUNDRY_KEY"}
 LL_URL, CX_URL, REGION = "LITELLM_BASE_URL", "CODEX_BASE_URL", "AWS_REGION"
 JUDGE = LLMJudgeCriterion(description="j", prompt="p")
 QUESTIONS = {"q": NoulQuestion(instructions="i")}
@@ -116,6 +123,10 @@ CASES: dict[str, tuple[dict[str, Any] | None, dict[str, Any], list[str]]] = {
     "pi-unknown-prefix": ({**PI, "model": "unknown/x"}, {}, [OPENROUTER]),
     "pi-no-prefix": ({**PI, "model": "no-prefix"}, {}, [OPENROUTER]),
     "opencode-no-model": (OPENCODE, {"backend": LITELLM}, []),
+    "grok-build-foundry": (GROK_FOUNDRY, {"env": GROK_LISTED}, ["example-resource.openai.azure.com:443"]),
+    "grok-build-unlisted-foundry": (GROK_FOUNDRY, {}, []),
+    "grok-build-default": ({"type": "grok-build"}, {}, ["api.x.ai:443"]),
+    "grok-build-off-bedrock": (GROK_FOUNDRY, {**BR, "env": GROK_LISTED}, ["example-resource.openai.azure.com:443"]),
     "system-one-judge": (CC, {"backend": LITELLM, "criteria": SYSTEM_ONE}, ["api.typesafe.ai:443", "gw.example:9443"]),
     "judge-adds-backend": ({"type": "antigravity"}, {**BR, "criteria": [JUDGE]}, sorted([*BEDROCK, GEMINI])),
     "disabled-judge": (CODEX, {"criteria": [LLMJudgeCriterion(description="j", prompt="p", enabled=False)]}, [OPENAI]),
