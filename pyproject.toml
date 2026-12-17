@@ -96,6 +96,13 @@ dev = [
 uipath = [
     "uipath>=2.10.31",
 ]
+# Optional extra that enables the `driver: floo` sandbox backend: the
+# floo-sandbox SDK, imported lazily by isolation/floo_runner.py only when a
+# task selects that driver. Without it, floo tasks fail at dispatch with a
+# clear hint pointing back here.
+floo = [
+    "floo-sandbox>=0.2.0",
+]
 # Optional extra that enables the `checker_context.api_route.route: litellm`
 # judge backend (llm_judge only) via the `litellm` library's `acompletion` —
 # it normalizes provider-specific quirks (Azure AI's api_base/api_key shape,
