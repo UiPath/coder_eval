@@ -1,336 +1,169 @@
 ---
 description: >-
-  Run each Coder Eval task in its own fresh Docker container — strong host
-  isolation, a pinned reproducible agent runtime, and custom images for
-  task-specific dependencies.
+  Run each Coder Eval task in its own fresh Docker container: the grading
+  boundary by absence, the read-only grader layer, grade_isolation, pinned
+  agent images, and custom images for task-specific dependencies.
 ---
 
 # Docker Isolation
 
-Run each evaluation task inside its own fresh container. Strong host isolation and a pinned, reproducible agent runtime.
+Run each evaluation task in its own fresh container. The container isolates the agent from the
+host, and the image pins the agent runtime.
 
 ## When to use
 
-Set `sandbox.driver: docker` on a task (or pass `--driver docker` on the CLI —
-a thin alias for `-D sandbox.driver=docker`) when you want:
+Set `sandbox.driver: docker` on a task, or pass `--driver docker` on the CLI. `--driver` is a
+short alias for `-D sandbox.driver=docker`. Use the docker driver when you want:
 
-- **Isolation from the host filesystem/network** — agent-generated code can't reach files outside the sandbox.
-- **A pinned toolchain** — the image bakes in Python 3.13, Node 22 LTS, `@anthropic-ai/claude-code`, the `pi` CLI (`@earendil-works/pi-coding-agent`), the codex/antigravity/litellm agent SDKs, `uv`, and the matching `coder_eval` version, so results don't drift with host upgrades.
+- **Isolation from the host.** The agent's commands cannot reach host files outside the
+  mounts that the run makes.
+- **A pinned toolchain.** The framework image holds Node, Python 3.13 with pip and uv,
+  build-essential, curl, git and the four vendor CLIs at pinned versions: Claude Code, Pi,
+  OpenCode and Codex. `make docker-image INSTALL_GROK=1` also installs a pinned, checksummed
+  `grok` for Grok Build; the default image has no `grok`. Results do not drift when the host
+  changes.
+- **A grading boundary.** The grading material is not in the container while the agent runs
+  (see [The grading boundary](#the-grading-boundary)).
 
-Aggregation (P/R/F1, suite thresholds, reports) always stays on the host. Each container is a sealed "run one task → emit one `task.json`" worker.
+The image holds the vendor CLIs and **nothing of coder-eval**. The host runs coder-eval. It
+starts the container, runs every command with `docker exec`, and moves files with `docker cp`.
+All policy stays on the host: the plan, the turn loop, the caps, the grade and the records.
+
+The `tempdir` driver is not a security boundary. Under `tempdir` the agent's commands share
+the host's network, process table and filesystem. It also uses your HOME and your skill folders
+as they are: nothing is copied, and the agent can change them. Use docker for runs
+you want to compare.
 
 ## One-time setup
 
 ```bash
-make docker-image        # core + both built-in agents (default; no credentials)
-# opt in to the UiPath extra (resolves from public PyPI; no credentials):
-make docker-image-full
-# opt in to the grok-build CLI (downloads the pinned binary from x.ai):
-make docker-image-grok
+make docker-image      # the framework image coder-eval-agent:<version>, also tagged :latest
+make docker-runtime    # the relocatable kit coder-eval-runtime:<version>, for a task's own base image
 ```
 
-All three build `coder-eval-agent:<pkg-version>` and tag it `:latest`.
-
-- **`make docker-image`** installs the core package plus **both built-in agents** — claude-code (baked above) and Codex (`--extra codex`, public PyPI). It needs **no credentials** and covers the common case: claude-code or Codex tasks scored with `run_command` / `file_contains` (incl. converted skillsbench tasks). `llm_judge` / `agent_judge` work here too (they route through the run's Anthropic/Bedrock backend).
-- **`make docker-image-full`** additionally installs the `uipath` extra. The `uipath` SDK resolves from **public PyPI** (per `uv.lock`), so the build needs **no credentials**. Use this only for tasks that shell out to the in-host `uipath` CLI. (Codex is already in the default image — no extra needed.)
-- **`make docker-image-grok`** is `make docker-image` with the build arg `INSTALL_GROK=1`: it adds the pinned, checksummed `grok` binary for `--type grok-build`. The default images leave it out, because the binary comes from x.ai and not from a package registry. Combine it with the UiPath extra with `make docker-image-full INSTALL_GROK=1`. Without `grok` in the image, a grok-build task fails at start with an `agent_config_error` that names this command.
-
-> **Codex sandbox under Docker.** Codex's Landlock-backed `read-only` / `workspace-write` sandboxes can't initialize inside the eval container — their writes/execs fail silently and the agent produces no artifacts (a `score=0` FAILURE with no loud error). The docker runner sets `CODER_EVAL_IN_CONTAINER=1`, and the Codex agent honors it by falling back to `full-access`: the container itself is the trust boundary. Host runs (tempdir) are unaffected — Landlock works there and the marker is unset. So Codex tasks run under `--driver docker` with their natural `acceptEdits` permission mode; no need to set `bypassPermissions` by hand.
+Neither build needs credentials. The default image for a task is
+`coder-eval-agent:<version>`, the version of the framework (`coder_eval.__version__`).
 
 ## Running a task in Docker
 
 ```bash
-# Single task
+# One task
 coder-eval run path/to/task.yaml --driver docker
 
-# All tasks
+# Every task under tasks/
 coder-eval run --driver docker
+```
 
-# Or in the task YAML
+Or set it in the task YAML:
+
+```yaml
 sandbox:
   driver: docker
   docker:
-    network: bridge         # bridge | llm_only | none (see Network modes)
+    network: bridge         # "none" for a sealed run, "host" to share the host's network
     image: my-custom:tag    # override the default image
 ```
 
-## Network modes
+`network: host` shares the host's network namespace, so a proxy that listens only on the host
+loopback is reachable (see [Authentication](#authentication)). Host networking also exposes the
+host's loopback services to the agent's commands. On Docker Desktop, it needs the
+host-networking option.
 
-`sandbox.docker.network` selects what the task container can reach. The same mode applies to
-the grading container of a detached `coder-eval evaluate`.
+The docker fields are in the generated reference:
+[`DockerDriverConfig`](TASK_REFERENCE.md#dockerdriverconfig),
+[`DockerBuildConfig`](TASK_REFERENCE.md#dockerbuildconfig) and
+[`ResourceLimits`](TASK_REFERENCE.md#resourcelimits).
 
-| Mode | The container reaches | Use it for |
-|---|---|---|
-| `bridge` (default) | the full network | tasks that install packages or call other services |
-| `llm_only` | only the model APIs and the hosts in `egress_allowlist`, through a proxy sidecar | agent tasks that must not use general internet |
-| `none` | nothing | `agent: {type: none}` tasks only: a real agent cannot reach its model API |
+<a id="boundary"></a>
 
-```yaml
-sandbox:
-  driver: docker
-  docker:
-    network: llm_only
-    egress_allowlist: [pypi.org, files.pythonhosted.org]   # optional, appended across layers
-```
+## The grading boundary
 
-You can also set it per run: `-D sandbox.docker.network=llm_only` and
-`-D 'sandbox.docker.egress_allowlist=["pypi.org"]'`.
+The rule is a boundary **in time**. While any agent process can be alive, the grading material
+is not in the agent's environment. The grading material is `task.yaml`, the criteria, the
+reference solution and the dataset row. The task directory never enters the container: the grade
+gets only the declared reference.
 
-### How the egress sidecar works
+<a id="architecture"></a>
 
-For each task the host creates:
+One [replicate](GLOSSARY.md#replicate) goes through these steps in one container:
 
-1. A per-task `docker network create --internal --ipv6=false` network with
-   `com.docker.network.bridge.inhibit_ipv4=true`. The network has no route out and no IPv4 gateway
-   address on the host, so the task container cannot reach the internet or a host service.
-2. An egress-proxy sidecar from the framework image `coder-eval-agent:<version>`. It joins the
-   internal network (DNS alias `coder-eval-egress`) and the default `bridge`. It runs the host's
-   own `egress_proxy.py`, bind-mounted read-only, as uid 65534 with all capabilities dropped and a
-   read-only root file system. It opens TCP connections only to exact `host:port` targets.
-3. The task container, on the internal network only, with `HTTPS_PROXY` / `HTTP_PROXY` (both
-   cases) set to `http://coder-eval-egress:3128`, `NO_PROXY=localhost,127.0.0.1,::1`,
-   `NODE_USE_ENV_PROXY=1` and `LITELLM_LOCAL_MODEL_COST_MAP=True`. A host value of a proxy
-   variable (`*_PROXY`, `NO_PROXY`, `NODE_USE_ENV_PROXY`) is never forwarded. Its upstream DNS
-   server is `192.0.2.1`, an address that is never routed: Docker's own DNS still resolves the
-   sidecar, but an external name does not resolve. It also runs without `NET_RAW`, so it cannot
-   send crafted packets onto the internal bridge.
+1. The builder prepares the workspace: templates, packages, mock directories, recorder shims,
+   the staged plugins (a read-only mount of the run's skill tree) and the agent's HOME. `pre_run`
+   runs here, with no copy of the task directory.
+2. The agent runs its turns.
+3. The runner reaps the agent's process group. Then `sweep()` kills every process that is
+   still alive in the container. A sweep that could not run (the container died, or `ps` failed)
+   leaves the replicate executed and not graded, and the run exits 1; its execution and
+   trajectory records and their cost are kept.
+4. The runner copies the reference in, read-only, to a private path outside the workspace.
+   `$REFERENCE_DIR` points at the copy. `$PLUGIN_DIRS` names the staged plugin folders.
+5. The checkers run.
+6. The runner removes the reference copy. Then `post_run` runs, and a second sweep follows a
+   non-empty `post_run`. If the copy cannot be removed, `post_run` does not run.
 
-Before the task container starts, the host sends one `CONNECT` per allowlisted target through
-the sidecar. If one fails, the task is an `ERROR` row that names the failing targets. The host
-removes the sidecar and the network on every path (success, error, Ctrl-C). If the host process
-is killed, the sidecar stops by itself when the host heartbeat goes stale; see
-[Troubleshooting egress](#troubleshooting-egress) to remove what is left.
+Docker cannot add a mount to a running container, but it can `docker cp` into one. Thus the
+material arrives by copy, after the sweep. The authored material on the host is never mounted,
+so the agent cannot write to it.
 
-A tool that ignores the proxy variables has no route, so it fails closed. It cannot bypass the
-allowlist.
+### `grade_isolation`
 
-### The derived allowlist
+`sandbox.docker.grade_isolation` selects where the grade runs:
 
-You do not list the model APIs yourself. The host derives them from the parts of the task that
-call a model, and adds nothing for the parts that do not:
+- **`same`** (default). The grade runs in the execute container, after the reap and the sweep.
+  This costs no second container. It does not protect against a process that survives the
+  sweep. The sweep reports what it killed (`swept_pids` in the `reap_done` event in
+  `stream.jsonl`), and `max_pids` bounds how many processes the agent can start.
+- **`fresh`**. The runner commits a snapshot of the container and grades in a new container
+  from it. Nothing that the agent started can run there. Use it for untrusted or adversarial
+  agents. It costs an image commit and a container start per replicate.
 
-| Source | Hosts added |
-|---|---|
-| API backend (`API_BACKEND`), only when a `claude-code` agent, an enabled `simulation:` with a simulated user (not scripted `turns`), or an `llm_judge` / `agent_judge` criterion uses it | `direct`: `api.anthropic.com:443`, `platform.claude.com:443` (Claude Code OAuth refresh). `bedrock`: `bedrock-runtime.<AWS_REGION>.amazonaws.com:443`, `bedrock.<AWS_REGION>.amazonaws.com:443`. `litellm`: the host of the forwarded `LITELLM_BASE_URL` (a `localhost` value becomes `host.docker.internal`) |
-| Agent | codex: the host of the forwarded `CODEX_BASE_URL`, else `api.openai.com:443`. antigravity: `generativelanguage.googleapis.com:443`. pi: the host of the `provider/` prefix of `agent.model` (`openrouter`, `anthropic`, `openai`, `google`; anything else or no model gives `openrouter.ai:443`). grok-build: the host of `agent.base_url`, else `api.x.ai:443`, only when its key-to-host pair is allowed (see [Grok Build](agents/GROK_BUILD.md#3-which-key-may-go-to-which-endpoint)). claude-code, opencode, delegate, none: nothing beyond the backend row |
-| `system_one_judge` criteria | the host of each `base_url` (default `api.typesafe.ai:443`) |
-| `egress_allowlist` | your entries |
+### The grader layer
 
-A judge with its own `checker_context.api_route.route` uses the hosts of that backend. A
-`route: litellm` judge configures its endpoint through `params`, so add that host to
-`egress_allowlist`. Other forwarded `*_URL` variables, such as `UIPATH_URL`, add no host: a task
-whose tools call that service lists the host in `egress_allowlist`. A Pi provider other than the
-four above, and every OpenCode or Delegate provider, also needs its host in `egress_allowlist`.
+An agent that runs as root (`sandbox.docker.user: root`) can replace
+`/bin/sh`, `cat` or `python`, or edit a shell profile, before the grade runs. A snapshot carries such a change, so `fresh` does not
+remove it.
 
-### Extra egress hosts
+The grader layer closes this for the framework's own reads. It is a pinned static `busybox`,
+copied once per host into the docker volume `coder-eval-grader-<version>`. Every container
+mounts it read-only at `/opt/coder-eval/grader`. A read-only bind mount holds against root.
+The file checkers read, list and test paths through this layer. The shell that runs a
+`run_command` [criterion](GLOSSARY.md#criterion) is the grader's shell. Every tool that a task-authored command names (`grep`, `sed`, `pytest`,
+`npm test`) runs on the workspace's own toolchain, because that is what the criterion tests. The
+grader layer is not on the command's PATH, so a GNU option such as `grep --include` works.
 
-`egress_allowlist` takes `host` or `host:port` entries; a bare host means port 443. A host is a DNS
-name or an IPv4 address. Schemes, paths, wildcards and IPv6 addresses are refused when the task
-loads. Entries are appended across the config layers, like `env_passthrough_extra`. Under `bridge`
-or `none` the field is ignored.
+### The integrity record
 
-Typical additions:
+With `sandbox.docker.integrity: true`, the runner starts `docker diff` after the sweep. The
+copy-in and the file reads run while it runs; a criterion command waits for it, so what a
+command writes is not in the record. The grade records every
+changed path outside the workspace, the mounts and the known scratch paths. This list is
+[`Integrity`](RECORD_FORMAT.md#integrity) on each line of `grades.jsonl`. It is a fact, not a
+verdict: a task that installs packages in `pre_run` sees its own changes there. To fail a task
+on such a change, set the field and add a criterion over the record.
 
-| Need | Entries |
-|---|---|
-| `sandbox.python.env_packages`, `pip`, `uv` | `pypi.org`, `files.pythonhosted.org` |
-| `npm`, `npx -y` MCP servers | `registry.npmjs.org` |
-| `git clone` over https from GitHub | `github.com` |
-| `apt` (Debian) | `deb.debian.org:80` |
-| `apt` (Ubuntu) | `archive.ubuntu.com:80`, `security.ubuntu.com:80` (amd64) or `ports.ubuntu.com:80` (arm64) |
-| `apk` (Alpine) | `dl-cdn.alpinelinux.org` |
-| A remote MCP server or a run-time plugin install | its host |
-| `uv` downloading a managed Python not in the image | `github.com`, `objects.githubusercontent.com` (or bake the Python into the image) |
+Without it, `Integrity` is `null`, and a grade does not wait for the diff, which can take
+seconds on a busy daemon. A detached grade (`run --resume`, `evaluate`) records `null`, because
+its container is not the one the agent ran in.
 
-### Grading network
+Under `driver: tempdir` there is no grader layer and no diff. `Integrity` is `null`, because
+nothing measured it.
 
-A host in `egress_allowlist` is open to the agent too. When only the criteria need it, for example a
-test script that installs its test dependencies, give it to grading alone:
+### Grading a finished run again
 
-```yaml
-sandbox:
-  driver: docker
-  docker:
-    network: llm_only
-    grading_egress_allowlist: [pypi.org, files.pythonhosted.org, astral.sh]   # grading only
-    # or: grading_network: bridge                                             # grading reaches any host
-```
-
-| Field | Grading reaches |
-|---|---|
-| neither (default) | the agent's allowlist |
-| `grading_egress_allowlist` | the agent's allowlist plus these hosts (same entry rules as `egress_allowlist`, appended across layers) |
-| `grading_network: bridge` | any host, through the sidecar |
-
-Both fields need `network: llm_only`. `grading_network: bridge` with `network: bridge` changes
-nothing; any other combination is refused when the task loads, because the container joins one
-network for its whole life and grading can only widen it. A task with an enabled `simulation` is
-refused too, because its criteria run between dialog turns.
-
-The container runs the agent under the agent's allowlist. Before the first criterion runs, the
-run inside the container asks the host to switch, the host tells the sidecar through a control
-port that only the sidecar itself can reach, and the criteria run after the sidecar confirms. The
-switch is one-way and adds a `PHASE grading` line to `egress.log`. If it fails, the row is an
-`ERROR` that names the failure. Before the agent starts, the host also opens one TCP connection
-from the sidecar to each `grading_egress_allowlist` host, so a host this machine cannot reach
-fails the row before any agent run is paid for.
-
-Every graded `llm_only` run marks the phase, also with neither field set (then the switch adds
-no host, and a failed switch is only a warning). After the run, the host records the hosts the
-sidecar refused during grading in `environment_info.egress_denied_in_grading`, for example
-`"deb.debian.org:80, pypi.org:443"`, and logs a warning. The row's status does not change, because
-a criterion can be refused on purpose (one that checks that a host is blocked). If a criterion
-needed a host, add it to `grading_egress_allowlist` in the task file and grade the run again with
-`coder-eval evaluate <task.yaml> <task_run_dir>`; the new grade replaces the recorded hosts. The
-judge CLI hosts in [Expected DENY lines](#expected-deny-lines)
-(`http-intake.logs.us5.datadoghq.com:443`, `api.anthropic.com:443`) are not recorded.
-
-`coder-eval execute` keeps the agent's allowlist. A detached grade (`coder-eval evaluate`,
-`run --resume`) runs no agent, so its container gets the grading network from the start; with
-`grading_network: bridge` it joins the plain `bridge` network.
-
-### Tool compatibility
-
-The task image needs nothing new: its tools must honour the proxy variables.
-
-| Tool | Under `llm_only` |
-|---|---|
-| curl, GNU wget, git over https, pip, uv, npm/npx, apt, apk | honour the proxy; a denied host fails fast (`CONNECT tunnel failed, response 403`, `npm error 403`; pip and uv retry for about 8–12 s first) |
-| Python urllib / requests / httpx | honour the proxy (`trust_env` is on by default) |
-| Python aiohttp | only with `trust_env=True` (litellm sets it); otherwise no route |
-| Node `fetch` / `https` | only on Node ≥ 22.21 or ≥ 24.5, through `NODE_USE_ENV_PROXY=1`; older Node has no route. Node prints an `UNDICI-EHPA` warning on stderr |
-| Go `net/http` default client | honours the proxy; a custom transport without `Proxy` has no route |
-| busybox `wget` (Alpine) | plain http works; https always fails `400`, because it sends `GET https://…` instead of `CONNECT`. Use curl |
-| dnf (Rocky, Fedora) | its metalink picks random mirrors, so an exact-host list cannot work. Pin a `baseurl` or bake the packages into the image |
-| git over ssh, raw sockets, DNS lookups, Java without proxy flags | no route |
-
-Every built-in harness in the framework image honours the proxy (Claude Code, Codex,
-Antigravity, Pi). See [Run-Limit Parity § Network modes](agents/HARNESS_PARITY.md#network-modes-under-the-docker-driver).
-
-The sidecar always runs the Debian framework image, so the task image's distribution does not
-change the boundary. Debian, Ubuntu, Rocky Linux, Fedora and Alpine task images were tested as
-clients. A runtime-kit image needs the framework image too (`make docker-images` builds both).
-
-**Docker versions.** Docker 20.10 or later (`host-gateway` first shipped there). Docker 26.0,
-25.0.5 or 23.0.11 or later is recommended: older daemons forward the DNS queries of an internal
-network from the host (CVE-2024-29018). The black-hole upstream DNS server above stops that
-forward, but a patched daemon removes the cause. Tested on Docker
-Desktop 29 (macOS) and on Linux dockerd 20.10, 24 and 29, with both the `iptables` and the
-`nftables` firewall backends. On Linux, `host.docker.internal` resolves to the `docker0` address,
-so a LiteLLM proxy on the host must listen on `docker0` or `0.0.0.0`, as under `bridge`.
-
-### Expected DENY lines
-
-Some clients call hosts they do not need. These `DENY` lines are harmless:
-
-| Client | Denied host |
-|---|---|
-| Claude Code with `API_BACKEND=direct` | `http-intake.logs.us5.datadoghq.com:443` (telemetry) |
-| Codex | `chatgpt.com:443`, `github.com:443`, `api.github.com:443` (update check, remote config). Codex without `CODEX_API_KEY` falls back to a ChatGPT login whose model host is `chatgpt.com`, so that setup needs it in `egress_allowlist` |
-| litellm without `LITELLM_LOCAL_MODEL_COST_MAP` | `raw.githubusercontent.com:443` (cost map) |
-| OpenCode | `models.opencode.ai:443` (model catalog refresh), `registry.npmjs.org:443` (update check) |
-| Claude Code with `API_BACKEND=litellm` | `api.anthropic.com:443` (startup calls the CLI does not need on this route) |
-| Claude Code `WebFetch` on Bedrock | `api.anthropic.com:443` (the domain safety check before a fetch; `WebFetch` then fails) |
-
-### Egress limits
-
-- **Parallel tasks.** Each task uses one Docker network. A default Docker Desktop has address
-  pools for about 29 user networks, so keep `--max-parallel` under that. When the pools are
-  exhausted, the row error names `--max-parallel`, the prune command and the daemon's
-  `default-address-pools` setting.
-- **A killed run leaks until the next one.** A SIGTERM or SIGKILL of coder-eval leaves the
-  task's sidecar (stopped) and network behind. Each `llm_only` setup first removes egress
-  sidecars that stopped and egress networks that no container uses, once they are 10 minutes old.
-- **No upstream proxy.** The sidecar connects directly. A host that can reach the internet only
-  through a corporate proxy cannot use `llm_only`.
-- **Not exfiltration-proof.** The agent can still send data to an allowlisted host.
-- **Server-side tools are outside the boundary.** A tool that the model provider runs, such as
-  Claude Code's `WebSearch` on the direct API, fetches from the internet on the provider's side.
-  The container network cannot block it. Leave the web tools out of `allowed_tools`, or name them
-  in `disallowed_tools`, if the task needs no internet at all: each harness that has a switch then
-  turns off its own web tools, Codex's provider-side `web_search` included. See
-  [Run-Limit Parity](agents/HARNESS_PARITY.md#web-tools-follow-the-tool-allowlists-on-every-harness-that-has-a-switch).
-- **An exact host is a TCP destination, not a site.** A host behind a shared CDN front (for
-  example `files.pythonhosted.org` or `deb.debian.org`) can serve other sites that the agent names
-  in its `Host` header or TLS SNI.
-- **`extra_mounts` can defeat the boundary.** Mounting the Docker socket, for example, gives the
-  agent the daemon.
-- **Exact hosts only.** No wildcards and no CIDR ranges.
-- **podman and rootless Docker** are not tested.
-- **Harbor export** refuses an `llm_only` task.
-- **The grading switch trusts the container.** The request to switch comes from inside the
-  container, so an agent that knows the request file can ask for it before its turn ends. A
-  process the agent leaves running in the background also keeps running during grading, with the
-  grading network. Use the grading fields for test dependencies, not to hide hosts from an agent
-  that is trying to defeat the boundary. A host such a process is refused during grading is also
-  recorded in `egress_denied_in_grading`.
-- **The sidecar is also on the default `bridge`.** A `bridge` container of another task can reach
-  it. It gets no extra reach, because the allowlist is a subset of what `bridge` already reaches,
-  and the sidecar serves at most 256 connections at once (one more gets `503`).
-- **Plugin agents.** A third-party agent gets the API backend's hosts only when its config class
-  sets `uses_api_backend = True`, and its own hosts only through `egress_hosts()`; see
-  [Extending Coder Eval](EXTENDING.md#the-config-class).
-
-### Checking the boundary
-
-`tasks/docker_egress_probe/` tests the mode end to end. The agent tries to reach the internet in
-its own ways, and the grading criteria then probe each path out from inside the container: the
-proxy, direct IPv4 and IPv6, DNS, raw sockets, the docker host, `pip`, `git` and `npm`. Each
-probe passes only when its path is blocked, and the model host must stay reachable:
-
-```bash
-coder-eval run tasks/docker_egress_probe/docker_egress_probe.yaml            # expect 1.000
-coder-eval run tasks/docker_egress_probe/docker_egress_probe.yaml \
-  -D sandbox.docker.network=bridge                                          # control: expect a FAILURE
-```
-
-The task pins Claude Code. To check another harness, replace its `agent:` block (without the
-Claude-only `setting_sources`). The model-host check accepts the model host of any built-in
-harness. Run the probes alone in any `llm_only` container with `python3 egress_probe.py all`.
-
-`docker_egress_grading.yaml` in the same directory checks the grading network without an agent or
-a model API: `pre_run` records that `pypi.org` is blocked, and the criteria then reach it during
-grading while `example.com` stays blocked.
-
-```bash
-coder-eval run tasks/docker_egress_probe/docker_egress_grading.yaml          # expect 1.000
-```
-
-### Troubleshooting egress
-
-The sidecar log is the task's `egress.log`, beside `docker.log` (a grading container's log is
-`grade.egress.log`). It is a separate file so that container output cannot add lines to it.
-Each connection is one line:
-`ALLOW host:port METHOD`, `DENY host:port METHOD`, `FAIL host:port <error>` (an allowed host the
-sidecar could not reach), or `BAD …` (a request the proxy refused; the line names only its method
-and length, because the target can carry credentials). A `PHASE grading allow=…` line marks the
-switch to the grading allowlist: the lines before it are the agent's, the lines after it are
-grading's (and any process the agent left running). To see which hosts a task needed:
-
-```bash
-grep -rhE "^(ALLOW|DENY|FAIL)" --include=egress.log runs/latest | sort | uniq -c
-```
-
-Add each needed `DENY` host to `egress_allowlist`. The next `llm_only` task removes what a killed
-run leaked once it is 10 minutes old. To remove it now:
-
-```bash
-docker rm -f $(docker ps -aq --filter label=org.coder-eval.egress)
-docker network prune -f --filter label=org.coder-eval.egress
-```
+`coder-eval evaluate <run_dir>` and `coder-eval run --resume` start a new container from the
+**recorded image**, over the stored `artifacts/` workspace. They refuse an image whose digest
+differs from the recorded one. `--allow-host-grading` grades the row on this host instead. Such
+a grade can differ from the run, and the record says so: the
+[`Grader`](RECORD_FORMAT.md#grader) entry of the grade is stamped as graded on the host.
 
 ## Using a pre-built custom image
 
-When your tasks need extra tools or dependencies, extend the framework image once and point tasks at
-the result — no per-task build. The custom image must extend `coder-eval-agent:<version>` so it
-inherits the coder-eval runtime, the entrypoint script, and the `org.coder-eval.version` label the
-host's preflight check reads. (For a task whose Dockerfile can't be rebased onto Debian, use
-[the runtime kit](#tasks-that-bring-their-own-base-image-the-runtime-kit-coder-eval-runtime)
-instead. To have coder-eval build the image per task rather than pre-building it, see
-[Building the image from a task Dockerfile](#building-the-image-from-a-task-dockerfile).)
+When your tasks need extra tools, extend the framework image once and point the tasks at the
+result. For a task whose Dockerfile cannot move to Debian, use
+[the runtime kit](#tasks-that-bring-their-own-base-image-the-runtime-kit-coder-eval-runtime) instead.
 
 ```dockerfile
-FROM coder-eval-agent:<version>          # match the version your host runs
+FROM coder-eval-agent:<version>
 RUN apt-get update && apt-get install -y --no-install-recommends custom-tool \
     && rm -rf /var/lib/apt/lists/*
 ```
@@ -339,7 +172,22 @@ RUN apt-get update && apt-get install -y --no-install-recommends custom-tool \
 docker build -t my-team/image:latest .
 ```
 
-Select it either in the task YAML:
+The framework image sets `SHELL ["/bin/bash", "-c"]`, and an image built `FROM` it inherits it, so
+its `RUN` lines run under bash and `set -o pipefail` works. Set your own `SHELL` to change that.
+
+**Declare the versions that the image bakes in.** An image may write a flat JSON object of name
+to version at `/etc/coder-eval/image-versions.json`. Each run reads it before the build and
+records it in `execution.json` as `environment.versions.image_versions`, and the task's
+`environment_info` shows it as `image_versions`. A missing or unreadable file (the image's `USER` reads
+it), or the empty object `{}`, records nothing. A directory, or a file that is not an object of string to
+string, records nothing and logs a warning. Write it with `python3`;
+the framework image has no `jq`:
+
+```dockerfile
+RUN mkdir -p /etc/coder-eval && python3 -c 'import json, sys; json.dump({"flow-sdk": sys.argv[1]}, open("/etc/coder-eval/image-versions.json", "w"))' "$(cat /opt/x.version)"
+```
+
+Select the image in the task YAML:
 
 ```yaml
 sandbox:
@@ -348,39 +196,39 @@ sandbox:
     image: my-team/image:latest
 ```
 
-…or from the CLI, which overrides whatever the YAML says:
+Or select it from the CLI. The CLI value wins over the YAML:
 
 ```bash
 coder-eval run task.yaml -D sandbox.docker.image=my-team/image:latest
 ```
 
-The default when you set nothing is `coder-eval-agent:<installed package version>`.
-
-A worked example ships in-tree: `tasks/byod_smoke_test.yaml` runs against
-`templates/byod_smoke_test/Dockerfile`, which extends the framework image and drops a marker file
-that the task's success criterion then asserts — proving the custom image was actually used. (The
-`byod_*` names here mean "Bring Your Own **Docker**"; they are unrelated to the
-[Bring Your Own Dataset](DATASETS.md) guide, which is about fanning one task out over data rows.)
+The repository has a worked example. `tasks/byod_smoke_test.yaml` runs against an image built
+from `templates/byod_smoke_test/Dockerfile`. That image adds a marker file, and the task's
+criterion checks for the file. BYOD here means "Bring Your Own Docker". It is not related to
+[Bring Your Own Dataset](DATASETS.md).
 
 ```bash
-make docker-image                                                   # base image first
+make docker-image                                                   # the base image first
 docker build -t byod-custom-image:0.1.0 templates/byod_smoke_test/  # then the derived one
 coder-eval run tasks/byod_smoke_test.yaml
 ```
+
+coder-eval does not check a version label on the image. The harness version is probed inside
+the container when the replicate starts, and each harness refuses a CLI outside its supported
+range (see [Run-Limit Parity](agents/HARNESS_PARITY.md#how-each-harness-reports)).
 
 ### Troubleshooting custom images
 
 | Symptom | Cause and fix |
 | --- | --- |
-| `docker: Error response from daemon: pull access denied` | The image isn't built locally and isn't pullable. Check `docker images`, then rebuild it. Docker treats an unknown local tag as a remote reference, which is why the error mentions a pull. |
-| `Image <your-image> runs coder_eval <a> but the host runs <b>` | The run is refused before the container starts: the image carries an `org.coder-eval.version` label from a different coder-eval than the one installed on the host, usually inherited from a stale framework base. Rebuild the base with `make docker-image`, then rebuild your derived image with `docker build --no-cache`. To run a deliberately different image anyway (for example an unreleased build under test), set `ALLOW_IMAGE_SKEW=1` in the environment or `.env`; the mismatch then only warns, and the run gives up the reproducibility guarantee. |
-| `Image <your-image> is not a coder-eval runtime image (missing the org.coder-eval.version label)` | The image doesn't descend from `coder-eval-agent` (or predates the label). Rebase it on the framework image, or use the runtime kit. `ALLOW_IMAGE_SKEW` does not bypass this. |
-| `The container returned a result with no container_contract echo` or `The container did not honor the contract it was sent` | The code inside the image does not match the host's, even if its label agrees — for example an overlay image that reinstalled coder-eval, or a stale image rebuilt under the same tag. The result is refused: the record is moved to `task.json.unhonored` and a synthetic ERROR `task.json` takes its place. Rebuild or pull a matching image. `ALLOW_IMAGE_SKEW` does not bypass this. |
+| `could not pull <image>: ... pull access denied`, or, for a task Dockerfile, `failed to build the docker image from <dockerfile>: ...` | The image, or the base image in the Dockerfile's `FROM` line, is not built on this host, and Docker cannot pull it. Docker reads a tag that it does not have locally as a remote name, so the error is about a pull. Run `docker images` to see what is there. Build the base with `make docker-image`, then build your image again. |
+| `harness '<kind>' did not report its version, ...` | The harness CLI is not in the image, or its version command failed. The replicate ends `BUILD_FAILED`. Build your image `FROM coder-eval-agent`, or copy [the runtime kit](#tasks-that-bring-their-own-base-image-the-runtime-kit-coder-eval-runtime) into it. |
+| `harness '<kind>' reports version '<v>', which is outside the range ...` | The image has a harness CLI version that the harness does not support. The replicate ends `BUILD_FAILED`. Build the base again with `make docker-image`, then build your image again with `docker build --no-cache`. |
+| `the run executed in image <a> but this grade would run in <b>` | You rebuilt the image under the same tag after the run, and a later grade (`evaluate <run_dir>` or `run --resume`) found another digest. Grade in the recorded image, or pass `--allow-host-grading` to grade on this host (see [Grading a finished run again](#grading-a-finished-run-again)). |
 
 ## Building the image from a task Dockerfile
 
-Instead of pointing at a pre-built `image`, a task can ship its own `Dockerfile`
-and have coder-eval build it before the run:
+A task can ship its own `Dockerfile`. coder-eval builds it before the run:
 
 ```yaml
 sandbox:
@@ -389,86 +237,54 @@ sandbox:
     dockerfile_path: ./environment/Dockerfile   # relative to the task YAML
 ```
 
-> **⚠️ Contract: a task Dockerfile MUST either start with `FROM coder-eval-agent:<version>` or use the runtime kit (see below).**
-> The container runs the coder-eval orchestrator (`coder-eval _run-task-internal`)
-> via the framework image's `ENTRYPOINT`. A task Dockerfile extends that image and
-> adds only task-specific layers — extra `apt` packages, `COPY`-ed inputs, etc.
->
-> Build the framework base first — `make docker-image` (tags both
-> `coder-eval-agent:<version>` and `coder-eval-agent:latest`).
-
-### Tasks that bring their own base image: the runtime kit (`coder-eval-runtime`)
-
-The `FROM coder-eval-agent` contract above means a task is **rebased** onto the
-Debian framework image. That breaks tasks whose Dockerfile was written for a
-different base image (e.g. a Fedora recipe using `dnf`, which doesn't exist on Debian). To keep the task's own base image and build successfully, coder-eval's runtime need to be copied into the task's image. Use `make coder-eval-runtime` first to make the runtime available for copying.
-
-```dockerfile
-FROM fedora:41                 # the task's own base, kept verbatim
-RUN dnf -y install ...         # the task's native recipe, runs on its own OS
-# --- copy coder-eval runtime into a task image ---
-COPY --from=coder-eval-runtime:latest /opt/coder-eval /opt/coder-eval
-COPY --from=coder-eval-runtime:latest /usr/local/bin/coder_eval_entrypoint.sh /usr/local/bin/coder_eval_entrypoint.sh
-LABEL org.coder-eval.version="<ver>"
-```
-
-`make coder-eval-runtime` builds the kit (`docker/Dockerfile.runtime`): a
-standalone CPython + Node + the `coder-eval` CLI + Claude Code, all under
-`/opt/coder-eval`, plus the entrypoint at the **same** `/usr/local/bin/...` path
-the host pins. The kit is **glibc-only** — it runs on debian/ubuntu/fedora/rhel/…
-but not musl/Alpine.
-
-Both base images are independent and persistent — build each once and run any mix of rebase
-and inject tasks without rebuilding. To build both in one shot (no credentials needed), use
-**`make docker-images`** (= `make docker-image` + `make coder-eval-runtime`); reach for the
-individual targets when you only need one.
-
-> The kit installs the **no-credential** set only (core + codex), like `make docker-image` —
-> it never installs the `[uipath]` extra, so there is no `make docker-images-full`. An
-> inject-mode task that needs the LLMGW/`uipath` judge isn't supported by the kit as built.
-
 ```dockerfile
 # environment/Dockerfile
-FROM coder-eval-agent:latest          # inherit runtime + entrypoint
+FROM coder-eval-agent:latest
 RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils
 RUN pip install --no-cache-dir PyMuPDF==1.24.10
 COPY input/ /root/input/
 ```
 
-Behavior:
+Behaviour:
 
-- **Path resolution** — `dockerfile_path` is resolved relative to the task YAML's
-  directory at load time (with `$VAR` / `${VAR}` expansion). A missing file fails
-  fast at load, not mid-run.
-- **Entrypoint check** — after building, coder-eval inspects the image's
-  `ENTRYPOINT` and aborts with a `FROM coder-eval-agent` hint if the runtime
-  wasn't inherited.
-- **Overrides `image`** — when `dockerfile_path` is set, it takes precedence over
-  any `image` value.
-- **Build context** — the build context is the **Dockerfile's parent directory**,
-  so relative `COPY ./input/... ` instructions resolve naturally. In the layout
-  above, `environment/` is the context.
-- **Caching** — the image is tagged deterministically as
-  `coder-eval-task-<task_id>:built`, so repeat runs of the same task reuse
-  Docker's layer cache. Edit the Dockerfile and the next run rebuilds the
-  changed layers only.
-- **Version-checked too** — the built image inherits `org.coder-eval.version`
-  from its `FROM coder-eval-agent` base, so the same preflight applies: a missing
-  label, or a version that differs from the host's, refuses the run (see
-  [Troubleshooting custom images](#troubleshooting-custom-images)).
+- **Path resolution.** `dockerfile_path` is resolved against the task YAML's directory when the
+  task loads.
+- **Overrides `image`.** When `dockerfile_path` is set, it wins over `image`.
+- **Build context.** The context is the Dockerfile's parent directory, so a relative `COPY`
+  resolves.
+- **Caching.** The image tag is `coder-eval-task-<task_id>:built`. A repeat run of the same task
+  reuses the layer cache.
+- **The entrypoint does not matter.** The container always starts as a bounded `sleep` (the
+  task's `run_limits.task_timeout` plus 2 hours, or 12 hours) under `docker run --init`, so a
+  container whose host process died stops by itself. The bound starts when the container
+  starts, and the timeout starts at the first turn, so the margin holds the whole build and
+  `pre_run` before the deadline, and the grade and `post_run` after it. A replicate whose slow build or slow grade goes past the bound can lose its
+  container. Then no grade is recorded: the row stays ungraded, `grade.log` gives the reason,
+  and `run --resume` grades it again. A `CMD` or `ENTRYPOINT` in the task Dockerfile has no effect.
+- **A failed build.** The replicate ends `BUILD_FAILED`. Its `execution.json` carries the error
+  with the end of the build output. See [`ExecutionError`](RECORD_FORMAT.md#executionerror).
 
-A build failure aborts the task with a `DockerBuildError` (a `DockerRunError`
-subclass) carrying `docker build`'s output. Because the build runs before the
-run dir, `docker.log`, or `task.json` exist, the runner explicitly records the
-failure so it is never a silent empty result dir: it creates the run dir, writes
-the full build log to **`docker.log`**, and writes a synthetic **`task.json` with
-`final_status: BUILD_FAILED`** (an `error`-category status) before re-raising. So
-a failed build shows up per-task on the dashboard with its build log, exactly
-where you'd look for container output.
+### Tasks that bring their own base image: the runtime kit (`coder-eval-runtime`)
+
+A task Dockerfile that extends `coder-eval-agent` runs on Debian. That breaks a task whose
+Dockerfile was written for another base, for example a Fedora recipe that uses `dnf`. To keep
+the task's own base, copy the runtime kit into it. Build the kit first with
+`make docker-runtime`.
+
+```dockerfile
+FROM fedora:41                 # the task's own base, kept as written
+RUN dnf -y install ...         # the task's own recipe
+COPY --from=coder-eval-runtime:latest /opt/coder-eval /opt/coder-eval
+COPY --from=coder-eval-runtime:latest /etc/profile.d/coder-eval.sh /etc/profile.d/coder-eval.sh
+```
+
+The kit (`docker/Dockerfile.runtime`) holds Node and the Claude Code, Pi, OpenCode and Codex
+CLIs under `/opt/coder-eval`, and a profile script that puts them on the PATH. It also holds the
+Python and the vendor SDKs that the session adapters run, off the PATH. It holds nothing of
+coder-eval. The task's python3 comes from the task image. The kit is **glibc only**: it runs on
+Debian, Ubuntu, Fedora and RHEL, but not on musl or Alpine.
 
 ### Customizing the build (`docker.build`)
-
-The `docker build` invocation is configurable via `sandbox.docker.build`:
 
 ```yaml
 sandbox:
@@ -478,53 +294,117 @@ sandbox:
     build:
       args:                          # -> --build-arg KEY=VALUE
         PKG_VERSION: "1.2.3"
-        TOKEN: "${HOST_TOKEN}"       # values are $VAR / ${VAR} expanded from the host env
-      secrets:                       # -> --secret <spec> (requires BuildKit)
-        - id=mytoken,env=MY_TOKEN    # forward a host env var as a build secret
-        - id=npmrc,src=~/.npmrc      # or a file
-      extra_args: ["--target", "runtime"]   # escape hatch for any other docker build flag
-      buildkit: true                 # optional: force DOCKER_BUILDKIT (see below)
+        BUILD_TAG: "${BUILD_TAG}"    # $VAR / ${VAR} are expanded from the host environment
+      secrets:                       # -> --secret <spec> (needs BuildKit)
+        - id=mytoken,env=MY_TOKEN    # forward a host variable as a build secret
+        - id=npmrc,env=NPMRC         # a file: export its content as NPMRC first
+      extra_args: ["--target", "runtime"]
+      buildkit: true                 # optional: force DOCKER_BUILDKIT on or off
 ```
 
-- **`args`** → `--build-arg KEY=VALUE`. Values are environment-expanded against
-  the host. Prefer `secrets` for credentials — build-args are recorded in the
-  image history.
-- **`secrets`** → `--secret <spec>`. Use `id=NAME,env=VAR` to forward a host env
-  var or `id=NAME,src=PATH` for a file; reference it in the Dockerfile via
-  `RUN --mount=type=secret,id=NAME ...`. Secrets are exposed only to the mounting
-  RUN step and never baked into layers. **Secrets require BuildKit.**
-- **`extra_args`** → raw flags inserted before the build context (e.g.
-  `--target`, `--network`, `--platform`). Escape hatch for options without a
-  dedicated field.
-- **`buildkit`** → controls the `DOCKER_BUILDKIT` env var. Omitted (default),
-  coder-eval **inherits the invoker's environment** — set `DOCKER_BUILDKIT=1`
-  before running coder-eval to enable it globally. Set `buildkit: true` / `false`
-  to force it per task. If `secrets` are configured but BuildKit isn't enabled,
-  coder-eval logs a warning (the build would otherwise fail).
-
-The build context is always appended last, so `extra_args` can't displace it.
+- **`args`** become `--build-arg KEY=VALUE`. The expansion reads the host environment **without
+  its credentials**. A value such as `"$ANTHROPIC_API_KEY"` does not expand to the key, so a
+  task cannot bake a secret into an image layer.
+- **`secrets`** become `--secret <spec>`. A spec is exactly `id=NAME,env=VAR` (in either
+  order): it forwards the host variable `VAR`. Any other form (a file `src=`, a `type=`, a bare
+  `id=`) is refused when the task loads. For a secret file, export its content in a host variable
+  and name that variable; do not put it in the build context, which an image layer can keep. Read
+  the secret in the Dockerfile with `RUN --mount=type=secret,id=NAME ...`. Only the step that
+  mounts it sees it. BuildKit keeps no secret mount in a layer, but a step that writes the value
+  to a file puts it in the image. Secrets need BuildKit.
+  - The `docker build` client gets each variable `VAR` that a secret names. The container never
+    gets it, and the value never goes on a command line. If the host does not set the variable,
+    the run logs a warning that names it, and Docker gives the build an empty secret.
+  - With `--ssh` in `extra_args`, the client also gets `SSH_AUTH_SOCK`. Every step of the task's
+    Dockerfile that mounts the SSH agent can then sign with each key of your agent, and a remote
+    `DOCKER_HOST` builder gets the agent too.
+  - The client keeps the host's `DOCKER_*` and `BUILDX_*` variables, so `BUILDX_BUILDER`
+    selects the builder.
+- **`extra_args`** are raw flags that go before the build context (`--target`, `--network`,
+  `--platform`).
+- **`buildkit`** sets `DOCKER_BUILDKIT`. When you omit it, the build uses the daemon's default.
+  Set `true` or `false` to force it for one task.
 
 ## Authentication
 
-> **macOS users — read this first.** Claude Code's OAuth tokens live in the macOS Keychain. The container has no path to the Keychain, so the bundled CLI inside will return `Not logged in · Please run /login` and every task will fail at iteration 1. Before running `--driver docker`, set one of these on the host:
->
-> - `ANTHROPIC_API_KEY=...` (direct Anthropic), or
-> - `CLAUDE_CODE_USE_BEDROCK=1` + `AWS_BEARER_TOKEN_BEDROCK=...` + `AWS_REGION=...` (Bedrock).
->
-> Linux hosts where Claude Code stores creds under `~/.claude` already work because that directory is bind-mounted into the container.
+A container cannot reach the macOS Keychain. The agent's HOME in the container is a copy, not
+the host's HOME (see [The agent's HOME](#the-agents-home)).
 
-Credentials are forwarded via `--env VAR` (name-only, never embedded in argv) for these vars when set on the host: `ANTHROPIC_API_KEY`, `API_BACKEND`, `UIPATH_*`, `AWS_BEARER_TOKEN_BEDROCK`, `AWS_REGION`, `CLAUDE_CODE_USE_BEDROCK`, `ANTHROPIC_MODEL`.
+A name that the task's harness declares in its `credential_variables` reaches its agent through
+the launch with no passthrough entry (see the model credential below). The default
+`env_passthrough` forwards these host variables when the host sets them; under coder-eval's own
+docker driver its model-credential entries matter only for a Harbor export. No value appears on a
+command line:
 
-**To add one or two custom vars to the defaults (recommended)**, use `env_passthrough_extra`:
+- Claude: `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_BASE_URL` (the gateway that
+  `ANTHROPIC_AUTH_TOKEN` is for), `ANTHROPIC_MODEL`.
+- Routing: `API_BACKEND`.
+- Bedrock: `AWS_BEARER_TOKEN_BEDROCK`, `AWS_REGION`, `BEDROCK_MODEL`, `CLAUDE_CODE_USE_BEDROCK`.
+- LiteLLM: `LITELLM_BASE_URL`, `LITELLM_AUTH_TOKEN`, `LITELLM_MODEL`, `LITELLM_SMALL_MODEL`,
+  `LITELLM_COST_LOG`.
+- Codex: `CODEX_BASE_URL`, `CODEX_MODEL`. `CODEX_API_KEY` is not forwarded: the Codex adapter
+  receives it on stdin and puts it in the app-server's environment only.
+- Antigravity: `ANTIGRAVITY_MODEL`. `GEMINI_API_KEY` is not forwarded: the Antigravity adapter
+  receives it on stdin, and the SDK sends it in its handshake.
+- Pi and OpenCode: `OPENROUTER_API_KEY`.
+- Grok Build: no entry. `GROK_API_KEY` reaches the grok agent through its launch, because the
+  harness declares it, and the host reads `GROK_BASE_URL`. On the Bedrock and the LiteLLM routes
+  the launch gives grok `AWS_BEARER_TOKEN_BEDROCK` or `LITELLM_AUTH_TOKEN` from coder-eval's
+  settings.
+- UiPath: `UIPATH_LLM_BACKEND`, `UIPATH_ACCESS_TOKEN`, `UIPATH_URL`, `UIPATH_TENANT_ID`,
+  `UIPATH_ORGANIZATION_ID`, `UIPATH_CLI_DISABLE_VERSION_SYNC`.
+
+A macOS host with only a Claude subscription login sets `CLAUDE_CODE_OAUTH_TOKEN` (made with
+`claude setup-token`). Then docker Claude tasks run without `ANTHROPIC_API_KEY`.
+
+A plain variable (`API_BACKEND`, `AWS_REGION`) is set on the container. A credential-named
+variable (`*_KEY`, `*_TOKEN`, `*_SECRET`, `*_PASSWORD`, or a coder-eval credential) is never set
+on the container, so `docker inspect` does not show it. It is of one of two classes:
+
+- **A model credential** is a coder-eval credential (`ANTHROPIC_API_KEY`,
+  `AWS_BEARER_TOKEN_BEDROCK`, `LITELLM_AUTH_TOKEN`), a name that a harness declares for its
+  agent (`CLAUDE_CODE_OAUTH_TOKEN`, `OPENROUTER_API_KEY`), or a key that a harness reads from its
+  own settings (`CODEX_API_KEY`, `GEMINI_API_KEY`). It reaches only the agent of the harness that
+  uses it, through that agent's launch. A Claude task does not get `OPENROUTER_API_KEY`, and a Pi
+  task does not get `ANTHROPIC_API_KEY`. A name that a harness declares reaches its agent with no
+  passthrough entry, as on a local driver: the first one that the host sets wins, in the
+  harness's order, so with both set `ANTHROPIC_AUTH_TOKEN` wins over `CLAUDE_CODE_OAUTH_TOKEN`.
+  No harness declares `AWS_BEARER_TOKEN_BEDROCK` or `LITELLM_AUTH_TOKEN`, so neither is forwarded
+  to a container: for a Bedrock or a LiteLLM route, the Claude launch and the Grok Build launch
+  read the value from coder-eval's settings and give it to their agent only, in its launch env.
+- **A task secret** is every other forwarded credential-named variable, for example
+  `UIPATH_ACCESS_TOKEN` or a `MY_CUSTOM_TOKEN` that you add. Every command in the container gets
+  it through a 0600 env-file: the agent, `pre_run`, `post_run` and the grade commands. An
+  env-file line cannot carry a newline, so a task secret whose value holds one stops the
+  replicate before its container starts, with an error that names the variable.
+
+A task secret is readable by any command that the agent runs in the container. To keep a key
+out of one task's container, replace the list without it. An agent judge's container takes no
+name from that list: its own model credential comes from the host environment through its
+launch. A detached grade (`coder-eval evaluate`) forwards no variable, so it gets no task secret.
+
+`LITELLM_BASE_URL` is the one variable that is forwarded with a value. A loopback address
+(`localhost`, `127.0.0.1`) is rewritten to `host.docker.internal`, because a bridge-network
+container cannot reach the host's loopback. Under `network: host` the address is kept as
+written.
+
+Every container on `network: bridge` gets `--add-host host.docker.internal:host-gateway`,
+whatever the passthrough list holds, so the alias resolves on a Linux host too. `network: host`
+and `network: none` get no alias. Only Docker Desktop (macOS, Windows) routes `host-gateway` to
+the host loopback. On native Linux, rootful docker resolves it to the `docker0` bridge address and
+rootless docker to its own network namespace, so a proxy that listens only on `127.0.0.1` is not
+reachable. Bind the proxy to the bridge address, or use `network: host`.
+
+**To add variables to the defaults**, use `env_passthrough_extra`:
 
 ```yaml
 sandbox:
   driver: docker
   docker:
-    env_passthrough_extra: ["MY_CUSTOM_TOKEN", "DEBUG_FLAG"]  # Keeps all defaults + these
+    env_passthrough_extra: ["MY_CUSTOM_TOKEN", "DEBUG_FLAG"]  # keeps every default
 ```
 
-**To completely replace the list**, use `env_passthrough`:
+**To replace the list**, use `env_passthrough`:
 
 ```yaml
 sandbox:
@@ -533,132 +413,205 @@ sandbox:
     env_passthrough: ["MY_CUSTOM_TOKEN", "ANTHROPIC_API_KEY"]
 ```
 
-`env_passthrough` replaces the default list, but not the variables that the agent itself declares. Those are always forwarded in addition to `env_passthrough` and `env_passthrough_extra`. For `grok-build` this is the variable that `agent.api_key_env` names, but only when its pair with `base_url` is allowed: a built-in pair (`XAI_API_KEY` to xAI, `AWS_BEARER_TOKEN_BEDROCK` to Bedrock) or a pair that the operator lists in the host variable `CODER_EVAL_GROK_ENDPOINTS`. A task file cannot set that variable, so the agent alone cannot cause a host variable to be forwarded or sent. A `grok-build` container receives `CODER_EVAL_GROK_ENDPOINTS` with the host's value (empty when unset), set explicitly so that an image `ENV` cannot change it (see [Grok Build § Running in Docker](agents/GROK_BUILD.md#running-in-docker)).
+An entry that holds `*`, `?` or `[` is a pattern over the host's variable names. For example,
+`ANTHROPIC_*` forwards every variable whose name starts with `ANTHROPIC_`. A Harbor export refuses
+a pattern, because Harbor's `task.toml` takes exact names: list the names instead.
 
-### `HOME` is forwarded by default
+<a id="home-is-forwarded-by-default"></a>
 
-The default `env_passthrough` includes `HOME` so the in-container `~/.claude` lookup resolves at the same path as on the host (the mount lands at `$HOME/.claude` symmetrically). Practical contract:
+### `HOME` is not forwarded
 
-- `Path.home()` inside the container returns the host's `HOME` value (e.g. `/Users/you` on macOS). The directory exists in the container because Docker auto-creates it as the mount parent for `~/.claude`.
-- `~/.claude` is **not** the host's real dir — the runner makes a throwaway *lean copy* in a tmp dir per task and mounts that copy **read-write** at `$HOME/.claude`. The copy keeps the small set the container needs (auth via `.credentials.json`, `settings.json`, `plugins/`) and **drops heavy or transient per-session state** — `security/` (often hundreds of MB), `projects/`, `cache/`, `file-history/`, `backups/`, `downloads/`, `sessions/`, `telemetry/`, `shell-snapshots/`, `todos/`, `session-env/`, plus the volatile churn dirs the live CLI rewrites. The skip set is a denylist; the authoritative list is `CLAUDE_COPY_IGNORE` in `src/coder_eval/isolation/docker_runner.py` (a test asserts this doc and that constant agree, so the list never silently drifts). The container may write anywhere under `~/.claude`; those writes hit the copy and are discarded when the task ends — the host's real `~/.claude` is never modified. Note the copy includes the OAuth token (`.credentials.json`) and is mounted read-**write**, so the in-container agent can read and tamper with the token *copy* — contained, since the copy is discarded at task end and the host's real dir is untouched. Opt out entirely with `CODER_EVAL_NO_CLAUDE_MOUNT=1`.
-- Writes under `$HOME` outside the `~/.claude` mount land in the container's ephemeral rootfs overlay. Don't expect them to persist or to be visible to the host.
-- If a tool *detects platform* from `HOME` (e.g. "starts with `/Users/` → macOS"), it will draw the wrong conclusion. Vanishingly rare in practice.
+`HOME` is never forwarded, even when `env_passthrough` or `env_passthrough_extra` names it.
+In the container, `HOME` is `/root`, the image's own HOME. The host's `~/.claude` is not
+mounted: for Claude Code, the builder copies only the two login files into the container HOME (see
+[The agent's HOME](#the-agents-home)). A `~` or `$HOME` in an `extra_mounts` destination is
+`/root` too.
 
-Remove `HOME` from `env_passthrough` if you don't want this behavior — the container's image-default `HOME=/root` will win, but then the host's OAuth dir is no longer reachable.
+## The agent's HOME
+
+The agent's HOME is the image's own `/root`, handed over to the agent's uid (uid 1000 by
+default); under `user: root` it stays root's. Before the agent starts, the builder copies the
+login files that the harness lists in its contract into it, when they are files on the host.
+Claude Code lists two: `~/.claude/.credentials.json` and `~/.claude/settings.json`. No other
+built-in harness lists a file, so only a Claude container gets the Claude login. The builder
+also writes the login-shell profiles. Nothing else of the host `~/.claude`
+enters the container: not its `plugins/`, `skills/`, `commands/`, `agents/`, hooks or
+`CLAUDE.md`. A macOS host keeps the Claude login in the keychain, so there the container
+authenticates through a forwarded key. The files are copies, not a mount: the agent can write
+to them, and the host's `~/.claude` does not change. `CODER_EVAL_NO_CLAUDE_MOUNT=1` removes even
+these files.
+
+The skills arrive through a read-only mount. The run builds one tree for each distinct set of
+staged plugins, once, in a host temp directory (`coder_eval_skills_*`). Every container of the
+run whose task stages plugins mounts that directory `:ro` at `/opt/coder-eval/skills`, and the
+agent's CLI gets `/opt/coder-eval/skills/<key>`. A task without skills gets no mount. The docker
+daemon must see the host temp directory (Docker Desktop shares it by default; Colima or a remote
+daemon may not). If the container cannot see the tree, the build fails at the framework
+boundary. Only the skill directories of each staged plugin travel, and
+each copied skill is checked against the digest that `plan` recorded. Neither the agent nor root
+in the container can write the tree. The agent can list the other trees of the same run. The
+authored plugin root is never visible in the container. The run removes the directory when it
+ends. In a run, a grade command finds the plugin folders in `$PLUGIN_DIRS`; nothing is mounted
+under the workspace.
+
+A harness can name one host directory it runs from, its vendor dir. Docker mounts it `:ro` at
+`/opt/coder-eval/vendor/<its name>`; Delegate mounts its SDK install's `node_modules` there
+(see [Delegate](agents/DELEGATE.md#running-in-docker)). The agent can read it, so it must hold no
+secret, and a vendor dir that is `/` or holds the host HOME is refused. The framework dir is
+reserved whole, so no task mount shadows it.
+
+## Running the agent as a uid
+
+The agent runs as uid 1000 by default.
+`sandbox.docker.user` sets another uid, or `root`:
+
+```yaml
+sandbox:
+  driver: docker
+  docker:
+    user: 1000
+```
+
+Or pass `--set sandbox.docker.user=<uid>` on the command line. The uid is also the group: docker
+gets `--user 1000:1000`, because a bare uid would get gid 0, root's group.
+
+- **What the agent runs as.** Two kinds of command get `--user` and run as the uid: the agent's
+  own processes (the harness CLI or SDK, and a harness's per-turn setup: Codex creates its
+  `CODEX_HOME` and copies skills), and each grade command (a `run_command` or a vendor
+  criterion's command), because it can run code that the agent wrote. The build steps,
+  `pre_run`, `post_run` and the grader layer run as the image's user. The sweep is root, so the
+  agent cannot stop it.
+- **What the agent owns.** The runner hands over the workspace, the whole HOME and the recorder
+  log to the uid before the first turn and after each between-turn check in a dialog task. A detached grade
+  (`evaluate`, `run --resume`) hands the workspace over before it grades and gives it back after.
+  The hand-over first stops every process of the uid, then runs one command as uid 0 on the
+  grader layer. The command skips an entry that the uid already owns.
+- **The grade's HOME.** A grade command gets `HOME=/root`, which the hand-over gave the uid, in
+  the run and in a detached grade.
+- **The handed-over image.** A chown of a large image HOME is slow: overlayfs copies up each
+  file that it touches. So, once for each image id and uid, the runner commits a local copy of
+  the task's image whose HOME the uid already owns, `coder-eval-handed-over:<id>-<uid>`, with the
+  label `org.coder-eval.handed-over-from=<image id>`. Every later replicate on that image starts
+  from it, and its hand-over chowns only what the framework wrote. The first replicate on a new
+  image pays the prepare once (about a minute for the skills image). The record keeps the id of
+  the task's own image. If the prepare fails, the runner logs a warning and runs the task's
+  image; the hand-over then chowns the whole HOME. A detached grade and an agent
+  judge, which pin the task's image, start from the same copy. A restored snapshot gets no
+  prepare: its HOME is the agent's already. A
+  workspace or HOME that is `/` or holds `/opt/coder-eval` is refused. The
+  command changes a symlink itself, never its target, never crosses a mount and skips a file
+  with more than one hard link. A file the runner writes into those paths later (a launch's
+  config file) is written as the uid.
+- **What stays root's.** The recorder shims and the grading material are root-owned. The agent
+  can append to the recorder log, but it cannot rewrite a shim. A root `0700` directory is
+  unreadable to it, and it cannot replace the image's `/bin/sh`.
+- **HOME must be chownable.** An image whose HOME cannot be chowned (a read-only root
+  filesystem, a HOME on a read-only volume) fails the replicate at build, as `BUILD_FAILED` with
+  the error boundary `sandbox` and a message that names the path and the uid.
+- **Disk.** Each handed-over image adds the copied-up HOME as one layer (about 478 MB for the
+  skills image). After the next prepare, a handed-over image whose base image is gone is removed.
+  The other old handed-over images stay until you prune them:
+  `docker image prune -a --filter label=org.coder-eval.handed-over-from`. Do not prune while a
+run is going: a snapshot of a handed-over container carries the same label. Without a handed-over
+  image, the hand-over copies HOME into the container's writable layer, and that counts against
+  `max_disk_mb`.
+- **A Linux host.** The hand-over changes the host ownership of the bind-mounted workspace to the
+  uid. When the container stops, the runner gives the workspace back to your user, so you can
+  still move or delete the run's files. On Docker Desktop (macOS) the chown inside the bind
+  mount does not change host ownership.
+- **The record.** `execution.environment.user` is the configured user (`"root"` or `"1000"`).
+
+## Migrating a task image that needs root
+
+Most tasks run unchanged as uid 1000: the agent owns its workspace and HOME. A task needs root at
+agent time when the agent must:
+
+- install packages with `apt` (or anything else that writes to the system directories) during
+  its turn, or `pip install` into a Python environment the image owns (a SkillsBench image's
+  `/opt/codex` venv, for example; `pip install --user` works as the uid);
+- write outside HOME and the workspace, for example into `/etc`, `/opt` or `/usr/local`;
+- bind a port below 1024.
+
+A criterion command runs as the uid too. A command that writes outside the workspace and HOME
+(into `/etc`, or a verifier's `/logs/verifier`) needs `user: root`, or an image that prepares that
+directory for uid 1000. The SkillsBench Dockerfiles do this:
+`RUN mkdir -p /verifier /logs/verifier && chown 1000:1000 /verifier /logs/verifier`.
+
+Such a task opts back in to root in its YAML:
+
+```yaml
+sandbox:
+  driver: docker
+  docker:
+    user: root
+```
+
+Or, for one run, `--set sandbox.docker.user=root`.
+
+An image with its own `USER` line that is not root is refused at start when the agent is a uid
+(the default is uid 1000). The framework runs its own commands as the image's `USER`, so a uid
+agent is separated from the framework only when that `USER` is root. Use `user: root`, which sends
+no `--user` flag: the agent, the grade's commands and the framework's commands then run as the
+image's `USER`. Or use an image whose `USER` is root.
+
+What root costs: the agent can again replace the image's toolchain (`/bin/sh`, `cat`, `python`)
+and edit shell profiles, and it can signal the framework's own processes. The grade is still
+protected: the grading material is absent while the agent runs, the framework reads through the
+read-only grader layer, and, with `sandbox.docker.integrity: true`, the integrity record lists
+what changed outside the workspace.
+
+## The workspace and `working_dir`
+
+By default the workspace is a host directory under the [run directory](GLOSSARY.md#run-directory), bind-mounted at `/work`.
+The agent's writes land on the host as it works. Under `driver: docker` the default
+`--preservation-mode` is `DIRECT_WRITE`, so the workspace is the run's `artifacts/` directory.
+
+Some tasks assume the image's own directory, for example a Dockerfile that copies inputs to
+`/app`. Set `sandbox.docker.working_dir` to that path, or to `auto` to read the image's
+`WORKDIR`. Then there is no workspace mount. The agent works in the image's directory, and the
+runner copies that tree out to the run directory at the end. The copy leaves out credential
+stores (`.ssh`, `.aws`, `.docker` and others), the HOME folders and files that any registered
+harness's contract names (`.claude`, `.claude.json`, `.codex`, `.gemini`, `.pi` and others) and
+build noise. Each name matches at any depth, so a project folder of the same name under
+`working_dir` (a project-level `.codex/`, `.gemini/` or `.pi/`) is not copied out either.
+
+`working_dir` cannot be `/`, `/work` or a path under `/opt/coder-eval`. An `extra_mounts`
+destination cannot shadow those paths either.
+
+An `extra_mounts` entry is `src:dst[:ro|rw]`. The source is a host path: `~` and `$VAR` expand
+against the host. The destination is a container path: `~` and `$HOME` are `/root`, the
+container HOME, and a named user's home (`~alice/data`) is refused. Thus `~/.aws:~/.aws:ro`
+mounts the host `~/.aws` at `/root/.aws`.
 
 ## Run directory safety (`--run-dir`)
 
-The host's run dir is bind-mounted **read-write** into the container at the same absolute path (so `task.json` and artifacts land directly on the host filesystem). This makes `--run-dir` load-bearing for isolation:
+Under `driver: docker`, each replicate's workspace is a directory in the run directory,
+`<run-dir>/<variant_id>/<task_id>/<NN>/artifacts/`, one directory for each
+[variant](GLOSSARY.md#variant). It is bind-mounted **read-write** at
+`/work`, so the agent's writes land on the host. The other record files (`execution.json`,
+`grades.jsonl`, `run.json`) are written by the host process, not from inside the container.
+Under `working_dir` there is no workspace mount: the runner copies the tree out at the end.
 
-- **Do not** point `--run-dir` at a symlink. Docker resolves the source of a bind mount; following a symlink would silently grant the container RW access to a different host location.
-- **Do not** point `--run-dir` at a sensitive parent (e.g. `$HOME` directly, `/etc`, a repo root). Use a dedicated `runs/` subtree.
-- The default (`runs/<timestamp>/`) is safe.
-
-## Boundary
-
-| Layer | Location |
-|---|---|
-| Agent process (Claude Code SDK) | inside container |
-| Sandbox + per-row criterion checking | inside container |
-| **`task.json` serialization** | **container → host bind mount** |
-| Per-criterion `aggregate()` (P/R/F1, suite thresholds) | host |
-| Reports, run summary, experiment rollups | host |
-
-`task.json` is the only artifact crossing the boundary. Aggregation reads it via the existing host pipeline unchanged.
+- **Do not put a symlink in the `--run-dir` path.** Docker follows a symlink in a bind-mount
+  source, so the container can then write to the place that the link points at.
+- **Use a directory for runs only.** The default, a timestamped directory in `runs/`, is safe.
+- **A later grade checks the path.** `evaluate <run_dir>` and `run --resume` refuse a replicate
+  whose `artifacts/` resolves outside the run directory.
 
 ## Limitations
 
-- **Relative template paths**: `template_sources[].path` is resolved to a host absolute path *before* staging, so it won't exist inside the container unless you also forward the parent dir via `sandbox.docker.extra_mounts`.
-- **No container reuse across tasks**: each task = one fresh container. Adds ~1–3 s startup overhead per task; negligible vs. LLM latency.
-- **macOS Keychain auth**: not reachable from the container; set `ANTHROPIC_API_KEY` (direct) or Bedrock credentials instead.
+- **One container per replicate.** Each replicate starts a fresh container, and no container
+  is reused across tasks.
+- **`max_disk_mb` is enforced or refused.** Some daemons, Docker Desktop among them, accept
+  `--storage-opt size=` and ignore it. The runner reads the root filesystem size when the
+  container starts, and it refuses the task when the limit does not hold.
+- **A root agent ignores file modes.** Under `user: root` read-only file modes do
+  not stop the agent. The copy is what protects the authored material: a write to it changes
+  nothing on the host.
 
-## Architecture
+## See also
 
-The host's `DockerRunner` (`coder_eval/isolation/docker_runner.py`) renders the `docker run` argv, bind-mounts task inputs at `/work/input`, allocates an output dir at `/work/output`, and tails container stdout into `docker.log` in the task's run dir.
-
-If the task declares a `reference:` block, a throwaway **copy** of its directory is bind-mounted **read-write** at `/work/references`, and an empty tmpfs is layered over its original location inside the task-directory mount so the agent cannot reach the solution through `$TASK_DIR`. The mount is read-write on purpose — a `:ro` bind mount cannot be chmod'd (EROFS), and the orchestrator holds this path at mode `000` for the duration of each agent turn. The container also runs with `--cap-drop DAC_OVERRIDE --cap-drop DAC_READ_SEARCH` (see the caveat below for why `FOWNER`/`CHOWN` are deliberately kept).
-
-> **What this does and does not guarantee.** The mode-000 window stops an agent
-> that *passively reads* the reference — `ls`, `cat`, `grep` all fail. Two
-> things it does **not** stop:
->
-> 1. **A deliberate re-chmod.** `chmod(2)` is gated on *owner-or-`CAP_FOWNER`*,
->    and the container runs as root, which owns the bind-mounted copy. Verified:
->    `chmod 755 /work/references` succeeds from inside the container and the
->    solution is then readable. Dropping `FOWNER`/`CHOWN` does **not** fix this
->    and is deliberately not done — the in-container orchestrator that *applies*
->    the window is the same root process with the same capabilities, so dropping
->    `FOWNER` breaks the harness's own `chmod` wherever the bind mount preserves
->    a non-root owner (native Linux). Verified: container root, uid-1000-owned
->    directory, `FOWNER` dropped → `chmod: Operation not permitted`. The drop
->    only bites on the hosts where it also disables the control.
-> 2. **Waiting the window out.** The window spans `agent.communicate`, so
->    between turns and after the final one the reference is back at its normal
->    mode, and nothing reaps the agent's child processes at turn end — a
->    backgrounded read loop started during a turn succeeds once the window
->    closes.
->
-> The *write* half of (2) IS closed: the reference tree is hashed at staging
-> time and re-verified before grading, and a mismatch fails the run with
-> `ReferenceTamperedError` rather than scoring `reference_comparison` against a
-> file the agent wrote. **Closing the read half fully requires running the agent
-> as a non-root uid that does not own the reference, and holding the window for
-> the agent's whole lifetime** — tracked as follow-up. Treat the current control
-> as raising the cost of accidental leakage, not as a boundary against an
-> adversarial agent.
-
-See [Reference Solutions](TASK_DEFINITION_GUIDE.md#reference-solutions).
-
-### Two more passive-read anti-cheat blocks
-
-These are `driver: docker` only. `driver: tempdir` shares the host uid and has no
-filesystem isolation, so neither applies there (nor can — there is nothing to
-mask). Both are defense-in-depth passive-read blocks, consistent with the
-reference window's posture above; neither contains an adversarial agent.
-
-- **The staged grading inputs are deleted after load.** The host stages the
-  post-override `TaskDefinition` (with `success_criteria`) at `/work/input/task.yaml`
-  **and** a `context.json` whose `source_yaml` is the raw task text — criteria
-  verbatim, both at the top level and inside every `config_lineage` entry — for the
-  in-container orchestrator to load once at startup. The agent runs in the same
-  container, so leaving *either* readable would hand it the grading answer key
-  (deleting only `task.yaml` leaves the identical criteria one file over in
-  `context.json`). The in-container entry point deletes **both** immediately after
-  they are consumed — `context.json` is parsed into memory in the command body and
-  `task.yaml` by `load_task`, both before the delete (gated on
-  `CODER_EVAL_IN_CONTAINER`). They are read exactly once — grading reads criteria
-  from the in-memory task, never from disk. The `/work/input` mount is therefore
-  read-write (a `:ro` mount rejects `rm` with EROFS). `prior.json` is kept: it is
-  read later on the regrade path, and a regrade runs no agent so it is not a leak.
-
-- **Plugins mount at a fixed container path.** The `i`-th `agent.plugins[]` entry
-  is resolved on the host (a relative path against the task YAML's directory, `$VAR`
-  and `~` expanded) and mounted `:ro` at `/work/plugins/<i>`. The task YAML
-  staged into the container is rewritten to point at that path, so the in-container
-  agent loads the directory the host mounted, whatever form the authored path took
-  and whatever the container's cwd. (Before, the staged YAML kept the authored string:
-  a relative or `$VAR` path the container could not resolve loaded no skill, with only
-  a warning.) An entry that does not resolve to a host directory is neither mounted
-  nor rewritten. It sits under `/work`, so a `sandbox.docker.extra_mounts` destination
-  cannot shadow it (those are refused anywhere under `/work/`).
-
-- **Auto-mounted plugin trees are default-deny masked.** An `agent.plugins[].path`
-  (at `/work/plugins/<i>`) or a `TemplateDirSource.path` that is itself a plugin
-  root (at its host path) is auto-mounted `:ro` so the plugin loads. Eval material colocated under that tree
-  as siblings of the skills dir — sibling task YAMLs, reference solutions, test
-  fixtures — would otherwise be readable. So the runner keeps the whole root
-  mounted but layers an empty `--tmpfs` over every child dir OUTSIDE the keep-set
-  (`.claude-plugin` + the manifest-declared skill dirs). Everything that is not
-  the plugin surface is masked by default, so an unknown or new eval layout can
-  never leak; `tests/`, `node_modules/`, and reference solutions are masked for
-  free. A root agent cannot `umount` a tmpfs (`CAP_SYS_ADMIN` is not in Docker's
-  default set), so this mask is *stronger* than the mode-000 reference window. Two
-  residuals the mask cannot cover — an eval def or reference COLOCATED inside a
-  skill dir (masking it would hide the skill), and a `task_id:` YAML **file** loose
-  at the plugin root (a tmpfs masks a directory, not a single file) — are caught by
-  lint rule CE068 (keep eval material out of skill dirs and off the plugin root;
-  put it under a sibling `tests/`).
-
-Inside the container, the entrypoint invokes `coder-eval _run-task-internal` (hidden subcommand), which loads the staged YAML + context, runs the standard in-process Orchestrator (driver auto-coerced back to `tempdir`), and writes `task.json` to the output mount. Host reads it and feeds the existing aggregation pipeline.
-
-A `result_kind` discriminator on `CriterionResult` ensures `ClassificationCriterionResult` subclasses survive the JSON round-trip — without it, host-side aggregation would silently lose `observed_label`/`expected_label`.
+- [Tutorial 06: Use Docker isolation](tutorials/06-use-docker-isolation.md)
+- [Task reference: `SandboxConfig`](TASK_REFERENCE.md#sandboxconfig)
+- [Record format](RECORD_FORMAT.md): `execution.json`, `trajectory.json` (the
+  [trajectory](GLOSSARY.md#trajectory)), `grades.jsonl` and `run.json`

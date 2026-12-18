@@ -1,0 +1,570 @@
+{
+ "facts": [
+  {"line": 6, "facts": [{"fact": "SessionId", "id": "00000000-0000-4000-8000-000000000000"}, {"fact": "HarnessApplied", "applied": {"model": "claude-haiku-4-5-20251001", "skills_listed": ["fixture-skill"], "tools_listed": ["Bash", "Read", "Write", "Task"], "mcp_tools": ["mcp__fixture__ping"]}}]},
+  {"line": 8, "facts": [{"fact": "GenerationStarted"}]},
+  {"line": 15, "facts": [{"fact": "ModelTurnStarted", "turn_id": "msg_scrubbed000000000000", "model": "claude-haiku-4-5-20251001"}]},
+  {"line": 22, "facts": [{"fact": "TextDelta", "text": "I'll create the `app.py` file and run it."}]},
+  {"line": 53, "facts": [{"fact": "ToolStarted", "call_id": "toolu_scrubbed000000000002", "canonical": "Write", "native": "Write", "args": {"file_path": "/workspace/app.py", "content": "from datetime import date\n\nprint('Hello, Claude!')\nprint(date.today().strftime('%Y-%m-%d'))\n"}, "generation_completed": true}]},
+  {"line": 55, "facts": [{"fact": "ToolEnded", "call_id": "toolu_scrubbed000000000002", "status": "success", "output": "File created successfully at: /workspace/app.py (file state is current in your context — no need to Read it back)"}]},
+  {"line": 56, "facts": [{"fact": "GenerationEnded", "message_id": "msg_scrubbed000000000000", "blocks": [{"block": {"kind": "thinking", "sequence": 0, "signature": "c2NydWJiZWQtdGhpbmtpbmctc2lnbmF0dXJl"}}], "usage_delta": {"uncached_input": 10, "output": 0, "cache_creation": 3185, "cache_read": 32127, "reasoning": 116}, "model": "claude-haiku-4-5-20251001"}, {"fact": "GenerationEnded", "message_id": "msg_scrubbed000000000000", "blocks": [{"block": {"kind": "text", "sequence": 0}, "text": "I'll create the `app.py` file and run it."}], "usage_delta": {"uncached_input": 0, "output": 62, "cache_creation": 0, "cache_read": 0}, "model": "claude-haiku-4-5-20251001"}, {"fact": "GenerationEnded", "message_id": "msg_scrubbed000000000000", "blocks": [{"block": {"kind": "tool_use", "sequence": 0, "tool_use_id": "toolu_scrubbed000000000002"}}], "usage_delta": {"uncached_input": 0, "output": 226, "cache_creation": 0, "cache_read": 0}, "model": "claude-haiku-4-5-20251001"}]},
+  {"line": 59, "facts": [{"fact": "GenerationStarted"}]},
+  {"line": 63, "facts": [{"fact": "ModelTurnStarted", "turn_id": "msg_scrubbed000000000003", "model": "claude-haiku-4-5-20251001"}]},
+  {"line": 86, "facts": [{"fact": "ToolStarted", "call_id": "toolu_scrubbed000000000005", "canonical": "Bash", "native": "Bash", "args": {"command": "python app.py", "description": "Run the app.py script"}, "generation_completed": true}]},
+  {"line": 88, "facts": [{"fact": "GenerationEnded", "message_id": "msg_scrubbed000000000003", "blocks": [{"block": {"kind": "thinking", "sequence": 0, "signature": "c2NydWJiZWQtdGhpbmtpbmctc2lnbmF0dXJl"}}], "usage_delta": {"uncached_input": 8, "output": 0, "cache_creation": 416, "cache_read": 35312, "reasoning": 20}, "model": "claude-haiku-4-5-20251001"}, {"fact": "GenerationEnded", "message_id": "msg_scrubbed000000000003", "blocks": [{"block": {"kind": "tool_use", "sequence": 0, "tool_use_id": "toolu_scrubbed000000000005"}}], "usage_delta": {"uncached_input": 0, "output": 155, "cache_creation": 0, "cache_read": 0}, "model": "claude-haiku-4-5-20251001"}]},
+  {"line": 90, "facts": [{"fact": "ToolEnded", "call_id": "toolu_scrubbed000000000005", "status": "success", "output": "Hello, Claude!\n2026-01-15"}]},
+  {"line": 92, "facts": [{"fact": "GenerationStarted"}]},
+  {"line": 99, "facts": [{"fact": "ModelTurnStarted", "turn_id": "msg_scrubbed000000000006", "model": "claude-haiku-4-5-20251001"}]},
+  {"line": 117, "facts": [{"fact": "TextDelta", "text": "Done! The `app.py` file has been created and run successfully. It prints \"Hello, Claude!\" followed by today's date (2026-01-15) in YYYY-MM-DD format."}]},
+  {"line": 119, "facts": [{"fact": "GenerationEnded", "message_id": "msg_scrubbed000000000006", "blocks": [{"block": {"kind": "thinking", "sequence": 0, "signature": "c2NydWJiZWQtdGhpbmtpbmctc2lnbmF0dXJl"}}], "usage_delta": {"uncached_input": 8, "output": 0, "cache_creation": 213, "cache_read": 35728, "reasoning": 58}, "model": "claude-haiku-4-5-20251001"}, {"fact": "GenerationEnded", "message_id": "msg_scrubbed000000000006", "blocks": [{"block": {"kind": "text", "sequence": 0}, "text": "Done! The `app.py` file has been created and run successfully. It prints \"Hello, Claude!\" followed by today's date (2026-01-15) in YYYY-MM-DD format."}], "usage_delta": {"uncached_input": 0, "output": 109, "cache_creation": 0, "cache_read": 0}, "model": "claude-haiku-4-5-20251001"}]},
+  {"line": 121, "facts": [{"fact": "UsageTotal", "usage": {"uncached_input": 975, "output": 567, "cache_creation": 3814, "cache_read": 103167, "reasoning": 194}, "by_model": {"claude-haiku-4-5-20251001": {"uncached_input": 975, "output": 567, "cache_creation": 3814, "cache_read": 103167, "reasoning": 194}}}, {"fact": "CostReported", "usd": 0.021754700000000002, "by_model": {"claude-haiku-4-5-20251001": 0.021754700000000002}}, {"fact": "TurnEnded", "stop_reason": "end_turn", "harness_reported_turns": 3, "assistant_turns": 7, "result_subtype": "success", "is_error": false}]},
+  {"finish": "COMPLETED", "facts": []}
+ ],
+ "trajectory": {
+ "schema_version": "ATIF-v1.8",
+ "session_id": "00000000-0000-4000-8000-000000000000",
+ "trajectory_id": null,
+ "agent": {
+  "name": "claude-code",
+  "version": "2.1.278",
+  "model_name": null,
+  "tool_definitions": null,
+  "extra": null
+ },
+ "steps": [
+  {
+   "step_id": 1,
+   "timestamp": "2026-01-15T09:00:00.100000Z",
+   "source": "user",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": "go",
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": null,
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1
+    }
+   }
+  },
+  {
+   "step_id": 2,
+   "timestamp": "2026-01-15T09:00:00.700000Z",
+   "source": "agent",
+   "model_name": "claude-haiku-4-5-20251001",
+   "reasoning_effort": null,
+   "message": [],
+   "reasoning_content": "",
+   "tool_calls": null,
+   "observation": null,
+   "metrics": {
+    "prompt_tokens": 35322,
+    "completion_tokens": 0,
+    "cached_tokens": 32127,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 0,
+     "started_at": "2026-01-15T09:00:00.700000Z",
+     "completed_at": "2026-01-15T09:00:05.500000Z",
+     "generation_ms": 4600.0,
+     "usage": {
+      "uncached_input": 10,
+      "output": 0,
+      "cache_creation": 3185,
+      "cache_read": 32127,
+      "reasoning": 116
+     },
+     "message_id": "msg_scrubbed000000000000",
+     "blocks": [
+      {
+       "kind": "thinking",
+       "sequence": 0,
+       "signature": "c2NydWJiZWQtdGhpbmtpbmctc2lnbmF0dXJl"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "step_id": 3,
+   "timestamp": "2026-01-15T09:00:05.500000Z",
+   "source": "agent",
+   "model_name": "claude-haiku-4-5-20251001",
+   "reasoning_effort": null,
+   "message": [
+    {
+     "type": "text",
+     "text": "I'll create the `app.py` file and run it.",
+     "source": null
+    }
+   ],
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": {
+    "prompt_tokens": 0,
+    "completion_tokens": 62,
+    "cached_tokens": 0,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 1,
+     "started_at": "2026-01-15T09:00:05.500000Z",
+     "completed_at": "2026-01-15T09:00:05.500000Z",
+     "generation_ms": 0.0,
+     "usage": {
+      "uncached_input": 0,
+      "output": 62,
+      "cache_creation": 0,
+      "cache_read": 0
+     },
+     "message_id": "msg_scrubbed000000000000",
+     "blocks": [
+      {
+       "kind": "text",
+       "sequence": 0
+      }
+     ]
+    }
+   }
+  },
+  {
+   "step_id": 4,
+   "timestamp": "2026-01-15T09:00:05.500000Z",
+   "source": "agent",
+   "model_name": "claude-haiku-4-5-20251001",
+   "reasoning_effort": null,
+   "message": [],
+   "reasoning_content": null,
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_scrubbed000000000002",
+     "function_name": "Write",
+     "arguments": {
+      "file_path": "/workspace/app.py",
+      "content": "from datetime import date\n\nprint('Hello, Claude!')\nprint(date.today().strftime('%Y-%m-%d'))\n"
+     },
+     "extra": {
+      "coder_eval": {
+       "canonical_name": "Write",
+       "assistant_turn_index": 2,
+       "native_name": "Write",
+       "sequence": 0,
+       "issued_at": "2026-01-15T09:00:05.200000Z",
+       "generation_completed_at": "2026-01-15T09:00:05.200000Z"
+      }
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_scrubbed000000000002",
+      "content": "File created successfully at: /workspace/app.py (file state is current in your context — no need to Read it back)",
+      "subagent_trajectory_ref": null,
+      "extra": {
+       "coder_eval": {
+        "status": "success",
+        "execution_started_at": "2026-01-15T09:00:05.200000Z",
+        "execution_completed_at": "2026-01-15T09:00:05.400000Z",
+        "duration_ms": 200.0
+       }
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 0,
+    "completion_tokens": 226,
+    "cached_tokens": 0,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 2,
+     "started_at": "2026-01-15T09:00:05.500000Z",
+     "completed_at": "2026-01-15T09:00:05.500000Z",
+     "generation_ms": 0.0,
+     "usage": {
+      "uncached_input": 0,
+      "output": 226,
+      "cache_creation": 0,
+      "cache_read": 0
+     },
+     "message_id": "msg_scrubbed000000000000",
+     "blocks": [
+      {
+       "kind": "tool_use",
+       "sequence": 0,
+       "tool_use_id": "toolu_scrubbed000000000002"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "step_id": 5,
+   "timestamp": "2026-01-15T09:00:05.500000Z",
+   "source": "agent",
+   "model_name": "claude-haiku-4-5-20251001",
+   "reasoning_effort": null,
+   "message": [],
+   "reasoning_content": "",
+   "tool_calls": null,
+   "observation": null,
+   "metrics": {
+    "prompt_tokens": 35736,
+    "completion_tokens": 0,
+    "cached_tokens": 35312,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 3,
+     "started_at": "2026-01-15T09:00:05.500000Z",
+     "completed_at": "2026-01-15T09:00:08.700000Z",
+     "generation_ms": 3000.0,
+     "usage": {
+      "uncached_input": 8,
+      "output": 0,
+      "cache_creation": 416,
+      "cache_read": 35312,
+      "reasoning": 20
+     },
+     "message_id": "msg_scrubbed000000000003",
+     "blocks": [
+      {
+       "kind": "thinking",
+       "sequence": 0,
+       "signature": "c2NydWJiZWQtdGhpbmtpbmctc2lnbmF0dXJl"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "step_id": 6,
+   "timestamp": "2026-01-15T09:00:08.700000Z",
+   "source": "agent",
+   "model_name": "claude-haiku-4-5-20251001",
+   "reasoning_effort": null,
+   "message": [],
+   "reasoning_content": null,
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_scrubbed000000000005",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "python app.py",
+      "description": "Run the app.py script"
+     },
+     "extra": {
+      "coder_eval": {
+       "canonical_name": "Bash",
+       "assistant_turn_index": 4,
+       "native_name": "Bash",
+       "sequence": 1,
+       "issued_at": "2026-01-15T09:00:08.500000Z",
+       "generation_completed_at": "2026-01-15T09:00:08.500000Z"
+      }
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_scrubbed000000000005",
+      "content": "Hello, Claude!\n2026-01-15",
+      "subagent_trajectory_ref": null,
+      "extra": {
+       "coder_eval": {
+        "status": "success",
+        "execution_started_at": "2026-01-15T09:00:08.500000Z",
+        "execution_completed_at": "2026-01-15T09:00:08.900000Z",
+        "duration_ms": 400.0
+       }
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 0,
+    "completion_tokens": 155,
+    "cached_tokens": 0,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 4,
+     "started_at": "2026-01-15T09:00:08.700000Z",
+     "completed_at": "2026-01-15T09:00:08.700000Z",
+     "generation_ms": 0.0,
+     "usage": {
+      "uncached_input": 0,
+      "output": 155,
+      "cache_creation": 0,
+      "cache_read": 0
+     },
+     "message_id": "msg_scrubbed000000000003",
+     "blocks": [
+      {
+       "kind": "tool_use",
+       "sequence": 0,
+       "tool_use_id": "toolu_scrubbed000000000005"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "step_id": 7,
+   "timestamp": "2026-01-15T09:00:08.700000Z",
+   "source": "agent",
+   "model_name": "claude-haiku-4-5-20251001",
+   "reasoning_effort": null,
+   "message": [],
+   "reasoning_content": "",
+   "tool_calls": null,
+   "observation": null,
+   "metrics": {
+    "prompt_tokens": 35949,
+    "completion_tokens": 0,
+    "cached_tokens": 35728,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 5,
+     "started_at": "2026-01-15T09:00:08.700000Z",
+     "completed_at": "2026-01-15T09:00:11.800000Z",
+     "generation_ms": 2900.0,
+     "usage": {
+      "uncached_input": 8,
+      "output": 0,
+      "cache_creation": 213,
+      "cache_read": 35728,
+      "reasoning": 58
+     },
+     "message_id": "msg_scrubbed000000000006",
+     "blocks": [
+      {
+       "kind": "thinking",
+       "sequence": 0,
+       "signature": "c2NydWJiZWQtdGhpbmtpbmctc2lnbmF0dXJl"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "step_id": 8,
+   "timestamp": "2026-01-15T09:00:11.800000Z",
+   "source": "agent",
+   "model_name": "claude-haiku-4-5-20251001",
+   "reasoning_effort": null,
+   "message": [
+    {
+     "type": "text",
+     "text": "Done! The `app.py` file has been created and run successfully. It prints \"Hello, Claude!\" followed by today's date (2026-01-15) in YYYY-MM-DD format.",
+     "source": null
+    }
+   ],
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": {
+    "prompt_tokens": 0,
+    "completion_tokens": 109,
+    "cached_tokens": 0,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 6,
+     "started_at": "2026-01-15T09:00:11.800000Z",
+     "completed_at": "2026-01-15T09:00:11.800000Z",
+     "generation_ms": 0.0,
+     "usage": {
+      "uncached_input": 0,
+      "output": 109,
+      "cache_creation": 0,
+      "cache_read": 0
+     },
+     "message_id": "msg_scrubbed000000000006",
+     "blocks": [
+      {
+       "kind": "text",
+       "sequence": 0
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "notes": null,
+ "final_metrics": {
+  "total_prompt_tokens": 107956,
+  "total_completion_tokens": 567,
+  "total_cached_tokens": 103167,
+  "total_cost_usd": 0.021754700000000002,
+  "total_steps": 8,
+  "extra": null
+ },
+ "continued_trajectory_ref": null,
+ "extra": {
+  "coder_eval": {
+   "schema_version": "1",
+   "timing_basis": "turn_clock",
+   "harness": {
+    "kind": "claude-code",
+    "version": "2.1.278"
+   },
+   "requested": {},
+   "applied": {
+    "model": "claude-haiku-4-5-20251001",
+    "skills_listed": [
+     "fixture-skill"
+    ],
+    "tools_listed": [
+     "Bash",
+     "Read",
+     "Write",
+     "Task"
+    ],
+    "mcp_tools": [
+     "mcp__fixture__ping"
+    ]
+   },
+   "usage": {
+    "uncached_input": 975,
+    "output": 567,
+    "cache_creation": 3814,
+    "cache_read": 103167,
+    "reasoning": 194
+   },
+   "reconciliation": {
+    "uncached_input": 949,
+    "output": 15,
+    "cache_creation": 0,
+    "cache_read": 0,
+    "note": "Tokens the agent billed but never surfaced as a generation (fixed prompt overhead + sub-agent input/cache the stream doesn't bubble up). Booked here so the transcript reconciles to the turn total."
+   },
+   "cost": {
+    "usd": 0.021754700000000002,
+    "source": "native",
+    "complete": true
+   },
+   "turns": [
+    {
+     "turn": 1,
+     "attempt": 1,
+     "started_at": "2026-01-15T09:00:00.100000Z",
+     "ended_at": "2026-01-15T09:00:12.400000Z",
+     "outcome": "COMPLETED",
+     "stop_reason": "end_turn",
+     "hit_tool_call_cap": false,
+     "usage": {
+      "uncached_input": 975,
+      "output": 567,
+      "cache_creation": 3814,
+      "cache_read": 103167,
+      "reasoning": 194
+     },
+     "reconciliation": {
+      "uncached_input": 949,
+      "output": 15,
+      "cache_creation": 0,
+      "cache_read": 0,
+      "note": "Tokens the agent billed but never surfaced as a generation (fixed prompt overhead + sub-agent input/cache the stream doesn't bubble up). Booked here so the transcript reconciles to the turn total."
+     },
+     "cost": {
+      "usd": 0.021754700000000002,
+      "source": "native",
+      "complete": true
+     },
+     "provider_calls": [],
+     "provider_retries": [],
+     "harness_reported_turns": 3,
+     "assistant_turns": 7,
+     "final_reply": "Done! The `app.py` file has been created and run successfully. It prints \"Hello, Claude!\" followed by today's date (2026-01-15) in YYYY-MM-DD format.",
+     "timing": {
+      "head_ms": 600.0,
+      "generation_ms": 10500.0,
+      "tool_ms": 600.0,
+      "tail_ms": 600.0
+     },
+     "model": "claude-haiku-4-5-20251001",
+     "duration_ms": 12300.0,
+     "result_subtype": "success",
+     "is_error": false,
+     "agent_output": "I'll create the `app.py` file and run it.Done! The `app.py` file has been created and run successfully. It prints \"Hello, Claude!\" followed by today's date (2026-01-15) in YYYY-MM-DD format."
+    }
+   ]
+  }
+ },
+ "subagent_trajectories": null
+}
+}

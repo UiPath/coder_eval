@@ -1,0 +1,37 @@
+2026-03-11 01:53:29 [DEBUG] coder_eval.criteria: Criteria already discovered, skipping
+2026-03-11 01:53:29 [INFO] coder_eval.orchestration.evaluation: Reference solution staged (content hidden for security)
+2026-03-11 01:53:29 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js
+2026-03-11 01:53:29 [INFO] coder_eval.orchestrator: API routing: aws_bedrock
+2026-03-11 01:53:29 [DEBUG] coder_eval.criteria: Criteria already discovered, skipping
+2026-03-11 01:53:29 [DEBUG] coder_eval.criteria: Validated 16 criterion checkers
+2026-03-11 01:53:29 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js
+2026-03-11 01:53:29 [DEBUG] coder_eval.orchestrator: Sending prompt: Build a Maestro flow with an IxP node that classifies incoming PDF forms and extracts their fields b...
+2026-03-11 01:53:29 [DEBUG] coder_eval.agents.claude_code_agent: [coder] Starting agent query stream...
+2026-03-11 01:54:12 [INFO] coder_eval.orchestration.early_stop: [skill-flow-ixp-routing/forms-classify] early-stop fired: reason=criterion_passed deciding=command_executed sdk_turn=7 tool_call=8 elapsed=42.62s
+2026-03-11 01:54:12 [DEBUG] coder_eval.agents.claude_code_agent: [coder] Cooperative stop requested; ending message loop at this boundary
+2026-03-11 01:54:12 [WARNING] coder_eval.agents.claude_code_agent: Hard-killing Claude CLI subprocess (pid=61077)
+2026-03-11 01:54:12 [DEBUG] coder_eval.agents.claude_code_agent: [coder] Agent query stream ended
+2026-03-11 01:54:12 [WARNING] coder_eval.agents.claude_code_agent: No pricing for model 'us.anthropic.claude-haiku-4-5-20251001-v1:0'; timeout/kill turn cost left unset
+2026-03-11 01:54:12 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js
+2026-03-11 01:54:12 [DEBUG] coder_eval.orchestrator: Agent response received (1161 chars)
+2026-03-11 01:54:12 [DEBUG] coder_eval.orchestrator: Checking success criteria
+2026-03-11 01:54:12 [DEBUG] coder_eval.evaluation.checker: Criterion 'command_executed' score: 1.00
+2026-03-11 01:54:12 [DEBUG] coder_eval.criteria.run_command: Running command for criterion 'Agent added an IxP or core.logic.mock placeholder node to a .flow file (per references/plugins/ixp/impl.md)': python3 $REFERENCE_DIR/_shared/flow_contains.py --regex '"type"\s*:\s*"(uipath\.ixp|core\.logic\.mock)'
+2026-03-11 01:54:12 [DEBUG] coder_eval.sandbox: Command 'python3 $REFERENCE_DIR/_shared/flow_contains.py --regex '"type"\s*:\s*"(uipath\.ixp|core\.logic\.mock)'' exited with code 1
+2026-03-11 01:54:12 [DEBUG] coder_eval.sandbox: STDERR:
+---
+Traceback (most recent call last):
+  File "/var/folders/3l/fabricatedtokennothostof0000gn/T/coder_eval_reference_4nghp4co/reference/_shared/flow_contains.py", line 51, in <module>
+    from flow_check import assert_no_flow_files, find_flow_files  # noqa: E402
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ModuleNotFoundError: No module named 'flow_check'
+---
+2026-03-11 01:54:12 [DEBUG] coder_eval.evaluation.checker: Criterion 'run_command' score: 0.00
+2026-03-11 01:54:12 [INFO] coder_eval.evaluation.checker: Criterion 'run_command' FAILED (score=0.00, threshold=0.90): Command: python3 $REFERENCE_DIR/_shared/flow_contains.py --regex '"type"\s*:\s*"(uipath\.ixp|core\.logic\.mock)'
+2026-03-11 01:54:12 [DEBUG] coder_eval.evaluation.checker: Criterion 'command_executed' score: 1.00
+2026-03-11 01:54:12 [INFO] coder_eval.orchestrator: Early-stopped run (criterion_passed): gating on 2 armed criteria (1 advisory, not gated).
+2026-03-11 01:54:12 [INFO] coder_eval.orchestrator: Success criteria: 2/3 passed, weighted score: 0.667
+2026-03-11 01:54:12 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js
+2026-03-11 01:54:12 [INFO] coder_eval.orchestrator: Running post-run command: find . -maxdepth 5 -type d \( -name node_modules -o -name .npm-prefix -o -name .venv \) -prune -exec rm -rf {} +
+2026-03-11 01:54:12 [INFO] coder_eval.orchestrator: Sandbox preserved to: /Users/runner/src/coder_eval/tmp/parity/pt-v2/sk-claude-code/old/default/skill-flow-ixp-routing/forms-classify/00/artifacts/skill-flow-ixp-routing/forms-classify
+2026-03-11 01:54:12 [INFO] coder_eval.orchestrator: Task finished: status=SUCCESS duration=42.9s score=0.667 iterations=1

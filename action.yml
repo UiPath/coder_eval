@@ -25,13 +25,13 @@ inputs:
   version:
     description: coder-eval version to install from PyPI, or "local" to install from the action checkout
     required: false
-    default: "0.12.20"   # <-- kept in sync with releases by release.yml
+    default: "0.20.0"   # <-- kept in sync by `make set-version`
   extras:
     description: >-
-      Comma-separated coder-eval extras (`codex`, `antigravity,litellm`), composed
-      into the install requirement rather than installed afterwards: `uv tool
-      install` builds an isolated environment whose shims shadow anything else
-      named `coder-eval` on PATH. Each name must match
+      Comma-separated coder-eval extras (`codex`, `litellm`, `uipath,harbor`,
+      `all`), composed into the install requirement rather than installed
+      afterwards: `uv tool install` builds an isolated environment whose shims
+      shadow anything else named `coder-eval` on PATH. Each name must match
       ^[A-Za-z0-9][A-Za-z0-9._-]*$.
     required: false
     default: ""
@@ -111,7 +111,7 @@ runs:
   using: composite
   steps:
     - name: Install uv
-      uses: astral-sh/setup-uv@38f3f104447c67c051c4a08e39b64a148898af3a  # v4.2.0
+      uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
     - name: Install coder-eval
       shell: bash
       working-directory: ${{ inputs.working-directory }}
@@ -238,6 +238,10 @@ runs:
 
         # Reports live inside the run directory; `%/` keeps a trailing slash on the
         # input from doubling the separator in the reported paths.
+        # A line break would forge a second record in $GITHUB_OUTPUT below.
+        case "$CE_RUN_DIR" in
+          *$'\n'*|*$'\r'*) echo "::error::run-dir must not contain a line break"; exit 1 ;;
+        esac
         run_dir="${CE_RUN_DIR%/}"
         junit="$run_dir/junit.xml"
         run_md="$run_dir/run.md"

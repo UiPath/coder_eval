@@ -1,0 +1,30 @@
+[project]
+name = "coder-eval-uipath"
+version = "0.20.0"
+description = "UiPath's pieces for coder-eval: the Delegate harness, the `uipath_eval` criterion and the uip plugin-tools probe."
+license = "Apache-2.0"
+requires-python = ">=3.13"
+dependencies = ["coder-eval==0.20.0", "pydantic>=2.12.5"]
+
+[project.entry-points."coder_eval.harnesses"]
+delegate = "coder_eval_uipath.delegate.harness:DelegateHarness"
+
+[project.entry-points."coder_eval.criteria"]
+uipath_eval = "coder_eval_uipath.criterion:ENTRY"
+
+[project.entry-points."coder_eval.workspace"]
+uipath_plugin_tools = "coder_eval_uipath.steps:PluginToolsStep"
+
+[tool.uv.sources]
+coder-eval = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["coder_eval_uipath"]
+
+[tool.hatch.build.targets.sdist.force-include]
+"../../LICENSE" = "LICENSE"
+"../../NOTICE" = "NOTICE"

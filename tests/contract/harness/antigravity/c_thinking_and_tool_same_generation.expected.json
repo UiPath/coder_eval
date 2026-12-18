@@ -1,0 +1,209 @@
+{
+ "facts": [
+  {"line": 4, "facts": [{"fact": "SessionId", "id": "coder-eval-00000000000000000000000000000000"}]},
+  {"line": 6, "facts": [{"fact": "ModelTurnStarted", "turn_id": "antigravity-1-msg-0"}, {"fact": "GenerationStarted"}]},
+  {"line": 7, "facts": [{"fact": "ToolStarted", "call_id": "t1", "canonical": "Read", "native": "view_file", "args": {"file_path": "a.py"}}]},
+  {"line": 8, "facts": [{"fact": "ToolEnded", "call_id": "t1", "status": "success", "output": "x = 1", "args": {"file_path": "a.py"}}]},
+  {"line": 9, "facts": [{"fact": "TextDelta", "text": "read it"}]},
+  {"line": 10, "facts": [{"fact": "GenerationEnded", "message_id": "antigravity-1-msg-0", "blocks": [{"block": {"kind": "thinking", "sequence": 0}, "text": "planning"}, {"block": {"kind": "tool_use", "sequence": 1, "tool_use_id": "t1"}}, {"block": {"kind": "text", "sequence": 2}, "text": "read it"}], "usage_delta": {"uncached_input": 200, "output": 50, "cache_read": 0, "reasoning": 10}}]},
+  {"line": 11, "facts": [{"fact": "TurnEnded", "result_subtype": "completed", "is_error": false}]},
+  {"finish": "COMPLETED", "facts": []}
+ ],
+ "trajectory": {
+ "schema_version": "ATIF-v1.8",
+ "session_id": "coder-eval-00000000000000000000000000000000",
+ "trajectory_id": null,
+ "agent": {
+  "name": "antigravity",
+  "version": "0.1.24",
+  "model_name": null,
+  "tool_definitions": null,
+  "extra": null
+ },
+ "steps": [
+  {
+   "step_id": 1,
+   "timestamp": "2026-01-15T08:59:59.900000Z",
+   "source": "user",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": "go",
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": null,
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1
+    }
+   }
+  },
+  {
+   "step_id": 2,
+   "timestamp": "2026-01-15T09:00:00.100000Z",
+   "source": "agent",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": [
+    {
+     "type": "text",
+     "text": "read it",
+     "source": null
+    }
+   ],
+   "reasoning_content": "planning",
+   "tool_calls": [
+    {
+     "tool_call_id": "t1",
+     "function_name": "Read",
+     "arguments": {
+      "file_path": "a.py"
+     },
+     "extra": {
+      "coder_eval": {
+       "canonical_name": "Read",
+       "assistant_turn_index": 0,
+       "native_name": "view_file",
+       "sequence": 0,
+       "issued_at": "2026-01-15T09:00:00.200000Z"
+      }
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "t1",
+      "content": "x = 1",
+      "subagent_trajectory_ref": null,
+      "extra": {
+       "coder_eval": {
+        "status": "success",
+        "execution_started_at": "2026-01-15T09:00:00.200000Z",
+        "execution_completed_at": "2026-01-15T09:00:00.300000Z",
+        "duration_ms": 100.0
+       }
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 200,
+    "completion_tokens": 50,
+    "cached_tokens": 0,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 0,
+     "started_at": "2026-01-15T09:00:00.100000Z",
+     "completed_at": "2026-01-15T09:00:00.400000Z",
+     "generation_ms": 200.0,
+     "usage": {
+      "uncached_input": 200,
+      "output": 50,
+      "cache_read": 0,
+      "reasoning": 10
+     },
+     "message_id": "antigravity-1-msg-0",
+     "blocks": [
+      {
+       "kind": "thinking",
+       "sequence": 0,
+       "content": "planning"
+      },
+      {
+       "kind": "tool_use",
+       "sequence": 1,
+       "tool_use_id": "t1"
+      },
+      {
+       "kind": "text",
+       "sequence": 2
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "notes": null,
+ "final_metrics": {
+  "total_prompt_tokens": 200,
+  "total_completion_tokens": 50,
+  "total_cached_tokens": 0,
+  "total_cost_usd": null,
+  "total_steps": 2,
+  "extra": null
+ },
+ "continued_trajectory_ref": null,
+ "extra": {
+  "coder_eval": {
+   "schema_version": "1",
+   "timing_basis": "turn_clock",
+   "harness": {
+    "kind": "antigravity",
+    "version": "0.1.24"
+   },
+   "requested": {},
+   "applied": {},
+   "usage": {
+    "uncached_input": 200,
+    "output": 50,
+    "cache_read": 0,
+    "reasoning": 10
+   },
+   "cost": {
+    "source": "none",
+    "complete": false
+   },
+   "turns": [
+    {
+     "turn": 1,
+     "attempt": 1,
+     "started_at": "2026-01-15T08:59:59.900000Z",
+     "ended_at": "2026-01-15T09:00:00.600000Z",
+     "outcome": "COMPLETED",
+     "hit_tool_call_cap": false,
+     "usage": {
+      "uncached_input": 200,
+      "output": 50,
+      "cache_read": 0,
+      "reasoning": 10
+     },
+     "cost": {
+      "source": "none",
+      "complete": false
+     },
+     "provider_calls": [],
+     "provider_retries": [],
+     "harness_reported_turns": 1,
+     "assistant_turns": 1,
+     "final_reply": "read it",
+     "timing": {
+      "head_ms": 200.0,
+      "generation_ms": 200.0,
+      "tool_ms": 100.0,
+      "tail_ms": 200.0
+     },
+     "duration_ms": 700.0,
+     "result_subtype": "completed",
+     "is_error": false,
+     "agent_output": "read it"
+    }
+   ]
+  }
+ },
+ "subagent_trajectories": null
+}
+}

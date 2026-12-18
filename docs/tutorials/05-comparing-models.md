@@ -53,24 +53,27 @@ Sonnet-vs-Opus version of the same shape.)
 uv run coder-eval run tasks/hello_date.yaml -e experiments/haiku-vs-sonnet.yaml
 ```
 
-Bare names resolve too: `-e haiku-vs-sonnet` finds
-`experiments/haiku-vs-sonnet.yaml`.
+Run `uv run coder-eval plan tasks/hello_date.yaml -e experiments/haiku-vs-sonnet.yaml`
+first to see the resolved config of each variant, without spending tokens.
 
 ## 3. Read the comparison
 
-The run writes the cross-variant report automatically when it finishes — there's
-no separate report command for experiments:
+The run writes the comparison when it finishes. `coder-eval report` shows it again
+at any time:
 
 ```bash
-cat runs/latest/experiment.md
+uv run coder-eval report runs/latest
 ```
 
-It ranks the variants by weighted score and shows per-task results, durations,
-and token usage side by side. Drill down from there:
+With two or more variants, the report has an experiment section: the aggregate
+metrics of each variant, the win rates, and the per-task results and replicates side
+by side. Drill down from there:
 
-- `runs/latest/experiment.json` — the full result data.
-- `runs/latest/<variant_id>/variant.md` (e.g. `runs/latest/haiku/variant.md`) —
-  per-variant aggregate detail.
+- `runs/latest/run.json` — the typed rows and the tallies. `tallies.by_variant` has
+  one tally per variant, and `tallies.experiment` has the cross-variant statistics.
+  See the [record format](../RECORD_FORMAT.md#runjson).
+- `runs/latest/<variant_id>/<task_id>/<NN>/` (for example
+  `runs/latest/haiku/hello_date_smoke_test/00/`) — the records of one replicate.
 
 ## 4. Add statistical power (optional)
 
@@ -78,11 +81,12 @@ Agents are stochastic — one run per arm is noise, not signal. Repeat each arm 
 see variance instead of a point estimate:
 
 ```bash
-uv run coder-eval run tasks/hello_date.yaml -e haiku-vs-sonnet --repeats 5
+uv run coder-eval run tasks/hello_date.yaml -e experiments/haiku-vs-sonnet.yaml --repeats 5
 ```
 
 (or set `repeats: 5` under `defaults:` in the experiment file). The report then
-aggregates per-replicate scores per variant.
+shows every replicate's score per variant, the spread, and — with exactly two
+variants that each scored at least two tasks — a Welch t-test p-value.
 
 ## Where to go deeper
 

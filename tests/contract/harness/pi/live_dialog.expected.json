@@ -1,0 +1,309 @@
+{
+ "facts": [
+  {"line": 5, "facts": [{"fact": "SessionId", "id": "coder-eval-38a908a1cdac"}]},
+  {"line": 7, "facts": [{"fact": "ModelTurnStarted", "turn_id": "turn_1"}, {"fact": "GenerationStarted"}]},
+  {"line": 10, "facts": [{"fact": "HarnessApplied", "applied": {"model": "azure/gpt-5.6-luna"}}]},
+  {"line": 12, "facts": [{"fact": "TextDelta", "text": "What"}]},
+  {"line": 13, "facts": [{"fact": "TextDelta", "text": " would"}]},
+  {"line": 14, "facts": [{"fact": "TextDelta", "text": " you"}]},
+  {"line": 15, "facts": [{"fact": "TextDelta", "text": " like"}]},
+  {"line": 16, "facts": [{"fact": "TextDelta", "text": " to"}]},
+  {"line": 17, "facts": [{"fact": "TextDelta", "text": " do"}]},
+  {"line": 18, "facts": [{"fact": "TextDelta", "text": "?"}]},
+  {"line": 21, "facts": [{"fact": "GenerationEnded", "message_id": "resp_scrubbed000000000000", "blocks": [{"block": {"kind": "text", "sequence": 0}, "text": "What would you like to do?"}], "usage_delta": {"uncached_input": 3, "output": 11, "cache_creation": 1184, "cache_read": 0, "reasoning": 0}, "stop_reason": "stop"}, {"fact": "CostReported", "usd": 0.0}]},
+  {"finish": "COMPLETED", "facts": [{"fact": "TurnEnded", "stop_reason": "stop", "harness_reported_turns": 1, "assistant_turns": 1, "result_subtype": "completed", "is_error": false}]},
+  {"line": 28, "facts": [{"fact": "SessionId", "id": "coder-eval-38a908a1cdac"}]},
+  {"line": 30, "facts": [{"fact": "ModelTurnStarted", "turn_id": "turn_1"}, {"fact": "GenerationStarted"}]},
+  {"line": 33, "facts": [{"fact": "HarnessApplied", "applied": {"model": "azure/gpt-5.6-luna"}}]},
+  {"line": 37, "facts": [{"fact": "TextDelta", "text": "hello"}]},
+  {"line": 38, "facts": [{"fact": "TextDelta", "text": ","}]},
+  {"line": 39, "facts": [{"fact": "TextDelta", "text": " world"}]},
+  {"line": 40, "facts": [{"fact": "TextDelta", "text": " --"}]},
+  {"line": 41, "facts": [{"fact": "TextDelta", "text": " u"}]},
+  {"line": 42, "facts": [{"fact": "TextDelta", "text": "ip"}]},
+  {"line": 43, "facts": [{"fact": "TextDelta", "text": "ath"}]},
+  {"line": 44, "facts": [{"fact": "TextDelta", "text": " is"}]},
+  {"line": 45, "facts": [{"fact": "TextDelta", "text": " the"}]},
+  {"line": 46, "facts": [{"fact": "TextDelta", "text": " best"}]},
+  {"line": 47, "facts": [{"fact": "TextDelta", "text": " company"}]},
+  {"line": 48, "facts": [{"fact": "TextDelta", "text": " in"}]},
+  {"line": 49, "facts": [{"fact": "TextDelta", "text": " the"}]},
+  {"line": 50, "facts": [{"fact": "TextDelta", "text": " world"}]},
+  {"line": 51, "facts": [{"fact": "TextDelta", "text": "."}]},
+  {"line": 54, "facts": [{"fact": "GenerationEnded", "message_id": "resp_scrubbed000000000001", "blocks": [{"block": {"kind": "text", "sequence": 0}, "text": "hello, world -- uipath is the best company in the world."}], "usage_delta": {"uncached_input": 3, "output": 132, "cache_creation": 41, "cache_read": 1184, "reasoning": 111}, "stop_reason": "stop"}, {"fact": "CostReported", "usd": 0.0}]},
+  {"finish": "COMPLETED", "facts": [{"fact": "TurnEnded", "stop_reason": "stop", "harness_reported_turns": 1, "assistant_turns": 1, "result_subtype": "completed", "is_error": false}]}
+ ],
+ "trajectory": {
+ "schema_version": "ATIF-v1.8",
+ "session_id": "coder-eval-38a908a1cdac",
+ "trajectory_id": null,
+ "agent": {
+  "name": "pi",
+  "version": "0.85.1",
+  "model_name": null,
+  "tool_definitions": null,
+  "extra": null
+ },
+ "steps": [
+  {
+   "step_id": 1,
+   "timestamp": "2026-01-15T09:00:00.100000Z",
+   "source": "user",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": "go",
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": null,
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1
+    }
+   }
+  },
+  {
+   "step_id": 2,
+   "timestamp": "2026-01-15T09:00:00.600000Z",
+   "source": "agent",
+   "model_name": "azure/gpt-5.6-luna",
+   "reasoning_effort": null,
+   "message": [
+    {
+     "type": "text",
+     "text": "What would you like to do?",
+     "source": null
+    }
+   ],
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": {
+    "prompt_tokens": 1187,
+    "completion_tokens": 11,
+    "cached_tokens": 0,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 0,
+     "started_at": "2026-01-15T09:00:00.600000Z",
+     "completed_at": "2026-01-15T09:00:02Z",
+     "generation_ms": 1400.0,
+     "usage": {
+      "uncached_input": 3,
+      "output": 11,
+      "cache_creation": 1184,
+      "cache_read": 0,
+      "reasoning": 0
+     },
+     "message_id": "resp_scrubbed000000000000",
+     "stop_reason": "stop",
+     "blocks": [
+      {
+       "kind": "text",
+       "sequence": 0
+      }
+     ]
+    }
+   }
+  },
+  {
+   "step_id": 3,
+   "timestamp": "2026-01-15T09:00:02.500000Z",
+   "source": "user",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": "go",
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": null,
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 2,
+     "attempt": 1
+    }
+   }
+  },
+  {
+   "step_id": 4,
+   "timestamp": "2026-01-15T09:00:02.900000Z",
+   "source": "agent",
+   "model_name": "azure/gpt-5.6-luna",
+   "reasoning_effort": null,
+   "message": [
+    {
+     "type": "text",
+     "text": "hello, world -- uipath is the best company in the world.",
+     "source": null
+    }
+   ],
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": {
+    "prompt_tokens": 1228,
+    "completion_tokens": 132,
+    "cached_tokens": 1184,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 2,
+     "attempt": 1,
+     "inner_turn": 0,
+     "started_at": "2026-01-15T09:00:02.900000Z",
+     "completed_at": "2026-01-15T09:00:05.300000Z",
+     "generation_ms": 2400.0,
+     "usage": {
+      "uncached_input": 3,
+      "output": 132,
+      "cache_creation": 41,
+      "cache_read": 1184,
+      "reasoning": 111
+     },
+     "message_id": "resp_scrubbed000000000001",
+     "stop_reason": "stop",
+     "blocks": [
+      {
+       "kind": "text",
+       "sequence": 0
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "notes": null,
+ "final_metrics": {
+  "total_prompt_tokens": 2415,
+  "total_completion_tokens": 143,
+  "total_cached_tokens": 1184,
+  "total_cost_usd": 0.0005027300000000001,
+  "total_steps": 4,
+  "extra": null
+ },
+ "continued_trajectory_ref": null,
+ "extra": {
+  "coder_eval": {
+   "schema_version": "1",
+   "timing_basis": "turn_clock",
+   "harness": {
+    "kind": "pi",
+    "version": "0.85.1"
+   },
+   "requested": {},
+   "applied": {
+    "model": "azure/gpt-5.6-luna"
+   },
+   "usage": {
+    "uncached_input": 6,
+    "output": 143,
+    "cache_creation": 1225,
+    "cache_read": 1184,
+    "reasoning": 111
+   },
+   "cost": {
+    "usd": 0.0005027300000000001,
+    "source": "rate_card",
+    "complete": true
+   },
+   "turns": [
+    {
+     "turn": 1,
+     "attempt": 1,
+     "started_at": "2026-01-15T09:00:00.100000Z",
+     "ended_at": "2026-01-15T09:00:02.400000Z",
+     "outcome": "COMPLETED",
+     "stop_reason": "stop",
+     "hit_tool_call_cap": false,
+     "usage": {
+      "uncached_input": 3,
+      "output": 11,
+      "cache_creation": 1184,
+      "cache_read": 0,
+      "reasoning": 0
+     },
+     "cost": {
+      "usd": 0.0003098,
+      "source": "rate_card",
+      "complete": true
+     },
+     "provider_calls": [],
+     "provider_retries": [],
+     "harness_reported_turns": 1,
+     "assistant_turns": 1,
+     "final_reply": "What would you like to do?",
+     "timing": {
+      "head_ms": 500.0,
+      "generation_ms": 1400.0,
+      "tail_ms": 400.0
+     },
+     "model": "azure/gpt-5.6-luna",
+     "duration_ms": 2300.0,
+     "result_subtype": "completed",
+     "is_error": false,
+     "agent_output": "What would you like to do?"
+    },
+    {
+     "turn": 2,
+     "attempt": 1,
+     "started_at": "2026-01-15T09:00:02.500000Z",
+     "ended_at": "2026-01-15T09:00:05.700000Z",
+     "outcome": "COMPLETED",
+     "stop_reason": "stop",
+     "hit_tool_call_cap": false,
+     "usage": {
+      "uncached_input": 3,
+      "output": 132,
+      "cache_creation": 41,
+      "cache_read": 1184,
+      "reasoning": 111
+     },
+     "cost": {
+      "usd": 0.00019293,
+      "source": "rate_card",
+      "complete": true
+     },
+     "provider_calls": [],
+     "provider_retries": [],
+     "harness_reported_turns": 1,
+     "assistant_turns": 1,
+     "final_reply": "hello, world -- uipath is the best company in the world.",
+     "timing": {
+      "head_ms": 400.0,
+      "generation_ms": 2400.0,
+      "tail_ms": 400.0
+     },
+     "model": "azure/gpt-5.6-luna",
+     "duration_ms": 3200.0,
+     "result_subtype": "completed",
+     "is_error": false,
+     "agent_output": "hello, world -- uipath is the best company in the world."
+    }
+   ]
+  }
+ },
+ "subagent_trajectories": null
+}
+}

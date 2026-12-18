@@ -1,0 +1,13 @@
+# rejects: PluginStagingError
+task_id: plugins-no-skill
+description: a plugin path that offers no skill at all
+initial_prompt: do it
+agent:
+  type: claude-code
+  plugins:
+    - type: local
+      path: $EMPTY_PLUGIN
+success_criteria:
+  - type: file_exists
+    path: out.txt
+    description: the file exists

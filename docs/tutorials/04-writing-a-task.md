@@ -38,7 +38,7 @@ agent:
   setting_sources: []   # isolate the sandbox from your own CLAUDE.md/settings
 
 run_limits:
-  expected_turns: 5     # soft target — warns when exceeded, never aborts
+  expected_tool_calls: 5  # soft target — warns when exceeded, never aborts
 
 success_criteria:
   - type: "file_exists"
@@ -62,15 +62,16 @@ What each block does:
   settings out of the sandbox. Without it, a large host `CLAUDE.md` is injected
   into every API call, inflating cache-creation tokens and cost. Leave it out
   only when the task needs your MCP servers.
-- **`run_limits.expected_turns`** — an efficiency target, not a cap: exceeding
+- **`run_limits.expected_tool_calls`** — an efficiency target, not a cap: exceeding
   it logs a warning and adds a report badge but never aborts (use
-  `run_limits.max_turns` for a hard cap).
+  `run_limits.max_tool_calls` for a hard cap). `run_limits.expected_turns` is the
+  same kind of target on model turns. See
+  [Run Limits](../TASK_DEFINITION_GUIDE.md#run-limits) for every cap and target.
 - **`success_criteria`** — each criterion scores 0.0–1.0 and supports `weight`
   (default 1.0) and `pass_threshold` (default 0.9). `run_command` here only
   checks the exit code; it can also match stdout (`expected_stdout`) or read a
   continuous score from stdout — see the
-  [Task Definition Guide](../TASK_DEFINITION_GUIDE.md) for all 14 criterion
-  types and every field.
+  [Criteria Reference](../CRITERIA.md) for every criterion type and its fields.
 
 ## 2. Validate without spending tokens
 
@@ -78,7 +79,7 @@ What each block does:
 uv run coder-eval plan tasks/fizzbuzz.yaml
 ```
 
-`plan` checks the YAML schema, required tools, and API keys without calling the
+`plan` checks the YAML schema and resolves the agent config without calling the
 model. Typos in criterion fields fail here (task models reject unknown keys)
 instead of after a paid run.
 
@@ -95,13 +96,16 @@ uv run coder-eval report runs/latest
 ```
 
 The report shows one row per criterion — score, pass/fail against its
-threshold, and the weighted total. The agent's full transcript and the files it
-created are preserved under `runs/latest/<variant>/<task>/<NN>/` (`task.json`,
-`task.log`, `artifacts/`).
+threshold, and the weighted total. The replicate directory
+`runs/latest/<variant>/<task>/<NN>/` keeps the agent's trajectory
+(`trajectory.json`), how the agent phase ended (`execution.json`), the grades
+(`grades.jsonl`), `task.log`, and the files the agent created (`artifacts/`). The
+[record format](../RECORD_FORMAT.md) has every field.
 
 ## Where to go deeper
 
-- **All 14 criterion types, weights, thresholds** → [Task Definition Guide](../TASK_DEFINITION_GUIDE.md)
+- **Criterion types, weights, thresholds** → [Task Definition Guide](../TASK_DEFINITION_GUIDE.md#success-criteria)
+- **Every task field** → [Task Reference](../TASK_REFERENCE.md)
 - **Stop a run early once the key criteria are decided** (an opt-in `stop_early:` block on a criterion; `run_limits.stop_early: false` is the run-level kill switch) → [Task Definition Guide → `stop_early`](../TASK_DEFINITION_GUIDE.md#stop_early-opt-in-early-stop)
 - **Fan one task out over a dataset of rows** → [Bring Your Own Dataset](../DATASETS.md)
 - **Full CLI & config reference** → [User Guide](../USER_GUIDE.md)

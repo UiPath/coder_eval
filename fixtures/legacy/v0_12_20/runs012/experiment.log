@@ -1,0 +1,27 @@
+# Run Log: runs012
+# Aggregated from 1 task(s)
+# Generated: 2026-12-14 14:16:22
+
+================================================================================
+
+
+================================================================================
+TASK: default/agentless_smoke_test/00
+================================================================================
+
+2026-12-14 14:16:21 [WARNING] coder_eval.orchestrator: [agentless_smoke_test] run_limits.task_timeout (600s) exceeds run_limits.turn_timeout (300s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+2026-12-14 14:16:21 [WARNING] coder_eval.sandbox: uv unavailable; created /tmp/coder_eval_agentless_smoke_test_vrrfcrjn/.venv with stdlib venv (pip seeded)
+2026-12-14 14:16:22 [INFO] coder_eval.orchestrator: API routing: anthropic_direct (judge transport: anthropic)
+2026-12-14 14:16:22 [DEBUG] coder_eval.criteria: Discovered 16 criterion checkers
+2026-12-14 14:16:22 [DEBUG] coder_eval.criteria: Validated 16 criterion checkers
+2026-12-14 14:16:22 [INFO] coder_eval.orchestrator: Running pre-run command: echo coder-eval-ran-without-a-coder> proof.txt
+2026-12-14 14:16:22 [DEBUG] coder_eval.orchestrator: Sending prompt: ...
+2026-12-14 14:16:22 [DEBUG] coder_eval.orchestrator: Agent response received (0 chars)
+2026-12-14 14:16:22 [DEBUG] coder_eval.orchestrator: Checking success criteria
+2026-12-14 14:16:22 [DEBUG] coder_eval.evaluation.checker: Criterion 'file_exists' score: 1.00
+2026-12-14 14:16:22 [DEBUG] coder_eval.evaluation.checker: Criterion 'file_contains' score: 1.00
+2026-12-14 14:16:22 [INFO] coder_eval.orchestrator: Success criteria: 2/2 passed, weighted score: 1.000
+2026-12-14 14:16:22 [INFO] coder_eval.orchestrator: Running post-run command: rm -rf node_modules .npm-prefix
+2026-12-14 14:16:22 [INFO] coder_eval.orchestrator: Sandbox preserved to: /Users/runner/src/coder_eval2/tmp/pkgcheck/runs012/default/agentless_smoke_test/00/artifacts/agentless_smoke_test
+2026-12-14 14:16:22 [INFO] coder_eval.orchestrator: Task finished: status=SUCCESS duration=2.5s score=1.000 iterations=1
+

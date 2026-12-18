@@ -1,0 +1,7 @@
+{
+  "Result": "ValidationError",
+  "ErrorCode": "invalid_argument",
+  "Message": "error: option '--time-range <minutes>' argument '2592000' is invalid. --time-range must be between 1 and 527040, got 2592000.",
+  "Instructions": "Run 'uip insights alert-history get-metrics --help' for usage information.",
+  "Retry": "RetryWillNotFix"
+}

@@ -39,10 +39,7 @@ theme:
   icon:
     repo: fontawesome/brands/github
 
-# The social plugin generates per-page Open Graph / Twitter card images (and
-# the matching og:/twitter: meta tags) so shared links unfurl properly. It
-# needs Cairo system libraries, so it is enabled only in CI (the Docs workflow
-# installs the deps); local builds skip it.
+# The social plugin needs the Cairo libraries, so only CI turns it on.
 plugins:
   - search
   - social:
@@ -55,6 +52,9 @@ markdown_extensions:
   - tables
   - toc:
       permalink: true
+      slugify: !!python/object/apply:pymdownx.slugs.slugify
+        kwds:
+          case: lower
   - pymdownx.highlight:
       anchor_linenums: true
   - pymdownx.superfences
@@ -63,40 +63,49 @@ markdown_extensions:
   - pymdownx.tabbed:
       alternate_style: true
 
+# The ADRs and the design documents are built, so a relative link into them resolves,
+# but they stay out of the nav.
+not_in_nav: |
+  /adr/
+  /design/
+
+validation:
+  anchors: warn
+
 extra:
   social:
     - icon: fontawesome/brands/github
       link: https://github.com/UiPath/coder_eval
     - icon: fontawesome/brands/python
       link: https://pypi.org/project/coder-eval/
-  # docs_index: one-line blurb per nav page (docs-root-relative path -> blurb),
-  # for every page EXCEPT tutorial leaves (tutorials/0*.md). This map plus `nav`
-  # are the single source of truth for the flat index surfaces — README.md's
-  # Documentation table, docs/index.md's "Where to go next" table, and the
-  # ## Docs / ## Tutorials sections of docs/llms.txt. Regenerate them all with
-  # `make docs-indexes`; CE028 fails the build if any of the three drifts, if a
-  # nav page has no blurb (or vice-versa), or if a docs/ page is missing from nav.
+  # One blurb per nav page, tutorial leaves (tutorials/0*.md) excepted. With `nav`, this map is
+  # the source of the README table, the docs/index.md table and the llms.txt lists.
+  # `make generate` writes them; tests/test_generated_surfaces.py fails when they drift.
   docs_index:
     index.md: "What Coder Eval is, its features, and a quick start"
     tutorials/README.md: "Step-by-step walkthroughs — start here"
     USER_GUIDE.md: "Full CLI, configuration, output, and environment-variable reference"
-    TASK_DEFINITION_GUIDE.md: "The task-file schema — all criterion types, scoring, templates"
+    TASK_DEFINITION_GUIDE.md: "How to write a task file — agent, run limits, sandbox, criteria, scoring, templates"
+    TASK_REFERENCE.md: "Every task and experiment field, generated from the models"
+    CRITERIA.md: "Every criterion type and its fields, generated from the models"
     agents/CLAUDE_CODE.md: "Configuring and running the default Claude Code agent"
     agents/CODEX.md: "Running the OpenAI Codex agent"
     agents/ANTIGRAVITY.md: "Running the Google Antigravity / Gemini agent"
     agents/OPENCODE.md: "Running the OpenCode agent on open-weight models"
     agents/PI.md: "Running the Pi agent on open-weight models"
-    agents/GROK_BUILD.md: "Running xAI's Grok Build agent, including on Azure Foundry"
-    agents/DELEGATE.md: "Running UiPath Autopilot's Delegate agent"
-    agents/HARNESS_PARITY.md: "What each run_limits field means on every harness"
+    agents/GROK_BUILD.md: "Running xAI's Grok Build agent on the direct, Bedrock or LiteLLM route"
+    agents/DELEGATE.md: "Running UiPath's Delegate agent over its public SDK, with the uipath extra"
+    agents/HARNESS_PARITY.md: "What each run_limits and agent field means on every harness"
     AB_EXPERIMENTS.md: "Compare models / tools / prompts across the same tasks"
     DATASETS.md: "Fan a single task out over a dataset"
     DIALOG_MODE.md: "Evaluate agents in multi-turn conversation via a simulated user"
-    DOCKER_ISOLATION.md: "The container sandbox driver, with custom images"
-    CI_GATE.md: "Run Coder Eval as a CI gate — the Marketplace Action, JUnit output, run reports"
+    DOCKER_ISOLATION.md: "The container sandbox driver, custom images, and the grading boundary"
+    CI_GATE.md: "Run Coder Eval as a CI gate — the GitHub Action, JUnit output, exit codes"
     PLUGIN.md: "Install the Claude Code plugin — author, run, and analyze suites from inside the agent"
-    EXTENDING.md: "Author a custom agent, criterion, or model pricing via the plugin SPI"
-    REPORT_SCHEMA.md: "Field-level reference for run.json / variant.json / task.json"
+    EXTENDING.md: "Author a custom harness, criterion, workspace step, or model pricing through the plugin SPI"
+    REPORT_SCHEMA.md: "How to read the results: which file holds which fact, and the consumer gotchas"
+    GLOSSARY.md: "The words the docs and the records use, each in plain sentences"
+    RECORD_FORMAT.md: "Field-level reference for plan.json, the replicate records and run.json"
     comparison.md: "vs. SWE-bench, SkillsBench, Harbor, OpenAI Evals, hand-rolled scripts"
 
 nav:
@@ -113,6 +122,9 @@ nav:
   - Guides:
       - User Guide: USER_GUIDE.md
       - Task Definition Guide: TASK_DEFINITION_GUIDE.md
+      - Task Reference: TASK_REFERENCE.md
+      - Criteria Reference: CRITERIA.md
+      - Glossary: GLOSSARY.md
   - Agents:
       - Claude Code: agents/CLAUDE_CODE.md
       - Codex: agents/CODEX.md
@@ -120,7 +132,7 @@ nav:
       - OpenCode: agents/OPENCODE.md
       - Pi: agents/PI.md
       - Grok Build: agents/GROK_BUILD.md
-      - Delegate: agents/DELEGATE.md
+      - Delegate (UiPath): agents/DELEGATE.md
       - Run-Limit Parity: agents/HARNESS_PARITY.md
   - Advanced:
       - A/B Experiments: AB_EXPERIMENTS.md
@@ -131,4 +143,5 @@ nav:
       - Claude Code Plugin: PLUGIN.md
       - Extending Coder Eval: EXTENDING.md
       - Report Schema: REPORT_SCHEMA.md
+      - Record Format: RECORD_FORMAT.md
   - How It Compares: comparison.md

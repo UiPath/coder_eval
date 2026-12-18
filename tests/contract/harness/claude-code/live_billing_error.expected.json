@@ -1,0 +1,183 @@
+{
+ "facts": [
+  {"line": 9, "facts": [{"fact": "SessionId", "id": "00000000-0000-4000-8000-000000000000"}, {"fact": "HarnessApplied", "applied": {"model": "claude-sonnet-5-5", "skills_listed": ["fixture-skill"], "tools_listed": ["Bash", "Read", "Write", "Task"], "mcp_tools": ["mcp__fixture__ping"]}}]},
+  {"line": 11, "facts": [{"fact": "GenerationStarted"}, {"fact": "TextDelta", "text": "Credit balance is too low"}]},
+  {"line": 12, "facts": [{"fact": "GenerationEnded", "message_id": "00000000-0000-4000-8000-000000000003", "blocks": [{"block": {"kind": "text", "sequence": 0}, "text": "Credit balance is too low"}], "usage_delta": {"uncached_input": 0, "output": 0, "cache_creation": 0, "cache_read": 0}, "stop_reason": "stop_sequence", "model": "<synthetic>"}, {"fact": "UsageTotal", "usage": {"uncached_input": 0, "output": 0, "cache_creation": 0, "cache_read": 0, "reasoning": 0}}, {"fact": "CostReported", "usd": 0.0}, {"fact": "HarnessError", "kind": "agent_billing_error", "message": "Credit balance is too low", "request_id": "req_scrubbed000000000005"}, {"fact": "TurnEnded", "stop_reason": "stop_sequence", "harness_reported_turns": 1, "assistant_turns": 1, "result_subtype": "success", "is_error": true}]},
+  {"finish": "CRASHED", "facts": []}
+ ],
+ "trajectory": {
+ "schema_version": "ATIF-v1.8",
+ "session_id": "00000000-0000-4000-8000-000000000000",
+ "trajectory_id": null,
+ "agent": {
+  "name": "claude-code",
+  "version": "2.1.286",
+  "model_name": null,
+  "tool_definitions": null,
+  "extra": null
+ },
+ "steps": [
+  {
+   "step_id": 1,
+   "timestamp": "2026-01-15T09:00:00.400000Z",
+   "source": "user",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": "go",
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": null,
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1
+    }
+   }
+  },
+  {
+   "step_id": 2,
+   "timestamp": "2026-01-15T09:00:01Z",
+   "source": "agent",
+   "model_name": "<synthetic>",
+   "reasoning_effort": null,
+   "message": [
+    {
+     "type": "text",
+     "text": "Credit balance is too low",
+     "source": null
+    }
+   ],
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": {
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "cached_tokens": 0,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 0,
+     "started_at": "2026-01-15T09:00:01Z",
+     "completed_at": "2026-01-15T09:00:01.100000Z",
+     "generation_ms": 100.0,
+     "usage": {
+      "uncached_input": 0,
+      "output": 0,
+      "cache_creation": 0,
+      "cache_read": 0
+     },
+     "message_id": "00000000-0000-4000-8000-000000000003",
+     "stop_reason": "stop_sequence",
+     "blocks": [
+      {
+       "kind": "text",
+       "sequence": 0
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "notes": null,
+ "final_metrics": {
+  "total_prompt_tokens": 0,
+  "total_completion_tokens": 0,
+  "total_cached_tokens": 0,
+  "total_cost_usd": 0.0,
+  "total_steps": 2,
+  "extra": null
+ },
+ "continued_trajectory_ref": null,
+ "extra": {
+  "coder_eval": {
+   "schema_version": "1",
+   "timing_basis": "turn_clock",
+   "harness": {
+    "kind": "claude-code",
+    "version": "2.1.286"
+   },
+   "requested": {},
+   "applied": {
+    "model": "claude-sonnet-5-5",
+    "skills_listed": [
+     "fixture-skill"
+    ],
+    "tools_listed": [
+     "Bash",
+     "Read",
+     "Write",
+     "Task"
+    ],
+    "mcp_tools": [
+     "mcp__fixture__ping"
+    ]
+   },
+   "usage": {
+    "uncached_input": 0,
+    "output": 0,
+    "cache_creation": 0,
+    "cache_read": 0,
+    "reasoning": 0
+   },
+   "cost": {
+    "usd": 0.0,
+    "source": "native",
+    "complete": true
+   },
+   "turns": [
+    {
+     "turn": 1,
+     "attempt": 1,
+     "started_at": "2026-01-15T09:00:00.400000Z",
+     "ended_at": "2026-01-15T09:00:01.500000Z",
+     "outcome": "CRASHED",
+     "stop_reason": "stop_sequence",
+     "hit_tool_call_cap": false,
+     "error": "Credit balance is too low",
+     "usage": {
+      "uncached_input": 0,
+      "output": 0,
+      "cache_creation": 0,
+      "cache_read": 0,
+      "reasoning": 0
+     },
+     "cost": {
+      "usd": 0.0,
+      "source": "native",
+      "complete": true
+     },
+     "provider_calls": [],
+     "provider_retries": [],
+     "harness_reported_turns": 1,
+     "assistant_turns": 1,
+     "final_reply": "Credit balance is too low",
+     "timing": {
+      "head_ms": 600.0,
+      "generation_ms": 100.0,
+      "tail_ms": 400.0
+     },
+     "model": "<synthetic>",
+     "duration_ms": 1100.0,
+     "result_subtype": "success",
+     "is_error": true,
+     "agent_output": "Credit balance is too low"
+    }
+   ]
+  }
+ },
+ "subagent_trajectories": null
+}
+}

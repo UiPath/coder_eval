@@ -1,0 +1,22 @@
+{
+  "docVersion": "1.0.0",
+  "resource": {
+    "name": "FormClassifier",
+    "kind": "package",
+    "apiVersion": "orchestrator.uipath.com/v1",
+    "projectKey": "0884687a-7e7d-4947-bc53-0b05e75d9058",
+    "dependencies": [],
+    "runtimeDependencies": [],
+    "folders": [
+      {
+        "fullyQualifiedName": "solution_folder"
+      }
+    ],
+    "spec": {
+      "name": "FormClassifier"
+    },
+    "locks": [],
+    "key": "0b88de74-281f-461b-8842-eaf7751ac489",
+    "files": []
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "DocVersion": "1.0.0",
+  "StudioMinVersion": "2025.10.0",
+  "SolutionId": "8ff34db9-6920-4907-b69d-61326f62f4ca",
+  "Projects": [
+    {
+      "Type": "Flow",
+      "ProjectRelativePath": "FormClassifier/project.uiproj",
+      "Id": "0884687a-7e7d-4947-bc53-0b05e75d9058"
+    }
+  ]
+}

@@ -1,65 +1,58 @@
-"""``coder-eval harbor`` — Harbor framework adherence commands.
-
-Distinct from task *definition* (``coder-eval export --format harbor``,
-tracked separately): this namespace is for what an outer harness's runtime
-contract expects — right now, the verifier's reward file. See
-``coder_eval.harbor`` for the shared logic and ``tmp/harborframework.md`` for
-the design this implements (C1.1).
-"""
+"""``coder-eval harbor``: what a Harbor trial's runtime contract expects, today the reward file."""
 
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Annotated
 
 import typer
+from pydantic import ValidationError
 
-from ..harbor.reward import RegradeError, RewardWriteSkippedError, write_reward
-from .console import console
+from coder_eval.cli.console import session_of
+from coder_eval.cli.telemetry import track_command
+from coder_eval.pipeline.run_layout import RunStoreError
+from coder_eval.reports.harbor.reward import RewardRefusedError, write_reward
 
 
 harbor_app = typer.Typer(
-    name="harbor",
-    help="Harbor framework adherence commands (reward reporting, log-layout shims).",
-    add_completion=False,
+    name="harbor", help="Harbor framework adherence commands (the verifier's reward file).", add_completion=False
 )
 
 
-def reward_command(
-    run_dir: Path = typer.Argument(  # noqa: B008
-        ...,
-        help="A graded coder-eval run directory (holds task.json) — typically the "
-        + "--run-dir passed to the preceding `coder-eval evaluate`.",
-        exists=True,
-        file_okay=False,
-    ),
-    out: Path = typer.Option(  # noqa: B008
-        ...,
-        "--out",
-        help="Where to write Harbor's reward file, e.g. /logs/verifier/reward.json.",
-    ),
+REWARD_EVENT = "harbor-reward"
+"""The usage event name, spelled as 0.12.7 spelled it."""
+
+
+@harbor_app.command("reward")
+@track_command(REWARD_EVENT)
+def reward(
+    ctx: typer.Context,
+    run_dir: Annotated[
+        Path,
+        typer.Argument(
+            exists=True,
+            file_okay=False,
+            help="A graded run directory of one replicate, typically the --run-dir of the preceding evaluate.",
+        ),
+    ],
+    out: Annotated[
+        Path, typer.Option("--out", help="Where to write the reward file, e.g. /logs/verifier/reward.json.")
+    ],
 ) -> None:
-    """Translate a graded run's ``task.json`` into Harbor's ``reward.json`` contract.
+    """Write Harbor's reward.json from a graded run's last grade.
 
-    Writes NOTHING and exits non-zero when the row carries no measured verdict
-    (``weighted_score`` is ``None`` — an ungraded or crashed row) or when
-    ``task.json`` itself is missing/unparseable. That is deliberate: Harbor's
-    own verifier already treats a missing reward file as an infrastructure
-    failure distinct from a measured zero (see ``coder_eval.harbor.reward``),
-    so writing ``{"reward": 0.0}`` here would silently convert "never
-    measured" into "measured and scored zero" — the exact defect CE049 guards
-    against one layer up, in this same shape at the artifact boundary.
+    Writes nothing and exits 1 when the run carries no measured verdict (ungraded, crashed,
+    timed out, an unmeasured score), has no readable plan, or --out cannot be written: Harbor
+    treats a missing reward file as an infrastructure failure, distinct from a measured zero.
 
-    Typical use, from a Harbor task's ``tests/test.sh``:
+    Typical use, from a Harbor task's tests/test.sh:
 
-        coder-eval evaluate tests/task.yaml "$WORKDIR" --in-place --run-dir /logs/verifier
+        coder-eval evaluate /tests/task.yaml "$(pwd)" --in-place --run-dir /logs/verifier
         coder-eval harbor reward /logs/verifier --out /logs/verifier/reward.json
     """
     try:
-        rewards = write_reward(run_dir, out)
-    except (RewardWriteSkippedError, RegradeError) as e:
-        console.print(f"[yellow]⚠[/] {e}")
-        raise typer.Exit(code=1) from e
-    console.print(f"[green]✓[/] wrote {out}: {rewards}")
-
-
-__all__ = ["harbor_app", "reward_command"]
+        rewards = write_reward(session_of(ctx).store(run_dir), out)
+    except (RewardRefusedError, RunStoreError, ValidationError, OSError, UnicodeDecodeError) as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+    typer.echo(f"wrote {out}: {rewards}")

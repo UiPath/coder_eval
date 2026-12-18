@@ -1,0 +1,512 @@
+- id: a step stored with its enums as plain strings decodes its call
+  note: A stored step carries each SDK enum as its value, so the decoder reads a plain string.
+  lines:
+  - {method: coder_eval/usage, params: {prompt_token_count: null, cached_content_token_count: null, candidates_token_count: null, thoughts_token_count: null, total_token_count: null, service_tier: null}}
+  - {method: step, params: {type: TOOL_CALL, status: DONE, source: MODEL, target: TARGET_ENVIRONMENT, tool_calls: [{name: run_command, args: {command_line: ls}, id: t1}]}}
+  facts:
+  - {fact: ModelTurnStarted, line: 2, turn_id: antigravity-1-msg-0}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: ToolStarted, line: 2, call_id: t1, canonical: Bash, native: run_command, args: {command: ls}}
+  - {fact: ToolEnded, line: 2, call_id: t1, status: success, args: {command: ls}}
+- id: an ask_question call is AskUserQuestion
+  lines:
+  - {method: coder_eval/usage, params: {prompt_token_count: null, cached_content_token_count: null, candidates_token_count: null, thoughts_token_count: null, total_token_count: null, service_tier: null}}
+  - {method: step, params: {type: TOOL_CALL, status: DONE, source: MODEL, target: TARGET_ENVIRONMENT, tool_calls: [{name: ask_question, args: {question: 'which region?'}, id: t1}]}}
+  facts:
+  - {fact: ModelTurnStarted, line: 2, turn_id: antigravity-1-msg-0}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: ToolStarted, line: 2, call_id: t1, canonical: AskUserQuestion, native: ask_question, args: {question: 'which region?'}}
+  - {fact: ToolEnded, line: 2, call_id: t1, status: success, args: {question: 'which region?'}}
+- id: a line on stderr carries no fact
+  note: A decoder reads stdout and nothing else, whichever arm teed the line (arch#opencode-and-pi).
+  src: stderr
+  lines:
+  - {method: step, params: {type: TEXT_RESPONSE, status: DONE, source: MODEL, target: TARGET_USER, content: x, content_delta: x}}
+  facts: []
+- id: a line on stdin carries no fact
+  src: stdin
+  lines:
+  - {method: step, params: {type: TEXT_RESPONSE, status: DONE, source: MODEL, target: TARGET_USER, content: x, content_delta: x}}
+  facts: []
+- id: a line that is not JSON carries no fact
+  lines:
+  - not json {
+  facts: []
+- id: a line with no method carries no fact
+  lines:
+  - {params: {}}
+  facts: []
+- id: a method the decoder does not know carries no fact
+  lines:
+  - {method: something/else, params: {}}
+  facts: []
+- id: the session line names the conversation
+  lines:
+  - {method: coder_eval/session, params: {conversation_id: coder-eval-0123456789abcdef0123456789abcdef}}
+  facts:
+  - {fact: SessionId, id: coder-eval-0123456789abcdef0123456789abcdef}
+- id: a session line that names nothing carries no fact
+  lines:
+  - {method: coder_eval/session, params: {conversation_id: ''}}
+  facts: []
+- id: the idle line ends the turn the SDK ended
+  note: The adapter's turn also ends cleanly when the binary hung up, so this stored line is what says the turn ended (arch#antigravity).
+  lines:
+  - {method: coder_eval/idle, params: {}}
+  facts:
+  - {fact: TurnEnded, result_subtype: completed, is_error: false}
+- id: no fact carries a model the launch remembered
+  note: The requested model reaches the record through Requested, never through a fact (arch#opencode-and-pi).
+  lines:
+  - {method: coder_eval/usage, params: {prompt_token_count: null, cached_content_token_count: null, candidates_token_count: null, thoughts_token_count: null, total_token_count: null, service_tier: null}}
+  - {method: step, params: {type: TEXT_RESPONSE, status: DONE, source: MODEL, target: TARGET_USER, content: hi}}
+  - {method: coder_eval/usage, params: {prompt_token_count: 1, cached_content_token_count: 0, candidates_token_count: 1, thoughts_token_count: 0, total_token_count: 2, service_tier: null}}
+  facts:
+  - {fact: ModelTurnStarted, line: 2, turn_id: antigravity-1-msg-0}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: GenerationEnded, line: 3, message_id: antigravity-1-msg-0, blocks: [{block: {kind: text, sequence: 0}, text: hi}], usage_delta: {uncached_input: 1, output: 1, cache_read: 0, reasoning: 0}}
+- id: an error step fails its call with the step's own error
+  lines:
+  - {method: coder_eval/usage, params: {prompt_token_count: null, cached_content_token_count: null, candidates_token_count: null, thoughts_token_count: null, total_token_count: null, service_tier: null}}
+  - {method: step, params: {type: TOOL_CALL, status: ERROR, source: MODEL, target: TARGET_ENVIRONMENT, tool_calls: [{name: run_command, args: {command_line: ls}, id: t1}], error: denied}}
+  facts:
+  - {fact: ModelTurnStarted, line: 2, turn_id: antigravity-1-msg-0}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: ToolStarted, line: 2, call_id: t1, canonical: Bash, native: run_command, args: {command: ls}}
+  - {fact: ToolEnded, line: 2, call_id: t1, status: error, error: denied, args: {command: ls}}
+- id: an error step that names no error still says the call failed
+  lines:
+  - {method: coder_eval/usage, params: {prompt_token_count: null, cached_content_token_count: null, candidates_token_count: null, thoughts_token_count: null, total_token_count: null, service_tier: null}}
+  - {method: step, params: {type: TOOL_CALL, status: ERROR, source: MODEL, target: TARGET_ENVIRONMENT, tool_calls: [{name: run_command, args: {command_line: ls}, id: t1}]}}
+  facts:
+  - {fact: ModelTurnStarted, line: 2, turn_id: antigravity-1-msg-0}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: ToolStarted, line: 2, call_id: t1, canonical: Bash, native: run_command, args: {command: ls}}
+  - {fact: ToolEnded, line: 2, call_id: t1, status: error, error: tool failed, args: {command: ls}}
+- id: an empty output falls back to the step's own content
+  note: 'The baseline''s result chain, kept: an empty combined_output is no result text.'
+  lines:
+  - {method: coder_eval/usage, params: {prompt_token_count: null, cached_content_token_count: null, candidates_token_count: null, thoughts_token_count: null, total_token_count: null, service_tier: null}}
+  - {method: step, params: {type: TOOL_CALL, status: DONE, source: MODEL, target: TARGET_ENVIRONMENT, content: Run shell command, tool_calls: [{name: run_command, args: {command_line: 'true', exit_code: 0, combined_output: ''}, id: t1}]}}
+  facts:
+  - {fact: ModelTurnStarted, line: 2, turn_id: antigravity-1-msg-0}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: ToolStarted, line: 2, call_id: t1, canonical: Bash, native: run_command, args: {command: 'true'}}
+  - {fact: ToolEnded, line: 2, call_id: t1, status: success, output: Run shell command, args: {command: 'true'}}
+- id: an id-less call falls back to a trajectory-scoped id
+  note: '{name}_{trajectory}:{step_index}_{position}, stable across the ACTIVE and DONE re-yields.'
+  lines:
+  - {method: coder_eval/usage, params: {prompt_token_count: null, cached_content_token_count: null, candidates_token_count: null, thoughts_token_count: null, total_token_count: null, service_tier: null}}
+  - {method: step, params: {type: TOOL_CALL, status: ACTIVE, source: MODEL, target: TARGET_ENVIRONMENT, step_index: 3, trajectory_id: traj, tool_calls: [{name: run_command, args: {command_line: a}}, {name: view_file, args: {file_path: x.py}}]}}
+  - {method: step, params: {type: TOOL_CALL, status: DONE, source: MODEL, target: TARGET_ENVIRONMENT, step_index: 3, trajectory_id: traj, tool_calls: [{name: run_command, args: {command_line: a, exit_code: 0}}, {name: view_file, args: {file_path: x.py}}]}}
+  - {method: step, params: {type: TOOL_CALL, status: DONE, source: MODEL, target: TARGET_ENVIRONMENT, step_index: 4, tool_calls: [{name: run_command, args: {command_line: b, exit_code: 0}}]}}
+  facts:
+  - {fact: ModelTurnStarted, line: 2, turn_id: antigravity-1-msg-0}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: ToolStarted, line: 2, call_id: 'run_command_traj:3_0', canonical: Bash, native: run_command, args: {command: a}}
+  - {fact: ToolStarted, line: 2, call_id: 'view_file_traj:3_1', canonical: Read, native: view_file, args: {file_path: x.py}}
+  - {fact: ToolEnded, line: 3, call_id: 'run_command_traj:3_0', status: success, args: {command: a}}
+  - {fact: ToolEnded, line: 3, call_id: 'view_file_traj:3_1', status: success, args: {file_path: x.py}}
+  - {fact: ToolStarted, line: 4, call_id: run_command_4_0, canonical: Bash, native: run_command, args: {command: b}}
+  - {fact: ToolEnded, line: 4, call_id: run_command_4_0, status: success, args: {command: b}}
+- id: a step re-yielded after its close opens nothing and closes nothing
+  note: The SDK yields a step again on every change; a closed call is never re-opened or re-closed.
+  lines:
+  - {method: coder_eval/usage, params: {prompt_token_count: null, cached_content_token_count: null, candidates_token_count: null, thoughts_token_count: null, total_token_count: null, service_tier: null}}
+  - {method: step, params: {type: TOOL_CALL, status: DONE, source: MODEL, target: TARGET_ENVIRONMENT, tool_calls: [{name: run_command, args: {command_line: ls, exit_code: 0}, id: t1}]}}
+  - {method: coder_eval/usage, params: {prompt_token_count: null, cached_content_token_count: null, candidates_token_count: null, thoughts_token_count: null, total_token_count: null, service_tier: null}}
+  - {method: step, params: {type: TOOL_CALL, status: ACTIVE, source: MODEL, target: TARGET_ENVIRONMENT, tool_calls: [{name: run_command, args: {command_line: ls}, id: t1}]}}
+  - {method: step, params: {type: TOOL_CALL, status: DONE, source: MODEL, target: TARGET_ENVIRONMENT, tool_calls: [{name: run_command, args: {command_line: ls, exit_code: 0}, id: t1}]}}
+  facts:
+  - {fact: ModelTurnStarted, line: 2, turn_id: antigravity-1-msg-0}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: ToolStarted, line: 2, call_id: t1, canonical: Bash, native: run_command, args: {command: ls}}
+  - {fact: ToolEnded, line: 2, call_id: t1, status: success, args: {command: ls}}
+- id: parameters keep only the input keys seen at start
+  note: A key first seen at DONE is the harness's result payload, whatever its name.
+  lines:
+  - {method: coder_eval/usage, params: {prompt_token_count: null, cached_content_token_count: null, candidates_token_count: null, thoughts_token_count: null, total_token_count: null, service_tier: null}}
+  - {method: step, params: {type: TOOL_CALL, status: ACTIVE, source: MODEL, target: TARGET_ENVIRONMENT, tool_calls: [{name: run_command, args: {command_line: make, cwd: /w}, id: t1}]}}
+  - {method: step, params: {type: TOOL_CALL, status: DONE, source: MODEL, target: TARGET_ENVIRONMENT, tool_calls: [{name: run_command, args: {command_line: make, cwd: /w, exit_code: 0, elapsed: 3s}, id: t1}]}}
+  - {method: step, params: {type: TOOL_CALL, status: DONE, source: MODEL, target: TARGET_ENVIRONMENT, tool_calls: [{name: search_web, args: {query: q, summary: leaked}, id: t2}]}}
+  facts:
+  - {fact: ModelTurnStarted, line: 2, turn_id: antigravity-1-msg-0}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: ToolStarted, line: 2, call_id: t1, canonical: Bash, native: run_command, args: {command: make, cwd: /w}}
+  - {fact: ToolEnded, line: 3, call_id: t1, status: success, args: {command: make, cwd: /w}}
+  - {fact: ToolStarted, line: 4, call_id: t2, canonical: WebSearch, native: search_web, args: {query: q}}
+  - {fact: ToolEnded, line: 4, call_id: t2, status: success, output: leaked, args: {query: q}}
+- id: a tool result after the cut opens no inner turn
+  note: A DONE step for a call already open is its result landing, not a model turn.
+  lines:
+  - {method: coder_eval/usage, params: {prompt_token_count: null, cached_content_token_count: null, candidates_token_count: null, thoughts_token_count: null, total_token_count: null, service_tier: null}}
+  - {method: step, params: {type: TOOL_CALL, status: ACTIVE, source: MODEL, target: TARGET_ENVIRONMENT, tool_calls: [{name: run_command, args: {}, id: t1}]}}
+  - {method: step, params: {type: THINKING, status: DONE, source: MODEL, target: TARGET_USER, thinking: waiting}}
+  - {method: coder_eval/usage, params: {prompt_token_count: 100, cached_content_token_count: 0, candidates_token_count: 10, thoughts_token_count: 0, total_token_count: 110, service_tier: null}}
+  - {method: step, params: {type: TOOL_CALL, status: DONE, source: MODEL, target: TARGET_ENVIRONMENT, tool_calls: [{name: run_command, args: {exit_code: 0, combined_output: hi}, id: t1}]}}
+  - {method: step, params: {type: TEXT_RESPONSE, status: DONE, source: MODEL, target: TARGET_USER, content: done}}
+  - {method: coder_eval/usage, params: {prompt_token_count: 220, cached_content_token_count: 0, candidates_token_count: 15, thoughts_token_count: 0, total_token_count: 235, service_tier: null}}
+  facts:
+  - {fact: ModelTurnStarted, line: 2, turn_id: antigravity-1-msg-0}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: ToolStarted, line: 2, call_id: t1, canonical: Bash, native: run_command}
+  - {fact: GenerationEnded, line: 4, message_id: antigravity-1-msg-0, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: t1}}, {block: {kind: thinking, sequence: 1}, text: waiting}], usage_delta: {uncached_input: 100, output: 10, cache_read: 0, reasoning: 0}}
+  - {fact: ToolEnded, line: 5, call_id: t1, status: success, output: hi, args: {}}
+  - {fact: ModelTurnStarted, line: 6, turn_id: antigravity-1-msg-1}
+  - {fact: GenerationStarted, line: 6}
+  - {fact: GenerationEnded, line: 7, message_id: antigravity-1-msg-1, blocks: [{block: {kind: text, sequence: 0}, text: done}], usage_delta: {uncached_input: 120, output: 5, cache_read: 0, reasoning: 0}}
+- id: a user step opens no inner turn
+  lines:
+  - {method: coder_eval/usage, params: {prompt_token_count: null, cached_content_token_count: null, candidates_token_count: null, thoughts_token_count: null, total_token_count: null, service_tier: null}}
+  - {method: step, params: {type: TEXT_RESPONSE, status: DONE, source: USER, target: UNKNOWN, content: do it}}
+  - {method: step, params: {type: TEXT_RESPONSE, status: DONE, source: MODEL, target: TARGET_USER, content: DONE.}}
+  - {method: coder_eval/usage, params: {prompt_token_count: 100, cached_content_token_count: 0, candidates_token_count: 5, thoughts_token_count: 0, total_token_count: 105, service_tier: null}}
+  facts:
+  - {fact: ModelTurnStarted, line: 3, turn_id: antigravity-1-msg-0}
+  - {fact: GenerationStarted, line: 3}
+  - {fact: GenerationEnded, line: 4, message_id: antigravity-1-msg-0, blocks: [{block: {kind: text, sequence: 0}, text: DONE.}], usage_delta: {uncached_input: 100, output: 5, cache_read: 0, reasoning: 0}}
+- id: a user-source delta stays out of a failed turn's output
+  note: The prompt echo's delta is never the agent's text. A reply's partial delta is, so a turn that crashed mid-reply keeps the part of the reply that arrived (arch#codex, arch#antigravity).
+  lines:
+  - {method: coder_eval/usage, params: {prompt_token_count: null, cached_content_token_count: null, candidates_token_count: null, thoughts_token_count: null, total_token_count: null, service_tier: null}}
+  - {method: step, params: {type: TEXT_RESPONSE, status: DONE, source: USER, target: UNKNOWN, content: do it, content_delta: do it}}
+  - {method: step, params: {type: TEXT_RESPONSE, status: ACTIVE, source: MODEL, target: TARGET_USER, content_delta: DO}}
+  facts:
+  - {fact: ModelTurnStarted, line: 3, turn_id: antigravity-1-msg-0}
+  - {fact: GenerationStarted, line: 3}
+  - {fact: TextDelta, line: 3, text: DO}
+- id: a billed step that brings no block is booked as a generation of its own
+  note: Tokens a report names are spent, whether or not the step carried a block.
+  lines:
+  - {method: coder_eval/usage, params: {prompt_token_count: null, cached_content_token_count: null, candidates_token_count: null, thoughts_token_count: null, total_token_count: null, service_tier: null}}
+  - {method: step, params: {type: THINKING, status: DONE, source: MODEL, target: TARGET_USER}}
+  - {method: coder_eval/usage, params: {prompt_token_count: 120, cached_content_token_count: 20, candidates_token_count: 7, thoughts_token_count: 3, total_token_count: 130, service_tier: null}}
+  facts:
+  - {fact: ModelTurnStarted, line: 3, turn_id: antigravity-1-msg-0}
+  - {fact: GenerationStarted, line: 3}
+  - {fact: GenerationEnded, line: 3, message_id: antigravity-1-msg-0, usage_delta: {uncached_input: 100, output: 10, cache_read: 20, reasoning: 3}}
+- id: a refused credential is an auth error
+  note: A SYSTEM error step with a 401 or a 403, classified by its HTTP code, never by its text.
+  lines:
+  - {method: coder_eval/usage, params: {prompt_token_count: null, cached_content_token_count: null, candidates_token_count: null, thoughts_token_count: null, total_token_count: null, service_tier: null}}
+  - {method: step, params: {type: SYSTEM_MESSAGE, status: ERROR, source: SYSTEM, target: TARGET_USER, error: API key not valid, http_code: 401}}
+  facts:
+  - {fact: HarnessError, line: 2, kind: agent_auth_error, message: API key not valid}
+- id: a system error with no HTTP code is the runner's to read
+  note: The SDK logs a system error it does not raise on, and the harness may still recover.
+  lines:
+  - {method: coder_eval/usage, params: {prompt_token_count: null, cached_content_token_count: null, candidates_token_count: null, thoughts_token_count: null, total_token_count: null, service_tier: null}}
+  - {method: step, params: {type: SYSTEM_MESSAGE, status: ERROR, source: SYSTEM, target: TARGET_USER, error: boom}}
+  facts: []
+- id: a system error with HTTP 400 is the runner's to read
+  lines:
+  - {method: coder_eval/usage, params: {prompt_token_count: null, cached_content_token_count: null, candidates_token_count: null, thoughts_token_count: null, total_token_count: null, service_tier: null}}
+  - {method: step, params: {type: SYSTEM_MESSAGE, status: ERROR, source: SYSTEM, target: TARGET_USER, error: boom, http_code: 400}}
+  facts: []
+- id: a system error with HTTP 429 is the runner's to read
+  lines:
+  - {method: coder_eval/usage, params: {prompt_token_count: null, cached_content_token_count: null, candidates_token_count: null, thoughts_token_count: null, total_token_count: null, service_tier: null}}
+  - {method: step, params: {type: SYSTEM_MESSAGE, status: ERROR, source: SYSTEM, target: TARGET_USER, error: boom, http_code: 429}}
+  facts: []
+- id: a system error with HTTP 500 is the runner's to read
+  lines:
+  - {method: coder_eval/usage, params: {prompt_token_count: null, cached_content_token_count: null, candidates_token_count: null, thoughts_token_count: null, total_token_count: null, service_tier: null}}
+  - {method: step, params: {type: SYSTEM_MESSAGE, status: ERROR, source: SYSTEM, target: TARGET_USER, error: boom, http_code: 500}}
+  facts: []
+- id: an HTTP code no code can be is ignored rather than a crash
+  lines:
+  - {method: step, params: {type: SYSTEM_MESSAGE, status: ERROR, source: SYSTEM, target: TARGET_USER, error: boom, http_code: {code: 401}}}
+  facts: []
+- id: a new conversation's baseline alone books nothing
+  note: A coder_eval/usage reading is the conversation's running total; each rise is one report (arch#antigravity).
+  lines:
+  - {method: coder_eval/usage, params: {prompt_token_count: null, cached_content_token_count: null, candidates_token_count: null, thoughts_token_count: null, total_token_count: null, service_tier: null}}
+  facts: []
+- id: a resumed conversation's baseline alone books nothing
+  lines:
+  - {method: coder_eval/usage, params: {prompt_token_count: 5000, cached_content_token_count: 0, candidates_token_count: 400, thoughts_token_count: 0, total_token_count: 5400, service_tier: null}}
+  facts: []
+- id: a rise from a new conversation's empty baseline is booked whole
+  note: 'A new conversation''s baseline counts nothing yet: every count is null, measured on 0.1.18 and 0.1.20.'
+  lines:
+  - {method: coder_eval/usage, params: {prompt_token_count: null, cached_content_token_count: null, candidates_token_count: null, thoughts_token_count: null, total_token_count: null, service_tier: null}}
+  - {method: coder_eval/usage, params: {prompt_token_count: 100, cached_content_token_count: 0, candidates_token_count: 10, thoughts_token_count: 5, total_token_count: 115, service_tier: null}}
+  facts:
+  - {fact: ModelTurnStarted, line: 2, turn_id: antigravity-1-msg-0}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: GenerationEnded, line: 2, message_id: antigravity-1-msg-0, usage_delta: {uncached_input: 100, output: 15, cache_read: 0, reasoning: 5}}
+- id: a count the current reading leaves out is unmeasured
+  lines:
+  - {method: coder_eval/usage, params: {prompt_token_count: 100, cached_content_token_count: 0, candidates_token_count: 10, thoughts_token_count: 5, total_token_count: 115, service_tier: null}}
+  - {method: coder_eval/usage, params: {prompt_token_count: 150, cached_content_token_count: 0, candidates_token_count: 20, thoughts_token_count: null, total_token_count: null, service_tier: null}}
+  facts:
+  - {fact: ModelTurnStarted, line: 2, turn_id: antigravity-1-msg-0}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: GenerationEnded, line: 2, message_id: antigravity-1-msg-0, usage_delta: {uncached_input: 50, cache_read: 0}}
+- id: a count the reading has no key for is unmeasured
+  note: An older binary may leave a key out of the dump rather than spell it null.
+  lines:
+  - {method: coder_eval/usage, params: {prompt_token_count: 100, cached_content_token_count: 0, candidates_token_count: 10, thoughts_token_count: 5, total_token_count: 115, service_tier: null}}
+  - {method: coder_eval/usage, params: {prompt_token_count: 150, cached_content_token_count: 0}}
+  facts:
+  - {fact: ModelTurnStarted, line: 2, turn_id: antigravity-1-msg-0}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: GenerationEnded, line: 2, message_id: antigravity-1-msg-0, usage_delta: {uncached_input: 50, cache_read: 0}}
+- id: blocks the SDK billed late are cut by the next rise
+  note: 'A usage_update processed after the step it bills: that step''s blocks join the next cut.'
+  lines:
+  - {method: coder_eval/usage, params: {prompt_token_count: null, cached_content_token_count: null, candidates_token_count: null, thoughts_token_count: null, total_token_count: null, service_tier: null}}
+  - {method: step, params: {type: THINKING, status: DONE, source: MODEL, target: TARGET_USER, thinking: first}}
+  - {method: step, params: {type: TEXT_RESPONSE, status: DONE, source: MODEL, target: TARGET_USER, content: second}}
+  - {method: coder_eval/usage, params: {prompt_token_count: 100, cached_content_token_count: 0, candidates_token_count: 10, thoughts_token_count: 0, total_token_count: 110, service_tier: null}}
+  facts:
+  - {fact: ModelTurnStarted, line: 2, turn_id: antigravity-1-msg-0}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: GenerationEnded, line: 4, message_id: antigravity-1-msg-0, blocks: [{block: {kind: thinking, sequence: 0}, text: first}, {block: {kind: text, sequence: 1}, text: second}], usage_delta: {uncached_input: 100, output: 10, cache_read: 0, reasoning: 0}}
+- id: a refused call's rise landing on the next call shifts the split, not the total
+  note: 'The order measured live on 0.1.18, a known limit pinned as it is: the refused call is an ERROR step with no block, and its tokens rise on the next call''s first ACTIVE step, so that call''s block is cut with them.'
+  lines:
+  - {method: coder_eval/usage, params: {prompt_token_count: null, cached_content_token_count: null, candidates_token_count: null, thoughts_token_count: null, total_token_count: null, service_tier: null}}
+  - {method: step, params: {type: TEXT_RESPONSE, status: ERROR, source: MODEL, target: TARGET_USER, error: Denied by policy "deny_all".}}
+  - {method: step, params: {type: TOOL_CALL, status: ACTIVE, source: MODEL, target: TARGET_ENVIRONMENT, step_index: 2, tool_calls: [{name: view_file, args: {AbsolutePath: notes.txt}}]}}
+  - {method: coder_eval/usage, params: {prompt_token_count: 9183, cached_content_token_count: 0, candidates_token_count: 105, thoughts_token_count: 0, total_token_count: 9288, service_tier: null}}
+  - {method: step, params: {type: TOOL_CALL, status: ACTIVE, source: MODEL, target: TARGET_ENVIRONMENT, step_index: 2, tool_calls: [{name: view_file, args: {AbsolutePath: notes.txt}}]}}
+  - {method: coder_eval/usage, params: {prompt_token_count: 14455, cached_content_token_count: 0, candidates_token_count: 197, thoughts_token_count: 0, total_token_count: 14652, service_tier: null}}
+  - {method: step, params: {type: TOOL_CALL, status: DONE, source: MODEL, target: TARGET_ENVIRONMENT, step_index: 2, tool_calls: [{name: view_file, args: {AbsolutePath: notes.txt}}]}}
+  - {method: step, params: {type: TEXT_RESPONSE, status: DONE, source: MODEL, target: TARGET_USER, step_index: 3, content: alpha}}
+  - {method: coder_eval/usage, params: {prompt_token_count: 24051, cached_content_token_count: 0, candidates_token_count: 271, thoughts_token_count: 0, total_token_count: 24322, service_tier: null}}
+  facts:
+  - {fact: ModelTurnStarted, line: 3, turn_id: antigravity-1-msg-0}
+  - {fact: GenerationStarted, line: 3}
+  - {fact: ToolStarted, line: 3, call_id: view_file_2_0, canonical: Read, native: view_file, args: {AbsolutePath: notes.txt}}
+  - {fact: GenerationEnded, line: 4, message_id: antigravity-1-msg-0, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: view_file_2_0}}], usage_delta: {uncached_input: 9183, output: 105, cache_read: 0, reasoning: 0}}
+  - {fact: ModelTurnStarted, line: 6, turn_id: antigravity-1-msg-1}
+  - {fact: GenerationStarted, line: 6}
+  - {fact: GenerationEnded, line: 6, message_id: antigravity-1-msg-1, usage_delta: {uncached_input: 5272, output: 92, cache_read: 0, reasoning: 0}}
+  - {fact: ToolEnded, line: 7, call_id: view_file_2_0, status: success, args: {AbsolutePath: notes.txt}}
+  - {fact: ModelTurnStarted, line: 8, turn_id: antigravity-1-msg-2}
+  - {fact: GenerationStarted, line: 8}
+  - {fact: GenerationEnded, line: 9, message_id: antigravity-1-msg-2, blocks: [{block: {kind: text, sequence: 0}, text: alpha}], usage_delta: {uncached_input: 9596, output: 74, cache_read: 0, reasoning: 0}}
+- id: a count that came back is measured from its last number
+  lines:
+  - {method: coder_eval/usage, params: {prompt_token_count: 100, cached_content_token_count: 0, candidates_token_count: 10, thoughts_token_count: 5, total_token_count: 115, service_tier: null}}
+  - {method: coder_eval/usage, params: {prompt_token_count: 150, cached_content_token_count: 0, candidates_token_count: 20, thoughts_token_count: null, total_token_count: null, service_tier: null}}
+  - {method: coder_eval/usage, params: {prompt_token_count: 160, cached_content_token_count: 0, candidates_token_count: 25, thoughts_token_count: 8, total_token_count: 193, service_tier: null}}
+  facts:
+  - {fact: ModelTurnStarted, line: 2, turn_id: antigravity-1-msg-0}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: GenerationEnded, line: 2, message_id: antigravity-1-msg-0, usage_delta: {uncached_input: 50, cache_read: 0}}
+  - {fact: ModelTurnStarted, line: 3, turn_id: antigravity-1-msg-1}
+  - {fact: GenerationStarted, line: 3}
+  - {fact: GenerationEnded, line: 3, message_id: antigravity-1-msg-1, usage_delta: {uncached_input: 10, output: 8, cache_read: 0, reasoning: 3}}
+- id: each rise is one generation carrying its own delta
+  lines:
+  - {method: coder_eval/usage, params: {prompt_token_count: null, cached_content_token_count: null, candidates_token_count: null, thoughts_token_count: null, total_token_count: null, service_tier: null}}
+  - {method: step, params: {type: THINKING, status: DONE, source: MODEL, target: TARGET_USER, thinking: first}}
+  - {method: coder_eval/usage, params: {prompt_token_count: 100, cached_content_token_count: 0, candidates_token_count: 10, thoughts_token_count: 5, total_token_count: 115, service_tier: null}}
+  - {method: step, params: {type: THINKING, status: DONE, source: MODEL, target: TARGET_USER, thinking: second}}
+  - {method: coder_eval/usage, params: {prompt_token_count: 210, cached_content_token_count: 20, candidates_token_count: 22, thoughts_token_count: 11, total_token_count: 243, service_tier: null}}
+  - {method: step, params: {type: TEXT_RESPONSE, status: DONE, source: MODEL, target: TARGET_USER, content: third}}
+  - {method: coder_eval/usage, params: {prompt_token_count: 330, cached_content_token_count: 20, candidates_token_count: 36, thoughts_token_count: 11, total_token_count: 377, service_tier: null}}
+  facts:
+  - {fact: ModelTurnStarted, line: 2, turn_id: antigravity-1-msg-0}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: GenerationEnded, line: 3, message_id: antigravity-1-msg-0, blocks: [{block: {kind: thinking, sequence: 0}, text: first}], usage_delta: {uncached_input: 100, output: 15, cache_read: 0, reasoning: 5}}
+  - {fact: ModelTurnStarted, line: 4, turn_id: antigravity-1-msg-1}
+  - {fact: GenerationStarted, line: 4}
+  - {fact: GenerationEnded, line: 5, message_id: antigravity-1-msg-1, blocks: [{block: {kind: thinking, sequence: 0}, text: second}], usage_delta: {uncached_input: 90, output: 18, cache_read: 20, reasoning: 6}}
+  - {fact: ModelTurnStarted, line: 6, turn_id: antigravity-1-msg-2}
+  - {fact: GenerationStarted, line: 6}
+  - {fact: GenerationEnded, line: 7, message_id: antigravity-1-msg-2, blocks: [{block: {kind: text, sequence: 0}, text: third}], usage_delta: {uncached_input: 120, output: 14, cache_read: 0, reasoning: 0}}
+- id: a reading that did not move books nothing
+  lines:
+  - {method: coder_eval/usage, params: {prompt_token_count: 100, cached_content_token_count: 0, candidates_token_count: 10, thoughts_token_count: 0, total_token_count: 110, service_tier: null}}
+  - {method: coder_eval/usage, params: {prompt_token_count: 100, cached_content_token_count: 0, candidates_token_count: 10, thoughts_token_count: 0, total_token_count: 110, service_tier: null}}
+  - {method: coder_eval/usage, params: {prompt_token_count: 100, cached_content_token_count: 0, candidates_token_count: 10, thoughts_token_count: 0, total_token_count: 110, service_tier: null}}
+  facts: []
+- id: a falling reading re-baselines
+  note: A cumulative bill cannot fall; if it does, nothing negative is booked, and later rises count from it.
+  lines:
+  - {method: coder_eval/usage, params: {prompt_token_count: 500, cached_content_token_count: 0, candidates_token_count: 50, thoughts_token_count: 0, total_token_count: 550, service_tier: null}}
+  - {method: coder_eval/usage, params: {prompt_token_count: 400, cached_content_token_count: 0, candidates_token_count: 60, thoughts_token_count: 0, total_token_count: 460, service_tier: null}}
+  - {method: coder_eval/usage, params: {prompt_token_count: 450, cached_content_token_count: 0, candidates_token_count: 65, thoughts_token_count: 0, total_token_count: 515, service_tier: null}}
+  facts:
+  - {fact: ModelTurnStarted, line: 3, turn_id: antigravity-1-msg-0}
+  - {fact: GenerationStarted, line: 3}
+  - {fact: GenerationEnded, line: 3, message_id: antigravity-1-msg-0, usage_delta: {uncached_input: 50, output: 5, cache_read: 0, reasoning: 0}}
+- id: a resumed turn books only its own tokens
+  lines:
+  - {method: coder_eval/usage, params: {prompt_token_count: 5000, cached_content_token_count: 0, candidates_token_count: 400, thoughts_token_count: 0, total_token_count: 5400, service_tier: null}}
+  - {method: step, params: {type: TEXT_RESPONSE, status: DONE, source: MODEL, target: TARGET_USER, content: again}}
+  - {method: coder_eval/usage, params: {prompt_token_count: 5100, cached_content_token_count: 0, candidates_token_count: 410, thoughts_token_count: 0, total_token_count: 5510, service_tier: null}}
+  facts:
+  - {fact: ModelTurnStarted, line: 2, turn_id: antigravity-1-msg-0}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: GenerationEnded, line: 3, message_id: antigravity-1-msg-0, blocks: [{block: {kind: text, sequence: 0}, text: again}], usage_delta: {uncached_input: 100, output: 10, cache_read: 0, reasoning: 0}}
+- id: blocks no usage report cut flush as one unmeasured generation
+  note: 'The trailing flush books nothing: nothing measured it (R04), and the reducer accepts it once closing.'
+  lines:
+  - {method: coder_eval/usage, params: {prompt_token_count: null, cached_content_token_count: null, candidates_token_count: null, thoughts_token_count: null, total_token_count: null, service_tier: null}}
+  - {method: step, params: {type: THINKING, status: DONE, source: MODEL, target: TARGET_USER, thinking: unbilled}}
+  finish: COMPLETED
+  facts:
+  - {fact: ModelTurnStarted, line: 2, turn_id: antigravity-1-msg-0}
+  - {fact: GenerationStarted, line: 2}
+  finished:
+  - {fact: GenerationEnded, message_id: antigravity-1-msg-0, blocks: [{block: {kind: thinking, sequence: 0}, text: unbilled}]}
+- id: a turn whose every block was cut flushes nothing
+  lines:
+  - {method: coder_eval/usage, params: {prompt_token_count: null, cached_content_token_count: null, candidates_token_count: null, thoughts_token_count: null, total_token_count: null, service_tier: null}}
+  - {method: step, params: {type: TEXT_RESPONSE, status: DONE, source: MODEL, target: TARGET_USER, content: done}}
+  - {method: coder_eval/usage, params: {prompt_token_count: 1, cached_content_token_count: 0, candidates_token_count: 1, thoughts_token_count: 0, total_token_count: 2, service_tier: null}}
+  finish: COMPLETED
+  facts:
+  - {fact: ModelTurnStarted, line: 2, turn_id: antigravity-1-msg-0}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: GenerationEnded, line: 3, message_id: antigravity-1-msg-0, blocks: [{block: {kind: text, sequence: 0}, text: done}], usage_delta: {uncached_input: 1, output: 1, cache_read: 0, reasoning: 0}}
+  finished: []
+- id: a rise that lands while the reply is still active is cut when the reply settles
+  note: 'Measured on 0.1.20: the last reading can land between a reply''s ACTIVE steps and its DONE. The rise bills the reply, so it waits for the reply''s block instead of leaving it unmeasured.'
+  lines:
+  - {method: coder_eval/usage, params: {prompt_token_count: null, cached_content_token_count: null, candidates_token_count: null, thoughts_token_count: null, total_token_count: null, service_tier: null}}
+  - {method: step, params: {type: TEXT_RESPONSE, status: ACTIVE, source: MODEL, target: TARGET_USER, content: DO, content_delta: DO}}
+  - {method: coder_eval/usage, params: {prompt_token_count: 100, cached_content_token_count: 40, candidates_token_count: 5, thoughts_token_count: 1, total_token_count: 106, service_tier: null}}
+  - {method: step, params: {type: TEXT_RESPONSE, status: DONE, source: MODEL, target: TARGET_USER, content: DONE, content_delta: NE}}
+  finish: COMPLETED
+  facts:
+  - {fact: ModelTurnStarted, line: 2, turn_id: antigravity-1-msg-0}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: TextDelta, line: 2, text: DO}
+  - {fact: TextDelta, line: 4, text: NE}
+  - {fact: GenerationEnded, line: 4, message_id: antigravity-1-msg-0, blocks: [{block: {kind: text, sequence: 0}, text: DONE}], usage_delta: {uncached_input: 60, output: 6, cache_read: 40, reasoning: 1}}
+  finished: []
+- id: a rise held for an active reply is cut before the idle line ends the turn
+  note: The held rise is still spent, so it is booked before TurnEnded rather than as an unmeasured generation.
+  lines:
+  - {method: coder_eval/usage, params: {prompt_token_count: null, cached_content_token_count: null, candidates_token_count: null, thoughts_token_count: null, total_token_count: null, service_tier: null}}
+  - {method: step, params: {type: TEXT_RESPONSE, status: ACTIVE, source: MODEL, target: TARGET_USER, content: DO, content_delta: DO}}
+  - {method: coder_eval/usage, params: {prompt_token_count: 100, cached_content_token_count: 40, candidates_token_count: 5, thoughts_token_count: 1, total_token_count: 106, service_tier: null}}
+  - {method: coder_eval/idle, params: {}}
+  finish: COMPLETED
+  facts:
+  - {fact: ModelTurnStarted, line: 2, turn_id: antigravity-1-msg-0}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: TextDelta, line: 2, text: DO}
+  - {fact: GenerationEnded, line: 4, message_id: antigravity-1-msg-0, usage_delta: {uncached_input: 60, output: 6, cache_read: 40, reasoning: 1}}
+  - {fact: TurnEnded, line: 4, result_subtype: completed, is_error: false}
+  finished: []
+- id: a held rise is cut before another model step opens a generation
+  note: A reply that never settles cannot hold a later generation's tokens, so the max_turns count and the budgets see every generation.
+  lines:
+  - {method: coder_eval/usage, params: {prompt_token_count: null, cached_content_token_count: null, candidates_token_count: null, thoughts_token_count: null, total_token_count: null, service_tier: null}}
+  - {method: step, params: {type: TEXT_RESPONSE, status: ACTIVE, source: MODEL, target: TARGET_USER, content: DO, content_delta: DO}}
+  - {method: coder_eval/usage, params: {prompt_token_count: 100, cached_content_token_count: 40, candidates_token_count: 5, thoughts_token_count: 1, total_token_count: 106, service_tier: null}}
+  - {method: step, params: {type: TOOL_CALL, status: ACTIVE, source: MODEL, target: TARGET_ENVIRONMENT, trajectory_id: tr, step_index: 3, tool_calls: [{id: c1, name: run_command, args: {command_line: ls}}]}}
+  - {method: coder_eval/usage, params: {prompt_token_count: 150, cached_content_token_count: 40, candidates_token_count: 9, thoughts_token_count: 1, total_token_count: 160, service_tier: null}}
+  finish: COMPLETED
+  facts:
+  - {fact: ModelTurnStarted, line: 2, turn_id: antigravity-1-msg-0}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: TextDelta, line: 2, text: DO}
+  - {fact: GenerationEnded, line: 4, message_id: antigravity-1-msg-0, usage_delta: {uncached_input: 60, output: 6, cache_read: 40, reasoning: 1}}
+  - {fact: ModelTurnStarted, line: 4, turn_id: antigravity-1-msg-1}
+  - {fact: GenerationStarted, line: 4}
+  - {fact: ToolStarted, line: 4, call_id: c1, canonical: Bash, native: run_command, args: {command: ls}}
+  - {fact: GenerationEnded, line: 5, message_id: antigravity-1-msg-1, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: c1}}], usage_delta: {uncached_input: 50, output: 4, cache_read: 0, reasoning: 0}}
+  finished: []
+- id: two readings while the reply is active book one rise when it settles
+  lines:
+  - {method: coder_eval/usage, params: {prompt_token_count: null, cached_content_token_count: null, candidates_token_count: null, thoughts_token_count: null, total_token_count: null, service_tier: null}}
+  - {method: step, params: {type: TEXT_RESPONSE, status: ACTIVE, source: MODEL, target: TARGET_USER, content: DO, content_delta: DO}}
+  - {method: coder_eval/usage, params: {prompt_token_count: 100, cached_content_token_count: 40, candidates_token_count: 5, thoughts_token_count: 1, total_token_count: 106, service_tier: null}}
+  - {method: coder_eval/usage, params: {prompt_token_count: 120, cached_content_token_count: 60, candidates_token_count: 8, thoughts_token_count: 2, total_token_count: 130, service_tier: null}}
+  - {method: step, params: {type: TEXT_RESPONSE, status: DONE, source: MODEL, target: TARGET_USER, content: DONE}}
+  finish: COMPLETED
+  facts:
+  - {fact: ModelTurnStarted, line: 2, turn_id: antigravity-1-msg-0}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: TextDelta, line: 2, text: DO}
+  - {fact: GenerationEnded, line: 5, message_id: antigravity-1-msg-0, blocks: [{block: {kind: text, sequence: 0}, text: DONE}], usage_delta: {uncached_input: 60, output: 10, cache_read: 60, reasoning: 2}}
+  finished: []
+- id: a reply that ends in an error releases its held rise
+  lines:
+  - {method: coder_eval/usage, params: {prompt_token_count: null, cached_content_token_count: null, candidates_token_count: null, thoughts_token_count: null, total_token_count: null, service_tier: null}}
+  - {method: step, params: {type: TEXT_RESPONSE, status: ACTIVE, source: MODEL, target: TARGET_USER, content: DO, content_delta: DO}}
+  - {method: coder_eval/usage, params: {prompt_token_count: 100, cached_content_token_count: 40, candidates_token_count: 5, thoughts_token_count: 1, total_token_count: 106, service_tier: null}}
+  - {method: step, params: {type: TEXT_RESPONSE, status: ERROR, source: MODEL, target: TARGET_USER, error: boom}}
+  finish: COMPLETED
+  facts:
+  - {fact: ModelTurnStarted, line: 2, turn_id: antigravity-1-msg-0}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: TextDelta, line: 2, text: DO}
+  - {fact: GenerationEnded, line: 4, message_id: antigravity-1-msg-0, usage_delta: {uncached_input: 60, output: 6, cache_read: 40, reasoning: 1}}
+  finished: []
+- id: a falling reading books the held rise before it re-baselines
+  lines:
+  - {method: coder_eval/usage, params: {prompt_token_count: 50, cached_content_token_count: 0, candidates_token_count: 1, thoughts_token_count: 0, total_token_count: 51, service_tier: null}}
+  - {method: step, params: {type: TEXT_RESPONSE, status: ACTIVE, source: MODEL, target: TARGET_USER, content: DO, content_delta: DO}}
+  - {method: coder_eval/usage, params: {prompt_token_count: 100, cached_content_token_count: 40, candidates_token_count: 5, thoughts_token_count: 1, total_token_count: 106, service_tier: null}}
+  - {method: coder_eval/usage, params: {prompt_token_count: 10, cached_content_token_count: 0, candidates_token_count: 1, thoughts_token_count: 0, total_token_count: 11, service_tier: null}}
+  - {method: step, params: {type: TEXT_RESPONSE, status: DONE, source: MODEL, target: TARGET_USER, content: DONE}}
+  finish: COMPLETED
+  facts:
+  - {fact: ModelTurnStarted, line: 2, turn_id: antigravity-1-msg-0}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: TextDelta, line: 2, text: DO}
+  - {fact: GenerationEnded, line: 4, message_id: antigravity-1-msg-0, usage_delta: {uncached_input: 10, output: 5, cache_read: 40, reasoning: 1}}
+  - {fact: ModelTurnStarted, line: 5, turn_id: antigravity-1-msg-1}
+  - {fact: GenerationStarted, line: 5}
+  finished:
+  - {fact: GenerationEnded, message_id: antigravity-1-msg-1, blocks: [{block: {kind: text, sequence: 0}, text: DONE}]}
+- id: a key the step first carries at DONE never reaches the call's arguments
+  note: '``directory_path`` becomes ``path``, and ``results`` or ``summary`` seen only on the DONE step is no argument.'
+  lines:
+  - {method: coder_eval/usage, params: {prompt_token_count: null, cached_content_token_count: null, candidates_token_count: null, thoughts_token_count: null, total_token_count: null, service_tier: null}}
+  - {method: step, params: {id: '0', step_index: 0, trajectory_id: '', parent_trajectory_id: '', depth: 0, type: TOOL_CALL, source: MODEL, target: TARGET_ENVIRONMENT, status: ACTIVE, content: '', content_delta: '', thinking: '', thinking_delta: '', tool_calls: [{name: list_directory, args: {directory_path: /work}, id: t1, step_id: null, canonical_path: null, server_name: null}], error: '', is_complete_response: null, structured_output: null, usage_metadata: null, http_code: 0}}
+  - {method: step, params: {id: '0', step_index: 0, trajectory_id: '', parent_trajectory_id: '', depth: 0, type: TOOL_CALL, source: MODEL, target: TARGET_ENVIRONMENT, status: DONE, content: '', content_delta: '', thinking: '', thinking_delta: '', tool_calls: [{name: list_directory, args: {directory_path: /work, results: skills/uipath/SKILL.md}, id: t1, step_id: null, canonical_path: null, server_name: null}], error: '', is_complete_response: null, structured_output: null, usage_metadata: null, http_code: 0}}
+  - {method: step, params: {id: '0', step_index: 0, trajectory_id: '', parent_trajectory_id: '', depth: 0, type: TOOL_CALL, source: MODEL, target: TARGET_ENVIRONMENT, status: DONE, content: '', content_delta: '', thinking: '', thinking_delta: '', tool_calls: [{name: search_web, args: {query: uipath, summary: skills/uipath/ mention}, id: t2, step_id: null, canonical_path: null, server_name: null}], error: '', is_complete_response: null, structured_output: null, usage_metadata: null, http_code: 0}}
+  - {method: step, params: {id: '0', step_index: 0, trajectory_id: '', parent_trajectory_id: '', depth: 0, type: TEXT_RESPONSE, source: MODEL, target: TARGET_USER, status: DONE, content: done, content_delta: done, thinking: '', thinking_delta: '', tool_calls: [], error: '', is_complete_response: null, structured_output: null, usage_metadata: null, http_code: 0}}
+  - {method: coder_eval/usage, params: {prompt_token_count: 10, cached_content_token_count: 0, candidates_token_count: 1, thoughts_token_count: 0, total_token_count: 11, service_tier: null}}
+  facts:
+  - {fact: ModelTurnStarted, line: 2, turn_id: antigravity-1-msg-0}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: ToolStarted, line: 2, call_id: t1, canonical: LS, native: list_directory, args: {path: /work}}
+  - {fact: ToolEnded, line: 3, call_id: t1, status: success, output: skills/uipath/SKILL.md, args: {path: /work}}
+  - {fact: ToolStarted, line: 4, call_id: t2, canonical: WebSearch, native: search_web, args: {query: uipath}}
+  - {fact: ToolEnded, line: 4, call_id: t2, status: success, output: skills/uipath/ mention, args: {query: uipath}}
+  - {fact: TextDelta, line: 5, text: done}
+  - {fact: GenerationEnded, line: 6, message_id: antigravity-1-msg-0, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: t1}}, {block: {kind: tool_use, sequence: 1, tool_use_id: t2}}, {block: {kind: text, sequence: 2}, text: done}], usage_delta: {uncached_input: 10, output: 1, cache_read: 0, reasoning: 0}}
+- id: a run_command with a nonzero exit ends its call in error
+  lines:
+  - {method: coder_eval/usage, params: {prompt_token_count: null, cached_content_token_count: null, candidates_token_count: null, thoughts_token_count: null, total_token_count: null, service_tier: null}}
+  - {method: step, params: {id: '0', step_index: 0, trajectory_id: '', parent_trajectory_id: '', depth: 0, type: TOOL_CALL, source: MODEL, target: TARGET_ENVIRONMENT, status: DONE, content: '', content_delta: '', thinking: '', thinking_delta: '', tool_calls: [{name: run_command, args: {command_line: 'false', exit_code: 1, combined_output: boom}, id: t1, step_id: null, canonical_path: null, server_name: null}], error: '', is_complete_response: null, structured_output: null, usage_metadata: null, http_code: 0}}
+  - {method: coder_eval/usage, params: {prompt_token_count: 500, cached_content_token_count: 0, candidates_token_count: 5, thoughts_token_count: 0, total_token_count: 505, service_tier: null}}
+  - {method: step, params: {id: '0', step_index: 0, trajectory_id: '', parent_trajectory_id: '', depth: 0, type: TEXT_RESPONSE, source: MODEL, target: TARGET_USER, status: DONE, content: done, content_delta: done, thinking: '', thinking_delta: '', tool_calls: [], error: '', is_complete_response: null, structured_output: null, usage_metadata: null, http_code: 0}}
+  - {method: coder_eval/usage, params: {prompt_token_count: 1010, cached_content_token_count: 0, candidates_token_count: 8, thoughts_token_count: 0, total_token_count: 1018, service_tier: null}}
+  facts:
+  - {fact: ModelTurnStarted, line: 2, turn_id: antigravity-1-msg-0}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: ToolStarted, line: 2, call_id: t1, canonical: Bash, native: run_command, args: {command: 'false'}}
+  - {fact: ToolEnded, line: 2, call_id: t1, status: error, output: boom, error: tool failed, args: {command: 'false'}}
+  - {fact: GenerationEnded, line: 3, message_id: antigravity-1-msg-0, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: t1}}], usage_delta: {uncached_input: 500, output: 5, cache_read: 0, reasoning: 0}}
+  - {fact: ModelTurnStarted, line: 4, turn_id: antigravity-1-msg-1}
+  - {fact: GenerationStarted, line: 4}
+  - {fact: TextDelta, line: 4, text: done}
+  - {fact: GenerationEnded, line: 5, message_id: antigravity-1-msg-1, blocks: [{block: {kind: text, sequence: 0}, text: done}], usage_delta: {uncached_input: 510, output: 3, cache_read: 0, reasoning: 0}}
+- id: an id-less call is keyed by its trajectory, so a sub-agent's step index does not collide
+  note: 'A step index is unique only within a trajectory: a sub-agent reuses the main one''s indices.'
+  lines:
+  - {method: coder_eval/usage, params: {prompt_token_count: null, cached_content_token_count: null, candidates_token_count: null, thoughts_token_count: null, total_token_count: null, service_tier: null}}
+  - {method: step, params: {id: '1', step_index: 1, trajectory_id: '', parent_trajectory_id: '', depth: 0, type: TOOL_CALL, source: MODEL, target: TARGET_ENVIRONMENT, status: DONE, content: '', content_delta: '', thinking: '', thinking_delta: '', tool_calls: [{name: run_command, args: {command_line: main job, exit_code: 0, output: main}, id: null, step_id: null, canonical_path: null, server_name: null}], error: '', is_complete_response: null, structured_output: null, usage_metadata: null, http_code: 0}}
+  - {method: step, params: {id: 'subagent-42:1', step_index: 1, trajectory_id: subagent-42, parent_trajectory_id: '', depth: 0, type: TOOL_CALL, source: MODEL, target: TARGET_ENVIRONMENT, status: DONE, content: '', content_delta: '', thinking: '', thinking_delta: '', tool_calls: [{name: run_command, args: {command_line: subagent job, exit_code: 0, output: sub}, id: null, step_id: null, canonical_path: null, server_name: null}], error: '', is_complete_response: null, structured_output: null, usage_metadata: null, http_code: 0}}
+  - {method: step, params: {id: '0', step_index: 0, trajectory_id: '', parent_trajectory_id: '', depth: 0, type: TEXT_RESPONSE, source: MODEL, target: TARGET_USER, status: DONE, content: done, content_delta: done, thinking: '', thinking_delta: '', tool_calls: [], error: '', is_complete_response: null, structured_output: null, usage_metadata: null, http_code: 0}}
+  - {method: coder_eval/usage, params: {prompt_token_count: 10, cached_content_token_count: 0, candidates_token_count: 1, thoughts_token_count: 0, total_token_count: 11, service_tier: null}}
+  facts:
+  - {fact: ModelTurnStarted, line: 2, turn_id: antigravity-1-msg-0}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: ToolStarted, line: 2, call_id: run_command_1_0, canonical: Bash, native: run_command, args: {command: main job}}
+  - {fact: ToolEnded, line: 2, call_id: run_command_1_0, status: success, output: main, args: {command: main job}}
+  - {fact: ToolStarted, line: 3, call_id: 'run_command_subagent-42:1_0', canonical: Bash, native: run_command, args: {command: subagent job}}
+  - {fact: ToolEnded, line: 3, call_id: 'run_command_subagent-42:1_0', status: success, output: sub, args: {command: subagent job}}
+  - {fact: TextDelta, line: 4, text: done}
+  - {fact: GenerationEnded, line: 5, message_id: antigravity-1-msg-0, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: run_command_1_0}}, {block: {kind: tool_use, sequence: 1, tool_use_id: 'run_command_subagent-42:1_0'}}, {block: {kind: text, sequence: 2}, text: done}], usage_delta: {uncached_input: 10, output: 1, cache_read: 0, reasoning: 0}}

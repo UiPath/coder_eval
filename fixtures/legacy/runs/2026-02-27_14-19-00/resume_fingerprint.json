@@ -1,0 +1,23 @@
+{
+  "agent_type": null,
+  "backend": "direct",
+  "bedrock_model": null,
+  "exclude_tags": null,
+  "experiment_id": "default",
+  "grade": true,
+  "include_skipped": false,
+  "include_tags": [
+    "smoke-fail"
+  ],
+  "max_parallel": 1,
+  "max_rows": null,
+  "overrides": {
+    "agent.model": "claude-haiku-4-5-20251001"
+  },
+  "preservation_mode": null,
+  "repeats": null,
+  "run_dir": "runs/2026-02-27_14-19-00",
+  "sample_per_stratum": null,
+  "verbose": false,
+  "workspace_dir": null
+}

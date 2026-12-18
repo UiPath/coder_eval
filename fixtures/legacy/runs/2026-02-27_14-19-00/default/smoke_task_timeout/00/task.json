@@ -1,0 +1,578 @@
+{
+  "task_id": "smoke_task_timeout",
+  "task_description": "Smoke task that exercises task_timeout enforcement end-to-end. The agent\nis told to run a Bash sleep that wildly exceeds the configured task_timeout.\nThe orchestrator must kill the run and classify it as TIMEOUT (which maps\nto tasks_failed, not tasks_error). A regression that disabled task_timeout\nwould let the runner hang up to the GitHub-Actions job timeout (10 min)\nand burn a real budget — this guards against that silently happening.\n",
+  "variant_id": "default",
+  "agent_type": "claude-code",
+  "model_used": "claude-haiku-4-5-20251001",
+  "started_at": "2026-02-27T14:19:00.708923",
+  "completed_at": "2026-02-27T14:19:10.748127",
+  "duration_seconds": 10.039230108261108,
+  "setup_ms": 1401.9661250058562,
+  "grading_ms": 0.4569580778479576,
+  "final_status": "TOOL_CALLS_EXHAUSTED",
+  "tool_calls_exhausted": true,
+  "weighted_score": 0.0,
+  "iteration_count": 1,
+  "success_criteria_results": [
+    {
+      "result_kind": "basic",
+      "criterion_type": "file_exists",
+      "description": "Placeholder; task_timeout fires before the criterion is evaluated.",
+      "score": 0.0,
+      "details": "File 'should_never_be_checked.txt' does not exist",
+      "error": null,
+      "evaluation_status": "evaluated",
+      "pass_threshold": 0.9,
+      "gating": true
+    }
+  ],
+  "post_failure_criteria_results": [],
+  "iterations": [
+    {
+      "iteration": 1,
+      "user_input": "Your working directory is: /private/var/folders/3l/fabricatedtokennothostof0000gn/T/coder_eval_smoke_task_timeout_l8395a31\n\nRun this Bash command and wait for it to finish: `sleep 300`\n",
+      "agent_output": "[No output]",
+      "commands": [
+        {
+          "tool_name": "Bash",
+          "tool_id": "toolu_012VfYevPhiQ1tRvi7dyXUNV",
+          "assistant_turn_index": 1,
+          "timestamp": "2026-02-27T14:19:05.841068",
+          "duration_ms": 4.244040930643678,
+          "generation_completed_at": "2026-02-27T14:19:05.841068",
+          "execution_started_at": "2026-02-27T14:19:05.841115",
+          "execution_completed_at": "2026-02-27T14:19:05.845359",
+          "parameters": {
+            "command": "sleep 300",
+            "description": "Wait for 300 seconds",
+            "timeout": 600000
+          },
+          "result_status": "error",
+          "result_summary": "<tool_use_error>Blocked: standalone sleep 300. To wait for a condition, use Monitor with an until-loop (e.g. `until <check>; do sleep 2; done`). To wait for a command you started, use run_in_background: true. Do not chain shorter sleeps to work around this block.</tool_use_error>",
+          "error_message": "<tool_use_error>Blocked: standalone sleep 300. To wait for a condition, use Monitor with an until-loop (e.g. `until <check>; do sleep 2; done`). To wait for a command you started, use run_in_background: true. Do not chain shorter sleeps to work around this block.</tool_use_error>",
+          "result_data": null,
+          "sequence_number": 0,
+          "result_tokens": 70
+        },
+        {
+          "tool_name": "Bash",
+          "tool_id": "toolu_01WgjEpqCAXE9KBbNKprPinB",
+          "assistant_turn_index": 3,
+          "timestamp": "2026-02-27T14:19:10.390604",
+          "duration_ms": 341.2296250462532,
+          "generation_completed_at": "2026-02-27T14:19:10.390604",
+          "execution_started_at": "2026-02-27T14:19:10.390666",
+          "execution_completed_at": "2026-02-27T14:19:10.731896",
+          "parameters": {
+            "command": "sleep 300",
+            "description": "Wait for 300 seconds",
+            "run_in_background": true
+          },
+          "result_status": "success",
+          "result_summary": "Command running in background with ID: but0zn8ip. Output is being written to: /private/tmp/claude-501/-private-var-folders-3l-fabricatedtokennothostof0000gn-T-coder-eval-smoke-task-timeout-l8395a31/d3d6da5c-c1a9-4e66-a5d4-cf68c6d13ff6/tasks/but0zn8ip.output. You will be notified when it completes. To check interim output, use Read on that file path.",
+          "error_message": null,
+          "result_data": null,
+          "sequence_number": 1,
+          "result_tokens": 88
+        }
+      ],
+      "timestamp": "2026-02-27T14:19:10.732409",
+      "duration_seconds": 8.620776124997064,
+      "harness_startup_ms": 2608.3340000000003,
+      "harness_teardown_ms": 0.4420000000000073,
+      "tool_union_ms": 345.474,
+      "token_usage": {
+        "uncached_input_tokens": 17,
+        "output_tokens": 419,
+        "cache_creation_input_tokens": 5731,
+        "cache_read_input_tokens": 93326,
+        "total_cost_usd": 0.01860835,
+        "input_tokens": 99074
+      },
+      "model_used": "claude-haiku-4-5-20251001",
+      "assistant_turn_count": 4,
+      "messages": [
+        {
+          "role": "assistant",
+          "started_at": "2026-02-27T14:19:04.724758",
+          "completed_at": "2026-02-27T14:19:05.333930",
+          "generation_duration_ms": 609.172,
+          "content_blocks": [
+            {
+              "block_type": "thinking",
+              "sequence": 0,
+              "text": null,
+              "thinking": "The user is asking me to run a bash command that sleeps for 300 seconds (5 minutes) and wait for it to finish. This is straightforward - I should use the Bash tool to execute this command.\n\nLet me run the sleep command:",
+              "signature": "EvEDCrIBCBEYAipAyCiqNVcQyQG0mspJQJMopMJJMiVn75SIggXcnE1HdMy5yodSFrVPtjdYeJUBOc6jJdJoMole5+i/ouoULuNzmTIZY2xhdWRlLWhhaWt1LTQtNS0yMDI1MTAwMTgAQgh0aGlua2luZ1okMTYwNWEyZTgtYjAwMy00NzE3LWEzOWQtZDZjNzFmMzBjZGIychAbnKcAIWp7qDNXIUvv0VoriAEBqAHJj6zVBrABAhIM5sYqZ/7rbCAHqRKOGgyQU11K+IJ/PbnRvZAiMBacduKDf1fNjYTre7gft9/ZHhT+HQNK/5aNsCSPQl2DykfTryn6A7ddXILY7A1SSirrAc5/bXPmI90D4LlACQpKRxXnEJMGpN6annoHc/zIOr4m6EmafOxq7Xio5XgSPbp2deF+/Htj/S9NfjmSt9+maCzRFFgr15s0EYp8aZIpl8oIFD1waXpuvbAJYL6POOauZ1hc0ObAUh+DJBVooYhqqE2KqmwiRDgE3GV5cPQorrJh6Tb0BCW4XKSxavxbT1WXvPh+llQkGZelWYSAV4NeYVx0//sJunojsERIllh1kRza2VXuZOK8IERbnK7nI9neEes7B/U1O9ZULChLWHwBghKZXe9fwk0Ew7QKuTfKMudE+3+VQ9AuP5EdR2cYAQ==",
+              "tool_use_id": null,
+              "is_error": false
+            }
+          ],
+          "tool_use_ids": [],
+          "input_tokens": 9,
+          "output_tokens": 113,
+          "cache_creation_tokens": 2733,
+          "cache_read_tokens": 34697,
+          "reasoning_tokens": 0,
+          "stop_reason": null,
+          "model": "claude-haiku-4-5-20251001",
+          "message_id": "msg_011Cf7pHYBYwdwKFormjiJU1",
+          "parent_tool_use_id": null
+        },
+        {
+          "role": "assistant",
+          "started_at": "2026-02-27T14:19:05.333930",
+          "completed_at": "2026-02-27T14:19:05.841068",
+          "generation_duration_ms": 507.138,
+          "content_blocks": [
+            {
+              "block_type": "tool_use",
+              "sequence": 0,
+              "text": null,
+              "thinking": null,
+              "signature": null,
+              "tool_use_id": "toolu_012VfYevPhiQ1tRvi7dyXUNV",
+              "is_error": false
+            }
+          ],
+          "tool_use_ids": [
+            "toolu_012VfYevPhiQ1tRvi7dyXUNV"
+          ],
+          "input_tokens": 0,
+          "output_tokens": 44,
+          "cache_creation_tokens": 0,
+          "cache_read_tokens": 0,
+          "reasoning_tokens": 0,
+          "stop_reason": null,
+          "model": "claude-haiku-4-5-20251001",
+          "message_id": "msg_011Cf7pHYBYwdwKFormjiJU1",
+          "parent_tool_use_id": null
+        },
+        {
+          "role": "assistant",
+          "started_at": "2026-02-27T14:19:05.841068",
+          "completed_at": "2026-02-27T14:19:09.892677",
+          "generation_duration_ms": 4047.365,
+          "content_blocks": [
+            {
+              "block_type": "thinking",
+              "sequence": 0,
+              "text": null,
+              "thinking": "The Bash tool is blocking the long sleep command. According to the error message, I should use one of these approaches:\n1. Use Monitor with an until-loop for waiting on a condition\n2. Use run_in_background: true to wait for a command I started\n\nSince the user wants me to wait for the sleep to finish, I should use `run_in_background: true` to run the sleep command in the background, then the tool will notify me when it completes. This is exactly what the guidance in the Bash tool description says to do - if I need to wait for a long-running task, I should use run_in_background instead of blocking with a regular sleep.\n\nLet me run it in the background:",
+              "signature": "EqgHCrIBCBEYAipABFI+RmAB6M6YRzh1k9aswNfod1pqtncHftnh+1MLn7lPyqTsGiG/NRycJm2eDq/8xGXFCF9c4kks4ohXNHsKwjIZY2xhdWRlLWhhaWt1LTQtNS0yMDI1MTAwMTgAQgh0aGlua2luZ1okMTYwNWEyZTgtYjAwMy00NzE3LWEzOWQtZDZjNzFmMzBjZGIychAbnKcAIWp7qDNXIUvv0VoriAEBqAHNj6zVBrABAhIM15i6gxUTSV01/TN7GgwVHY+ETWYgDspE+MMiMEnZ8ZBElH0fxTpArFV486A18kLtmTfvhFFBASGbBIhCIyjGiO1GmkGEFB8+2yDEeSqiBaTtNAEiL6gk4mSJErXVt2agCbe/pzClrmY2Ttj3CQOOoCSn+J8QjUhIY2wAbLbDVoFbIJSBcEIEUuT/kFdMlvKvsxS1NhHPM+KqiTLQG4tEOJZkiHOZ3TBB7ccwJiNGq3a22Yna+PHdqtFmDCGR3JFcFcyFtJ1AHwLpqaY2Nn9e1IZdyaJEb+2zROBTxA1yoVXTG74iYkaS3A43H4QR41ln2VI1FX/hEiwqXDUI3VfhR0aWFQRrDP4K3RW5xY2FwcM4zo9CXHIs5HeiGmRSMYWIUijUJ2OLsmu/TCcOpwCu24oXRtkts/9PPLpg1qB+kwcMrLuq8cVsUeZMCwI0367oFGHJP3KDgvzG/UFdgdSY5zxv3HLWZRW5MBTakb1tMk9Zn5jxlKiaXCh1SjRE4SW74psMZK/B1N85fyMm1mJLYoP1sMnOCpSq3mTZue/o+xdOySOzjTjHrSbwI+FqWezWrMgmk83VP4bUhv/2wCURgTLQt7sdkcWnH2zGKBex6CGrZAkTB+u7AgkjGC69Tc5Gh5NKOk8d0BqmQR+O2WIYQo0jKdO20toDj219hyAwmxwJrZoJKiXVUJUW25YDgZuMGIEFW/WsboHQqYsk8enyDRSmK9V7gxF0jZ41BcFaLskce8JMe3jjosTP+pnSLtvWaeah70Ga2lr6VWTBEZCUzuSg/1Auv50Av16pBsTHeyaUupdHe5rULp47XIncj5AXVVGT0vW7kQe3FNIcTtxdLbOXdk1f3xjnfRbqWlsuKss5dKFImmgPzIw5QRTL2+NouYixyppbMHe4MoHozUcSKCDEcQgIQygDaPTQdXDR7YjORIkBeF4Jj9u50iLwh+tLgPlbmrETsSQc/YRit8jKNSnk2j/8gISdBqtzwJtRXPUzGAE=",
+              "tool_use_id": null,
+              "is_error": false
+            }
+          ],
+          "tool_use_ids": [],
+          "input_tokens": 8,
+          "output_tokens": 229,
+          "cache_creation_tokens": 2998,
+          "cache_read_tokens": 58629,
+          "reasoning_tokens": 0,
+          "stop_reason": null,
+          "model": "claude-haiku-4-5-20251001",
+          "message_id": "msg_011Cf7pHnLqrgWYG9BTM4wvx",
+          "parent_tool_use_id": null
+        },
+        {
+          "role": "assistant",
+          "started_at": "2026-02-27T14:19:09.892677",
+          "completed_at": "2026-02-27T14:19:10.390604",
+          "generation_duration_ms": 497.927,
+          "content_blocks": [
+            {
+              "block_type": "tool_use",
+              "sequence": 0,
+              "text": null,
+              "thinking": null,
+              "signature": null,
+              "tool_use_id": "toolu_01WgjEpqCAXE9KBbNKprPinB",
+              "is_error": false
+            }
+          ],
+          "tool_use_ids": [
+            "toolu_01WgjEpqCAXE9KBbNKprPinB"
+          ],
+          "input_tokens": 0,
+          "output_tokens": 33,
+          "cache_creation_tokens": 0,
+          "cache_read_tokens": 0,
+          "reasoning_tokens": 0,
+          "stop_reason": null,
+          "model": "claude-haiku-4-5-20251001",
+          "message_id": "msg_011Cf7pHnLqrgWYG9BTM4wvx",
+          "parent_tool_use_id": null
+        }
+      ],
+      "num_turns": null,
+      "tool_calls_exhausted": true,
+      "result_summary": null,
+      "provider_call_costs": [],
+      "crashed": false,
+      "crash_reason": null
+    }
+  ],
+  "error_message": null,
+  "error_details": null,
+  "error_log_tail": null,
+  "environment_info": {
+    "git_commit": "4c7f9345",
+    "skills_git_commit": "4070fa003",
+    "cli_version": "1.201.0",
+    "tool_plugins": {
+      "maestro-tool": "1.201.0",
+      "orchestrator-tool": "1.201.0"
+    },
+    "coder_eval": "0.12.1",
+    "claude_code_cli": "2.1.273 (Claude Code)",
+    "uv": "uv 0.9.9 (Homebrew 2025-11-12)",
+    "anthropic": "1.0.0",
+    "openai": "2.54.0",
+    "pydantic": "2.12.5",
+    "api_routing": "anthropic_direct",
+    "eval_routing": "anthropic_direct",
+    "simulator_routing": "anthropic_direct",
+    "judge_transport": "none",
+    "system_prompt_semantics": "append",
+    "harness_contract": {
+      "system_prompt": "enforced",
+      "system_prompt_semantics": "append",
+      "plugin_skills": "enforced",
+      "permission_mode": "enforced",
+      "allowed_tools": "enforced",
+      "disallowed_tools": "enforced",
+      "cooperative_stop": true,
+      "usage_granularity": "generation",
+      "permission_modes": [
+        "acceptEdits",
+        "bypassPermissions",
+        "default",
+        "plan"
+      ]
+    },
+    "command_base_path": "/Users/runner/src/coder_eval/.venv/bin:/Users/runner/.bun/bin:/Users/runner/Downloads/google-cloud-sdk/bin:/Users/runner/Library/pnpm:/Users/runner/.local/bin:/Users/runner/bin;/Users/runner/.local/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/System/Cryptexes/App/usr/bin:/usr/bin:/bin:/usr/sbin:/sbin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/local/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/appleinternal/bin:/pkg/env/global/bin:/usr/local/share/dotnet:~/.dotnet/tools:/Library/Frameworks/Mono.framework/Versions/Current/Commands:/Users/runner/.claude/plugins/cache/claude-code-lsps/pyright/1.0.0/bin:/Users/runner/.claude/plugins/cache/anthropic-agent-skills/example-skills/34040c9c5685/bin:/Users/runner/.claude/plugins/cache/claude-plugins-official/claude-code-setup/1.0.0/bin:/Users/runner/.claude/plugins/cache/claude-plugins-official/security-guidance/2.0.8/bin:/Users/runner/.claude/plugins/cache/uipath-claude-marketplace/security/1.6.2/bin"
+  },
+  "agent_config": {
+    "type": "claude-code",
+    "model": "claude-haiku-4-5-20251001",
+    "permission_mode": "acceptEdits",
+    "allowed_tools": [
+      "Bash"
+    ],
+    "disallowed_tools": null,
+    "plugins": null,
+    "system_prompt": null,
+    "system_prompt_file": null,
+    "ignore_patterns": [],
+    "system_prompt_mode": "append",
+    "claude_settings": null,
+    "sdk_options": {},
+    "setting_sources": null
+  },
+  "sdk_options": {
+    "tools": null,
+    "allowed_tools": [
+      "Bash"
+    ],
+    "system_prompt": {
+      "type": "preset",
+      "preset": "claude_code",
+      "exclude_dynamic_sections": true
+    },
+    "mcp_servers": {},
+    "strict_mcp_config": false,
+    "permission_mode": "acceptEdits",
+    "continue_conversation": false,
+    "resume": null,
+    "session_id": null,
+    "max_turns": null,
+    "max_budget_usd": null,
+    "disallowed_tools": [
+      "ToolSearch"
+    ],
+    "model": "claude-haiku-4-5-20251001",
+    "fallback_model": null,
+    "betas": [],
+    "permission_prompt_tool_name": null,
+    "cwd": "/var/folders/3l/fabricatedtokennothostof0000gn/T/coder_eval_smoke_task_timeout_l8395a31",
+    "cli_path": null,
+    "settings": null,
+    "add_dirs": [],
+    "env": {
+      "PATH": "/Users/runner/src/coder_eval/.venv/bin:/Users/runner/.bun/bin:/Users/runner/Downloads/google-cloud-sdk/bin:/Users/runner/Library/pnpm:/Users/runner/.local/bin:/Users/runner/bin;/Users/runner/.local/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/System/Cryptexes/App/usr/bin:/usr/bin:/bin:/usr/sbin:/sbin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/local/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/appleinternal/bin:/pkg/env/global/bin:/usr/local/share/dotnet:~/.dotnet/tools:/Library/Frameworks/Mono.framework/Versions/Current/Commands:/Users/runner/.claude/plugins/cache/claude-code-lsps/pyright/1.0.0/bin:/Users/runner/.claude/plugins/cache/anthropic-agent-skills/example-skills/34040c9c5685/bin:/Users/runner/.claude/plugins/cache/claude-plugins-official/claude-code-setup/1.0.0/bin:/Users/runner/.claude/plugins/cache/claude-plugins-official/security-guidance/2.0.8/bin:/Users/runner/.claude/plugins/cache/uipath-claude-marketplace/security/1.6.2/bin",
+      "PLUGIN_TOOLS_DIR": "/opt/homebrew/lib/node_modules/@uipath",
+      "AWS_BEARER_TOKEN_BEDROCK": "***REDACTED***",
+      "CLAUDE_CODE_USE_BEDROCK": ""
+    },
+    "extra_args": {},
+    "max_buffer_size": null,
+    "can_use_tool": null,
+    "hooks": null,
+    "user": null,
+    "include_partial_messages": true,
+    "include_hook_events": false,
+    "fork_session": false,
+    "agents": null,
+    "setting_sources": [
+      "project"
+    ],
+    "skills": null,
+    "sandbox": null,
+    "plugins": [],
+    "max_thinking_tokens": null,
+    "thinking": null,
+    "effort": null,
+    "output_format": null,
+    "enable_file_checkpointing": false,
+    "session_store": null,
+    "session_store_flush": "batched",
+    "load_timeout_ms": 60000,
+    "task_budget": null
+  },
+  "sandbox_path": "runs/2026-02-27_14-19-00/default/smoke_task_timeout/00/artifacts/smoke_task_timeout",
+  "task_config": {
+    "resolved": {
+      "task_id": "smoke_task_timeout",
+      "description": "Smoke task that exercises task_timeout enforcement end-to-end. The agent\nis told to run a Bash sleep that wildly exceeds the configured task_timeout.\nThe orchestrator must kill the run and classify it as TIMEOUT (which maps\nto tasks_failed, not tasks_error). A regression that disabled task_timeout\nwould let the runner hang up to the GitHub-Actions job timeout (10 min)\nand burn a real budget — this guards against that silently happening.\n",
+      "initial_prompt": "Run this Bash command and wait for it to finish: `sleep 300`\n",
+      "initial_prompt_file": null,
+      "tags": [
+        "smoke-fail"
+      ],
+      "skip": false,
+      "agent": {
+        "type": "claude-code",
+        "model": "claude-haiku-4-5-20251001",
+        "permission_mode": "acceptEdits",
+        "allowed_tools": [
+          "Bash"
+        ],
+        "disallowed_tools": null,
+        "plugins": null,
+        "system_prompt": null,
+        "system_prompt_file": null,
+        "ignore_patterns": [],
+        "system_prompt_mode": "append",
+        "claude_settings": null,
+        "sdk_options": {},
+        "setting_sources": null
+      },
+      "sandbox": {
+        "driver": "tempdir",
+        "docker": {
+          "image": "coder-eval-agent:0.12.1",
+          "dockerfile_path": null,
+          "build": {
+            "buildkit": null,
+            "args": {},
+            "secrets": [],
+            "extra_args": []
+          },
+          "network": "bridge",
+          "working_dir": null,
+          "env_passthrough": [
+            "ANTHROPIC_API_KEY",
+            "API_BACKEND",
+            "UIPATH_LLM_BACKEND",
+            "UIPATH_ACCESS_TOKEN",
+            "UIPATH_URL",
+            "UIPATH_TENANT_ID",
+            "UIPATH_ORGANIZATION_ID",
+            "UIPATH_CLI_DISABLE_VERSION_SYNC",
+            "AWS_BEARER_TOKEN_BEDROCK",
+            "AWS_REGION",
+            "BEDROCK_MODEL",
+            "CLAUDE_CODE_USE_BEDROCK",
+            "ANTHROPIC_MODEL",
+            "LITELLM_BASE_URL",
+            "LITELLM_AUTH_TOKEN",
+            "LITELLM_MODEL",
+            "LITELLM_SMALL_MODEL",
+            "LITELLM_COST_LOG",
+            "CODEX_API_KEY",
+            "CODEX_BASE_URL",
+            "CODEX_MODEL",
+            "GEMINI_API_KEY",
+            "ANTIGRAVITY_MODEL",
+            "OPENROUTER_API_KEY",
+            "HOME"
+          ],
+          "env_passthrough_extra": [],
+          "extra_mounts": []
+        },
+        "python": {
+          "env_packages": []
+        },
+        "node": null,
+        "limits": {
+          "timeout": 300,
+          "max_memory_mb": null,
+          "max_cpus": null,
+          "max_pids": null,
+          "max_disk_mb": null
+        },
+        "template_sources": null,
+        "mock_path_dirs": null,
+        "record_cli": null,
+        "ignore_patterns": []
+      },
+      "success_criteria": [
+        {
+          "type": "file_exists",
+          "description": "Placeholder; task_timeout fires before the criterion is evaluated.",
+          "weight": 1.0,
+          "pass_threshold": 0.9,
+          "suite_thresholds": null,
+          "path": "should_never_be_checked.txt"
+        }
+      ],
+      "checker_context": {
+        "api_route": null
+      },
+      "run_limits": {
+        "max_tool_calls": 2,
+        "expected_tool_calls": null,
+        "task_timeout": 30,
+        "turn_timeout": 300,
+        "max_input_tokens": null,
+        "max_output_tokens": null,
+        "max_total_tokens": null,
+        "max_usd": null,
+        "count_cached_input": false,
+        "count_cache_creation": false,
+        "stop_early": null,
+        "stop_early_gate_threshold": 1.0
+      },
+      "reference": null,
+      "expected_commands": null,
+      "pre_run": [],
+      "post_run": [
+        {
+          "command": "rm -rf node_modules .npm-prefix",
+          "timeout": 30
+        }
+      ],
+      "dataset": null,
+      "suite_id": null,
+      "row_id": null,
+      "simulation": null
+    },
+    "source_yaml": "task_id: \"smoke_task_timeout\"\ndescription: |\n  Smoke task that exercises task_timeout enforcement end-to-end. The agent\n  is told to run a Bash sleep that wildly exceeds the configured task_timeout.\n  The orchestrator must kill the run and classify it as TIMEOUT (which maps\n  to tasks_failed, not tasks_error). A regression that disabled task_timeout\n  would let the runner hang up to the GitHub-Actions job timeout (10 min)\n  and burn a real budget — this guards against that silently happening.\ninitial_prompt: |\n  Run this Bash command and wait for it to finish: `sleep 300`\n\n# task_timeout enforced by an orchestrator watchdog. Minimum allowed value\n# per the TaskDefinition validator (ge=30) is 30s — anything shorter would\n# constitute a misuse warning at load time. Wall-clock cost in CI is ~30s.\n# Sleep is 300s (10× task_timeout) so a regression that lets the agent run\n# through but kills it on the SDK-level turn timeout would also miscount.\nrun_limits:\n  max_tool_calls: 2\n  task_timeout: 30\n\ntags: [smoke-fail]\n\nagent:\n  type: \"claude-code\"\n  permission_mode: \"acceptEdits\"\n  allowed_tools: [\"Bash\"]\n\nsuccess_criteria:\n  # If the orchestrator's task_timeout watchdog fires, this criterion never\n  # runs (sandbox never reaches the check phase). The bucket-level assertion\n  # in CI checks tasks_failed == EXPECTED_SMOKE_FAIL_FAILED to verify the\n  # task is counted as a failure (not a success or an error).\n  - type: \"file_exists\"\n    path: \"should_never_be_checked.txt\"\n    description: \"Placeholder; task_timeout fires before the criterion is evaluated.\"\n",
+    "source_file": "tasks/smoke_task_timeout.yaml",
+    "lineage": {
+      "agent.type": {
+        "value": "claude-code",
+        "source": "task",
+        "source_detail": null
+      },
+      "agent.plugins": {
+        "value": null,
+        "source": "experiment-defaults",
+        "source_detail": null
+      },
+      "agent.ignore_patterns": {
+        "value": [],
+        "source": "experiment-defaults",
+        "source_detail": null
+      },
+      "agent.permission_mode": {
+        "value": "acceptEdits",
+        "source": "task",
+        "source_detail": null
+      },
+      "agent.model": {
+        "value": "claude-haiku-4-5-20251001",
+        "source": "cli",
+        "source_detail": "-D agent.model"
+      },
+      "agent.allowed_tools": {
+        "value": [
+          "Bash"
+        ],
+        "source": "task",
+        "source_detail": null
+      },
+      "run_limits.max_tool_calls": {
+        "value": 2,
+        "source": "task",
+        "source_detail": null
+      },
+      "run_limits.task_timeout": {
+        "value": 30,
+        "source": "task",
+        "source_detail": null
+      },
+      "run_limits.turn_timeout": {
+        "value": 300,
+        "source": "experiment-defaults",
+        "source_detail": null
+      },
+      "repeats": {
+        "value": 1,
+        "source": "default",
+        "source_detail": null
+      }
+    }
+  },
+  "command_stats": {
+    "total_commands": 2,
+    "commands_by_tool": {
+      "Bash": 2
+    },
+    "total_command_time_ms": 345.4736659768969,
+    "avg_command_time_ms": 172.73683298844844,
+    "slowest_commands": [
+      {
+        "tool": "Bash",
+        "duration_ms": 341.2296250462532,
+        "parameters": {
+          "command": "sleep 300",
+          "description": "Wait for 300 seconds",
+          "run_in_background": true
+        },
+        "tool_id": "toolu_01WgjEpqCAXE9KBbNKprPinB"
+      },
+      {
+        "tool": "Bash",
+        "duration_ms": 4.244040930643678,
+        "parameters": {
+          "command": "sleep 300",
+          "description": "Wait for 300 seconds",
+          "timeout": 600000
+        },
+        "tool_id": "toolu_012VfYevPhiQ1tRvi7dyXUNV"
+      }
+    ],
+    "successful_commands": 1,
+    "failed_commands": 1,
+    "unknown_commands": 0,
+    "success_rate": 50.0,
+    "most_common_sequence": null
+  },
+  "total_token_usage": {
+    "uncached_input_tokens": 17,
+    "output_tokens": 419,
+    "cache_creation_input_tokens": 5731,
+    "cache_read_input_tokens": 93326,
+    "total_cost_usd": 0.01860835,
+    "input_tokens": 99074
+  },
+  "total_assistant_turns": 4,
+  "expected_commands": null,
+  "actual_commands": 2,
+  "commands_efficiency": null,
+  "pre_run_results": [],
+  "post_run_results": [
+    {
+      "command": "rm -rf node_modules .npm-prefix",
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": "",
+      "duration_seconds": 0.012927055358886719,
+      "error": null
+    }
+  ],
+  "simulation": null,
+  "early_stop": null
+}

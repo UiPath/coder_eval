@@ -14,11 +14,15 @@ built-in task, and read the result. ~5 minutes.
 
 - **Python 3.13+**
 - **[uv](https://docs.astral.sh/uv/)** — `brew install uv` (macOS) or `pip install uv`
-- **Claude CLI** — `brew install claude` ([install guide](https://docs.anthropic.com/claude/docs/claude-code)).
+- **Claude Code CLI** — `npm install -g @anthropic-ai/claude-code`
+  ([install guide](https://docs.anthropic.com/claude/docs/claude-code)).
   This tutorial uses the default `claude-code` agent; to run it on
-  [Codex](../agents/CODEX.md), [Antigravity](../agents/ANTIGRAVITY.md) or
-  [OpenCode](../agents/OPENCODE.md) instead, install that runtime in its place.
-- An **Anthropic API key**
+  [Codex](../agents/CODEX.md), [Antigravity](../agents/ANTIGRAVITY.md),
+  [OpenCode](../agents/OPENCODE.md), [Pi](../agents/PI.md) or
+  [Grok Build](../agents/GROK_BUILD.md) instead, install that
+  runtime in its place, and add its extra to the sync (`uv sync --extra codex`, or
+  `--extra all`).
+- An **Anthropic API key**, or a cached `claude login`
 
 ## 1. Install
 
@@ -51,6 +55,10 @@ cp .env.example .env
 # Edit .env and set ANTHROPIC_API_KEY=sk-ant-...
 ```
 
+If you are logged in to Claude Code (`claude login`), you can skip the key: the agent
+uses the cached login. See [Claude Code](../agents/CLAUDE_CODE.md) for every credential it
+accepts.
+
 > **Heads up:** usage telemetry is **on by default**. To turn it off, add
 > `TELEMETRY_ENABLED=false` to your `.env`. See the
 > [User Guide](../USER_GUIDE.md#usage-telemetry).
@@ -61,13 +69,14 @@ cp .env.example .env
 uv run coder-eval plan tasks/hello_date.yaml
 ```
 
-`plan` checks the task's syntax, required tools, and API keys without spending any
-tokens — a good habit before every run.
+`plan` resolves the task without spending any tokens: it checks the schema, shows the
+resolved agent config, and refuses a field that the chosen harness cannot honor. It is a
+good habit before every run.
 
 ## 4. Run your first task
 
 ```bash
-uv run coder-eval run tasks/hello_date.yaml
+uv run coder-eval run tasks/hello_date.yaml --model claude-haiku-4-5-20251001
 ```
 
 This spins up an isolated sandbox, sends the task prompt to the agent, records
@@ -76,7 +85,7 @@ every tool call, and scores the result against the task's success criteria.
 Add `--stream full` to watch the agent work in real time:
 
 ```bash
-uv run coder-eval run tasks/hello_date.yaml --stream full
+uv run coder-eval run tasks/hello_date.yaml --model claude-haiku-4-5-20251001 --stream full
 ```
 
 ## 5. Read the result
@@ -85,10 +94,18 @@ uv run coder-eval run tasks/hello_date.yaml --stream full
 uv run coder-eval report runs/latest
 ```
 
-`runs/latest` is a symlink to the newest `runs/<ts>/`. The per-task result lives at
-`runs/latest/<variant>/<task>/<NN>/task.json` (with `task.log` and `artifacts/` beside
-it); the run-level `run.json`/`run.md` sit at the run root. See the
-[Output Structure](../USER_GUIDE.md#output-structure) reference for the full layout.
+`runs/latest` is a symlink to the newest `runs/<ts>/`. The run root holds `plan.json`,
+`run.json` and `run.md`. Each replicate has its own directory,
+`runs/latest/<variant>/<task>/<NN>/`, with its records beside `task.log` and `artifacts/`:
+
+- `execution.json` — how the agent phase ended: the outcome, the timing, the usage and the cost.
+- `trajectory.json` — every step and tool call the agent made.
+- `grades.jsonl` — one grade per line, with a score for each criterion. The last line is the
+  current grade.
+
+The status of a replicate is derived from `execution.json` and the last grade, and `run.json`
+carries it on each row. See the [Output Structure](../USER_GUIDE.md#output-structure) for the
+layout and the [record format](../RECORD_FORMAT.md) for every field.
 
 ## Next steps
 

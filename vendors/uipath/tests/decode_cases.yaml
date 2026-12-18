@@ -1,0 +1,615 @@
+- id: the S16 sequence is five generations, each with its own usage line and the call its model made
+  note: 'The line order that a live run recorded: four calls, each after the usage line of the model call that made it, a thinking line that joins the second generation before its call, and the reply DONE in the fifth. The native tool name ExecuteBashCommand becomes Bash.'
+  lines:
+  - {type: coder_eval/init, model: gpt_5_6_luna}
+  - {type: session_start, sessionId: 0b6c1f3e-delegate-session}
+  - {type: coder_eval/usage, promptTokens: 13369, promptTokensCached: 11737, cacheCreationTokens: 90, completionTokens: 168, turnTokenUnits: 13537}
+  - {type: tool_call, toolName: ExecuteBashCommand, toolId: call-0, toolArgs: {command: echo 0}, toolStatus: pending}
+  - {type: tool_result, toolName: ExecuteBashCommand, toolId: call-0, toolResult: {content: ok, responseType: text}, toolStatus: completed}
+  - {type: thinking, content: Run it once more.}
+  - {type: coder_eval/usage, promptTokens: 13369, promptTokensCached: 11737, cacheCreationTokens: 90, completionTokens: 168, turnTokenUnits: 13537}
+  - {type: tool_call, toolName: ExecuteBashCommand, toolId: call-1, toolArgs: {command: echo 1}, toolStatus: pending}
+  - {type: tool_result, toolName: ExecuteBashCommand, toolId: call-1, toolResult: {content: ok, responseType: text}, toolStatus: completed}
+  - {type: coder_eval/usage, promptTokens: 13369, promptTokensCached: 11737, cacheCreationTokens: 90, completionTokens: 168, turnTokenUnits: 13537}
+  - {type: tool_call, toolName: ExecuteBashCommand, toolId: call-2, toolArgs: {command: echo 2}, toolStatus: pending}
+  - {type: tool_result, toolName: ExecuteBashCommand, toolId: call-2, toolResult: {content: ok, responseType: text}, toolStatus: completed}
+  - {type: coder_eval/usage, promptTokens: 13369, promptTokensCached: 11737, cacheCreationTokens: 90, completionTokens: 168, turnTokenUnits: 13537}
+  - {type: tool_call, toolName: ExecuteBashCommand, toolId: call-3, toolArgs: {command: echo 3}, toolStatus: pending}
+  - {type: tool_result, toolName: ExecuteBashCommand, toolId: call-3, toolResult: {content: ok, responseType: text}, toolStatus: completed}
+  - {type: message, content: DONE}
+  - {type: coder_eval/usage, promptTokens: 13369, promptTokensCached: 11737, cacheCreationTokens: 90, completionTokens: 168, turnTokenUnits: 13537}
+  - {type: done, sessionId: 0b6c1f3e-delegate-session}
+  - {type: coder_eval/result, result: DONE, sessionId: 0b6c1f3e-delegate-session}
+  finish: COMPLETED
+  facts:
+  - {fact: HarnessApplied, applied: {model: gpt_5_6_luna}}
+  - {fact: SessionId, line: 2, id: 0b6c1f3e-delegate-session}
+  - {fact: ModelTurnStarted, line: 3, turn_id: delegate-1-msg-0, model: gpt_5_6_luna}
+  - {fact: GenerationStarted, line: 3}
+  - {fact: ToolStarted, line: 4, call_id: call-0, canonical: Bash, native: ExecuteBashCommand, args: {command: echo 0}}
+  - {fact: ToolEnded, line: 5, call_id: call-0, status: success, output: ok}
+  - {fact: GenerationEnded, line: 6, message_id: delegate-1-msg-0, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: call-0}}], usage_delta: {uncached_input: 1542, output: 168, cache_creation: 90, cache_read: 11737}, model: gpt_5_6_luna}
+  - {fact: ModelTurnStarted, line: 6, turn_id: delegate-1-msg-1, model: gpt_5_6_luna}
+  - {fact: GenerationStarted, line: 6}
+  - {fact: ToolStarted, line: 8, call_id: call-1, canonical: Bash, native: ExecuteBashCommand, args: {command: echo 1}}
+  - {fact: ToolEnded, line: 9, call_id: call-1, status: success, output: ok}
+  - {fact: GenerationEnded, line: 10, message_id: delegate-1-msg-1, blocks: [{block: {kind: thinking, sequence: 0}, text: Run it once more.}, {block: {kind: tool_use, sequence: 1, tool_use_id: call-1}}], usage_delta: {uncached_input: 1542, output: 168, cache_creation: 90, cache_read: 11737}, model: gpt_5_6_luna}
+  - {fact: ModelTurnStarted, line: 10, turn_id: delegate-1-msg-2, model: gpt_5_6_luna}
+  - {fact: GenerationStarted, line: 10}
+  - {fact: ToolStarted, line: 11, call_id: call-2, canonical: Bash, native: ExecuteBashCommand, args: {command: echo 2}}
+  - {fact: ToolEnded, line: 12, call_id: call-2, status: success, output: ok}
+  - {fact: GenerationEnded, line: 13, message_id: delegate-1-msg-2, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: call-2}}], usage_delta: {uncached_input: 1542, output: 168, cache_creation: 90, cache_read: 11737}, model: gpt_5_6_luna}
+  - {fact: ModelTurnStarted, line: 13, turn_id: delegate-1-msg-3, model: gpt_5_6_luna}
+  - {fact: GenerationStarted, line: 13}
+  - {fact: ToolStarted, line: 14, call_id: call-3, canonical: Bash, native: ExecuteBashCommand, args: {command: echo 3}}
+  - {fact: ToolEnded, line: 15, call_id: call-3, status: success, output: ok}
+  - {fact: GenerationEnded, line: 16, message_id: delegate-1-msg-3, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: call-3}}], usage_delta: {uncached_input: 1542, output: 168, cache_creation: 90, cache_read: 11737}, model: gpt_5_6_luna}
+  - {fact: ModelTurnStarted, line: 16, turn_id: delegate-1-msg-4, model: gpt_5_6_luna}
+  - {fact: GenerationStarted, line: 16}
+  - {fact: TextDelta, line: 16, text: DONE}
+  - {fact: GenerationEnded, line: 18, message_id: delegate-1-msg-4, blocks: [{block: {kind: text, sequence: 0}, text: DONE}], usage_delta: {uncached_input: 1542, output: 168, cache_creation: 90, cache_read: 11737}, model: gpt_5_6_luna}
+  finished:
+  - {fact: TurnEnded, result_subtype: completed, is_error: false}
+- id: two usage lines in a row give two generations
+  lines:
+  - {type: coder_eval/usage, promptTokens: 13369, promptTokensCached: 11737, cacheCreationTokens: 90, completionTokens: 168, turnTokenUnits: 13537}
+  - {type: coder_eval/usage, promptTokens: 1, promptTokensCached: 0, cacheCreationTokens: 0, completionTokens: 1, turnTokenUnits: 2}
+  finish: COMPLETED
+  facts:
+  - {fact: ModelTurnStarted, turn_id: delegate-1-msg-0}
+  - {fact: GenerationStarted}
+  - {fact: GenerationEnded, line: 2, message_id: delegate-1-msg-0, usage_delta: {uncached_input: 1542, output: 168, cache_creation: 90, cache_read: 11737}}
+  - {fact: ModelTurnStarted, line: 2, turn_id: delegate-1-msg-1}
+  - {fact: GenerationStarted, line: 2}
+  finished:
+  - {fact: GenerationEnded, message_id: delegate-1-msg-1, usage_delta: {uncached_input: 1, output: 1, cache_creation: 0, cache_read: 0}}
+  - {fact: TurnEnded, result_subtype: completed, is_error: false}
+- id: a line on another pipe carries no fact
+  src: stderr
+  lines:
+  - {type: message, content: hi}
+  facts: []
+- id: a native name not in the catalogue passes through, with its name argument kept
+  note: 'ExecuteSkillApi calls an API of a desktop skill, so its name is the API and is not renamed to skill.'
+  lines:
+  - {type: tool_call, toolName: ExecuteSkillApi, toolId: call-1, toolArgs: {name: x}, toolStatus: pending}
+  finish: COMPLETED
+  facts:
+  - {fact: ModelTurnStarted, turn_id: delegate-1-msg-0}
+  - {fact: GenerationStarted}
+  - {fact: ToolStarted, call_id: call-1, canonical: ExecuteSkillApi, native: ExecuteSkillApi, args: {name: x}}
+  finished:
+  - {fact: GenerationEnded, message_id: delegate-1-msg-0, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: call-1}}]}
+  - {fact: TurnEnded, result_subtype: completed, is_error: false}
+- id: LoadSkill is the canonical Skill call, with its name as the skill
+  note: 'The SDK loads the skill inside the call, so no SKILL.md read appears in the stream; skill_triggered reads the skill argument.'
+  lines:
+  - {type: tool_call, toolName: LoadSkill, toolId: call-1, toolArgs: {name: probe-skill, plugin: p}, toolStatus: pending}
+  finish: COMPLETED
+  facts:
+  - {fact: ModelTurnStarted, turn_id: delegate-1-msg-0}
+  - {fact: GenerationStarted}
+  - {fact: ToolStarted, call_id: call-1, canonical: Skill, native: LoadSkill, args: {skill: probe-skill, plugin: p}}
+  finished:
+  - {fact: GenerationEnded, message_id: delegate-1-msg-0, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: call-1}}]}
+  - {fact: TurnEnded, result_subtype: completed, is_error: false}
+- id: the Windows shell call ExecutePowershellCommand is the canonical Bash call, its arguments kept
+  note: 'A shell criterion reads Bash and its command, so the Windows shell tool must reach the record as Bash.'
+  lines:
+  - {type: tool_call, toolName: ExecutePowershellCommand, toolId: call-1, toolArgs: {command: '& "C:\Tools\UiPath.Upgrade.exe" analyze --output-format sarif', steps: [Run analyze]}, toolStatus: pending}
+  - {type: tool_result, toolName: ExecutePowershellCommand, toolId: call-1, toolResult: {content: ok, responseType: text}, toolStatus: completed}
+  finish: COMPLETED
+  facts:
+  - {fact: ModelTurnStarted, turn_id: delegate-1-msg-0}
+  - {fact: GenerationStarted}
+  - {fact: ToolStarted, call_id: call-1, canonical: Bash, native: ExecutePowershellCommand, args: {command: '& "C:\Tools\UiPath.Upgrade.exe" analyze --output-format sarif', steps: [Run analyze]}}
+  - {fact: ToolEnded, line: 2, call_id: call-1, status: success, output: ok}
+  finished:
+  - {fact: GenerationEnded, message_id: delegate-1-msg-0, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: call-1}}]}
+  - {fact: TurnEnded, result_subtype: completed, is_error: false}
+- id: a rejected preview is a permission denial
+  lines:
+  - {type: tool_call, toolName: ExecuteBashCommand, toolId: call-1, toolArgs: {command: rm x}, toolStatus: pending}
+  - {type: tool_result, toolName: ExecuteBashCommand, toolId: call-1, toolResult: {content: 'no', responseType: rejected}, toolStatus: completed}
+  finish: COMPLETED
+  facts:
+  - {fact: ModelTurnStarted, turn_id: delegate-1-msg-0}
+  - {fact: GenerationStarted}
+  - {fact: ToolStarted, call_id: call-1, canonical: Bash, native: ExecuteBashCommand, args: {command: rm x}}
+  - {fact: ToolEnded, line: 2, call_id: call-1, status: permission_denied, output: 'no'}
+  finished:
+  - {fact: GenerationEnded, message_id: delegate-1-msg-0, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: call-1}}]}
+  - {fact: TurnEnded, result_subtype: completed, is_error: false}
+- id: a failed step is an error
+  lines:
+  - {type: tool_call, toolName: ExecuteBashCommand, toolId: call-1, toolArgs: {command: exit 2}, toolStatus: pending}
+  - {type: tool_result, toolName: ExecuteBashCommand, toolId: call-1, toolResult: {content: exit 2, responseType: text}, toolStatus: failed}
+  finish: COMPLETED
+  facts:
+  - {fact: ModelTurnStarted, turn_id: delegate-1-msg-0}
+  - {fact: GenerationStarted}
+  - {fact: ToolStarted, call_id: call-1, canonical: Bash, native: ExecuteBashCommand, args: {command: exit 2}}
+  - {fact: ToolEnded, line: 2, call_id: call-1, status: error, output: exit 2, error: exit 2}
+  finished:
+  - {fact: GenerationEnded, message_id: delegate-1-msg-0, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: call-1}}]}
+  - {fact: TurnEnded, result_subtype: completed, is_error: false}
+- id: a second call line for an open id is ignored
+  lines:
+  - {type: tool_call, toolName: ExecuteBashCommand, toolId: call-1, toolArgs: {}, toolStatus: pending}
+  - {type: tool_call, toolName: ExecuteBashCommand, toolId: call-1, toolArgs: {}, toolStatus: pending}
+  finish: COMPLETED
+  facts:
+  - {fact: ModelTurnStarted, turn_id: delegate-1-msg-0}
+  - {fact: GenerationStarted}
+  - {fact: ToolStarted, call_id: call-1, canonical: Bash, native: ExecuteBashCommand}
+  finished:
+  - {fact: GenerationEnded, message_id: delegate-1-msg-0, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: call-1}}]}
+  - {fact: TurnEnded, result_subtype: completed, is_error: false}
+- id: a call with no id carries no fact
+  lines:
+  - {type: tool_call, toolName: ExecuteBashCommand, toolId: '', toolArgs: {}, toolStatus: pending}
+  finish: COMPLETED
+  facts: []
+  finished: []
+- id: a result with no matching call still ends it
+  lines:
+  - {type: tool_result, toolName: ExecuteBashCommand, toolId: stray, toolResult: {content: ok, responseType: text}, toolStatus: completed}
+  finish: COMPLETED
+  facts:
+  - {fact: ToolEnded, call_id: stray, status: success, output: ok}
+  - {fact: GenerationStarted}
+  finished: []
+- id: a result with no id carries no fact
+  lines:
+  - {type: tool_result, toolName: ExecuteBashCommand, toolId: '', toolResult: {content: ok, responseType: text}, toolStatus: completed}
+  facts: []
+- id: an SDK error is a crash and the turn is not labelled completed
+  lines:
+  - {type: message, content: hi}
+  - {type: error, error: server said no}
+  finish: COMPLETED
+  facts:
+  - {fact: ModelTurnStarted, turn_id: delegate-1-msg-0}
+  - {fact: GenerationStarted}
+  - {fact: TextDelta, text: hi}
+  finished:
+  - {fact: GenerationEnded, message_id: delegate-1-msg-0, blocks: [{block: {kind: text, sequence: 0}, text: hi}]}
+  - {fact: HarnessError, kind: agent_crash, message: server said no}
+  - {fact: TurnEnded}
+- id: an SDK error that names an object carries its JSON
+  lines:
+  - {type: error, error: {code: 500}}
+  finish: COMPLETED
+  facts: []
+  finished:
+  - {fact: HarnessError, kind: agent_crash, message: '{"code": 500}'}
+- id: an SDK error with nothing named has a default message
+  lines:
+  - {type: error}
+  finish: COMPLETED
+  facts: []
+  finished:
+  - {fact: HarnessError, kind: agent_crash, message: the Delegate SDK reported an error}
+- id: a host error of kind config is a config error
+  lines:
+  - {type: coder_eval/error, kind: config, message: m}
+  finish: COMPLETED
+  facts: []
+  finished:
+  - {fact: HarnessError, kind: agent_config_error, message: m}
+- id: a host error of kind auth is an auth error
+  lines:
+  - {type: coder_eval/error, kind: auth, message: m}
+  finish: COMPLETED
+  facts: []
+  finished:
+  - {fact: HarnessError, kind: agent_auth_error, message: m}
+- id: a host error of kind crash is a crash
+  lines:
+  - {type: coder_eval/error, kind: crash, message: m}
+  finish: COMPLETED
+  facts: []
+  finished:
+  - {fact: HarnessError, kind: agent_crash, message: m}
+- id: a host error of kind null is a crash
+  lines:
+  - {type: coder_eval/error, kind: null, message: m}
+  finish: COMPLETED
+  facts: []
+  finished:
+  - {fact: HarnessError, kind: agent_crash, message: m}
+- id: a host crash with status 401 is an auth error
+  lines:
+  - {type: coder_eval/error, kind: crash, message: m, status: 401}
+  finish: COMPLETED
+  facts: []
+  finished:
+  - {fact: HarnessError, kind: agent_auth_error, message: m}
+- id: a host crash with status 402 is a billing error
+  lines:
+  - {type: coder_eval/error, kind: crash, message: m, status: 402}
+  finish: COMPLETED
+  facts: []
+  finished:
+  - {fact: HarnessError, kind: agent_billing_error, message: m}
+- id: a host crash with status 403 is an auth error
+  lines:
+  - {type: coder_eval/error, kind: crash, message: m, status: 403}
+  finish: COMPLETED
+  facts: []
+  finished:
+  - {fact: HarnessError, kind: agent_auth_error, message: m}
+- id: a host crash with status 429 is a rate limit
+  lines:
+  - {type: coder_eval/error, kind: crash, message: m, status: 429}
+  finish: COMPLETED
+  facts: []
+  finished:
+  - {fact: HarnessError, kind: agent_rate_limit, message: m}
+- id: an SDK error with status 401 is an auth error
+  lines:
+  - {type: error, error: e, statusCode: 401, errorCode: null}
+  finish: COMPLETED
+  facts: []
+  finished:
+  - {fact: HarnessError, kind: agent_auth_error, message: e}
+- id: an SDK error with status 402 is a billing error
+  lines:
+  - {type: error, error: e, statusCode: 402, errorCode: null}
+  finish: COMPLETED
+  facts: []
+  finished:
+  - {fact: HarnessError, kind: agent_billing_error, message: e}
+- id: an SDK error with status 403 is an auth error
+  lines:
+  - {type: error, error: e, statusCode: 403, errorCode: null}
+  finish: COMPLETED
+  facts: []
+  finished:
+  - {fact: HarnessError, kind: agent_auth_error, message: e}
+- id: an SDK error with status 429 is a rate limit
+  lines:
+  - {type: error, error: e, statusCode: 429, errorCode: null}
+  finish: COMPLETED
+  facts: []
+  finished:
+  - {fact: HarnessError, kind: agent_rate_limit, message: e}
+- id: a host crash with status 500 is a crash
+  note: A status the table does not name is a crash.
+  lines:
+  - {type: coder_eval/error, kind: crash, status: 500}
+  finish: COMPLETED
+  facts: []
+  finished:
+  - {fact: HarnessError, kind: agent_crash, message: the Delegate host failed}
+- id: an SDK error with status 500 is a crash
+  lines:
+  - {type: error, statusCode: 500}
+  finish: COMPLETED
+  facts: []
+  finished:
+  - {fact: HarnessError, kind: agent_crash, message: the Delegate SDK reported an error}
+- id: a host crash with status 404 is a crash
+  lines:
+  - {type: coder_eval/error, kind: crash, status: 404}
+  finish: COMPLETED
+  facts: []
+  finished:
+  - {fact: HarnessError, kind: agent_crash, message: the Delegate host failed}
+- id: an SDK error with status 404 is a crash
+  lines:
+  - {type: error, statusCode: 404}
+  finish: COMPLETED
+  facts: []
+  finished:
+  - {fact: HarnessError, kind: agent_crash, message: the Delegate SDK reported an error}
+- id: a host crash with a null status is a crash
+  lines:
+  - {type: coder_eval/error, kind: crash, status: null}
+  finish: COMPLETED
+  facts: []
+  finished:
+  - {fact: HarnessError, kind: agent_crash, message: the Delegate host failed}
+- id: an SDK error with a null status is a crash
+  lines:
+  - {type: error, statusCode: null}
+  finish: COMPLETED
+  facts: []
+  finished:
+  - {fact: HarnessError, kind: agent_crash, message: the Delegate SDK reported an error}
+- id: a host crash with the string 401 as its status is a crash
+  lines:
+  - {type: coder_eval/error, kind: crash, status: '401'}
+  finish: COMPLETED
+  facts: []
+  finished:
+  - {fact: HarnessError, kind: agent_crash, message: the Delegate host failed}
+- id: an SDK error with the string 401 as its status is a crash
+  lines:
+  - {type: error, statusCode: '401'}
+  finish: COMPLETED
+  facts: []
+  finished:
+  - {fact: HarnessError, kind: agent_crash, message: the Delegate SDK reported an error}
+- id: a host crash with true as its status is a crash
+  lines:
+  - {type: coder_eval/error, kind: crash, status: true}
+  finish: COMPLETED
+  facts: []
+  finished:
+  - {fact: HarnessError, kind: agent_crash, message: the Delegate host failed}
+- id: an SDK error with true as its status is a crash
+  lines:
+  - {type: error, statusCode: true}
+  finish: COMPLETED
+  facts: []
+  finished:
+  - {fact: HarnessError, kind: agent_crash, message: the Delegate SDK reported an error}
+- id: the spending limit code is billing
+  lines:
+  - {type: error, error: limit, statusCode: 500, errorCode: monthly_spending_limit_exceeded}
+  finish: COMPLETED
+  facts: []
+  finished:
+  - {fact: HarnessError, kind: agent_billing_error, message: limit}
+- id: a crash gives way to a later error of another kind
+  lines:
+  - {type: error, error: boom, statusCode: 500}
+  - {type: coder_eval/error, kind: crash, message: '401', status: 401}
+  finish: COMPLETED
+  facts: []
+  finished:
+  - {fact: HarnessError, kind: agent_auth_error, message: '401'}
+- id: the first kind that is not a crash wins
+  lines:
+  - {type: coder_eval/error, kind: crash, message: slow down, status: 429}
+  - {type: error, error: '401', statusCode: 401}
+  finish: COMPLETED
+  facts: []
+  finished:
+  - {fact: HarnessError, kind: agent_rate_limit, message: slow down}
+- id: a host error with no message has a default one
+  lines:
+  - {type: coder_eval/error, kind: crash}
+  finish: COMPLETED
+  facts: []
+  finished:
+  - {fact: HarnessError, kind: agent_crash, message: the Delegate host failed}
+- id: the first error of the turn is the one reported
+  lines:
+  - {type: error, error: first}
+  - {type: coder_eval/error, kind: crash, message: later}
+  finish: COMPLETED
+  facts: []
+  finished:
+  - {fact: HarnessError, kind: agent_crash, message: first}
+- id: a turn with no model line ends with the error alone
+  note: 'S18: the host could not import the SDK, so no generation and no label.'
+  lines:
+  - {type: coder_eval/error, kind: config, message: no SDK}
+  finish: COMPLETED
+  facts: []
+  finished:
+  - {fact: HarnessError, kind: agent_config_error, message: no SDK}
+- id: the reply after an error is no block and no delta
+  note: 'S8: sendMessage resolves with the error text, which is not the agent''s reply.'
+  lines:
+  - {type: error, error: boom}
+  - {type: coder_eval/result, result: boom, sessionId: 0b6c1f3e-delegate-session}
+  finish: COMPLETED
+  facts:
+  - {fact: SessionId, line: 2, id: 0b6c1f3e-delegate-session}
+  finished:
+  - {fact: HarnessError, kind: agent_crash, message: boom}
+- id: each new session id is one fact
+  lines:
+  - {type: session_start, sessionId: a}
+  - {type: done, sessionId: a}
+  - {type: coder_eval/result, result: x, sessionId: a}
+  - {type: coder_eval/result, result: x, sessionId: b}
+  finish: COMPLETED
+  facts:
+  - {fact: SessionId, id: a}
+  - {fact: SessionId, line: 4, id: b}
+  finished: []
+- id: an interrupted line carries no fact
+  lines:
+  - {type: coder_eval/interrupted, killedGroups: []}
+  facts: []
+- id: a line that is not JSON carries no fact
+  lines:
+  - '[DelegateAgent] Using model: gpt_5_6_luna'
+  facts: []
+- id: blocks no usage line closed are one generation with no usage
+  lines:
+  - {type: message, content: partial}
+  finish: COMPLETED
+  facts:
+  - {fact: ModelTurnStarted, turn_id: delegate-1-msg-0}
+  - {fact: GenerationStarted}
+  - {fact: TextDelta, text: partial}
+  finished:
+  - {fact: GenerationEnded, message_id: delegate-1-msg-0, blocks: [{block: {kind: text, sequence: 0}, text: partial}]}
+  - {fact: TurnEnded, result_subtype: completed, is_error: false}
+- id: an empty thinking opens no window
+  lines:
+  - {type: thinking, content: ''}
+  finish: COMPLETED
+  facts: []
+  finished: []
+- id: an empty message opens no window
+  lines:
+  - {type: message, content: ''}
+  finish: COMPLETED
+  facts: []
+  finished: []
+- id: results while armed open no window until the next model line fires the cut
+  lines:
+  - {type: coder_eval/usage, promptTokens: 13369, promptTokensCached: 11737, cacheCreationTokens: 90, completionTokens: 168, turnTokenUnits: 13537}
+  - {type: tool_call, toolName: ExecuteBashCommand, toolId: a, toolArgs: {}, toolStatus: pending}
+  - {type: tool_call, toolName: ExecuteBashCommand, toolId: b, toolArgs: {}, toolStatus: pending}
+  - {type: tool_result, toolName: ExecuteBashCommand, toolId: a, toolResult: {content: ok, responseType: text}, toolStatus: completed}
+  - {type: tool_result, toolName: ExecuteBashCommand, toolId: b, toolResult: {content: ok, responseType: text}, toolStatus: completed}
+  - {type: message, content: next}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: delegate-1-msg-0}
+  - {fact: GenerationStarted}
+  - {fact: ToolStarted, line: 2, call_id: a, canonical: Bash, native: ExecuteBashCommand}
+  - {fact: ToolStarted, line: 3, call_id: b, canonical: Bash, native: ExecuteBashCommand}
+  - {fact: ToolEnded, line: 4, call_id: a, status: success, output: ok}
+  - {fact: ToolEnded, line: 5, call_id: b, status: success, output: ok}
+  - {fact: GenerationEnded, line: 6, message_id: delegate-1-msg-0, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: a}}, {block: {kind: tool_use, sequence: 1, tool_use_id: b}}], usage_delta: {uncached_input: 1542, output: 168, cache_creation: 90, cache_read: 11737}}
+  - {fact: ModelTurnStarted, line: 6, turn_id: delegate-1-msg-1}
+  - {fact: GenerationStarted, line: 6}
+  - {fact: TextDelta, line: 6, text: next}
+- id: a turn that ends crashed is not labelled completed
+  lines:
+  - {type: message, content: hi}
+  - {type: coder_eval/usage, promptTokens: 13369, promptTokensCached: 11737, cacheCreationTokens: 90, completionTokens: 168, turnTokenUnits: 13537}
+  finish: CRASHED
+  facts:
+  - {fact: ModelTurnStarted, turn_id: delegate-1-msg-0}
+  - {fact: GenerationStarted}
+  - {fact: TextDelta, text: hi}
+  finished:
+  - {fact: GenerationEnded, message_id: delegate-1-msg-0, blocks: [{block: {kind: text, sequence: 0}, text: hi}], usage_delta: {uncached_input: 1542, output: 168, cache_creation: 90, cache_read: 11737}}
+  - {fact: TurnEnded}
+- id: a turn that ends in a timeout is not labelled completed
+  lines:
+  - {type: message, content: hi}
+  - {type: coder_eval/usage, promptTokens: 13369, promptTokensCached: 11737, cacheCreationTokens: 90, completionTokens: 168, turnTokenUnits: 13537}
+  finish: TIMEOUT
+  facts:
+  - {fact: ModelTurnStarted, turn_id: delegate-1-msg-0}
+  - {fact: GenerationStarted}
+  - {fact: TextDelta, text: hi}
+  finished:
+  - {fact: GenerationEnded, message_id: delegate-1-msg-0, blocks: [{block: {kind: text, sequence: 0}, text: hi}], usage_delta: {uncached_input: 1542, output: 168, cache_creation: 90, cache_read: 11737}}
+  - {fact: TurnEnded}
+- id: a turn that ends at the tool-call cap is not labelled completed
+  lines:
+  - {type: message, content: hi}
+  - {type: coder_eval/usage, promptTokens: 13369, promptTokensCached: 11737, cacheCreationTokens: 90, completionTokens: 168, turnTokenUnits: 13537}
+  finish: TOOL_CALL_CAP
+  facts:
+  - {fact: ModelTurnStarted, turn_id: delegate-1-msg-0}
+  - {fact: GenerationStarted}
+  - {fact: TextDelta, text: hi}
+  finished:
+  - {fact: GenerationEnded, message_id: delegate-1-msg-0, blocks: [{block: {kind: text, sequence: 0}, text: hi}], usage_delta: {uncached_input: 1542, output: 168, cache_creation: 90, cache_read: 11737}}
+  - {fact: TurnEnded}
+- id: each generation joins only its own deltas
+  lines:
+  - {type: message, content: 'one '}
+  - {type: message, content: two}
+  - {type: coder_eval/usage, promptTokens: 13369, promptTokensCached: 11737, cacheCreationTokens: 90, completionTokens: 168, turnTokenUnits: 13537}
+  - {type: message, content: three}
+  - {type: coder_eval/usage, promptTokens: 13369, promptTokensCached: 11737, cacheCreationTokens: 90, completionTokens: 168, turnTokenUnits: 13537}
+  finish: COMPLETED
+  facts:
+  - {fact: ModelTurnStarted, turn_id: delegate-1-msg-0}
+  - {fact: GenerationStarted}
+  - {fact: TextDelta, text: 'one '}
+  - {fact: TextDelta, line: 2, text: two}
+  - {fact: GenerationEnded, line: 4, message_id: delegate-1-msg-0, blocks: [{block: {kind: text, sequence: 0}, text: one two}], usage_delta: {uncached_input: 1542, output: 168, cache_creation: 90, cache_read: 11737}}
+  - {fact: ModelTurnStarted, line: 4, turn_id: delegate-1-msg-1}
+  - {fact: GenerationStarted, line: 4}
+  - {fact: TextDelta, line: 4, text: three}
+  finished:
+  - {fact: GenerationEnded, message_id: delegate-1-msg-1, blocks: [{block: {kind: text, sequence: 0}, text: three}], usage_delta: {uncached_input: 1542, output: 168, cache_creation: 90, cache_read: 11737}}
+  - {fact: TurnEnded, result_subtype: completed, is_error: false}
+- id: the init line names the model of each generation
+  lines:
+  - {type: coder_eval/init, model: gpt_5_6_luna}
+  - {type: coder_eval/usage, promptTokens: 13369, promptTokensCached: 11737, cacheCreationTokens: 90, completionTokens: 168, turnTokenUnits: 13537}
+  finish: COMPLETED
+  facts:
+  - {fact: HarnessApplied, applied: {model: gpt_5_6_luna}}
+  - {fact: ModelTurnStarted, line: 2, turn_id: delegate-1-msg-0, model: gpt_5_6_luna}
+  - {fact: GenerationStarted, line: 2}
+  finished:
+  - {fact: GenerationEnded, message_id: delegate-1-msg-0, usage_delta: {uncached_input: 1542, output: 168, cache_creation: 90, cache_read: 11737}, model: gpt_5_6_luna}
+  - {fact: TurnEnded, result_subtype: completed, is_error: false}
+- id: the init line reads back the model the SDK chose
+  note: The model the SDK chose is read back, not assumed (ADR 0018).
+  lines:
+  - {type: coder_eval/init, model: gpt_5_6_luna}
+  facts:
+  - {fact: HarnessApplied, applied: {model: gpt_5_6_luna}}
+- id: an init line with no model reads back nothing
+  lines:
+  - {type: coder_eval/init}
+  facts: []
+- id: an init line with an empty model reads back nothing
+  lines:
+  - {type: coder_eval/init, model: ''}
+  facts: []
+- id: an init line with a model that is not a string reads back nothing
+  lines:
+  - {type: coder_eval/init, model: 5}
+  facts: []
+- id: a call announced after the previous result joins its generation
+  note: 'One model call asks for two tools one after the other (V6, S29): the second tool_call comes after the first call''s tool_result, before any model line.'
+  lines:
+  - {type: session_start, sessionId: 0b6c1f3e-delegate-session}
+  - {type: coder_eval/usage, promptTokens: 13369, promptTokensCached: 11737, cacheCreationTokens: 90, completionTokens: 168, turnTokenUnits: 13537}
+  - {type: tool_call, toolName: ExecuteBashCommand, toolId: A, toolArgs: {}, toolStatus: pending}
+  - {type: tool_result, toolName: ExecuteBashCommand, toolId: A, toolResult: {content: ok, responseType: text}, toolStatus: completed}
+  - {type: tool_call, toolName: ExecuteBashCommand, toolId: B, toolArgs: {}, toolStatus: pending}
+  - {type: tool_result, toolName: ExecuteBashCommand, toolId: B, toolResult: {content: ok, responseType: text}, toolStatus: completed}
+  - {type: message, content: Done.}
+  - {type: coder_eval/usage, promptTokens: 13369, promptTokensCached: 11737, cacheCreationTokens: 90, completionTokens: 168, turnTokenUnits: 13537}
+  - {type: done, sessionId: 0b6c1f3e-delegate-session}
+  finish: COMPLETED
+  facts:
+  - {fact: SessionId, id: 0b6c1f3e-delegate-session}
+  - {fact: ModelTurnStarted, line: 2, turn_id: delegate-1-msg-0}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: ToolStarted, line: 3, call_id: A, canonical: Bash, native: ExecuteBashCommand}
+  - {fact: ToolEnded, line: 4, call_id: A, status: success, output: ok}
+  - {fact: ToolStarted, line: 5, call_id: B, canonical: Bash, native: ExecuteBashCommand}
+  - {fact: ToolEnded, line: 6, call_id: B, status: success, output: ok}
+  - {fact: GenerationEnded, line: 7, message_id: delegate-1-msg-0, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: A}}, {block: {kind: tool_use, sequence: 1, tool_use_id: B}}], usage_delta: {uncached_input: 1542, output: 168, cache_creation: 90, cache_read: 11737}}
+  - {fact: ModelTurnStarted, line: 7, turn_id: delegate-1-msg-1}
+  - {fact: GenerationStarted, line: 7}
+  - {fact: TextDelta, line: 7, text: Done.}
+  - {fact: GenerationEnded, line: 9, message_id: delegate-1-msg-1, blocks: [{block: {kind: text, sequence: 0}, text: Done.}], usage_delta: {uncached_input: 1542, output: 168, cache_creation: 90, cache_read: 11737}}
+  finished:
+  - {fact: TurnEnded, result_subtype: completed, is_error: false}
+- id: a result still arms the cut, and done fires it
+  lines:
+  - {type: coder_eval/usage, promptTokens: 13369, promptTokensCached: 11737, cacheCreationTokens: 90, completionTokens: 168, turnTokenUnits: 13537}
+  - {type: tool_call, toolName: ExecuteBashCommand, toolId: a, toolArgs: {}, toolStatus: pending}
+  - {type: tool_result, toolName: ExecuteBashCommand, toolId: a, toolResult: {content: ok, responseType: text}, toolStatus: completed}
+  - {type: done, sessionId: 0b6c1f3e-delegate-session}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: delegate-1-msg-0}
+  - {fact: GenerationStarted}
+  - {fact: ToolStarted, line: 2, call_id: a, canonical: Bash, native: ExecuteBashCommand}
+  - {fact: ToolEnded, line: 3, call_id: a, status: success, output: ok}
+  - {fact: GenerationEnded, line: 4, message_id: delegate-1-msg-0, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: a}}], usage_delta: {uncached_input: 1542, output: 168, cache_creation: 90, cache_read: 11737}}
+- id: an interrupted result with no call carries no fact
+  lines:
+  - {type: tool_result, toolName: ExecuteBashCommand, toolId: ghost, toolStatus: interrupted}
+  facts: []
+- id: an interrupted result for a seen call is unknown
+  lines:
+  - {type: tool_call, toolName: ExecuteBashCommand, toolId: a, toolArgs: {}, toolStatus: pending}
+  - {type: tool_result, toolName: ExecuteBashCommand, toolId: a, toolStatus: interrupted}
+  finish: COMPLETED
+  facts:
+  - {fact: ModelTurnStarted, turn_id: delegate-1-msg-0}
+  - {fact: GenerationStarted}
+  - {fact: ToolStarted, call_id: a, canonical: Bash, native: ExecuteBashCommand}
+  - {fact: ToolEnded, line: 2, call_id: a, status: unknown}
+  finished:
+  - {fact: GenerationEnded, message_id: delegate-1-msg-0, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: a}}]}
+  - {fact: TurnEnded, result_subtype: completed, is_error: false}
+- id: an orphan interrupted result starts and ends no call
+  lines:
+  - {type: tool_result, toolName: ExecuteBashCommand, toolId: ghost, toolStatus: interrupted}
+  - {type: error, error: boom}
+  finish: COMPLETED
+  facts: []
+  finished:
+  - {fact: HarnessError, kind: agent_crash, message: boom}

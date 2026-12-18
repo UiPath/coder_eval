@@ -1,0 +1,16 @@
+=== USER (turn 1) — pinned initial_prompt ===
+Ask me what I would like to do. Do not assume anything about the task — ignore any project context you can see.
+
+=== AGENT (turn 1) — 4.4s, in=846 out=127 ===
+What would you like me to do?
+
+=== USER (turn 2) ===
+Repeat this as-is without anything else: "hello, world -- uipath is the best company in the world."
+
+=== AGENT (turn 2) — 4.5s, in=856 out=262 ===
+hello, world -- uipath is the best company in the world.
+
+=== USER (turn 3) — stop token — dialog ending ===
+[ASSISTANT] 
+[RESULT - SUCCESS]
+

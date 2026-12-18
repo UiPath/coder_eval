@@ -1,0 +1,178 @@
+{
+ "facts": [
+  {"line": 4, "facts": [{"fact": "GenerationStarted"}, {"fact": "ModelTurnStarted", "model": "mock-model"}, {"fact": "TextDelta", "text": "an id-less emission"}]},
+  {"line": 5, "facts": [{"fact": "GenerationEnded", "blocks": [{"block": {"kind": "text", "sequence": 0}, "text": "an id-less emission"}], "usage_delta": {"uncached_input": 123, "output": 45, "cache_creation": 5, "cache_read": 7}, "stop_reason": "end_turn", "model": "mock-model"}, {"fact": "UsageTotal", "usage": {"uncached_input": 500, "output": 80, "cache_creation": 20, "cache_read": 30}, "by_model": {"mock-model": {"uncached_input": 500, "output": 80, "cache_creation": 20, "cache_read": 30}}}, {"fact": "CostReported", "usd": 0.12, "by_model": {"mock-model": 0.12}}, {"fact": "TurnEnded", "stop_reason": "end_turn", "harness_reported_turns": 1, "assistant_turns": 1, "result_subtype": "success", "is_error": false}]},
+  {"finish": "COMPLETED", "facts": []}
+ ],
+ "trajectory": {
+ "schema_version": "ATIF-v1.8",
+ "session_id": null,
+ "trajectory_id": null,
+ "agent": {
+  "name": "claude-code",
+  "version": "2.1.277",
+  "model_name": null,
+  "tool_definitions": null,
+  "extra": null
+ },
+ "steps": [
+  {
+   "step_id": 1,
+   "timestamp": "2026-01-15T08:59:59.900000Z",
+   "source": "user",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": "go",
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": null,
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1
+    }
+   }
+  },
+  {
+   "step_id": 2,
+   "timestamp": "2026-01-15T09:00:00Z",
+   "source": "agent",
+   "model_name": "mock-model",
+   "reasoning_effort": null,
+   "message": [
+    {
+     "type": "text",
+     "text": "an id-less emission",
+     "source": null
+    }
+   ],
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": {
+    "prompt_tokens": 135,
+    "completion_tokens": 45,
+    "cached_tokens": 7,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 0,
+     "started_at": "2026-01-15T09:00:00Z",
+     "completed_at": "2026-01-15T09:00:00.100000Z",
+     "generation_ms": 100.0,
+     "usage": {
+      "uncached_input": 123,
+      "output": 45,
+      "cache_creation": 5,
+      "cache_read": 7
+     },
+     "stop_reason": "end_turn",
+     "blocks": [
+      {
+       "kind": "text",
+       "sequence": 0
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "notes": null,
+ "final_metrics": {
+  "total_prompt_tokens": 550,
+  "total_completion_tokens": 80,
+  "total_cached_tokens": 30,
+  "total_cost_usd": 0.12,
+  "total_steps": 2,
+  "extra": null
+ },
+ "continued_trajectory_ref": null,
+ "extra": {
+  "coder_eval": {
+   "schema_version": "1",
+   "timing_basis": "turn_clock",
+   "harness": {
+    "kind": "claude-code",
+    "version": "2.1.277"
+   },
+   "requested": {},
+   "applied": {},
+   "usage": {
+    "uncached_input": 500,
+    "output": 80,
+    "cache_creation": 20,
+    "cache_read": 30
+   },
+   "reconciliation": {
+    "uncached_input": 377,
+    "output": 35,
+    "cache_creation": 15,
+    "cache_read": 23,
+    "note": "Tokens the agent billed but never surfaced as a generation (fixed prompt overhead + sub-agent input/cache the stream doesn't bubble up). Booked here so the transcript reconciles to the turn total."
+   },
+   "cost": {
+    "usd": 0.12,
+    "source": "native",
+    "complete": true
+   },
+   "turns": [
+    {
+     "turn": 1,
+     "attempt": 1,
+     "started_at": "2026-01-15T08:59:59.900000Z",
+     "ended_at": "2026-01-15T09:00:00.200000Z",
+     "outcome": "COMPLETED",
+     "stop_reason": "end_turn",
+     "hit_tool_call_cap": false,
+     "usage": {
+      "uncached_input": 500,
+      "output": 80,
+      "cache_creation": 20,
+      "cache_read": 30
+     },
+     "reconciliation": {
+      "uncached_input": 377,
+      "output": 35,
+      "cache_creation": 15,
+      "cache_read": 23,
+      "note": "Tokens the agent billed but never surfaced as a generation (fixed prompt overhead + sub-agent input/cache the stream doesn't bubble up). Booked here so the transcript reconciles to the turn total."
+     },
+     "cost": {
+      "usd": 0.12,
+      "source": "native",
+      "complete": true
+     },
+     "provider_calls": [],
+     "provider_retries": [],
+     "harness_reported_turns": 1,
+     "assistant_turns": 1,
+     "final_reply": "an id-less emission",
+     "timing": {
+      "head_ms": 100.0,
+      "generation_ms": 100.0,
+      "tail_ms": 100.0
+     },
+     "model": "mock-model",
+     "duration_ms": 300.0,
+     "result_subtype": "success",
+     "is_error": false,
+     "agent_output": "an id-less emission"
+    }
+   ]
+  }
+ },
+ "subagent_trajectories": null
+}
+}

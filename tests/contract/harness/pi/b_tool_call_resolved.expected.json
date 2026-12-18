@@ -1,0 +1,352 @@
+{
+ "facts": [
+  {"line": 4, "facts": [{"fact": "SessionId", "id": "00000000-0000-4000-8000-000000000001"}]},
+  {"line": 6, "facts": [{"fact": "ModelTurnStarted", "turn_id": "turn_1"}, {"fact": "GenerationStarted"}]},
+  {"line": 9, "facts": [{"fact": "HarnessApplied", "applied": {"model": "openrouter/moonshotai/kimi-k3"}}]},
+  {"line": 20, "facts": [{"fact": "ToolStarted", "call_id": "write:0", "canonical": "Write", "native": "write", "args": {"file_path": "hello.txt", "content": "hi"}}]},
+  {"line": 21, "facts": [{"fact": "ToolEnded", "call_id": "write:0", "status": "success", "output": "Successfully wrote 2 bytes to hello.txt"}]},
+  {"line": 24, "facts": [{"fact": "GenerationEnded", "message_id": "gen-1771582360-h7AqlA8rocYqvzr5bE9l", "blocks": [{"block": {"kind": "tool_use", "sequence": 0, "tool_use_id": "write:0"}}], "usage_delta": {"uncached_input": 406, "output": 69, "cache_creation": 0, "cache_read": 1024, "reasoning": 8}, "stop_reason": "toolUse"}, {"fact": "CostReported", "usd": 0.002177194}]},
+  {"line": 25, "facts": [{"fact": "ModelTurnStarted", "turn_id": "turn_2"}, {"fact": "GenerationStarted"}]},
+  {"line": 26, "facts": [{"fact": "HarnessApplied", "applied": {"model": "openrouter/moonshotai/kimi-k3"}}]},
+  {"line": 32, "facts": [{"fact": "ToolStarted", "call_id": "read:1", "canonical": "Read", "native": "read", "args": {"file_path": "hello.txt"}}]},
+  {"line": 33, "facts": [{"fact": "ToolEnded", "call_id": "read:1", "status": "success", "output": "hi"}]},
+  {"line": 36, "facts": [{"fact": "GenerationEnded", "message_id": "gen-1771582362-S6qNOttzQjEAZuTdBsee", "blocks": [{"block": {"kind": "tool_use", "sequence": 0, "tool_use_id": "read:1"}}], "usage_delta": {"uncached_input": 512, "output": 49, "cache_creation": 0, "cache_read": 1024, "reasoning": 3}, "stop_reason": "toolUse"}, {"fact": "CostReported", "usd": 0.004369688}]},
+  {"line": 37, "facts": [{"fact": "ModelTurnStarted", "turn_id": "turn_3"}, {"fact": "GenerationStarted"}]},
+  {"line": 38, "facts": [{"fact": "HarnessApplied", "applied": {"model": "openrouter/moonshotai/kimi-k3"}}]},
+  {"line": 40, "facts": [{"fact": "TextDelta", "text": "Created"}]},
+  {"line": 41, "facts": [{"fact": "TextDelta", "text": " `hello.txt` and"}]},
+  {"line": 42, "facts": [{"fact": "TextDelta", "text": " read it back. Contents"}]},
+  {"line": 43, "facts": [{"fact": "TextDelta", "text": ": **hi**"}]},
+  {"line": 46, "facts": [{"fact": "GenerationEnded", "message_id": "gen-1771582364-PDS1DE9HRseKaqHTeGIx", "blocks": [{"block": {"kind": "text", "sequence": 0}, "text": "Created `hello.txt` and read it back. Contents: **hi**"}], "usage_delta": {"uncached_input": 79, "output": 28, "cache_creation": 0, "cache_read": 1536, "reasoning": 3}, "stop_reason": "stop"}, {"fact": "CostReported", "usd": 0.005321354}]},
+  {"finish": "COMPLETED", "facts": [{"fact": "TurnEnded", "stop_reason": "stop", "harness_reported_turns": 3, "assistant_turns": 3, "result_subtype": "completed", "is_error": false}]}
+ ],
+ "trajectory": {
+ "schema_version": "ATIF-v1.8",
+ "session_id": "00000000-0000-4000-8000-000000000001",
+ "trajectory_id": null,
+ "agent": {
+  "name": "pi",
+  "version": "0.85.1",
+  "model_name": null,
+  "tool_definitions": null,
+  "extra": null
+ },
+ "steps": [
+  {
+   "step_id": 1,
+   "timestamp": "2026-01-15T08:59:59.900000Z",
+   "source": "user",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": "go",
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": null,
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1
+    }
+   }
+  },
+  {
+   "step_id": 2,
+   "timestamp": "2026-01-15T09:00:00.200000Z",
+   "source": "agent",
+   "model_name": "openrouter/moonshotai/kimi-k3",
+   "reasoning_effort": null,
+   "message": [],
+   "reasoning_content": null,
+   "tool_calls": [
+    {
+     "tool_call_id": "write:0",
+     "function_name": "Write",
+     "arguments": {
+      "file_path": "hello.txt",
+      "content": "hi"
+     },
+     "extra": {
+      "coder_eval": {
+       "canonical_name": "Write",
+       "assistant_turn_index": 0,
+       "native_name": "write",
+       "sequence": 0,
+       "issued_at": "2026-01-15T09:00:01.600000Z"
+      }
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "write:0",
+      "content": "Successfully wrote 2 bytes to hello.txt",
+      "subagent_trajectory_ref": null,
+      "extra": {
+       "coder_eval": {
+        "status": "success",
+        "execution_started_at": "2026-01-15T09:00:01.600000Z",
+        "execution_completed_at": "2026-01-15T09:00:01.700000Z",
+        "duration_ms": 100.0
+       }
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 1430,
+    "completion_tokens": 69,
+    "cached_tokens": 1024,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 0,
+     "started_at": "2026-01-15T09:00:00.200000Z",
+     "completed_at": "2026-01-15T09:00:02Z",
+     "generation_ms": 1700.0,
+     "usage": {
+      "uncached_input": 406,
+      "output": 69,
+      "cache_creation": 0,
+      "cache_read": 1024,
+      "reasoning": 8
+     },
+     "message_id": "gen-1771582360-h7AqlA8rocYqvzr5bE9l",
+     "stop_reason": "toolUse",
+     "blocks": [
+      {
+       "kind": "tool_use",
+       "sequence": 0,
+       "tool_use_id": "write:0"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "step_id": 3,
+   "timestamp": "2026-01-15T09:00:02Z",
+   "source": "agent",
+   "model_name": "openrouter/moonshotai/kimi-k3",
+   "reasoning_effort": null,
+   "message": [],
+   "reasoning_content": null,
+   "tool_calls": [
+    {
+     "tool_call_id": "read:1",
+     "function_name": "Read",
+     "arguments": {
+      "file_path": "hello.txt"
+     },
+     "extra": {
+      "coder_eval": {
+       "canonical_name": "Read",
+       "assistant_turn_index": 1,
+       "native_name": "read",
+       "sequence": 1,
+       "issued_at": "2026-01-15T09:00:02.800000Z"
+      }
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "read:1",
+      "content": "hi",
+      "subagent_trajectory_ref": null,
+      "extra": {
+       "coder_eval": {
+        "status": "success",
+        "execution_started_at": "2026-01-15T09:00:02.800000Z",
+        "execution_completed_at": "2026-01-15T09:00:02.900000Z",
+        "duration_ms": 100.0
+       }
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 1536,
+    "completion_tokens": 49,
+    "cached_tokens": 1024,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 1,
+     "started_at": "2026-01-15T09:00:02Z",
+     "completed_at": "2026-01-15T09:00:03.200000Z",
+     "generation_ms": 1100.0,
+     "usage": {
+      "uncached_input": 512,
+      "output": 49,
+      "cache_creation": 0,
+      "cache_read": 1024,
+      "reasoning": 3
+     },
+     "message_id": "gen-1771582362-S6qNOttzQjEAZuTdBsee",
+     "stop_reason": "toolUse",
+     "blocks": [
+      {
+       "kind": "tool_use",
+       "sequence": 0,
+       "tool_use_id": "read:1"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "step_id": 4,
+   "timestamp": "2026-01-15T09:00:03.200000Z",
+   "source": "agent",
+   "model_name": "openrouter/moonshotai/kimi-k3",
+   "reasoning_effort": null,
+   "message": [
+    {
+     "type": "text",
+     "text": "Created `hello.txt` and read it back. Contents: **hi**",
+     "source": null
+    }
+   ],
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": {
+    "prompt_tokens": 1615,
+    "completion_tokens": 28,
+    "cached_tokens": 1536,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 2,
+     "started_at": "2026-01-15T09:00:03.200000Z",
+     "completed_at": "2026-01-15T09:00:04.200000Z",
+     "generation_ms": 1000.0,
+     "usage": {
+      "uncached_input": 79,
+      "output": 28,
+      "cache_creation": 0,
+      "cache_read": 1536,
+      "reasoning": 3
+     },
+     "message_id": "gen-1771582364-PDS1DE9HRseKaqHTeGIx",
+     "stop_reason": "stop",
+     "blocks": [
+      {
+       "kind": "text",
+       "sequence": 0
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "notes": null,
+ "final_metrics": {
+  "total_prompt_tokens": 4581,
+  "total_completion_tokens": 146,
+  "total_cached_tokens": 3584,
+  "total_cost_usd": 0.005321354,
+  "total_steps": 4,
+  "extra": null
+ },
+ "continued_trajectory_ref": null,
+ "extra": {
+  "coder_eval": {
+   "schema_version": "1",
+   "timing_basis": "turn_clock",
+   "harness": {
+    "kind": "pi",
+    "version": "0.85.1"
+   },
+   "requested": {},
+   "applied": {
+    "model": "openrouter/moonshotai/kimi-k3"
+   },
+   "usage": {
+    "uncached_input": 997,
+    "output": 146,
+    "cache_creation": 0,
+    "cache_read": 3584,
+    "reasoning": 14
+   },
+   "cost": {
+    "usd": 0.005321354,
+    "source": "native",
+    "complete": true
+   },
+   "turns": [
+    {
+     "turn": 1,
+     "attempt": 1,
+     "started_at": "2026-01-15T08:59:59.900000Z",
+     "ended_at": "2026-01-15T09:00:04.500000Z",
+     "outcome": "COMPLETED",
+     "stop_reason": "stop",
+     "hit_tool_call_cap": false,
+     "usage": {
+      "uncached_input": 997,
+      "output": 146,
+      "cache_creation": 0,
+      "cache_read": 3584,
+      "reasoning": 14
+     },
+     "cost": {
+      "usd": 0.005321354,
+      "source": "native",
+      "complete": true
+     },
+     "provider_calls": [],
+     "provider_retries": [],
+     "harness_reported_turns": 3,
+     "assistant_turns": 3,
+     "final_reply": "Created `hello.txt` and read it back. Contents: **hi**",
+     "timing": {
+      "head_ms": 300.0,
+      "generation_ms": 3800.0,
+      "tool_ms": 200.0,
+      "tail_ms": 300.0
+     },
+     "model": "openrouter/moonshotai/kimi-k3",
+     "duration_ms": 4600.0,
+     "result_subtype": "completed",
+     "is_error": false,
+     "agent_output": "Created `hello.txt` and read it back. Contents: **hi**"
+    }
+   ]
+  }
+ },
+ "subagent_trajectories": null
+}
+}

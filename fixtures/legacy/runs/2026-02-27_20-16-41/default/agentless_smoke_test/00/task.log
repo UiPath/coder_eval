@@ -1,0 +1,17 @@
+2026-02-27 20:18:07 [WARNING] coder_eval.orchestrator: [agentless_smoke_test] run_limits.task_timeout (600s) exceeds run_limits.turn_timeout (300s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+2026-02-27 20:18:07 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js
+2026-02-27 20:18:07 [INFO] coder_eval.orchestrator: API routing: anthropic_direct (judge transport: none)
+2026-02-27 20:18:07 [DEBUG] coder_eval.criteria: Criteria already discovered, skipping
+2026-02-27 20:18:07 [DEBUG] coder_eval.criteria: Validated 15 criterion checkers
+2026-02-27 20:18:07 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js
+2026-02-27 20:18:07 [INFO] coder_eval.orchestrator: Running pre-run command: printf coder-eval-ran-without-a-coder > proof.txt
+2026-02-27 20:18:08 [DEBUG] coder_eval.orchestrator: Sending prompt: ...
+2026-02-27 20:18:08 [DEBUG] coder_eval.orchestrator: Agent response received (0 chars)
+2026-02-27 20:18:08 [DEBUG] coder_eval.orchestrator: Checking success criteria
+2026-02-27 20:18:08 [DEBUG] coder_eval.evaluation.checker: Criterion 'file_exists' score: 1.00
+2026-02-27 20:18:08 [DEBUG] coder_eval.evaluation.checker: Criterion 'file_contains' score: 1.00
+2026-02-27 20:18:08 [INFO] coder_eval.orchestrator: Success criteria: 2/2 passed, weighted score: 1.000
+2026-02-27 20:18:08 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js
+2026-02-27 20:18:08 [INFO] coder_eval.orchestrator: Running post-run command: rm -rf node_modules .npm-prefix
+2026-02-27 20:18:08 [INFO] coder_eval.orchestrator: Sandbox preserved to: runs/2026-02-27_20-16-41/default/agentless_smoke_test/00/artifacts/agentless_smoke_test
+2026-02-27 20:18:08 [INFO] coder_eval.orchestrator: Task finished: status=SUCCESS duration=0.8s score=1.000 iterations=1

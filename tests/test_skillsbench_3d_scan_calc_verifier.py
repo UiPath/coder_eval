@@ -14,11 +14,13 @@ import pytest
 
 _TASK_DIR = Path(__file__).resolve().parents[1] / "tasks" / "samples" / "skillsbench" / "3d-scan-calc"
 _SHIPPED_STL_PATH = _TASK_DIR / "environment" / "scan_data.stl"
+_VERIFIER_PATH = _TASK_DIR / "reference" / "verifier" / "test_outputs.py"
 
 
 def _load_verifier() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("scan_calc_verifier", _TASK_DIR / "verifier" / "test_outputs.py")
-    assert spec is not None and spec.loader is not None
+    spec = importlib.util.spec_from_file_location("scan_calc_verifier", _VERIFIER_PATH)
+    assert spec is not None
+    assert spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -45,7 +47,7 @@ def _grade(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, report: dict[str, fl
     (tmp_path / "mass_report.json").write_text(json.dumps(report))
 
     def _open(path: str, *args: Any, **kwargs: Any) -> IO[Any]:
-        return open(str(path).replace("/root/", f"{tmp_path}/"), *args, **kwargs)
+        return Path(str(path).replace("/root/", f"{tmp_path}/")).open(*args, **kwargs)
 
     monkeypatch.setattr(module, "open", _open, raising=False)
     module.TestOutputs().test_values_correct()

@@ -1,5 +1,8 @@
+# The build and run-output patterns are anchored to the repo root so they cannot swallow
+# fixtures/legacy/runs/ or a package directory of the same name.
+
 # MkDocs build output
-site/
+/site/
 .cache/
 
 # Python-generated files
@@ -9,9 +12,9 @@ __pycache__/
 *$py.class
 *.so
 .Python
-build/
-dist/
-wheels/
+/build/
+/dist/
+/wheels/
 *.egg-info
 .installed.cfg
 *.egg
@@ -19,22 +22,27 @@ develop-eggs/
 downloads/
 eggs/
 .eggs/
-lib/
-lib64/
+/lib/
+/lib64/
 parts/
 sdist/
 var/
 
 # Virtual environments
 .venv
-.venv-noextra
+.venv-*
 venv/
-ENV/
-env/
+/ENV/
+/env/
 
 # Environment variables
 .env
+.env.*
+!.env.example
 .uipath-auth.env
+
+# An owner's own rules for Claude Code in one checkout (CLAUDE.md)
+CLAUDE.local.md
 
 # IDE
 .vscode/
@@ -43,15 +51,19 @@ env/
 *.swo
 *~
 
-# Testing
+# Testing and tooling caches
 .pytest_cache/
 .coverage
 .coverage.*
 coverage.xml
 htmlcov/
 .ruff_cache/
+.mypy_cache/
+.hypothesis/
 bandit-report.json
 *.log
+# The captured 0.12.7 runs carry their task.log on purpose.
+!fixtures/legacy/**/*.log
 
 # UiPath specific
 .uipath/
@@ -60,20 +72,33 @@ uipath.json
 # Project-specific
 .claude/settings.local.json
 c/
-runs/
+/runs/
 # Anchored to the repo root: this is generated RUN OUTPUT, not the
 # `src/coder_eval/reports/` package, which a bare `reports/` also matched.
 /reports/
 /runs/**/artifacts/
+fixtures/legacy/**/artifacts/
+# The migrate round-trip fixture re-grades its workspaces (ADR 0016).
+!fixtures/legacy/migrate/**/artifacts/
 .DS_Store
 tmp/
+
+# `make test-mutate`'s sandbox: the whole package copied and mutated (arch#dev-loop).
+mutants/
+.mutmut-cache
 refs/
 
 # SkillsBench tasks for testing
 /resources/
 
-# Derived pyright config for the CE036 contract engine (tests/lint/pyright_config.py)
+# Derived pyright config for the tests pass (tests/lint/pyright_config.py)
 .pyright-tests.json
+
+# Node (the plugin skills' tooling, any JS helper)
+node_modules/
+
+# Local, untracked evidence for an ADR (CLAUDE.md)
+spikes/
 
 # Local evalboard dataset for `next dev` (EVALBOARD_LOCAL_RUNS_DIR)
 evalboard/.local-runs/

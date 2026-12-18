@@ -7,40 +7,41 @@ description: >-
 
 # Bring Your Own Dataset
 
-A `dataset:` block turns **one** task file into **N** independent evaluation tasks — one per row.
-Write the prompt and the success criteria once, parameterize them with `${row.<field>}`, and point
-the task at a list of rows. This is how Coder Eval runs benchmark-sized suites (classification sets,
-skill-activation corpora, regression fixtures) without duplicating YAML.
+A `dataset:` block turns **one** task file into **N** independent evaluation tasks, one per
+row. Write the prompt and the success criteria once, put `${row.<field>}` where a value
+changes, and point the task at a list of rows. This is how Coder Eval runs benchmark-sized
+suites (classification sets, skill-activation corpora, regression fixtures) without
+duplicate YAML.
 
-The `dataset:` field is documented field-by-field in the
-[Task Definition Guide](TASK_DEFINITION_GUIDE.md#dataset). This page is the how-and-why.
+The fields of the `dataset:` block are in the [`Dataset` reference](TASK_REFERENCE.md#dataset).
+This page tells how to use it.
 
 ## How fan-out works
 
-Expansion happens in `orchestration/task_loader.expand_dataset` at load time, **before** experiment
-variant resolution. For each row:
+The expansion happens when the plan is compiled, **before** the experiment [variants](GLOSSARY.md#variant) are
+resolved. For each row:
 
-- `task_id` becomes `<task_id>/<row_id>` — e.g. `sentiment-classification/r1`.
-- `suite_id` is set to the original `task_id`, and `row_id` to the row's identifier. Both are set by
-  the expander; you never author them.
-- `dataset` is cleared on the expanded task, so nothing re-expands downstream.
-- Every row-task runs in its **own sandbox** and writes its **own run directory** and `task.json`,
-  exactly like a hand-written task.
+- `task_id` becomes `<task_id>/<row_id>`, e.g. `sentiment-classification/r1`.
+- `suite_id` is set to the original `task_id`, and `row_id` to the row's identifier. The
+  expander sets both. You never write them: `plan` refuses a task file that sets either.
+- `dataset` is cleared on the expanded task, so nothing expands it again.
+- Each row-task runs in its **own sandbox** and writes its **own [replicate](GLOSSARY.md#replicate) directory**
+  (`<variant_id>/<task_id>/<row_id>/<NN>/`) with its own records, as a hand-written task does.
 
-Because expansion runs before variant resolution, **an experiment variant cannot override the
-dataset** — every arm of an A/B sees the identical row set, which is what makes the comparison fair.
+The expansion runs before the variants resolve, so **an experiment variant cannot override
+the dataset**. Every arm of an A/B sees the same rows, and that makes the comparison fair.
 
-Rows that share a `suite_id` roll up into a per-suite `suite.json` / `suite.md` alongside the normal
-run report. The [Report Schema](REPORT_SCHEMA.md) has the field-level contract in its `suite.json`
-section.
+The rows that share a `suite_id` roll up into a suite tally in `run.json`, one per
+(variant, suite), and `run.md` has a suite section for each. The fields are in the
+[record format](RECORD_FORMAT.md#runjson).
 
 ## Two row sources
 
-Exactly one of `rows` or `paths` must be set. Both, or neither, raises at load time.
+Set exactly one of `rows` or `paths`. Both, or neither, fails at load.
 
 ### Inline rows
 
-Best for a handful of rows that belong with the task:
+Use inline rows for a small number of rows that belong with the task:
 
 ```yaml
 dataset:
@@ -53,8 +54,9 @@ dataset:
 
 ### JSONL files
 
-Best for real datasets. Each path is **relative to the task YAML's directory** (not your working
-directory), and multiple paths are concatenated into one row stream in declared order:
+Use JSONL files for real datasets. Each path is **relative to the task YAML's directory**,
+not to your working directory. The files are concatenated into one row stream in the
+declared order:
 
 ```yaml
 dataset:
@@ -63,7 +65,7 @@ dataset:
     - "datasets/sentiment_extra.jsonl"
 ```
 
-Each line is one JSON object — the same shape as an inline row:
+Each line is one JSON object, with the same shape as an inline row:
 
 ```json
 {"id": "r1", "text": "This product is fantastic, I love it.", "expected": "positive"}
@@ -71,15 +73,15 @@ Each line is one JSON object — the same shape as an inline row:
 
 ## Substituting row values
 
-`${row.<field>}` placeholders are replaced with that row's value in:
+A `${row.<field>}` placeholder is replaced with that row's value in exactly two places:
 
-1. the task's `initial_prompt`,
-2. each scripted `simulation.turns` entry, and
-3. every **string leaf** of every `success_criteria` entry (at any nesting depth).
+1. the task's `initial_prompt`, and
+2. every **string leaf** of every `success_criteria` entry, at any depth.
 
-Nothing else is substituted — not the task-level `description`, not `pre_run`, not `sandbox`. Keep
-row-varying data in the prompt and the criteria. (A *criterion's* own `description` is a string leaf
-of `success_criteria`, so it **is** substituted — see the example below.)
+Nothing else is substituted: not the task-level `description`, not `pre_run`, not `sandbox`.
+Keep the data that changes per row in the prompt and in the criteria. A [criterion](GLOSSARY.md#criterion)'s own
+`description` is a string leaf of `success_criteria`, so it **is** substituted (see the
+example below).
 
 ```yaml
 initial_prompt: "Classify this text: ${row.text}"
@@ -92,22 +94,30 @@ success_criteria:
     description: "Predicted label matches expected for row ${row.id}"
 ```
 
-Two failure modes, both raised at load time rather than producing a silently wrong prompt:
+`plan` refuses these errors, so a prompt is never silently wrong. The message names the row's
+index in the dataset and its id, and `plan` exits 1:
 
-- a placeholder naming a field the row doesn't have → `KeyError: ${row.foo}: key not found
-  (available: [...])`;
-- a placeholder resolving to a list or dict → `TypeError: ${row.foo}: value must be a scalar`.
+- a placeholder names a field that the row does not have: `TaskResolutionError: Dataset row 1
+  (id 'r2') for task 'suite': ${row.foo}: key not found (available: [...])`;
+- a placeholder resolves to a list or a dict: `… ${row.foo}: value must be a scalar
+  (str/int/float/bool/None), got dict`;
+- the filled task does not validate, for example a `null` row value that fills a `file_check` or
+  `file_contains` `includes` entry with `""`, which every file contains.
 
-A field whose value is `null` substitutes as the empty string. That is the shape a classification
-suite wants for a negative row — "this row has no expected label" — though such rows are more often
-written with an explicit `""`.
+A grade command reads its row through `${row.<id_field>}` in its own `command`, for example
+`command: "python3 $REFERENCE_DIR/check.py ${row.id}"`. Its working directory is the workspace
+root, so the row is not there.
+
+A field whose value is `null` substitutes as the empty string. A classification suite uses
+that shape for a negative row ("this row has no expected label"), but an explicit `""` is
+more usual.
 
 ## Row identifiers
 
-`id_field` (default `id`) names the row field used as the row's identity. That value becomes a
-directory name under the run dir, so it is validated: it must match
-`^[A-Za-z0-9_][A-Za-z0-9_.\-]*$` — letters, digits, underscore, hyphen, dot, not starting with a
-dot or hyphen — and must be unique across the dataset.
+`id_field` (default `id`) names the row field that identifies the row. Its value becomes a
+directory name under the [run directory](GLOSSARY.md#run-directory), so it is validated. It must match
+`^[A-Za-z0-9_][A-Za-z0-9_.\-]*$` (letters, digits, underscore, hyphen and dot, not starting
+with a dot or a hyphen), and it must be unique across the dataset.
 
 ```yaml
 dataset:
@@ -115,7 +125,7 @@ dataset:
   paths: ["datasets/cases.jsonl"]
 ```
 
-Load-time errors, with their message shapes:
+The load-time errors:
 
 | Situation | Message |
 | --- | --- |
@@ -123,48 +133,51 @@ Load-time errors, with their message shapes:
 | Row lacks the id field | `Dataset row <i> for task '<task_id>' missing id_field '<field>': <row>` |
 | Id has illegal characters | `Dataset row id '<x>' must match ^[A-Za-z0-9_][A-Za-z0-9_.\-]*$ (letters, digits, underscore, hyphen, dot)` |
 | Two rows share an id | `Duplicate dataset row id for task '<task_id>': '<x>'` |
-| Both/neither `rows` and `paths` | `Dataset must specify either 'paths' or 'rows'` / `... only one of ...` |
+| Both or neither of `rows` and `paths` | `Dataset must specify either 'paths' or 'rows'` / `... only one of ...` |
 | `paths: []` | `Dataset.paths must be a non-empty list` |
 
 ## Sampling a subset
 
-A full dataset is expensive. Two independent mechanisms cut it down, and **`--sample` wins whenever
-both apply**:
+A full dataset is expensive. Two independent mechanisms make it smaller, and **`--sample`
+wins when both apply**:
 
-1. **`--sample N` (CLI only)** — a flat uniform-random N rows over the whole dataset. Fixed seed, so
-   the same N rows come back every run: a reproducible, cheap smoke flavor of a big suite. Unlike a
-   first-N slice it is unbiased across concatenated `paths`. If `N` is greater than or equal to the
-   dataset size, the whole dataset runs — not an error.
-2. **Stratified: `--sample-per-stratum N` (CLI) or `dataset.sample_per_stratum: N` (YAML)** — keep up
-   to N rows per stratum, where a row's stratum is the value of `stratify_field` (default
-   `expected_skill`). Strata with N rows or fewer are taken whole. The CLI flag overrides the YAML
-   value, so a runner can cap a dataset without editing the task. Rows missing `stratify_field` fall
-   into the `""` stratum. This is the right sampler for classification suites, where a uniform draw
-   would starve rare strata.
+1. **`--sample N` (CLI only).** A uniform random sample of N rows over the whole dataset. The
+   seed is fixed, so the same N rows come back on every run. It is a reproducible, cheap smoke
+   flavor of a large suite. It is not biased across concatenated `paths`, as a first-N slice
+   would be. When `N` is equal to or more than the dataset size, the whole dataset runs.
+2. **Stratified: `--sample-per-stratum N` (CLI) or `dataset.sample_per_stratum: N` (YAML).**
+   Keep up to N rows per stratum. A row's stratum is the value of `stratify_field` (default
+   `expected_skill`). A stratum with N rows or fewer is taken whole. The CLI flag overrides the
+   YAML value, so a runner can cap a dataset without an edit to the task. A row that does not
+   have `stratify_field` goes into the `""` stratum. Use this sampler for classification
+   suites, where a uniform draw would starve the rare strata.
 
-!!! warning "Stratified sampling is nondeterministic by default"
+!!! warning "Each new run draws a new stratified sample by default"
 
-    The stratified draw is seeded **only** by `dataset.sample_seed`. When `sample_seed` is unset the
-    sample is deliberately **re-drawn on every run** — whether the per-stratum count came from the
-    YAML `sample_per_stratum` or the CLI `--sample-per-stratum` flag. That is intentional: the
-    nightly activation suite relies on it to broaden coverage across runs rather than re-measuring
-    the same rows forever.
+    When `dataset.sample_seed` is not set, the run id and the task id seed the stratified draw.
+    Thus each new run **draws again**, whether the per-stratum count came from the
+    YAML `sample_per_stratum` or from the CLI `--sample-per-stratum` flag. This is intentional:
+    a nightly suite covers more rows over time, instead of the same rows each night.
+    `run --resume` keeps the run id, so it draws the same rows and can continue the run.
+    A `--run-dir` whose name has the run-id shape (`%Y-%m-%d_%H-%M-%S`) gives the run that
+    name as its id, so each run into a directory of that name draws the same rows.
 
-    Set `sample_seed` to an integer to pin a reproducible sample — do that when you are comparing
-    two runs and need the row set held constant (a regression bisect, an A/B where you want the
-    identical rows in both arms on separate invocations). Leave it unset for recurring suites where
-    coverage over time matters more than run-to-run comparability. Note the contrast with
-    `--sample N`, which is fixed-seed and reproducible by default.
+    Set `sample_seed` to an integer to pin one sample across runs. Do this when you compare two
+    runs and the row set must stay the same (a regression bisect, or an A/B that needs the same
+    rows in both arms on separate invocations). `coder-eval evaluate <task.yaml> <run_dir>`
+    compiles with a new run id, so pin it also before you re-grade a stratified run that way.
+    Keep it unset for recurring suites where the coverage over time is more important than a
+    run-to-run comparison. `--sample N` is different: its seed is fixed.
 
 ## Suite-level scoring
 
-Per-row pass/fail is rarely the number you care about on a dataset — the suite metric is. Every
-criterion's `aggregate()` emits `count / mean / median / std / min / max`, and classification-style
-criteria (`classification_match`, `skill_triggered`) additionally emit accuracy, per-label
-precision / recall / F1, and a confusion matrix.
+On a dataset, the suite metric is usually more important than the pass or fail of one row.
+Each criterion's aggregate has `count / mean / median / std / min / max`. The classification
+criteria (`classification_match`, `skill_triggered`) also give the accuracy, the per-label
+precision, recall and F1, and a confusion matrix.
 
-Add `suite_thresholds` to a criterion to gate the whole suite on those aggregated metrics; the run
-exits non-zero if any gate fails:
+Add `suite_thresholds` to a criterion to gate the whole suite on those aggregated metrics.
+The run exits non-zero if a gate fails:
 
 ```yaml
 success_criteria:
@@ -178,13 +191,14 @@ success_criteria:
       macro_f1: 0.75
 ```
 
-Full metric-key list and the rollup outputs:
-[User Guide → Suite Thresholds](USER_GUIDE.md#suite-thresholds--classification-metrics) and
-[Task Definition Guide → `skill_triggered`](TASK_DEFINITION_GUIDE.md#skill_triggered).
+A criterion with `weight: 0` cannot set `suite_thresholds`. The full list of metric keys is in
+the [User Guide](USER_GUIDE.md#suite-thresholds--classification-metrics). For
+`skill_triggered`, see the
+[Task Definition Guide](TASK_DEFINITION_GUIDE.md#skill_triggered).
 
 ## Worked example: inline rows
 
-`tasks/dataset_example.yaml` — two rows, one criterion, expands to
+`tasks/dataset_example.yaml` has two rows and one criterion. It expands to
 `dataset-example/alpha` and `dataset-example/beta`:
 
 ```yaml
@@ -215,7 +229,7 @@ success_criteria:
 ## Worked example: JSONL plus suite thresholds
 
 `tasks/sentiment_classification.yaml` reads its rows from a JSONL file and gates the suite on
-aggregated classification metrics:
+the aggregated classification metrics:
 
 ```yaml
 task_id: "sentiment-classification"
@@ -255,7 +269,7 @@ success_criteria:
       recall.positive: 0.9
 ```
 
-Its rows live in `tasks/datasets/sentiment.jsonl`:
+Its rows are in `tasks/datasets/sentiment.jsonl`:
 
 ```json
 {"id": "r1", "text": "This product is fantastic, I love it.", "expected": "positive"}
@@ -272,6 +286,6 @@ coder-eval run tasks/sentiment_classification.yaml --sample 2   # a reproducible
 
 ## See also
 
-- [Task Definition Guide](TASK_DEFINITION_GUIDE.md#dataset) — the `dataset:` field reference.
-- [Report Schema](REPORT_SCHEMA.md) — the `suite.json` field contract.
-- [A/B Experiments](AB_EXPERIMENTS.md) — running a dataset across multiple variants.
+- [`Dataset` reference](TASK_REFERENCE.md#dataset): the fields of the `dataset:` block.
+- [Record format](RECORD_FORMAT.md): the suite tallies in `run.json`.
+- [A/B Experiments](AB_EXPERIMENTS.md): a dataset across several variants.

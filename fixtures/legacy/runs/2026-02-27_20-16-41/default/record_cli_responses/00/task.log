@@ -1,0 +1,103 @@
+2026-02-28 03:17:48 [WARNING] coder_eval.orchestrator: [record_cli_responses] run_limits.task_timeout (300s) exceeds run_limits.turn_timeout (150s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+2026-02-28 03:17:48 [INFO] coder_eval.sandbox: Generated 1 CLI recorder(s) in cli_mocks/ (+ argv_match.py): uip(exit 1, 2 rule(s))
+2026-02-28 03:17:48 [INFO] coder_eval.orchestrator: API routing: anthropic_direct (judge transport: none)
+2026-02-28 03:17:48 [DEBUG] coder_eval.criteria: Discovered 15 criterion checkers
+2026-02-28 03:17:48 [DEBUG] coder_eval.criteria: Validated 15 criterion checkers
+2026-02-28 03:17:48 [DEBUG] coder_eval.orchestrator: Sending prompt: This sandbox has a `uip` command on your PATH. Your job is to report exactly
+what it prints.
+
+Run th...
+2026-02-28 03:17:48 [DEBUG] coder_eval.fs_permissions: set_permissions: /work/task_dir -> 0o0 (depth 1)
+2026-02-28 03:17:48 [DEBUG] coder_eval.agents.claude_code_agent: [coder] Starting agent query stream...
+2026-02-28 03:17:48 [DEBUG] coder_eval.agents.claude_code_agent: [coder] is_error ResultMessage; not advancing session_id (kept None)
+2026-02-28 03:17:49 [DEBUG] coder_eval.orchestrator: [record_cli_responses] Drained partial turn record (attempt 1, iteration 1): 0 commands
+2026-02-28 03:17:49 [WARNING] coder_eval.errors.executor: [record_cli_responses] Agent communication failed (attempt 1/3): agent_crash - Communication with agent failed: Claude Code returned an error result: success
+Details: Not logged in · Please run /login. Retrying in 5.1s...
+  💡 Tip: Claude CLI process exited unexpectedly. Common causes: insufficient API credits, invalid API key, or network issues. Run 'claude --version' to verify the CLI works, then try running your prompt directly with 'claude' to see the actual error.
+2026-02-28 03:17:54 [DEBUG] coder_eval.agents.claude_code_agent: [coder] Starting agent query stream...
+2026-02-28 03:17:54 [DEBUG] coder_eval.agents.claude_code_agent: [coder] is_error ResultMessage; not advancing session_id (kept None)
+2026-02-28 03:17:54 [DEBUG] coder_eval.orchestrator: [record_cli_responses] Drained partial turn record (attempt 2, iteration 1): 0 commands
+2026-02-28 03:17:54 [WARNING] coder_eval.errors.executor: [record_cli_responses] Agent communication failed (attempt 2/3): agent_crash - Communication with agent failed: Claude Code returned an error result: success
+Details: Not logged in · Please run /login. Retrying in 10.7s...
+  💡 Tip: Claude CLI process exited unexpectedly. Common causes: insufficient API credits, invalid API key, or network issues. Run 'claude --version' to verify the CLI works, then try running your prompt directly with 'claude' to see the actual error.
+2026-02-28 03:18:05 [DEBUG] coder_eval.agents.claude_code_agent: [coder] Starting agent query stream...
+2026-02-28 03:18:05 [DEBUG] coder_eval.agents.claude_code_agent: [coder] is_error ResultMessage; not advancing session_id (kept None)
+2026-02-28 03:18:06 [DEBUG] coder_eval.orchestrator: [record_cli_responses] Drained partial turn record (attempt 3, iteration 1): 0 commands
+2026-02-28 03:18:06 [ERROR] coder_eval.errors.executor: [record_cli_responses] Agent communication failed after 3 attempts: agent_crash - Communication with agent failed: Claude Code returned an error result: success
+Details: Not logged in · Please run /login
+2026-02-28 03:18:06 [DEBUG] coder_eval.fs_permissions: set_permissions: /work/task_dir <- 0o755
+2026-02-28 03:18:06 [DEBUG] coder_eval.evaluation.checker: Criterion 'file_matches_regex' score: 0.00
+2026-02-28 03:18:06 [INFO] coder_eval.evaluation.checker: Criterion 'file_matches_regex' FAILED (score=0.00, threshold=0.90): Pattern '"argv": \["ixp", "dummy1"\][^\n]*"rule": 0' not found in file
+2026-02-28 03:18:06 [DEBUG] coder_eval.evaluation.checker: Criterion 'file_matches_regex' score: 0.00
+2026-02-28 03:18:06 [INFO] coder_eval.evaluation.checker: Criterion 'file_matches_regex' FAILED (score=0.00, threshold=0.90): Pattern '"argv": \["ixp", "dummy2"\][^\n]*"rule": 1' not found in file
+2026-02-28 03:18:06 [DEBUG] coder_eval.evaluation.checker: Criterion 'file_contains' score: 0.00
+2026-02-28 03:18:06 [INFO] coder_eval.evaluation.checker: Criterion 'file_contains' FAILED (score=0.00, threshold=0.90): File 'captured.txt' does not exist
+2026-02-28 03:18:06 [DEBUG] coder_eval.evaluation.checker: Criterion 'file_exists' score: 0.00
+2026-02-28 03:18:06 [INFO] coder_eval.evaluation.checker: Criterion 'file_exists' FAILED (score=0.00, threshold=0.90): File 'captured.txt' does not exist
+2026-02-28 03:18:06 [ERROR] coder_eval.orchestrator: Evaluation failed: Communication with agent failed: Claude Code returned an error result: success
+Details: Not logged in · Please run /login
+Traceback (most recent call last):
+  File "/opt/coder_eval/src/coder_eval/agents/claude_code_agent.py", line 1032, in communicate
+    await self._pump_messages(state, query_kwargs, deadline, should_stop)
+  File "/opt/coder_eval/src/coder_eval/agents/claude_code_agent.py", line 1127, in _pump_messages
+    async for message in query(**query_kwargs):
+    ...<9 lines>...
+            break
+  File "/usr/local/lib/python3.13/site-packages/claude_agent_sdk/query.py", line 123, in query
+    async for message in client.process_query(
+    ...<2 lines>...
+        yield message
+  File "/usr/local/lib/python3.13/site-packages/claude_agent_sdk/_internal/client.py", line 75, in process_query
+    async for msg in inner:
+        yield msg
+  File "/usr/local/lib/python3.13/site-packages/claude_agent_sdk/_internal/client.py", line 227, in _process_query_inner
+    async for data in query.receive_messages():
+    ...<2 lines>...
+            yield message
+  File "/usr/local/lib/python3.13/site-packages/claude_agent_sdk/_internal/query.py", line 852, in receive_messages
+    raise Exception(message.get("error", "Unknown error"))
+Exception: Claude Code returned an error result: success
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/opt/coder_eval/src/coder_eval/orchestrator.py", line 616, in run
+    success = await self._run_evaluation_with_failure_evidence(
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<3 lines>...
+    )
+    ^
+  File "/opt/coder_eval/src/coder_eval/orchestrator.py", line 809, in _run_evaluation_with_failure_evidence
+    return await self._evaluation_loop()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/coder_eval/src/coder_eval/orchestrator.py", line 2126, in _evaluation_loop
+    turn_record = await self._communicate_with_retry(
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<3 lines>...
+    )
+    ^
+  File "/opt/coder_eval/src/coder_eval/orchestrator.py", line 1922, in _communicate_with_retry
+    turn_record = await execute_with_retry(
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<8 lines>...
+    )
+    ^
+  File "/opt/coder_eval/src/coder_eval/errors/executor.py", line 67, in execute_with_retry
+    return await operation()
+           ^^^^^^^^^^^^^^^^^
+  File "/opt/coder_eval/src/coder_eval/orchestrator.py", line 1894, in _communicate_attempt
+    return await asyncio.wait_for(coro, timeout=outer_timeout)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.13/asyncio/tasks.py", line 507, in wait_for
+    return await fut
+           ^^^^^^^^^
+  File "/opt/coder_eval/src/coder_eval/agents/claude_code_agent.py", line 1078, in communicate
+    self._finalize_and_raise_crash(state.finalize, message, cause=e)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/coder_eval/src/coder_eval/agent.py", line 161, in _finalize_and_raise_crash
+    raise AgentCrashError(message) from cause
+coder_eval.errors.agent.AgentCrashError: Communication with agent failed: Claude Code returned an error result: success
+Details: Not logged in · Please run /login
+2026-02-28 03:18:06 [INFO] coder_eval.orchestrator: Running post-run command: rm -rf node_modules .npm-prefix
+2026-02-28 03:18:06 [INFO] coder_eval.orchestrator: Sandbox preserved (in-place): /work/output/artifacts/record_cli_responses
+2026-02-28 03:18:06 [INFO] coder_eval.orchestrator: Task finished: status=ERROR duration=18.7s score=0.000 iterations=1

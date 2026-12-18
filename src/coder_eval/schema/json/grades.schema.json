@@ -1,0 +1,2817 @@
+{
+  "$defs": {
+    "AgentJudgeCriterion": {
+      "additionalProperties": false,
+      "description": "Spawn a Claude Code SDK agent as the judge.\n\nThe judge runs in an isolated copy of the sandbox with the built-in tools of its\n``allowed_tools`` (Bash, Read, Glob and Grep by default) and reports by calling the in-process ``submit_verdict``\nMCP tool exactly once. The SDK has no ``tool_choice`` equivalent, so unlike\n``llm_judge`` the channel relies on system-prompt discipline: a judge that never\ncalls it scores 0.0 with a \"did not call submit_verdict\" diagnostic.\n\nIt works in the sandbox copy and can load files via its tools; ``files``\npre-attaches selected contents to the prompt envelope, and the two compose.\n\nSECURITY: the judge runs with the evaluator's API credentials and can execute\narbitrary Bash by default over a copy of the agent's files: in a container of its\nown under ``driver: docker``, on the HOST under ``driver: tempdir``. Use\n``llm_judge`` for adversarial generation, and narrow ``allowed_tools`` per task\nwhen Bash is not needed.",
+      "properties": {
+        "agent": {
+          "$ref": "#/$defs/ResolvedAgentConfig",
+          "description": "Judge agent configuration. Defaults to a sonnet, bypass-permissions judge that is offered Bash, Read, Glob and Grep; set allowed_tools to change the set. Override fields per task as needed, naming the kind in ``type``. For security, the judge always runs with setting_sources=[] regardless of what this field declares, and a kind that cannot host the verdict tool in-process is refused at plan."
+        },
+        "capture_transcript": {
+          "default": true,
+          "description": "When true, persist a ``JudgeTranscript`` (raw verdict + rendered prompts + token usage, plus the judge's own tool calls for agent_judge) to a sibling ``judge/<grade>-<idx>.yaml`` file beside the grade. Set to false to drop the transcript when on-disk size matters (e.g. 1000-row datasets). The verbose ``findings`` field on the result is persisted regardless.",
+          "title": "Capture Transcript",
+          "type": "boolean"
+        },
+        "description": {
+          "description": "Human-readable description of what this criterion checks",
+          "title": "Description",
+          "type": "string"
+        },
+        "enabled": {
+          "default": true,
+          "description": "Master toggle for this criterion. When False the judge is NOT run \u2014 the criterion is `not_evaluated` with no score and no LLM cost, so it neither passes nor fails the grade. Useful for A/B comparisons across experiment variants where you want to keep the criterion in the YAML but not run it under a specific variant.",
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "files": {
+          "description": "Paths whose contents are pre-attached to the judge prompt. Plain entries are sandbox-relative; entries prefixed with '$REFERENCE_DIR/' are read from the host filesystem relative to the task's reference directory (useful for shared rubrics outside the sandbox). Missing files are rendered as '<file not found>' so the rubric can penalize them. Empty by default \u2014 without entries, the judge inspects the sandbox copy via its tools instead.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Files",
+          "type": "array"
+        },
+        "include_agent_output": {
+          "default": false,
+          "description": "When true, include the latest agent turn's raw output in the judge prompt, wrapped as UNTRUSTED DATA. No-op without a trajectory. Default false because the agent's narration is usually redundant with the files it produced.",
+          "title": "Include Agent Output",
+          "type": "boolean"
+        },
+        "include_dialog": {
+          "default": false,
+          "description": "When true, include the full user<->agent conversation across all turns in the judge prompt. In simulation mode the user side is written by simulation.turns or by an LLM simulator, which may invent premises \u2014 the judge should not take a claim made only by the user as evidence of what the agent did, and not penalize the agent for going along with it unless the task description contradicts it.",
+          "title": "Include Dialog",
+          "type": "boolean"
+        },
+        "include_reference": {
+          "default": true,
+          "description": "When true (default) and task.reference is set, copy the reference tree into ``_reference/`` in the judge's working dir for Read/Glob browsing. It is MOUNTED, not inlined into the prompt \u2014 use ``$REFERENCE_DIR/<path>`` entries in ``files`` to pre-attach specific assets as text. Silently omitted if no reference is configured. Set to false if a reference is configured for ``reference_comparison`` only and should NOT be visible to the judge.",
+          "title": "Include Reference",
+          "type": "boolean"
+        },
+        "include_tool_calls": {
+          "default": false,
+          "description": "When true, include the latest agent turn's tool calls, one entry each. A long command keeps its head and its tail around a marker, and the list is cut at max_file_chars, keeping its start and its end. No-op without a trajectory.",
+          "title": "Include Tool Calls",
+          "type": "boolean"
+        },
+        "max_dialog_chars": {
+          "default": 80000,
+          "description": "Aggregate cap on dialog text rendered into the judge prompt. Prevents an N-turn simulation from blowing out the judge's context window. Per-message truncation uses max_file_chars; trailing turns are dropped when this aggregate budget is exceeded (a degraded note is recorded).",
+          "exclusiveMinimum": 0,
+          "title": "Max Dialog Chars",
+          "type": "integer"
+        },
+        "max_file_chars": {
+          "default": 20000,
+          "description": "Per-message truncation budget for the pre-attached files and the trajectory blocks (agent_output, dialog turns, the tool-call list).",
+          "exclusiveMinimum": 0,
+          "title": "Max File Chars",
+          "type": "integer"
+        },
+        "max_transcript_chars": {
+          "default": 100000,
+          "description": "Aggregate cap on captured transcript text (raw_verdict + judge_prompt + judge_system_prompt, plus tool-call detail / result preview lines for agent_judge). Budget is split 60% verdict / 30% prompt / 10% system, tool calls taking their share first. Truncation marks the transcript as ``truncated=True``.",
+          "exclusiveMinimum": 0,
+          "title": "Max Transcript Chars",
+          "type": "integer"
+        },
+        "max_turns": {
+          "default": 50,
+          "description": "Inner-loop turn limit for the judge agent. Generous default \u2014 typical judge runs use 5-15 turns; the cap mostly matters when grading complex multi-file solutions where the judge needs to read across many files. ``turn_timeout`` (default 300s) bounds wall-clock per turn, so the practical cost cap is tokens, not time.",
+          "exclusiveMinimum": 0,
+          "title": "Max Turns",
+          "type": "integer"
+        },
+        "pass_threshold": {
+          "default": 0.7,
+          "description": "Minimum score to pass (default 0.7).",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Pass Threshold",
+          "type": "number"
+        },
+        "prompt": {
+          "description": "Grading instructions shown to the judge. Describe what 'good' looks like and how observations map to a 0.0-1.0 score.",
+          "title": "Prompt",
+          "type": "string"
+        },
+        "suite_thresholds": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Across-row thresholds as {metric_name: minimum}. Only valid on tasks that declare a dataset:. The criterion passes at the suite level iff every listed metric meets its minimum. Metric names come from the criterion's aggregate() output (e.g. 'accuracy', 'macro_f1', 'recall.positive' for classification_match).",
+          "title": "Suite Thresholds"
+        },
+        "turn_timeout": {
+          "default": 300,
+          "description": "Wall-clock timeout for the judge turn (seconds). Minimum 10.",
+          "minimum": 10,
+          "title": "Turn Timeout",
+          "type": "integer"
+        },
+        "type": {
+          "const": "agent_judge",
+          "default": "agent_judge",
+          "title": "Type",
+          "type": "string"
+        },
+        "weight": {
+          "default": 1.0,
+          "description": "Relative importance of this criterion in the weighted score (default: 1.0). Set to 0 to make the criterion purely INFORMATIONAL -- useful for side-effect checks (e.g. a setup command): it is excluded from the weighted score AND from the pass/fail gate, so scoring below its pass_threshold no longer flips the task to FAILURE. The result is still computed, stored, and rendered in reports. A weight=0 criterion may not set a stop_early block or suite_thresholds (arming a non-gating criterion for a pass/fail gate is incoherent).",
+          "minimum": 0.0,
+          "title": "Weight",
+          "type": "number"
+        }
+      },
+      "required": [
+        "description",
+        "prompt"
+      ],
+      "title": "AgentJudgeCriterion",
+      "type": "object"
+    },
+    "BaseAgentConfig": {
+      "additionalProperties": false,
+      "description": "What every harness accepts. A kind config adds its own fields on top.",
+      "properties": {
+        "allowed_tools": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "List of allowed tools (e.g., ['Read', 'Write', 'Bash'])",
+          "title": "Allowed Tools"
+        },
+        "disallowed_tools": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "List of disallowed tools (e.g., ['TodoWrite'])",
+          "title": "Disallowed Tools"
+        },
+        "ignore_patterns": {
+          "description": "Pattern overrides applied when copying the workspace into a judge sub-agent sandbox. Read only inside an agent_judge criterion's agent: block; a non-empty task-level value is refused at plan (use sandbox.ignore_patterns for the template copy). Plain entries add to the defaults; entries prefixed with '!' remove a default (gitignore-style negation). `additional_ignore_patterns` is the 0.12.7 spelling and is still read.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Ignore Patterns",
+          "type": "array"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Specific model to use (if applicable)",
+          "title": "Model"
+        },
+        "permission_mode": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PermissionMode"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "bypassPermissions",
+          "description": "Permission mode for agent actions. Unset accepts all permissions; a harness with no modes records null."
+        },
+        "plugins": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/LocalPluginConfig"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "List of plugins (local skills/plugin sources)",
+          "title": "Plugins"
+        },
+        "system_prompt": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Custom system prompt. Built-in agents layer it on top of their default system prompt rather than replacing it; Claude Code can opt out via system_prompt_mode: replace. Supports inline text or multi-line YAML strings.",
+          "title": "System Prompt"
+        },
+        "type": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The type of agent to use (claude-code, codex, or any plugin-registered kind). May be omitted on the task and supplied via experiment defaults or --type.",
+          "title": "Type"
+        }
+      },
+      "title": "BaseAgentConfig",
+      "type": "object"
+    },
+    "BedrockRoute": {
+      "additionalProperties": false,
+      "description": "Through AWS Bedrock with bearer-token authentication.\n\nIt carries no credential: a route flows through recorded state, and the token is a secret.\nEach consumer that needs it reads the settings itself.",
+      "properties": {
+        "disable_attribution_header": {
+          "default": true,
+          "description": "Whether to drop the billing header Bedrock rejects as a reserved keyword.",
+          "title": "Disable Attribution Header",
+          "type": "boolean"
+        },
+        "kind": {
+          "const": "bedrock",
+          "default": "bedrock",
+          "title": "Kind",
+          "type": "string"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Cross-region model id, e.g. eu.anthropic.claude-sonnet-4-6.",
+          "title": "Model"
+        },
+        "region": {
+          "description": "An AWS region such as eu-north-1; the Bedrock host is built from it, and its prefix qualifies the model ids. Empty only in a migrated record that named none.",
+          "pattern": "^$|^[a-z]{2}(-gov|-iso[a-z]?)?-[a-z]+-[0-9]+$",
+          "title": "Region",
+          "type": "string"
+        },
+        "small_model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Cross-region small-model id.",
+          "title": "Small Model"
+        }
+      },
+      "required": [
+        "region"
+      ],
+      "title": "BedrockRoute",
+      "type": "object"
+    },
+    "ClassificationDetail": {
+      "additionalProperties": false,
+      "description": "What a ``classification_match`` or ``skill_triggered`` criterion observed.",
+      "properties": {
+        "expected_label": {
+          "description": "The ground-truth label from the task or dataset row.",
+          "title": "Expected Label",
+          "type": "string"
+        },
+        "kind": {
+          "const": "classification",
+          "default": "classification",
+          "title": "Kind",
+          "type": "string"
+        },
+        "observed_label": {
+          "description": "The label the criterion observed.",
+          "title": "Observed Label",
+          "type": "string"
+        }
+      },
+      "required": [
+        "observed_label",
+        "expected_label"
+      ],
+      "title": "ClassificationDetail",
+      "type": "object"
+    },
+    "ClassificationMatchCriterion": {
+      "additionalProperties": false,
+      "description": "Match a single label written by the agent to a file against ground truth.\n\nReads the file, normalizes the content (strip + optional lowercase), and\ncompares it to ``expected_label``. The observed label is the canonical form\nfrom ``allowed_labels`` when it matches; otherwise ``'(none)'`` when the\nfile is missing / empty and ``'(other)'`` when the content is not in the\nallowed set. Both are recorded as sentinels so the suite rollup can show\nthem as real failure classes in the confusion matrix.\n\nThe checker returns a ``ClassificationCriterionResult`` (subclass of\n``CriterionResult``) carrying observed + expected labels, which the\nsuite aggregator reads to compute P/R/F1 per class and a confusion matrix.\n\nExample YAML:\n\n    success_criteria:\n      - type: \"classification_match\"\n        path: \"result.txt\"\n        expected_label: \"positive\"\n        allowed_labels: [positive, negative]\n        description: \"Sentiment label matches ground truth\"",
+      "properties": {
+        "allowed_labels": {
+          "description": "Canonical label set. File content not in this set is treated as '(other)'.",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Allowed Labels",
+          "type": "array"
+        },
+        "case_sensitive": {
+          "default": false,
+          "description": "When False (default), matching is case-insensitive and labels are canonicalised.",
+          "title": "Case Sensitive",
+          "type": "boolean"
+        },
+        "description": {
+          "description": "Human-readable description of what this criterion checks",
+          "title": "Description",
+          "type": "string"
+        },
+        "expected_label": {
+          "description": "Ground-truth label for this row",
+          "title": "Expected Label",
+          "type": "string"
+        },
+        "pass_threshold": {
+          "default": 0.9,
+          "description": "Minimum score required to pass (default: 0.9 = 90%). A result the checker could not measure (an unreadable artifact, an unparseable score, no verdict) fails at any threshold, 0 included; weight: 0 makes a criterion informational.",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Pass Threshold",
+          "type": "number"
+        },
+        "path": {
+          "description": "Path to the file (relative to sandbox) containing the agent's predicted label; may be a glob matching exactly one file",
+          "title": "Path",
+          "type": "string"
+        },
+        "suite_thresholds": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Across-row thresholds as {metric_name: minimum}. Only valid on tasks that declare a dataset:. The criterion passes at the suite level iff every listed metric meets its minimum. Metric names come from the criterion's aggregate() output (e.g. 'accuracy', 'macro_f1', 'recall.positive' for classification_match).",
+          "title": "Suite Thresholds"
+        },
+        "type": {
+          "const": "classification_match",
+          "default": "classification_match",
+          "title": "Type",
+          "type": "string"
+        },
+        "weight": {
+          "default": 1.0,
+          "description": "Relative importance of this criterion in the weighted score (default: 1.0). Set to 0 to make the criterion purely INFORMATIONAL -- useful for side-effect checks (e.g. a setup command): it is excluded from the weighted score AND from the pass/fail gate, so scoring below its pass_threshold no longer flips the task to FAILURE. The result is still computed, stored, and rendered in reports. A weight=0 criterion may not set a stop_early block or suite_thresholds (arming a non-gating criterion for a pass/fail gate is incoherent).",
+          "minimum": 0.0,
+          "title": "Weight",
+          "type": "number"
+        }
+      },
+      "required": [
+        "description",
+        "path",
+        "expected_label",
+        "allowed_labels"
+      ],
+      "title": "ClassificationMatchCriterion",
+      "type": "object"
+    },
+    "CliCalledCriterion": {
+      "additionalProperties": false,
+      "description": "Check whether a CLI invocation matching a structured pattern was recorded.\n\nReads the **structured invocation lines** the recorder wrote into the run's\nstream: JSON Lines, one object per invocation, each with at minimum an\n``argv`` list::\n\n    {\"argv\": [\"ixp\", \"projects\", \"get\", \"proj-1\", \"--output\", \"json\"],\n     \"tool\": \"uip\", \"exit\": 1, \"ts\": 1785416844.987}\n\nOnly ``argv`` is required. ``tool`` lets one log serve several shadowed\nexecutables; ``exit`` and ``ts`` are reporting only, as is the ``rule`` a\ngenerated shim adds. Its ``rule_error`` is NOT ignored: it means the responses\nthe agent saw were not the ones the task described.\n\nEVIDENCE, NOT ATTESTATION -- the recorder shims the agent itself invokes write\nthe lines.\n\nPure data model - the checker is ``grading.trajectory.CliCalled``. Authoring\nreference: docs/TASK_DEFINITION_GUIDE.md#cli_called",
+      "properties": {
+        "description": {
+          "description": "Human-readable description of what this criterion checks",
+          "title": "Description",
+          "type": "string"
+        },
+        "flags": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/FlagMatch"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Flag name (without leading dashes) to predicate. A bare scalar means 'equals', e.g. flags: {model: pro}. Flags not listed here are ignored, so an unrelated flag (such as an extra --output json) never breaks a match",
+          "title": "Flags"
+        },
+        "ignore_flags": {
+          "description": "Flag names dropped before matching. Defaults to ['output'] so grading never depends on --output json, which is outcome-invisible. An ignored flag that takes a value must also appear in value_flags. Pass [] to disable",
+          "items": {
+            "type": "string"
+          },
+          "title": "Ignore Flags",
+          "type": "array"
+        },
+        "max_count": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Maximum number of matching invocations. None means no upper bound; 0 forbids the call",
+          "title": "Max Count"
+        },
+        "min_count": {
+          "default": 1,
+          "description": "Minimum matching invocations. Combine min_count: 0 with max_count: 0 for must-NOT-match. Scoring is BINARY (in vs out of bounds), unlike command_executed's fractional field of the same name",
+          "minimum": 0,
+          "title": "Min Count",
+          "type": "integer"
+        },
+        "pass_threshold": {
+          "default": 0.9,
+          "description": "Minimum score required to pass (default: 0.9 = 90%). A result the checker could not measure (an unreadable artifact, an unparseable score, no verdict) fails at any threshold, 0 included; weight: 0 makes a criterion informational.",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Pass Threshold",
+          "type": "number"
+        },
+        "positional": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Non-flag arguments that must follow the verb, in order, e.g. ['proj-1'] to match one project or id. A PREFIX of what followed, so anything past them is unconstrained: ['proj-1'] also matches 'get proj-1 dummy'. To require a specific tail, name every argument in it. Depends on value_flags being complete \u2014 an undeclared flag's value stays non-flag and shifts these slots",
+          "title": "Positional"
+        },
+        "suite_thresholds": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Across-row thresholds as {metric_name: minimum}. Only valid on tasks that declare a dataset:. The criterion passes at the suite level iff every listed metric meets its minimum. Metric names come from the criterion's aggregate() output (e.g. 'accuracy', 'macro_f1', 'recall.positive' for classification_match).",
+          "title": "Suite Thresholds"
+        },
+        "tool": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Match only records whose 'tool' equals this (e.g. 'uip'). None matches any tool",
+          "title": "Tool"
+        },
+        "type": {
+          "const": "cli_called",
+          "default": "cli_called",
+          "title": "Type",
+          "type": "string"
+        },
+        "value_flags": {
+          "description": "Flag names (no leading dashes) that consume a following token as their value. A key of `flags` with a value predicate is value-bearing already; a `present`/`absent` key and every other flag is a switch whose following token stays positional. Declare a flag here when its value would otherwise be read as a positional, e.g. [folder] for `--folder F proj-1`. Defaults to [output]",
+          "items": {
+            "type": "string"
+          },
+          "title": "Value Flags",
+          "type": "array"
+        },
+        "verb": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Whitespace-separated subcommand chain that must be an ORDERED PREFIX of the invocation's non-flag arguments. The tokens are compared one by one, so 'projects list' never matches 'projects lists' and 'labellings confirm' never matches 'labellings unconfirm'. Order matters, so 'confirm labellings' never matches 'labellings confirm'. The tokens after it are unconstrained, so a short verb claims every invocation under it: 'projects' matches 'projects delete' as readily as 'projects get'. Prefer the full verb. A short verb is safe for a cli_called max_count 0 guard, because it fires on more. It is NOT safe for a positive assertion. In a response rule, put it below the specific rules: the first match wins. When one operation has several spellings, use verb_any_of",
+          "title": "Verb"
+        },
+        "verb_any_of": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Alternative whole verbs; matches if ANY of them does, e.g. ['projects list', 'projects get'] to grade or answer both spellings as one. Each entry is a complete verb in the same form `verb` takes, NOT one token of a chain \u2014 a chain belongs in `verb` as a single string. Mutually exclusive with `verb`",
+          "title": "Verb Any Of"
+        },
+        "weight": {
+          "default": 1.0,
+          "description": "Relative importance of this criterion in the weighted score (default: 1.0). Set to 0 to make the criterion purely INFORMATIONAL -- useful for side-effect checks (e.g. a setup command): it is excluded from the weighted score AND from the pass/fail gate, so scoring below its pass_threshold no longer flips the task to FAILURE. The result is still computed, stored, and rendered in reports. A weight=0 criterion may not set a stop_early block or suite_thresholds (arming a non-gating criterion for a pass/fail gate is incoherent).",
+          "minimum": 0.0,
+          "title": "Weight",
+          "type": "number"
+        }
+      },
+      "required": [
+        "description"
+      ],
+      "title": "CliCalledCriterion",
+      "type": "object"
+    },
+    "CommandDetail": {
+      "additionalProperties": false,
+      "description": "What a ``run_command`` criterion's process did.",
+      "properties": {
+        "exit_code": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The command's exit code.",
+          "title": "Exit Code"
+        },
+        "kind": {
+          "const": "command",
+          "default": "command",
+          "title": "Kind",
+          "type": "string"
+        },
+        "stderr_tail": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The tail of its stderr.",
+          "title": "Stderr Tail"
+        },
+        "stdout_tail": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The tail of its stdout.",
+          "title": "Stdout Tail"
+        }
+      },
+      "title": "CommandDetail",
+      "type": "object"
+    },
+    "CommandExecutedCriterion": {
+      "additionalProperties": false,
+      "description": "Check whether the agent executed specific commands/tools.\n\nExample YAML (positive \u2014 must run at least once):\n    success_criteria:\n      - type: \"command_executed\"\n        description: \"Agent used curl to fetch weather\"\n        tool_name: \"Bash\"\n        command_pattern: \"curl.*wttr\\.in\"\n        min_count: 1\n        require_success: true\n\nExample YAML (negative \u2014 must NOT run; uses ``min_count: 0`` + ``max_count: 0``):\n    success_criteria:\n      - type: \"command_executed\"\n        description: \"Agent did NOT call the retired endpoint\"\n        tool_name: \"Bash\"\n        command_pattern: \"uip\\s+or\\s+users\\s+list\"\n        min_count: 0\n        max_count: 0\n\nExample YAML (bounded range \u2014 between 3 and 5 calls):\n    success_criteria:\n      - type: \"command_executed\"\n        description: \"Agent retried the right number of times\"\n        tool_name: \"Bash\"\n        command_pattern: \"curl.*api\\.example\\.com\"\n        min_count: 3\n        max_count: 5",
+      "properties": {
+        "command_pattern": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Regex searched in the command of a shell call (a Bash call, or any call with a `command` parameter), or in the JSON parameters of another tool that tool_name names. None = any command. For a shell command string the pattern is matched against the raw command text OR its shell-normalized form \u2014 `shlex`-resolved quoting with a `bash`/`zsh -lc` wrapper stripped \u2014 whichever hits, so you need not hand-encode shell quoting/escaping (`'single'`, `\"double\"`, bare). An argv-list command is searched as its JSON. A call with no text to search (a shell call with an empty or missing `command`, or another tool that tool_name does not name) never matches. With `match_on: simple_commands` it is matched against each simple command instead (see match_on).",
+          "title": "Command Pattern"
+        },
+        "description": {
+          "description": "Human-readable description of what this criterion checks",
+          "title": "Description",
+          "type": "string"
+        },
+        "exclude_pattern": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Regex that must NOT match. Commands matching both command_pattern and exclude_pattern are skipped. It searches the same text as command_pattern, with or without a command_pattern: the raw shell command OR its shell-normalized form, so it also excludes quote-obfuscated variants of the same call. A call with no text to search is never excluded. With `match_on: simple_commands` it is matched per simple command: it skips that simple command, not the whole call.",
+          "title": "Exclude Pattern"
+        },
+        "match_on": {
+          "$ref": "#/$defs/CommandMatchOn",
+          "default": "command_text",
+          "description": "What a pattern matches in a shell call. `command_text` (default): the command text and its shell-normalized form, once per call. `simple_commands`: each simple command the shell runs, as its argv with quotes resolved, joined by single spaces -- heredoc bodies and comments are not commands, an echo string is part of the `echo` command (so an anchored pattern does not match it), `$(...)`, `bash -c` strings and heredocs fed to a shell are, and leading shell keywords (`if`, `then`, `do`, `!`, ...) and timeout/sudo/nohup/nice/exec/command/builtin/xargs/stdbuf/time wrappers are stripped (assignments and `env` stay). Stdin piped into a shell (`cat <<EOF | bash`) is not parsed. Each matching simple command counts towards min_count/max_count. A PowerShell/cmd call or text that cannot be split is matched as `command_text`, which the details say. Other tools' JSON params are matched as with `command_text`."
+        },
+        "max_count": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional maximum matching commands allowed (inclusive). ``None`` means no upper bound \u2014 the current default. When set, the criterion passes iff ``min_count <= match_count <= max_count``.",
+          "title": "Max Count"
+        },
+        "min_count": {
+          "default": 1,
+          "description": "Minimum matching commands required. ``0`` allows the criterion to pass when no commands match (combine with ``max_count: 0`` to express ``must NOT match``).",
+          "minimum": 0,
+          "title": "Min Count",
+          "type": "integer"
+        },
+        "pass_threshold": {
+          "default": 0.9,
+          "description": "Minimum score required to pass (default: 0.9 = 90%). A result the checker could not measure (an unreadable artifact, an unparseable score, no verdict) fails at any threshold, 0 included; weight: 0 makes a criterion informational.",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Pass Threshold",
+          "type": "number"
+        },
+        "require_success": {
+          "default": false,
+          "description": "If True, only count successful commands. Unset, it is True on a criterion that a stop_early block arms and that can live-pass (a positive min_count and no max_count), and False otherwise. False on such a criterion is refused.",
+          "title": "Require Success",
+          "type": "boolean"
+        },
+        "stop_early": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StopEarlyPolicy"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Opt-in early-stop policy block; its PRESENCE arms this criterion for the run's early-stop check \u2014 the block alone arms it, there is no run-level master switch (run_limits.stop_early: false is the run-level veto). An armed criterion's definitive effective FAIL \u2014 a native live-fail, or the decide_within timeout expiring \u2014 may end the run under the weighted ceiling rule (deferred while any pass-capable armed criterion is still undecided); set on_pass: stop to also end the run on a live PASS. An empty block (stop_early: {}) is the idiomatic distractor arming: fail-stop on misfire, nothing else. Triggers whose polarity this instance cannot decide are inert by design (dataset fan-out support). Unarmed criteria stay advisory on an early-stopped run. Only exists on live-observable criteria, so arming anything else is a schema error."
+        },
+        "suite_thresholds": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Across-row thresholds as {metric_name: minimum}. Only valid on tasks that declare a dataset:. The criterion passes at the suite level iff every listed metric meets its minimum. Metric names come from the criterion's aggregate() output (e.g. 'accuracy', 'macro_f1', 'recall.positive' for classification_match).",
+          "title": "Suite Thresholds"
+        },
+        "tool_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "One tool name (e.g. 'Bash') or a list of tool names (e.g. ['Bash', 'WebFetch']); a call counts only when its tool is named. None = any tool. With None, a pattern searches only shell calls (a Bash call, or any call with a `command` parameter): a Write, Edit or TodoWrite body is not searched, so a command_pattern does not match a command it names (a `max_count: 0` guard with a command_pattern does not catch it) and an exclude_pattern does not drop it. Name a tool to search its JSON parameters; a named shell tool is searched on its command.",
+          "title": "Tool Name"
+        },
+        "type": {
+          "const": "command_executed",
+          "default": "command_executed",
+          "title": "Type",
+          "type": "string"
+        },
+        "weight": {
+          "default": 1.0,
+          "description": "Relative importance of this criterion in the weighted score (default: 1.0). Set to 0 to make the criterion purely INFORMATIONAL -- useful for side-effect checks (e.g. a setup command): it is excluded from the weighted score AND from the pass/fail gate, so scoring below its pass_threshold no longer flips the task to FAILURE. The result is still computed, stored, and rendered in reports. A weight=0 criterion may not set a stop_early block or suite_thresholds (arming a non-gating criterion for a pass/fail gate is incoherent).",
+          "minimum": 0.0,
+          "title": "Weight",
+          "type": "number"
+        }
+      },
+      "required": [
+        "description"
+      ],
+      "title": "CommandExecutedCriterion",
+      "type": "object"
+    },
+    "CommandMatchOn": {
+      "enum": [
+        "command_text",
+        "simple_commands"
+      ],
+      "type": "string"
+    },
+    "CommandsEfficiencyCriterion": {
+      "additionalProperties": false,
+      "description": "Score agent tool-call efficiency relative to an expected budget.\n\nScore = expected / max(actual, expected). Yields 1.0 at or under budget.",
+      "properties": {
+        "description": {
+          "description": "Human-readable description of what this criterion checks",
+          "title": "Description",
+          "type": "string"
+        },
+        "expected_commands": {
+          "description": "Expected number of tool commands to complete the task",
+          "minimum": 1,
+          "title": "Expected Commands",
+          "type": "integer"
+        },
+        "pass_threshold": {
+          "default": 0.9,
+          "description": "Minimum score required to pass (default: 0.9 = 90%). A result the checker could not measure (an unreadable artifact, an unparseable score, no verdict) fails at any threshold, 0 included; weight: 0 makes a criterion informational.",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Pass Threshold",
+          "type": "number"
+        },
+        "suite_thresholds": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Across-row thresholds as {metric_name: minimum}. Only valid on tasks that declare a dataset:. The criterion passes at the suite level iff every listed metric meets its minimum. Metric names come from the criterion's aggregate() output (e.g. 'accuracy', 'macro_f1', 'recall.positive' for classification_match).",
+          "title": "Suite Thresholds"
+        },
+        "type": {
+          "const": "commands_efficiency",
+          "default": "commands_efficiency",
+          "title": "Type",
+          "type": "string"
+        },
+        "weight": {
+          "default": 1.0,
+          "description": "Relative importance of this criterion in the weighted score (default: 1.0). Set to 0 to make the criterion purely INFORMATIONAL -- useful for side-effect checks (e.g. a setup command): it is excluded from the weighted score AND from the pass/fail gate, so scoring below its pass_threshold no longer flips the task to FAILURE. The result is still computed, stored, and rendered in reports. A weight=0 criterion may not set a stop_early block or suite_thresholds (arming a non-gating criterion for a pass/fail gate is incoherent).",
+          "minimum": 0.0,
+          "title": "Weight",
+          "type": "number"
+        }
+      },
+      "required": [
+        "description",
+        "expected_commands"
+      ],
+      "title": "CommandsEfficiencyCriterion",
+      "type": "object"
+    },
+    "Cost": {
+      "additionalProperties": false,
+      "description": "What something cost, where the number came from, and whether it is the whole bill.",
+      "properties": {
+        "complete": {
+          "default": true,
+          "description": "False when the price is a floor: some spend is unpriced.",
+          "title": "Complete",
+          "type": "boolean"
+        },
+        "provider_call_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The upstream generation id a proxy_actual price was joined from.",
+          "title": "Provider Call Id"
+        },
+        "source": {
+          "default": "none",
+          "description": "Where the price came from.",
+          "enum": [
+            "native",
+            "rate_card",
+            "proxy_actual",
+            "none"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "usd": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The price in USD, or None when nothing was priced.",
+          "title": "Usd"
+        }
+      },
+      "title": "Cost",
+      "type": "object"
+    },
+    "CriterionResult": {
+      "additionalProperties": false,
+      "description": "One criterion's verdict on one replicate.",
+      "properties": {
+        "description": {
+          "description": "What was checked, from the task YAML.",
+          "title": "Description",
+          "type": "string"
+        },
+        "detail": {
+          "anyOf": [
+            {
+              "discriminator": {
+                "mapping": {
+                  "classification": "#/$defs/ClassificationDetail",
+                  "command": "#/$defs/CommandDetail",
+                  "judge": "#/$defs/JudgeDetail"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/JudgeDetail"
+                },
+                {
+                  "$ref": "#/$defs/ClassificationDetail"
+                },
+                {
+                  "$ref": "#/$defs/CommandDetail"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The per-family payload, when there is one.",
+          "title": "Detail"
+        },
+        "details": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The human text the checker wrote.",
+          "title": "Details"
+        },
+        "duration_ms": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How long the check took.",
+          "title": "Duration Ms"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Why the check itself failed.",
+          "title": "Error"
+        },
+        "gating": {
+          "description": "False marks an informational criterion, excluded from the gate.",
+          "title": "Gating",
+          "type": "boolean"
+        },
+        "pass_threshold": {
+          "description": "The score this criterion needed to pass.",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Pass Threshold",
+          "type": "number"
+        },
+        "passed": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "None when the criterion did not produce a verdict.",
+          "title": "Passed"
+        },
+        "score": {
+          "description": "The measurement, or the explicit absence of one.",
+          "discriminator": {
+            "mapping": {
+              "measured": "#/$defs/Measured",
+              "unmeasured": "#/$defs/Unmeasured"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Measured"
+            },
+            {
+              "$ref": "#/$defs/Unmeasured"
+            }
+          ],
+          "title": "Score"
+        },
+        "status": {
+          "description": "Whether the criterion ran.",
+          "enum": [
+            "evaluated",
+            "not_evaluated",
+            "error"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "type": {
+          "description": "The criterion type name, e.g. 'file_exists'.",
+          "title": "Type",
+          "type": "string"
+        },
+        "weight": {
+          "description": "The criterion's weight in the weighted score.",
+          "minimum": 0.0,
+          "title": "Weight",
+          "type": "number"
+        }
+      },
+      "required": [
+        "type",
+        "description",
+        "weight",
+        "pass_threshold",
+        "gating",
+        "score",
+        "status"
+      ],
+      "title": "CriterionResult",
+      "type": "object"
+    },
+    "DirectRoute": {
+      "additionalProperties": false,
+      "description": "Straight to the provider, with no gateway between: the Anthropic API for a Claude model, or the\nendpoint that a harness's own settings name. The harness picks its own credential.\n\nA judge or a simulator on a direct route uses the ``ANTHROPIC_API_KEY`` of the host that makes\nthe call.",
+      "properties": {
+        "kind": {
+          "const": "direct",
+          "default": "direct",
+          "title": "Kind",
+          "type": "string"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Where checker_context.api_route.model lands; the harness never reads it.",
+          "title": "Model"
+        }
+      },
+      "title": "DirectRoute",
+      "type": "object"
+    },
+    "FileCheckCriterion": {
+      "additionalProperties": false,
+      "description": "Unified file check: existence + string includes/excludes + regex patterns.\n\nExistence is implicit \u2014 if the file doesn't exist, all checks fail (score 0.0).\nAll other fields are optional: if none are specified, this is a pure existence check.\n\nScoring: fractional, computed as the average of active sub-check scores\n(includes score, excludes score, and patterns score). Only categories with\nnon-empty lists contribute to the average, preventing score inflation.\n\nExample YAML:\n    success_criteria:\n      - type: \"file_check\"\n        path: \"main.py\"\n        includes: [\"from uipath import UiPath\"]\n        excludes: [\"import os\"]\n        patterns:\n          - pattern: \"def main\\(.*\\):\"\n            must_match: true\n        description: \"main.py exists with correct imports and structure\"",
+      "properties": {
+        "description": {
+          "description": "Human-readable description of what this criterion checks",
+          "title": "Description",
+          "type": "string"
+        },
+        "excludes": {
+          "description": "Strings that must NOT be present in the file",
+          "items": {
+            "type": "string"
+          },
+          "title": "Excludes",
+          "type": "array"
+        },
+        "includes": {
+          "description": "Strings that must be present in the file",
+          "items": {
+            "type": "string"
+          },
+          "title": "Includes",
+          "type": "array"
+        },
+        "pass_threshold": {
+          "default": 0.9,
+          "description": "Minimum score required to pass (default: 0.9 = 90%). A result the checker could not measure (an unreadable artifact, an unparseable score, no verdict) fails at any threshold, 0 included; weight: 0 makes a criterion informational.",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Pass Threshold",
+          "type": "number"
+        },
+        "path": {
+          "description": "Path to the file to check (relative to sandbox root); may be a glob matching exactly one file",
+          "title": "Path",
+          "type": "string"
+        },
+        "patterns": {
+          "description": "Regex patterns to check against file content",
+          "items": {
+            "$ref": "#/$defs/RegexPattern"
+          },
+          "title": "Patterns",
+          "type": "array"
+        },
+        "suite_thresholds": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Across-row thresholds as {metric_name: minimum}. Only valid on tasks that declare a dataset:. The criterion passes at the suite level iff every listed metric meets its minimum. Metric names come from the criterion's aggregate() output (e.g. 'accuracy', 'macro_f1', 'recall.positive' for classification_match).",
+          "title": "Suite Thresholds"
+        },
+        "type": {
+          "const": "file_check",
+          "default": "file_check",
+          "title": "Type",
+          "type": "string"
+        },
+        "weight": {
+          "default": 1.0,
+          "description": "Relative importance of this criterion in the weighted score (default: 1.0). Set to 0 to make the criterion purely INFORMATIONAL -- useful for side-effect checks (e.g. a setup command): it is excluded from the weighted score AND from the pass/fail gate, so scoring below its pass_threshold no longer flips the task to FAILURE. The result is still computed, stored, and rendered in reports. A weight=0 criterion may not set a stop_early block or suite_thresholds (arming a non-gating criterion for a pass/fail gate is incoherent).",
+          "minimum": 0.0,
+          "title": "Weight",
+          "type": "number"
+        }
+      },
+      "required": [
+        "description",
+        "path"
+      ],
+      "title": "FileCheckCriterion",
+      "type": "object"
+    },
+    "FileContainsCriterion": {
+      "additionalProperties": false,
+      "description": "Check if a file contains specific strings.\n\nAt least one of ``includes`` and ``excludes`` must carry a string; a criterion with both empty\nasserts nothing and is refused at load.",
+      "properties": {
+        "description": {
+          "description": "Human-readable description of what this criterion checks",
+          "title": "Description",
+          "type": "string"
+        },
+        "excludes": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "List of strings that must NOT be present in the file",
+          "title": "Excludes"
+        },
+        "includes": {
+          "description": "List of strings that must be present in the file",
+          "items": {
+            "type": "string"
+          },
+          "title": "Includes",
+          "type": "array"
+        },
+        "pass_threshold": {
+          "default": 0.9,
+          "description": "Minimum score required to pass (default: 0.9 = 90%). A result the checker could not measure (an unreadable artifact, an unparseable score, no verdict) fails at any threshold, 0 included; weight: 0 makes a criterion informational.",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Pass Threshold",
+          "type": "number"
+        },
+        "path": {
+          "description": "Path to the file to check; may be a glob matching exactly one file",
+          "title": "Path",
+          "type": "string"
+        },
+        "suite_thresholds": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Across-row thresholds as {metric_name: minimum}. Only valid on tasks that declare a dataset:. The criterion passes at the suite level iff every listed metric meets its minimum. Metric names come from the criterion's aggregate() output (e.g. 'accuracy', 'macro_f1', 'recall.positive' for classification_match).",
+          "title": "Suite Thresholds"
+        },
+        "type": {
+          "const": "file_contains",
+          "default": "file_contains",
+          "title": "Type",
+          "type": "string"
+        },
+        "weight": {
+          "default": 1.0,
+          "description": "Relative importance of this criterion in the weighted score (default: 1.0). Set to 0 to make the criterion purely INFORMATIONAL -- useful for side-effect checks (e.g. a setup command): it is excluded from the weighted score AND from the pass/fail gate, so scoring below its pass_threshold no longer flips the task to FAILURE. The result is still computed, stored, and rendered in reports. A weight=0 criterion may not set a stop_early block or suite_thresholds (arming a non-gating criterion for a pass/fail gate is incoherent).",
+          "minimum": 0.0,
+          "title": "Weight",
+          "type": "number"
+        }
+      },
+      "required": [
+        "description",
+        "path",
+        "includes"
+      ],
+      "title": "FileContainsCriterion",
+      "type": "object"
+    },
+    "FileExistsCriterion": {
+      "additionalProperties": false,
+      "description": "Check if a file exists at the specified path.",
+      "properties": {
+        "description": {
+          "description": "Human-readable description of what this criterion checks",
+          "title": "Description",
+          "type": "string"
+        },
+        "pass_threshold": {
+          "default": 0.9,
+          "description": "Minimum score required to pass (default: 0.9 = 90%). A result the checker could not measure (an unreadable artifact, an unparseable score, no verdict) fails at any threshold, 0 included; weight: 0 makes a criterion informational.",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Pass Threshold",
+          "type": "number"
+        },
+        "path": {
+          "description": "Path to the file that must exist; a glob pattern passes when it matches at least one file",
+          "title": "Path",
+          "type": "string"
+        },
+        "suite_thresholds": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Across-row thresholds as {metric_name: minimum}. Only valid on tasks that declare a dataset:. The criterion passes at the suite level iff every listed metric meets its minimum. Metric names come from the criterion's aggregate() output (e.g. 'accuracy', 'macro_f1', 'recall.positive' for classification_match).",
+          "title": "Suite Thresholds"
+        },
+        "type": {
+          "const": "file_exists",
+          "default": "file_exists",
+          "title": "Type",
+          "type": "string"
+        },
+        "weight": {
+          "default": 1.0,
+          "description": "Relative importance of this criterion in the weighted score (default: 1.0). Set to 0 to make the criterion purely INFORMATIONAL -- useful for side-effect checks (e.g. a setup command): it is excluded from the weighted score AND from the pass/fail gate, so scoring below its pass_threshold no longer flips the task to FAILURE. The result is still computed, stored, and rendered in reports. A weight=0 criterion may not set a stop_early block or suite_thresholds (arming a non-gating criterion for a pass/fail gate is incoherent).",
+          "minimum": 0.0,
+          "title": "Weight",
+          "type": "number"
+        }
+      },
+      "required": [
+        "description",
+        "path"
+      ],
+      "title": "FileExistsCriterion",
+      "type": "object"
+    },
+    "FileMatchesRegexCriterion": {
+      "additionalProperties": false,
+      "description": "Check if file content matches a regex pattern.",
+      "properties": {
+        "description": {
+          "description": "Human-readable description of what this criterion checks",
+          "title": "Description",
+          "type": "string"
+        },
+        "flags": {
+          "default": 0,
+          "description": "Regex flags (e.g., re.IGNORECASE=2, re.MULTILINE=8, re.DOTALL=16)",
+          "title": "Flags",
+          "type": "integer"
+        },
+        "must_match": {
+          "default": true,
+          "description": "If True, pattern must match; if False, pattern must NOT match",
+          "title": "Must Match",
+          "type": "boolean"
+        },
+        "pass_threshold": {
+          "default": 0.9,
+          "description": "Minimum score required to pass (default: 0.9 = 90%). A result the checker could not measure (an unreadable artifact, an unparseable score, no verdict) fails at any threshold, 0 included; weight: 0 makes a criterion informational.",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Pass Threshold",
+          "type": "number"
+        },
+        "path": {
+          "description": "Path to the file to check; may be a glob matching exactly one file",
+          "title": "Path",
+          "type": "string"
+        },
+        "pattern": {
+          "description": "Regex pattern that must match somewhere in the file",
+          "title": "Pattern",
+          "type": "string"
+        },
+        "suite_thresholds": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Across-row thresholds as {metric_name: minimum}. Only valid on tasks that declare a dataset:. The criterion passes at the suite level iff every listed metric meets its minimum. Metric names come from the criterion's aggregate() output (e.g. 'accuracy', 'macro_f1', 'recall.positive' for classification_match).",
+          "title": "Suite Thresholds"
+        },
+        "type": {
+          "const": "file_matches_regex",
+          "default": "file_matches_regex",
+          "title": "Type",
+          "type": "string"
+        },
+        "weight": {
+          "default": 1.0,
+          "description": "Relative importance of this criterion in the weighted score (default: 1.0). Set to 0 to make the criterion purely INFORMATIONAL -- useful for side-effect checks (e.g. a setup command): it is excluded from the weighted score AND from the pass/fail gate, so scoring below its pass_threshold no longer flips the task to FAILURE. The result is still computed, stored, and rendered in reports. A weight=0 criterion may not set a stop_early block or suite_thresholds (arming a non-gating criterion for a pass/fail gate is incoherent).",
+          "minimum": 0.0,
+          "title": "Weight",
+          "type": "number"
+        }
+      },
+      "required": [
+        "description",
+        "path",
+        "pattern"
+      ],
+      "title": "FileMatchesRegexCriterion",
+      "type": "object"
+    },
+    "FlagMatch": {
+      "additionalProperties": false,
+      "description": "Predicate for ONE flag value.\n\nExactly one predicate field may be set. In YAML a bare scalar is accepted as\nshorthand for ``equals`` (``model: gemini_2_5_pro`` == ``model: {equals:\ngemini_2_5_pro}``), which keeps the common case unnested.\n\n``absent: true`` asserts the flag was NOT passed \u2014 distinct from \"passed with\na different value\", and the reason this is a predicate rather than a bare\n``dict[str, str]`` on the criterion.\n\nThe one-predicate rule means a conjunction on a single flag (\"contains BOTH\nA and B\") is not expressible here. Either declare two ``cli_called`` criteria\nover the same log, or use one ``matches_regex`` that spans both \u2014 the latter\nis what a heredoc-built JSON payload usually wants, together with\n``flags: 16`` (``re.DOTALL``) so ``.`` crosses the payload's newlines.",
+      "properties": {
+        "absent": {
+          "default": false,
+          "description": "Flag must NOT be present in the invocation",
+          "title": "Absent",
+          "type": "boolean"
+        },
+        "aliases": {
+          "description": "Other names for the SAME flag, e.g. aliases: [y] on a `yes` predicate so `-y` and `--yes` are one flag. Values are gathered across every name: `present` holds if any appeared, `absent` only if none did, a value predicate matches if any value under any name satisfies it",
+          "items": {
+            "type": "string"
+          },
+          "title": "Aliases",
+          "type": "array"
+        },
+        "any_of": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Flag value must equal one of these strings. Non-empty: an empty list would match nothing, so a max_count: 0 guard built on it would pass vacuously",
+          "title": "Any Of"
+        },
+        "contains": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Flag value must contain this substring",
+          "title": "Contains"
+        },
+        "equals": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Flag value must equal this string exactly",
+          "title": "Equals"
+        },
+        "flags": {
+          "default": 0,
+          "description": "Regex flags for matches_regex (re.IGNORECASE=2, re.MULTILINE=8, re.DOTALL=16), mirroring FileMatchesRegexCriterion.flags. DOTALL is the usual need, since a heredoc-built flag value spans lines",
+          "title": "Flags",
+          "type": "integer"
+        },
+        "matches_regex": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Flag value must match this regex. Scoped to ONE value, unlike a whole-line pattern",
+          "title": "Matches Regex"
+        },
+        "present": {
+          "default": false,
+          "description": "Flag must be present, whatever its value -- the predicate for a boolean switch. Unlike `equals: \"\"` it survives a CLI that spells the switch `--force true`, and it never makes the flag value-bearing, so asserting a switch cannot swallow the next positional",
+          "title": "Present",
+          "type": "boolean"
+        }
+      },
+      "title": "FlagMatch",
+      "type": "object"
+    },
+    "Gate": {
+      "additionalProperties": false,
+      "description": "The gate that turned the criteria into a verdict.",
+      "properties": {
+        "kind": {
+          "description": "Whether every criterion gated, or only the armed set.",
+          "enum": [
+            "all",
+            "armed"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "passed": {
+          "description": "Whether the gate passed: for `all`, every gating criterion with a verdict passed; for `armed`, the weighted share of armed criteria that passed their own threshold cleared `threshold`.",
+          "title": "Passed",
+          "type": "boolean"
+        },
+        "threshold": {
+          "description": "The bound the gate required: for `armed`, the minimum weighted share of armed criteria that passed; for `all`, 1.0.",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Threshold",
+          "type": "number"
+        }
+      },
+      "required": [
+        "kind",
+        "passed",
+        "threshold"
+      ],
+      "title": "Gate",
+      "type": "object"
+    },
+    "Grader": {
+      "additionalProperties": false,
+      "description": "Who graded, where, and against what. Today's ``graded_by_*`` stamps, typed.",
+      "properties": {
+        "coder_eval_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The coder-eval version that graded.",
+          "title": "Coder Eval Version"
+        },
+        "environment_versions": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Tool versions observed where the checkers ran.",
+          "title": "Environment Versions",
+          "type": "object"
+        },
+        "image_digest": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The image the grade ran in, under docker.",
+          "title": "Image Digest"
+        },
+        "route": {
+          "anyOf": [
+            {
+              "discriminator": {
+                "mapping": {
+                  "bedrock": "#/$defs/BedrockRoute",
+                  "direct": "#/$defs/DirectRoute",
+                  "litellm": "#/$defs/LiteLLMRoute"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/DirectRoute"
+                },
+                {
+                  "$ref": "#/$defs/BedrockRoute"
+                },
+                {
+                  "$ref": "#/$defs/LiteLLMRoute"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The route the judge criteria used.",
+          "title": "Route"
+        },
+        "success_criteria": {
+          "anyOf": [
+            {
+              "items": {
+                "discriminator": {
+                  "mapping": {
+                    "agent_judge": "#/$defs/AgentJudgeCriterion",
+                    "classification_match": "#/$defs/ClassificationMatchCriterion",
+                    "cli_called": "#/$defs/CliCalledCriterion",
+                    "command_executed": "#/$defs/CommandExecutedCriterion",
+                    "commands_efficiency": "#/$defs/CommandsEfficiencyCriterion",
+                    "file_check": "#/$defs/FileCheckCriterion",
+                    "file_contains": "#/$defs/FileContainsCriterion",
+                    "file_exists": "#/$defs/FileExistsCriterion",
+                    "file_matches_regex": "#/$defs/FileMatchesRegexCriterion",
+                    "json_check": "#/$defs/JsonCheckCriterion",
+                    "llm_judge": "#/$defs/LLMJudgeCriterion",
+                    "reference_comparison": "#/$defs/ReferenceComparisonCriterion",
+                    "run_command": "#/$defs/RunCommandCriterion",
+                    "skill_triggered": "#/$defs/SkillTriggeredCriterion",
+                    "uipath_eval": "#/$defs/UiPathEvalCriterion"
+                  },
+                  "propertyName": "type"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/FileExistsCriterion"
+                  },
+                  {
+                    "$ref": "#/$defs/FileContainsCriterion"
+                  },
+                  {
+                    "$ref": "#/$defs/RunCommandCriterion"
+                  },
+                  {
+                    "$ref": "#/$defs/FileMatchesRegexCriterion"
+                  },
+                  {
+                    "$ref": "#/$defs/FileCheckCriterion"
+                  },
+                  {
+                    "$ref": "#/$defs/JsonCheckCriterion"
+                  },
+                  {
+                    "$ref": "#/$defs/ReferenceComparisonCriterion"
+                  },
+                  {
+                    "$ref": "#/$defs/CommandExecutedCriterion"
+                  },
+                  {
+                    "$ref": "#/$defs/CliCalledCriterion"
+                  },
+                  {
+                    "$ref": "#/$defs/CommandsEfficiencyCriterion"
+                  },
+                  {
+                    "$ref": "#/$defs/UiPathEvalCriterion"
+                  },
+                  {
+                    "$ref": "#/$defs/ClassificationMatchCriterion"
+                  },
+                  {
+                    "$ref": "#/$defs/SkillTriggeredCriterion"
+                  },
+                  {
+                    "$ref": "#/$defs/LLMJudgeCriterion"
+                  },
+                  {
+                    "$ref": "#/$defs/AgentJudgeCriterion"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The criteria that were run, with their suite_thresholds, when they differ from the plan's (an operator's task file); None when the plan's criteria were run, and on a migrated 0.12.7 grade.",
+          "title": "Success Criteria"
+        },
+        "trigger": {
+          "description": "What asked for this grade.",
+          "enum": [
+            "run",
+            "resume",
+            "evaluate",
+            "migrate"
+          ],
+          "title": "Trigger",
+          "type": "string"
+        },
+        "where": {
+          "description": "Whether the checkers ran on the host or inside it.",
+          "enum": [
+            "host",
+            "environment"
+          ],
+          "title": "Where",
+          "type": "string"
+        },
+        "workspace": {
+          "description": "Which workspace the checkers saw: snapshot (a copy of artifacts/ in a detached grade, or the workspace in a container restored from a snapshot under grade_isolation: fresh), adopted (the agent's workspace in its own environment), or path (a directory the operator named).",
+          "enum": [
+            "snapshot",
+            "adopted",
+            "path"
+          ],
+          "title": "Workspace",
+          "type": "string"
+        }
+      },
+      "required": [
+        "where",
+        "trigger",
+        "workspace"
+      ],
+      "title": "Grader",
+      "type": "object"
+    },
+    "Integrity": {
+      "additionalProperties": false,
+      "description": "What the checkers' own commands ran on, and what changed outside the workspace.\n\n``None`` on a :class:`Grade` under ``driver: tempdir``, under docker unless the task sets\n``sandbox.docker.integrity``, on a detached grade (``run --resume``, ``evaluate``), because its\ncontainer is not the one the agent ran in, and on every migrated grade: an old run carries no\n``docker diff``.\nIt is a fact, not a verdict \u2014 nothing gates on it.",
+      "properties": {
+        "changed_outside_workspace": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Paths ``docker diff`` found changed outside the workspace after the agent.",
+          "title": "Changed Outside Workspace"
+        },
+        "toolset": {
+          "description": "Which toolset the checkers used.",
+          "enum": [
+            "grader_layer",
+            "environment"
+          ],
+          "title": "Toolset",
+          "type": "string"
+        }
+      },
+      "required": [
+        "toolset"
+      ],
+      "title": "Integrity",
+      "type": "object"
+    },
+    "JMESPathAssertion": {
+      "additionalProperties": false,
+      "description": "A single JMESPath assertion within JsonCheckCriterion.",
+      "properties": {
+        "expected": {
+          "default": null,
+          "description": "Expected value. Not required when operator is 'exists'. For 'type': one of string, number, boolean, array, object, null. For 'gt', 'gte', 'lt' and 'lte': a number or a string, never null, a boolean, a list, an object, NaN or infinity. For 'regex': a pattern string. A boolean never equals, contains or orders as a number, at any depth (`true` is not `1`); `1` equals `1.0`.",
+          "title": "Expected"
+        },
+        "expression": {
+          "description": "JMESPath expression to evaluate against the parsed JSON",
+          "title": "Expression",
+          "type": "string"
+        },
+        "operator": {
+          "default": "equals",
+          "description": "Comparison operator (default: 'equals')",
+          "enum": [
+            "equals",
+            "not_equals",
+            "contains",
+            "gt",
+            "gte",
+            "lt",
+            "lte",
+            "type",
+            "regex",
+            "exists"
+          ],
+          "title": "Operator",
+          "type": "string"
+        }
+      },
+      "required": [
+        "expression"
+      ],
+      "title": "JMESPathAssertion",
+      "type": "object"
+    },
+    "JsonCheckCriterion": {
+      "additionalProperties": false,
+      "description": "Validate a JSON file: existence, parseability, schema conformance, and JMESPath assertions.\n\nFractional scoring. File missing or invalid JSON -> 0.0.\nOnly active categories (schema, assertions) contribute to the average.",
+      "properties": {
+        "assertions": {
+          "description": "JMESPath assertions to evaluate against the parsed JSON",
+          "items": {
+            "$ref": "#/$defs/JMESPathAssertion"
+          },
+          "title": "Assertions",
+          "type": "array"
+        },
+        "description": {
+          "description": "Human-readable description of what this criterion checks",
+          "title": "Description",
+          "type": "string"
+        },
+        "json_schema": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Path to a JSON Schema file. `$REFERENCE_DIR/...` reads it from the task's reference, out of the agent's reach under docker (a local-driver agent can write the reference); any other path is relative to the sandbox root and the agent can rewrite it (plan warns). A sandbox path may be a glob matching exactly one file",
+          "title": "Json Schema"
+        },
+        "pass_threshold": {
+          "default": 0.9,
+          "description": "Minimum score required to pass (default: 0.9 = 90%). A result the checker could not measure (an unreadable artifact, an unparseable score, no verdict) fails at any threshold, 0 included; weight: 0 makes a criterion informational.",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Pass Threshold",
+          "type": "number"
+        },
+        "path": {
+          "description": "Path to the JSON file (relative to sandbox root); may be a glob matching exactly one file",
+          "title": "Path",
+          "type": "string"
+        },
+        "suite_thresholds": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Across-row thresholds as {metric_name: minimum}. Only valid on tasks that declare a dataset:. The criterion passes at the suite level iff every listed metric meets its minimum. Metric names come from the criterion's aggregate() output (e.g. 'accuracy', 'macro_f1', 'recall.positive' for classification_match).",
+          "title": "Suite Thresholds"
+        },
+        "type": {
+          "const": "json_check",
+          "default": "json_check",
+          "title": "Type",
+          "type": "string"
+        },
+        "weight": {
+          "default": 1.0,
+          "description": "Relative importance of this criterion in the weighted score (default: 1.0). Set to 0 to make the criterion purely INFORMATIONAL -- useful for side-effect checks (e.g. a setup command): it is excluded from the weighted score AND from the pass/fail gate, so scoring below its pass_threshold no longer flips the task to FAILURE. The result is still computed, stored, and rendered in reports. A weight=0 criterion may not set a stop_early block or suite_thresholds (arming a non-gating criterion for a pass/fail gate is incoherent).",
+          "minimum": 0.0,
+          "title": "Weight",
+          "type": "number"
+        }
+      },
+      "required": [
+        "description",
+        "path"
+      ],
+      "title": "JsonCheckCriterion",
+      "type": "object"
+    },
+    "JudgeDetail": {
+      "additionalProperties": false,
+      "description": "What an ``llm_judge`` or ``agent_judge`` criterion reported beyond its score.",
+      "properties": {
+        "cost": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Cost"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What the judge's calls cost."
+        },
+        "findings": {
+          "description": "The judge's findings: one for each point that lowered the score, and empty when it found nothing that lowered it; a migrated 0.12.7 grade holds the findings as 0.12.7 stored them.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Findings",
+          "type": "array"
+        },
+        "kind": {
+          "const": "judge",
+          "default": "judge",
+          "title": "Kind",
+          "type": "string"
+        },
+        "transcript_file": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Name of the sibling transcript file, relative to the replicate directory.",
+          "title": "Transcript File"
+        },
+        "usage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usage"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Tokens the judge's calls burned."
+        }
+      },
+      "title": "JudgeDetail",
+      "type": "object"
+    },
+    "LLMJudgeCriterion": {
+      "additionalProperties": false,
+      "description": "Have an LLM grade the task's final state against an author-supplied prompt.\n\nThe judge can be given any combination of: sandbox files, the agent's last-turn\noutput, a tool-call summary, and the reference solution. The verdict tool call is\nforced via ``tool_choice`` on every backend; the model never returns prose.",
+      "properties": {
+        "capture_transcript": {
+          "default": true,
+          "description": "When true, persist a ``JudgeTranscript`` (raw verdict + rendered prompts + token usage, plus the judge's own tool calls for agent_judge) to a sibling ``judge/<grade>-<idx>.yaml`` file beside the grade. Set to false to drop the transcript when on-disk size matters (e.g. 1000-row datasets). The verbose ``findings`` field on the result is persisted regardless.",
+          "title": "Capture Transcript",
+          "type": "boolean"
+        },
+        "description": {
+          "description": "Human-readable description of what this criterion checks",
+          "title": "Description",
+          "type": "string"
+        },
+        "enabled": {
+          "default": true,
+          "description": "Master toggle for this criterion. When False the judge is NOT run \u2014 the criterion is `not_evaluated` with no score and no LLM cost, so it neither passes nor fails the grade. Useful for A/B comparisons across experiment variants where you want to keep the criterion in the YAML but not run it under a specific variant.",
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "files": {
+          "description": "Paths whose contents are shown to the judge. Plain entries are sandbox-relative; entries prefixed with '$REFERENCE_DIR/' are read from the host filesystem relative to the task's reference directory (useful for shared rubrics outside the sandbox). Missing files are rendered as '<file not found>' so the rubric can penalize them.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Files",
+          "type": "array"
+        },
+        "include_agent_output": {
+          "default": false,
+          "description": "When true, include the latest agent turn's raw output in the judge prompt, wrapped as UNTRUSTED DATA. No-op without a trajectory. Default false because the agent's narration is usually redundant with the files it produced.",
+          "title": "Include Agent Output",
+          "type": "boolean"
+        },
+        "include_dialog": {
+          "default": false,
+          "description": "When true, include the full user<->agent conversation across all turns in the judge prompt. In simulation mode the user side is written by simulation.turns or by an LLM simulator, which may invent premises \u2014 the judge should not take a claim made only by the user as evidence of what the agent did, and not penalize the agent for going along with it unless the task description contradicts it.",
+          "title": "Include Dialog",
+          "type": "boolean"
+        },
+        "include_reference": {
+          "default": true,
+          "description": "When true (default) and task.reference is set, inline the WHOLE reference directory into the judge prompt (one labelled block per file). Silently omitted if no reference is configured. Never shown to the agent. Set to false to attach only specific assets via ``$REFERENCE_DIR/<path>`` entries in ``files``, or to let the reference drive ``reference_comparison`` without showing it to the grader.",
+          "title": "Include Reference",
+          "type": "boolean"
+        },
+        "include_tool_calls": {
+          "default": false,
+          "description": "When true, include the latest agent turn's tool calls, one entry each. A long command keeps its head and its tail around a marker, and the list is cut at max_file_chars, keeping its start and its end. No-op without a trajectory.",
+          "title": "Include Tool Calls",
+          "type": "boolean"
+        },
+        "max_dialog_chars": {
+          "default": 80000,
+          "description": "Aggregate cap on dialog text rendered into the judge prompt. Prevents an N-turn simulation from blowing out the judge's context window. Per-message truncation uses max_file_chars; trailing turns are dropped when this aggregate budget is exceeded (a degraded note is recorded).",
+          "exclusiveMinimum": 0,
+          "title": "Max Dialog Chars",
+          "type": "integer"
+        },
+        "max_file_chars": {
+          "default": 20000,
+          "description": "Per-file content truncation applied before building the prompt; it also caps the trajectory blocks (agent_output, dialog turns, the tool-call list).",
+          "exclusiveMinimum": 0,
+          "title": "Max File Chars",
+          "type": "integer"
+        },
+        "max_tokens": {
+          "default": 2000,
+          "description": "Output token cap. Defaults to 2000 \u2014 large enough for the verbose verdict (score + rationale + a handful of findings) without runaway.",
+          "exclusiveMinimum": 0,
+          "title": "Max Tokens",
+          "type": "integer"
+        },
+        "max_transcript_chars": {
+          "default": 100000,
+          "description": "Aggregate cap on captured transcript text (raw_verdict + judge_prompt + judge_system_prompt, plus tool-call detail / result preview lines for agent_judge). Budget is split 60% verdict / 30% prompt / 10% system, tool calls taking their share first. Truncation marks the transcript as ``truncated=True``.",
+          "exclusiveMinimum": 0,
+          "title": "Max Transcript Chars",
+          "type": "integer"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Judge model id (e.g. 'anthropic.claude-sonnet-4-6'). Leave unset to fall back to checker_context.api_route.model when set, else the built-in default ('anthropic.claude-sonnet-4-6') \u2014 the fallback is never the agent's own model, so an unpinned judge grades identically across agent-model A/Bs. On a BedrockRoute / DirectRoute the value is auto-translated: trailing '-vN[:M]' suffixes and the 'anthropic.' prefix are stripped where the backend doesn't accept them; on Bedrock the cross-region inference-profile prefix is added based on AWS_REGION.",
+          "title": "Model"
+        },
+        "pass_threshold": {
+          "default": 0.7,
+          "description": "Minimum score to pass (default 0.7).",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Pass Threshold",
+          "type": "number"
+        },
+        "prompt": {
+          "description": "Grading instructions shown to the judge. Describe what 'good' looks like and how observations map to a 0.0-1.0 score.",
+          "title": "Prompt",
+          "type": "string"
+        },
+        "suite_thresholds": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Across-row thresholds as {metric_name: minimum}. Only valid on tasks that declare a dataset:. The criterion passes at the suite level iff every listed metric meets its minimum. Metric names come from the criterion's aggregate() output (e.g. 'accuracy', 'macro_f1', 'recall.positive' for classification_match).",
+          "title": "Suite Thresholds"
+        },
+        "temperature": {
+          "default": 0.0,
+          "description": "Sampling temperature for the judge model. 0.0 keeps grading deterministic.",
+          "maximum": 2.0,
+          "minimum": 0.0,
+          "title": "Temperature",
+          "type": "number"
+        },
+        "type": {
+          "const": "llm_judge",
+          "default": "llm_judge",
+          "title": "Type",
+          "type": "string"
+        },
+        "weight": {
+          "default": 1.0,
+          "description": "Relative importance of this criterion in the weighted score (default: 1.0). Set to 0 to make the criterion purely INFORMATIONAL -- useful for side-effect checks (e.g. a setup command): it is excluded from the weighted score AND from the pass/fail gate, so scoring below its pass_threshold no longer flips the task to FAILURE. The result is still computed, stored, and rendered in reports. A weight=0 criterion may not set a stop_early block or suite_thresholds (arming a non-gating criterion for a pass/fail gate is incoherent).",
+          "minimum": 0.0,
+          "title": "Weight",
+          "type": "number"
+        }
+      },
+      "required": [
+        "description",
+        "prompt"
+      ],
+      "title": "LLMJudgeCriterion",
+      "type": "object"
+    },
+    "LiteLLMRoute": {
+      "additionalProperties": false,
+      "description": "Through the LiteLLM gateway, which serves the Anthropic and the OpenAI formats, or any provider the\n``litellm`` library reaches.\n\nIt carries no base URL and no credential, for the same reason :class:`BedrockRoute` does\nnot. ``params`` is passed to the completion call verbatim; ``env_params`` maps a keyword\nname to the environment variable to read it from at call time, so a provider's secrets stay\nout of the task YAML and only ``env_params`` is safe to record.",
+      "properties": {
+        "env_params": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Kwarg name -> the environment variable to read its value from at call time.",
+          "title": "Env Params"
+        },
+        "kind": {
+          "const": "litellm",
+          "default": "litellm",
+          "title": "Kind",
+          "type": "string"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The provider's model id.",
+          "title": "Model"
+        },
+        "params": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Provider kwargs, passed through verbatim.",
+          "title": "Params"
+        },
+        "small_model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The provider's small-model id.",
+          "title": "Small Model"
+        }
+      },
+      "title": "LiteLLMRoute",
+      "type": "object"
+    },
+    "LocalPluginConfig": {
+      "additionalProperties": false,
+      "description": "A local skills source: a plugin root, or a bare skills directory.",
+      "properties": {
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "type": {
+          "const": "local",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "path"
+      ],
+      "title": "LocalPluginConfig",
+      "type": "object"
+    },
+    "Measured": {
+      "additionalProperties": false,
+      "description": "A score somebody computed.",
+      "properties": {
+        "kind": {
+          "const": "measured",
+          "default": "measured",
+          "title": "Kind",
+          "type": "string"
+        },
+        "value": {
+          "description": "The score, from 0.0 to 1.0.",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Value",
+          "type": "number"
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "title": "Measured",
+      "type": "object"
+    },
+    "PermissionMode": {
+      "description": "How much the agent may do without asking.",
+      "enum": [
+        "default",
+        "acceptEdits",
+        "plan",
+        "bypassPermissions"
+      ],
+      "title": "PermissionMode",
+      "type": "string"
+    },
+    "ReferenceComparisonCriterion": {
+      "additionalProperties": false,
+      "description": "Compare agent code against one file of the reference solution.\n\nRequires the top-level `reference` block on TaskDefinition. `reference_file`\nnames the file to compare against *inside* `reference.directory` \u2014 the same\nplace judges address as `$REFERENCE_DIR/<path>`.\n\nExample YAML:\n    success_criteria:\n      - type: \"reference_comparison\"\n        description: \"Code structure matches reference\"\n        agent_file: \"solution.py\"\n        reference_file: \"solution.py\"\n        comparison_method: \"ast\"\n        pass_threshold: 0.8\n        weight: 1.0",
+      "properties": {
+        "agent_file": {
+          "description": "Path to agent's generated file (relative to sandbox root); may be a glob matching exactly one file",
+          "title": "Agent File",
+          "type": "string"
+        },
+        "comparison_method": {
+          "default": "ast",
+          "description": "Method for comparing code: 'ast' (structure) or 'token' (text)",
+          "enum": [
+            "ast",
+            "token"
+          ],
+          "title": "Comparison Method",
+          "type": "string"
+        },
+        "description": {
+          "description": "Human-readable description of what this criterion checks",
+          "title": "Description",
+          "type": "string"
+        },
+        "pass_threshold": {
+          "default": 0.8,
+          "description": "Minimum similarity to pass (default 0.8).",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Pass Threshold",
+          "type": "number"
+        },
+        "reference_file": {
+          "description": "Path to the reference file to compare against, relative to the task's reference.directory (i.e. $REFERENCE_DIR/<this path>). Must stay inside that directory.",
+          "title": "Reference File",
+          "type": "string"
+        },
+        "suite_thresholds": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Across-row thresholds as {metric_name: minimum}. Only valid on tasks that declare a dataset:. The criterion passes at the suite level iff every listed metric meets its minimum. Metric names come from the criterion's aggregate() output (e.g. 'accuracy', 'macro_f1', 'recall.positive' for classification_match).",
+          "title": "Suite Thresholds"
+        },
+        "type": {
+          "const": "reference_comparison",
+          "default": "reference_comparison",
+          "title": "Type",
+          "type": "string"
+        },
+        "weight": {
+          "default": 1.0,
+          "description": "Relative importance of this criterion in the weighted score (default: 1.0). Set to 0 to make the criterion purely INFORMATIONAL -- useful for side-effect checks (e.g. a setup command): it is excluded from the weighted score AND from the pass/fail gate, so scoring below its pass_threshold no longer flips the task to FAILURE. The result is still computed, stored, and rendered in reports. A weight=0 criterion may not set a stop_early block or suite_thresholds (arming a non-gating criterion for a pass/fail gate is incoherent).",
+          "minimum": 0.0,
+          "title": "Weight",
+          "type": "number"
+        }
+      },
+      "required": [
+        "description",
+        "agent_file",
+        "reference_file"
+      ],
+      "title": "ReferenceComparisonCriterion",
+      "type": "object"
+    },
+    "RegexPattern": {
+      "additionalProperties": false,
+      "description": "A single regex pattern check within FileCheckCriterion.",
+      "properties": {
+        "flags": {
+          "default": 0,
+          "description": "Regex flags (e.g., re.IGNORECASE=2, re.MULTILINE=8, re.DOTALL=16)",
+          "title": "Flags",
+          "type": "integer"
+        },
+        "must_match": {
+          "default": true,
+          "description": "If True, pattern must match; if False, pattern must NOT match",
+          "title": "Must Match",
+          "type": "boolean"
+        },
+        "pattern": {
+          "description": "Regex pattern to match against file content",
+          "title": "Pattern",
+          "type": "string"
+        }
+      },
+      "required": [
+        "pattern"
+      ],
+      "title": "RegexPattern",
+      "type": "object"
+    },
+    "ResolvedAgentConfig": {
+      "$ref": "#/$defs/BaseAgentConfig"
+    },
+    "RunCommandCriterion": {
+      "additionalProperties": false,
+      "description": "Check if a command runs successfully, with optional stdout matching.\n\nWhen ``expected_stdout`` is set, the criterion also compares the command's\nstdout against the expected value using the mode specified by ``stdout_match``.\nThis subsumes the former ``program_stdout_equals`` criterion.\n\nExample YAML:\n    success_criteria:\n      # Simple exit-code check (original behavior)\n      - type: \"run_command\"\n        command: \"python app.py\"\n        description: \"Script must run successfully\"\n\n      # With stdout matching (replaces program_stdout_equals)\n      - type: \"run_command\"\n        command: \"python hello.py\"\n        expected_stdout: \"Hello, World!\"\n        stdout_match: \"exact\"\n        description: \"Script must output the correct text\"\n\n      # Continuous scoring from stdout (first line must be a float 0.0-1.0)\n      - type: \"run_command\"\n        command: \"python score.py\"\n        score_from_stdout: true\n        description: \"Similarity score from scoring script\"\n\n      # Also a diagnostic after a timeout or a crash (the author declares it changes nothing)\n      - type: \"run_command\"\n        command: \"python check_output.py\"\n        read_only: true\n        description: \"The output file is well formed\"",
+      "properties": {
+        "command": {
+          "description": "Command to execute. It trusts the workspace PATH, which the agent can write: call a trusted tool by an absolute path or from $REFERENCE_DIR.",
+          "title": "Command",
+          "type": "string"
+        },
+        "description": {
+          "description": "Human-readable description of what this criterion checks",
+          "title": "Description",
+          "type": "string"
+        },
+        "expected_exit_code": {
+          "default": 0,
+          "description": "Expected exit code",
+          "title": "Expected Exit Code",
+          "type": "integer"
+        },
+        "expected_stdout": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Expected stdout content. When set, stdout is also checked.",
+          "title": "Expected Stdout"
+        },
+        "pass_threshold": {
+          "default": 0.9,
+          "description": "Minimum score required to pass (default: 0.9 = 90%). A result the checker could not measure (an unreadable artifact, an unparseable score, no verdict) fails at any threshold, 0 included; weight: 0 makes a criterion informational.",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Pass Threshold",
+          "type": "number"
+        },
+        "read_only": {
+          "default": false,
+          "description": "The task author's declaration, not checked and not enforced, that this command changes nothing and reaches no outside service. When true, the command also runs as a diagnostic after a terminal agent failure (a timeout, a crash, a budget stop); the diagnostic never changes the verdict. Keep it false for a command that starts real work, such as `uip maestro flow debug`.",
+          "title": "Read Only",
+          "type": "boolean"
+        },
+        "score_from_stdout": {
+          "default": false,
+          "description": "When true, read a float score (0.0-1.0) from the first line of stdout. Remaining lines are captured as details. Non-zero exit code or parse failure -> score 0.0. Mutually exclusive with expected_stdout.",
+          "title": "Score From Stdout",
+          "type": "boolean"
+        },
+        "stdout_match": {
+          "default": "exact",
+          "description": "How to match stdout: 'exact' (stripped), 'contains' (substring), 'regex' (pattern)",
+          "enum": [
+            "exact",
+            "contains",
+            "regex"
+          ],
+          "title": "Stdout Match",
+          "type": "string"
+        },
+        "suite_thresholds": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Across-row thresholds as {metric_name: minimum}. Only valid on tasks that declare a dataset:. The criterion passes at the suite level iff every listed metric meets its minimum. Metric names come from the criterion's aggregate() output (e.g. 'accuracy', 'macro_f1', 'recall.positive' for classification_match).",
+          "title": "Suite Thresholds"
+        },
+        "timeout": {
+          "default": 30,
+          "description": "Timeout in seconds",
+          "minimum": 1,
+          "title": "Timeout",
+          "type": "integer"
+        },
+        "type": {
+          "const": "run_command",
+          "default": "run_command",
+          "title": "Type",
+          "type": "string"
+        },
+        "weight": {
+          "default": 1.0,
+          "description": "Relative importance of this criterion in the weighted score (default: 1.0). Set to 0 to make the criterion purely INFORMATIONAL -- useful for side-effect checks (e.g. a setup command): it is excluded from the weighted score AND from the pass/fail gate, so scoring below its pass_threshold no longer flips the task to FAILURE. The result is still computed, stored, and rendered in reports. A weight=0 criterion may not set a stop_early block or suite_thresholds (arming a non-gating criterion for a pass/fail gate is incoherent).",
+          "minimum": 0.0,
+          "title": "Weight",
+          "type": "number"
+        }
+      },
+      "required": [
+        "description",
+        "command"
+      ],
+      "title": "RunCommandCriterion",
+      "type": "object"
+    },
+    "SkillTriggeredCriterion": {
+      "additionalProperties": false,
+      "description": "Binary classifier: did the agent engage the target skill during the run?\n\nAgent-agnostic. Observed label is ``\"yes\"`` when ``turn_records`` show the\nskill engaged under ``skill_name`` \u2014 Claude via an explicit ``Skill`` tool\ncall, or any agent without that tool (e.g. Codex) by reading the skill's\nfiles off disk (a command parameter contains ``skills/<skill_name>/``).\nOtherwise ``\"no\"``. Expected label is ``\"yes\"`` iff ``expected_skill == skill_name``.\n\nStack one criterion per skill against a single dataset labeled with\n``expected_skill`` (the row's true skill, ``\"\"`` for negatives) to get\nper-skill confusion matrices from the same agent traces.\n\nReturns a ``ClassificationCriterionResult`` so the suite-level\naggregator produces accuracy / recall / F1 / confusion.\n\nExample YAML:\n\n    success_criteria:\n      - type: \"skill_triggered\"\n        description: \"uipath-maestro-flow activation\"\n        skill_name: uipath-maestro-flow\n        expected_skill: \"${row.expected_skill}\"\n        suite_thresholds: {recall.yes: 0.70}",
+      "properties": {
+        "description": {
+          "description": "Human-readable description of what this criterion checks",
+          "title": "Description",
+          "type": "string"
+        },
+        "expected_skill": {
+          "description": "The row's expected skill (after substitution); empty string '' for negatives.",
+          "title": "Expected Skill",
+          "type": "string"
+        },
+        "pass_threshold": {
+          "default": 0.9,
+          "description": "Minimum score required to pass (default: 0.9 = 90%). A result the checker could not measure (an unreadable artifact, an unparseable score, no verdict) fails at any threshold, 0 included; weight: 0 makes a criterion informational.",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Pass Threshold",
+          "type": "number"
+        },
+        "skill_name": {
+          "description": "Only count Skill invocations whose 'skill' parameter matches this name.",
+          "title": "Skill Name",
+          "type": "string"
+        },
+        "stop_early": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StopEarlyPolicy"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Opt-in early-stop policy block; its PRESENCE arms this criterion for the run's early-stop check \u2014 the block alone arms it, there is no run-level master switch (run_limits.stop_early: false is the run-level veto). An armed criterion's definitive effective FAIL \u2014 a native live-fail, or the decide_within timeout expiring \u2014 may end the run under the weighted ceiling rule (deferred while any pass-capable armed criterion is still undecided); set on_pass: stop to also end the run on a live PASS. An empty block (stop_early: {}) is the idiomatic distractor arming: fail-stop on misfire, nothing else. Triggers whose polarity this instance cannot decide are inert by design (dataset fan-out support). Unarmed criteria stay advisory on an early-stopped run. Only exists on live-observable criteria, so arming anything else is a schema error."
+        },
+        "suite_thresholds": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Across-row thresholds as {metric_name: minimum}. Only valid on tasks that declare a dataset:. The criterion passes at the suite level iff every listed metric meets its minimum. Metric names come from the criterion's aggregate() output (e.g. 'accuracy', 'macro_f1', 'recall.positive' for classification_match).",
+          "title": "Suite Thresholds"
+        },
+        "type": {
+          "const": "skill_triggered",
+          "default": "skill_triggered",
+          "title": "Type",
+          "type": "string"
+        },
+        "weight": {
+          "default": 1.0,
+          "description": "Relative importance of this criterion in the weighted score (default: 1.0). Set to 0 to make the criterion purely INFORMATIONAL -- useful for side-effect checks (e.g. a setup command): it is excluded from the weighted score AND from the pass/fail gate, so scoring below its pass_threshold no longer flips the task to FAILURE. The result is still computed, stored, and rendered in reports. A weight=0 criterion may not set a stop_early block or suite_thresholds (arming a non-gating criterion for a pass/fail gate is incoherent).",
+          "minimum": 0.0,
+          "title": "Weight",
+          "type": "number"
+        }
+      },
+      "required": [
+        "description",
+        "expected_skill",
+        "skill_name"
+      ],
+      "title": "SkillTriggeredCriterion",
+      "type": "object"
+    },
+    "StopEarlyPolicy": {
+      "additionalProperties": false,
+      "description": "Per-criterion early-stop policy \u2014 presence of the block IS the arming.\n\nAttaching ``stop_early:`` to a live-observable criterion arms it for the\nrun's early-stop check \u2014 there is no run-level master switch; the block\nalone arms the check (``run_limits.stop_early: false`` is the\nrun-level veto). Arming carries ONE implicit trigger \u2014 a definitive *effective* fail\n(a native live-fail, or the ``decide_within`` timeout expiring) may end the\nrun under the weighted ceiling rule \u2014 plus the two knobs below. A trigger\nwhose polarity the instance can never decide is inert by design, so one\ndataset-fanned YAML line (same block on every row) serves both positive\nrows (pass/timeout live) and distractor rows (fail live).",
+      "properties": {
+        "decide_within": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Timeout in tool-call steps: still 'undecided' after this many steps latches an effective FAIL \u2014 fed through the same weighted ceiling fail-stop rule as a native live-fail, reported as reason 'decision_budget_exceeded'. Inert on an instance that can only ever live-fail (a distractor/guard, whose 'undecided' is its success state). None (default) = no timeout. The step count is CUMULATIVE across every retry attempt of the turn (the counters persist across retries) \u2014 including attempts that ultimately crashed or timed out before this criterion's own investigation even began. Size it with that headroom in mind.",
+          "title": "Decide Within"
+        },
+        "on_pass": {
+          "default": "continue",
+          "description": "What a live PASS does. 'continue' (default): the verdict latches (the criterion is not re-checked) and the run proceeds untouched \u2014 use with decide_within for a fail-fast timeout that does not cut successful runs short. 'stop': end the run (a pass-stop) the moment this criterion live-passes \u2014 subject to the weighted floor rule: the stop fires only once the weighted share of the on_pass=stop subset that already passed meets run_limits.stop_early_gate_threshold (a still-undecided criterion counts as not passed). Inert on an instance that can never live-pass (e.g. a distractor row).",
+          "enum": [
+            "stop",
+            "continue"
+          ],
+          "title": "On Pass",
+          "type": "string"
+        }
+      },
+      "title": "StopEarlyPolicy",
+      "type": "object"
+    },
+    "UiPathEvalCriterion": {
+      "additionalProperties": false,
+      "description": "Check evaluation results against UiPath agent performance.\n\nThreshold semantics: all thresholds are *minimum acceptable values* \u2014 a metric\npasses if ``metric_value >= threshold``. For metrics where lower is better\n(e.g. latency), negate or invert the metric on the evaluation side rather than\nhere (e.g. use ``throughput = 1 / avg_time`` and threshold on that instead).",
+      "properties": {
+        "agent_name": {
+          "description": "Name of the UiPath agent to evaluate",
+          "title": "Agent Name",
+          "type": "string"
+        },
+        "description": {
+          "description": "Human-readable description of what this criterion checks",
+          "title": "Description",
+          "type": "string"
+        },
+        "eval_set": {
+          "description": "Evaluation set: a file path relative to the task's reference, or a name passed as written",
+          "title": "Eval Set",
+          "type": "string"
+        },
+        "pass_threshold": {
+          "default": 0.9,
+          "description": "Minimum score required to pass (default: 0.9 = 90%). A result the checker could not measure (an unreadable artifact, an unparseable score, no verdict) fails at any threshold, 0 included; weight: 0 makes a criterion informational.",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Pass Threshold",
+          "type": "number"
+        },
+        "suite_thresholds": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Across-row thresholds as {metric_name: minimum}. Only valid on tasks that declare a dataset:. The criterion passes at the suite level iff every listed metric meets its minimum. Metric names come from the criterion's aggregate() output (e.g. 'accuracy', 'macro_f1', 'recall.positive' for classification_match).",
+          "title": "Suite Thresholds"
+        },
+        "thresholds": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "Minimum acceptable value per metric (e.g., {'accuracy': 0.8, 'f1': 0.75}). A metric passes if its value >= the threshold.",
+          "title": "Thresholds",
+          "type": "object"
+        },
+        "timeout": {
+          "default": 300,
+          "description": "Maximum seconds for the uip evaluation command (default 300). sandbox.limits.timeout does not bound it.",
+          "minimum": 1,
+          "title": "Timeout",
+          "type": "integer"
+        },
+        "type": {
+          "const": "uipath_eval",
+          "default": "uipath_eval",
+          "title": "Type",
+          "type": "string"
+        },
+        "weight": {
+          "default": 1.0,
+          "description": "Relative importance of this criterion in the weighted score (default: 1.0). Set to 0 to make the criterion purely INFORMATIONAL -- useful for side-effect checks (e.g. a setup command): it is excluded from the weighted score AND from the pass/fail gate, so scoring below its pass_threshold no longer flips the task to FAILURE. The result is still computed, stored, and rendered in reports. A weight=0 criterion may not set a stop_early block or suite_thresholds (arming a non-gating criterion for a pass/fail gate is incoherent).",
+          "minimum": 0.0,
+          "title": "Weight",
+          "type": "number"
+        }
+      },
+      "required": [
+        "description",
+        "agent_name",
+        "eval_set",
+        "thresholds"
+      ],
+      "title": "UiPathEvalCriterion",
+      "type": "object"
+    },
+    "Unmeasured": {
+      "additionalProperties": false,
+      "description": "No score exists. Distinct from a score of ``0.0``, which is a measurement.",
+      "properties": {
+        "kind": {
+          "const": "unmeasured",
+          "default": "unmeasured",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "title": "Unmeasured",
+      "type": "object"
+    },
+    "Usage": {
+      "additionalProperties": false,
+      "description": "The five token buckets, each ``None`` when the harness did not report it.\n\nThe three prompt buckets are mutually exclusive and sum to the full prompt;\n``reasoning`` is a subset of ``output``.",
+      "properties": {
+        "cache_creation": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Prompt tokens written to the cache.",
+          "title": "Cache Creation"
+        },
+        "cache_read": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Prompt tokens served from the cache.",
+          "title": "Cache Read"
+        },
+        "output": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Completion tokens.",
+          "title": "Output"
+        },
+        "reasoning": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Extended-thinking tokens; a subset of output.",
+          "title": "Reasoning"
+        },
+        "uncached_input": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Fresh prompt tokens, billed at the input rate.",
+          "title": "Uncached Input"
+        }
+      },
+      "title": "Usage",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "One grading pass over one replicate.",
+  "properties": {
+    "criteria": {
+      "description": "The canonical criteria results.",
+      "items": {
+        "$ref": "#/$defs/CriterionResult"
+      },
+      "title": "Criteria",
+      "type": "array"
+    },
+    "diagnostics": {
+      "description": "After a terminal agent failure: one result per criterion, from the checks that may run after a failure, and not_evaluated for the others; they cannot change the verdict.",
+      "items": {
+        "$ref": "#/$defs/CriterionResult"
+      },
+      "title": "Diagnostics",
+      "type": "array"
+    },
+    "duration_ms": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "How long grading took.",
+      "title": "Duration Ms"
+    },
+    "gate": {
+      "$ref": "#/$defs/Gate",
+      "description": "The gate that produced the verdict."
+    },
+    "graded_at": {
+      "description": "When the grading pass finished.",
+      "format": "date-time",
+      "title": "Graded At",
+      "type": "string"
+    },
+    "grader": {
+      "$ref": "#/$defs/Grader",
+      "description": "Who graded, where, and against what."
+    },
+    "integrity": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Integrity"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "What the checkers ran on; None under tempdir, under docker unless the task sets sandbox.docker.integrity, and on a detached grade (run --resume, evaluate), because its container is not the one the agent ran in."
+    },
+    "reference_similarity": {
+      "description": "The reference_comparison score, carried onto the row.",
+      "discriminator": {
+        "mapping": {
+          "measured": "#/$defs/Measured",
+          "unmeasured": "#/$defs/Unmeasured"
+        },
+        "propertyName": "kind"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/Measured"
+        },
+        {
+          "$ref": "#/$defs/Unmeasured"
+        }
+      ],
+      "title": "Reference Similarity"
+    },
+    "schema_version": {
+      "const": "1",
+      "default": "1",
+      "description": "Record major version. A reader refuses anything else.",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "verdict": {
+      "description": "What the gate decided.",
+      "enum": [
+        "PASS",
+        "FAIL"
+      ],
+      "title": "Verdict",
+      "type": "string"
+    },
+    "weighted_score": {
+      "description": "The weighted score over the gating criteria.",
+      "discriminator": {
+        "mapping": {
+          "measured": "#/$defs/Measured",
+          "unmeasured": "#/$defs/Unmeasured"
+        },
+        "propertyName": "kind"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/Measured"
+        },
+        {
+          "$ref": "#/$defs/Unmeasured"
+        }
+      ],
+      "title": "Weighted Score"
+    }
+  },
+  "required": [
+    "graded_at",
+    "grader",
+    "weighted_score",
+    "gate",
+    "verdict"
+  ],
+  "title": "Grade",
+  "type": "object"
+}

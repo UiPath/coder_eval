@@ -1,0 +1,21 @@
+2026-02-24 21:23:08 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js
+2026-02-24 21:23:08 [INFO] coder_eval.orchestrator: API routing: anthropic_direct (judge transport: none)
+2026-02-24 21:23:08 [DEBUG] coder_eval.criteria: Discovered 15 criterion checkers
+2026-02-24 21:23:08 [DEBUG] coder_eval.criteria: Validated 15 criterion checkers
+2026-02-24 21:23:08 [WARNING] coder_eval.agents.antigravity_agent: [antigravity] 0 skills discovered under ['/opt/homebrew/lib/node_modules/@uipath']; check the plugin path points at a skills repo root
+2026-02-24 21:23:09 [DEBUG] coder_eval.agents.antigravity_agent: [antigravity] Antigravity local harness started (model=claude-sonnet-4-6)
+2026-02-24 21:23:09 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js
+2026-02-24 21:23:09 [DEBUG] coder_eval.orchestrator: Sending prompt: Create one file g.txt containing just the letter g, then stop.
+...
+2026-02-24 21:23:11 [DEBUG] coder_eval.orchestrator: [gemini-smoke] Drained partial turn record (attempt 1, iteration 1): 0 commands
+2026-02-24 21:23:11 [WARNING] coder_eval.errors.executor: [gemini-smoke] Agent communication failed (attempt 1/3): agent_crash - Antigravity turn failed: Error 404, Message: models/claude-sonnet-4-6 is not found for API version v1beta, or is not supported for generateContent. Call ModelService.ListModels to see the list of avai…. Retrying in 6.0s...
+  💡 Tip: Claude CLI process exited unexpectedly. Common causes: insufficient API credits, invalid API key, or network issues. Run 'claude --version' to verify the CLI works, then try running your prompt directly with 'claude' to see the actual error.
+2026-02-24 21:23:17 [DEBUG] coder_eval.orchestrator: [gemini-smoke] Drained partial turn record (attempt 2, iteration 1): 0 commands
+2026-02-24 21:23:17 [WARNING] coder_eval.errors.executor: [gemini-smoke] Agent communication failed (attempt 2/3): agent_crash - Antigravity turn failed: received 1000 (OK); then sent 1000 (OK). Retrying in 11.5s...
+  💡 Tip: Claude CLI process exited unexpectedly. Common causes: insufficient API credits, invalid API key, or network issues. Run 'claude --version' to verify the CLI works, then try running your prompt directly with 'claude' to see the actual error.
+2026-02-24 21:25:09 [ERROR] coder_eval.orchestrator: Task timed out: Task timed out after 120s
+2026-02-24 21:25:09 [INFO] coder_eval.orchestrator: [gemini-smoke] Recovered the hard-killed turn: 0 tokens, unpriced
+2026-02-24 21:25:09 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js
+2026-02-24 21:25:09 [INFO] coder_eval.orchestrator: Running post-run command: rm -rf node_modules .npm-prefix
+2026-02-24 21:25:09 [INFO] coder_eval.orchestrator: Sandbox preserved to: runs/2026-02-24_21-23-06/default/gemini-smoke/00/artifacts/gemini-smoke
+2026-02-24 21:25:09 [INFO] coder_eval.orchestrator: Task finished: status=TIMEOUT duration=122.5s score=0.000 iterations=1

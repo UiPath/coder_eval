@@ -1,6 +1,131 @@
-# CHANGELOG
+# Changelog
 
-<!-- version list -->
+All notable changes to coder-eval. The release workflow (`.github/workflows/release.yml`) cuts a
+GitHub release from the section of the tag's version.
+
+## 0.20.0 — Unreleased
+
+0.20.0 is a full rewrite of coder-eval. The framework has new layers, new records and a plugin
+SPI, and each harness is a package of its own. `docs/design/architecture.md` describes the design,
+and `docs/adr/` records each decision.
+
+The task YAML, the experiment YAML and the command line of 0.12.7 stay, with a small number of
+breaking changes. `coder-eval plan` refuses a task that 0.20 cannot run, and its message tells you
+what to change. The changes that most often break a task: the agent cannot read the task directory
+while it runs, and no environment sets `$TASK_DIR` (put the file under `reference:` and read it
+through `$REFERENCE_DIR`); under docker the agent runs as uid 1000 (see "Migrating a task image that
+needs root" in `docs/DOCKER_ISOLATION.md`); a Claude Code task that sets no `permission_mode` runs
+`bypassPermissions`, and its `allowed_tools` now limits the tools that the CLI offers; and a
+`run_command` criterion with a `timeout` below 1 is refused at load (0.12.7 timed the command out
+at once, so the criterion could never pass). A task or an experiment that uses a key or a criterion
+type that 0.20 removed is refused at load, and where a replacement exists, the message names it:
+the `system_one_judge` criterion type (use `llm_judge` or `agent_judge`), the `log` key of
+`cli_called`, `similarity_threshold` on `reference_comparison` (use `pass_threshold`; 0.12 always
+replaced `pass_threshold` with `similarity_threshold`, default 0.8, and 0.20 passes the criterion at
+its own `pass_threshold`, default 0.9), `initial_prompt_file` on a task or a variant,
+`environment_notes` and `working_directory_prefix` on a task, `system_prompt_file` and
+`context_window` on the agent, `sdk_options` on a Codex, OpenCode, Antigravity or Delegate agent,
+`tool_output_token_limit` on a Codex agent, `require_token_telemetry` on an OpenCode agent,
+`session_id` on a Delegate agent, `egress_allowlist`, `grading_network` and
+`grading_egress_allowlist` under `sandbox.docker`, and `driver` on a variant or on the experiment
+defaults (use `sandbox.driver`). An experiment layer and `-D` give the same message, with one
+exception for a key that an agent kind removed. An `agent.by_type.<kind>` entry gets the message of
+that kind. In `-D` and in each other `agent` dict of an experiment, the key gets the message of the
+kind only when another kind has it as a field, such as `sdk_options` (in the `agent` dict of an
+experiment, a `null` value of such a key is dropped); a key that no kind has (for
+example `tool_output_token_limit`) gets an "unknown field" message, because the check there does
+not know the kind.
+
+More changes from 0.12 (0.12.7 to 0.12.20). A clause that names a later release says when 0.12
+added the key or the behaviour; every other clause is also a change from 0.12.7. `sandbox.docker.network: llm_only` and the keys `egress_allowlist`,
+`grading_network` and `grading_egress_allowlist` (0.12.17) are refused, because 0.20 has no egress
+proxy: use `none` (no network) or `bridge` (full network). `agent.context_window` (0.12.13, Claude
+Code and Codex) is refused: no task field sets the compact window. Codex pins
+`tool_output_token_limit` at 10000, the 0.12.19 default, and a task cannot set it. Only Claude Code
+has `sdk_options`: for a reasoning effort, set `agent.effort` on Codex and Delegate, `agent.variant`
+on OpenCode and `agent.thinking_level` on Antigravity. In 0.12, `sdk_options.effort` was the only
+effort setting of Codex (0.12.19 and 0.12.20) and of Delegate (from 0.12.12; 0.12.7 to 0.12.11 had
+`agent.effort`), and 0.12.19 added it on OpenCode and Antigravity beside `variant` and
+`thinking_level`. A Codex skill is a copy in `.agents/skills`, made again before each turn, as from
+0.12.14 (0.12.7 made a link); 0.20 also replaces a folder of that name that is already there. 0.12
+ignored an unknown top-level task key with a warning, and 0.20 refuses it; `environment_notes` gets
+a hint (put the text in `initial_prompt`). 0.20 sends each prompt as written: 0.12 put
+`Your working directory is: <path>` before it (from 0.12.17, `working_directory_prefix: false` stops
+it). `experiments/default.yaml` sets no `allowed_tools` and no `permission_mode` (0.12 set the list
+`Bash`, `Read`, `Write`, `Edit`, `Glob`, `Grep`, `Skill` and `acceptEdits` for every kind), so
+Claude Code offers all its tools, WebFetch included. The default model is `claude-sonnet-5-5`, for
+Claude Code only (0.12 set `claude-sonnet-4-6` for every kind). The default run limit is
+`max_tool_calls: 1000`, counted for the task across its retries and dialog turns (0.12 set
+`max_turns: 100`, main-thread model calls for each iteration, and each retry and each dialog
+exchange started a new count). `sandbox.limits.timeout` has no default (0.12 used 300 seconds for a
+sandbox command): it bounds nothing, and `plan` warns when a task sets it. The default `post_run`,
+which removed `node_modules` and `.npm-prefix`, is gone. An armed `command_executed` that can pass
+live counts only a successful command: `require_success` is true when the task does not set it, and
+`false` is refused (0.12 counted a failed command). A provider 5xx is an agent crash, tried 3 times
+in all and retried only before the first tool call (0.12 tried it 4 times as `AGENT_API_ERROR`).
+Under docker the default `env_passthrough` has no `CODEX_API_KEY`, `GEMINI_API_KEY` or
+`TYPESAFE_API_KEY`: each of the first two reaches only the agent of its own harness, and the third
+went with `system_one_judge`.
+
+Three 0.12.7 options are refused, and the message names the replacement: `report --rebuild` (use
+`coder-eval aggregate <run dir>`), and `--logging-dir` (use `--run-dir` for the records or
+`--log-file` for the log) and `--artifacts-dir` (use `--workspace-dir`) of `run` and `execute`. The
+internal `_run-task-internal` command is gone. `plan` takes `-T`, `-m`, `-D`, `--driver`, `-b` and
+`--repeats`, as `run` does. A bad setting in the environment stops a command with exit 2 and one line
+that names the variable. `LOG_LEVEL` must be the name of a logging level: an unknown name stops every
+command with exit 2 (0.12.7 used `INFO`). `[uipath]` reads `CODER_EVAL_REMEDIATE_HOME_PLUGINS` as a
+boolean in any case (`1`, `true`, `yes`, `on`, `t` or `y` is on; `0`, `false`, `no`, `off`, `f`, `n`,
+empty or unset is off), and under docker any other value fails the workspace build of each replicate
+(0.12.7 read `1`, `true` or `yes` as on and any other value as off). Under docker the flag cleans only
+the run's copied HOME. On tempdir the flag is ignored with a warning (0.12.7 deleted
+`$HOME/node_modules/@uipath` of the HOME it ran under, on a local run the host's).
+`tools/litellm_proxy/start-litellm.sh` has no fixed fallback key: with no `LITELLM_AUTH_TOKEN` in
+`.env` and no exported `LITELLM_MASTER_KEY`, it generates a random key and prints it (0.12.7 used
+`sk-spike-local`). The LiteLLM cost logger (`tools/litellm_proxy/cost_logger.py`) logs a failed
+write of a cost record as an error with its traceback, and the proxy still answers the call
+(0.12.7 dropped the failure with no log).
+
+The run directory and its records are new (`docs/RECORD_FORMAT.md`). A run also writes the 0.12.7
+roll-ups that Evalboard reads. `coder-eval migrate <old run dir>` converts a run that 0.11.5 to
+0.12.20 wrote (`docs/USER_GUIDE.md`): it drops a 0.12 key that holds its default, so a Delegate
+run migrates when its `session_id` is unset and its `sdk_options` (0.12.12 and later) is empty, and it
+keeps a dataset row's suite. `reference_comparison` scores without difflib's autojunk up to
+5000 AST nodes or tokens (0.12.7 applied it from 200), so a file of more than a few dozen lines
+scores differently from 0.12.7; and a replicate that ends in an execution fact (crash, timeout,
+token or cost budget) has no reference similarity (0.12.7 also had none for a crash or a timeout,
+but scored a budget stop). A tool call whose result is `error` or `permission_denied` no longer
+engages a `skill_triggered` skill, also a shell command that read the skill and then exited
+non-zero (0.12 counted every call that was made). Both judges give a
+finding only for a point that lowers the score, so a perfect verdict can have no findings (0.12
+gave a finding for every point). A budget stop names its budget, also when the CLI reports its own
+error for the interrupt. `run.json`'s `environment_info` carries `skills_git_commit`
+(the commit of the git checkout that holds the first staged plugin source; `CODER_EVAL_SKILLS_DIR`
+is not read, and a run that stages no plugin records no commit), and `cli_version` also
+for a `uip` outside a `node_modules/@uipath` tree (its `uip --version` in the environment), unless
+a `record_cli` shim or a mock `uip` on the PATH prepend hides it. A Codex, Pi or Grok Build turn
+names the model that the harness applied in its `model` (on Pi, the `provider/model` id), also when
+the task sets `agent.model`, and a Codex or Pi step names it in `model_name`; when the launch pins no
+model, that model also prices the turn. A Claude Code or Delegate turn that ends before its first model message names
+the model that the harness applied (on Bedrock, the `us.` id). `requested.model` is the model that
+the launch pins: on Antigravity `ANTIGRAVITY_MODEL` or the built-in default, on Codex `CODEX_MODEL`,
+on Claude Code the route's model, and on Bedrock (Claude Code and Grok Build) the inference-profile
+id. An Antigravity run with no `agent.model` is now priced. `max_usd` is priced with the model the
+run launches with, so a task with no `agent.model` is accepted on Antigravity (its default is
+priced), on Codex with a priced `CODEX_MODEL`, and on Claude Code and Grok Build with a priced
+gateway model. A declined Codex call is recorded as `permission_denied`, not `error` (a file change)
+or `unknown` (a command). `plan` refuses a `CODEX_BASE_URL` that is not an http(s) URL with a host,
+that has a malformed host or port (port 0 included), or that carries a user name, a password, a
+query or a fragment.
+
+`coder-eval` installs the `none` and Claude Code harnesses. The extras `[codex]`, `[antigravity]`,
+`[opencode]`, `[pi]` and `[grok-build]` install the other harnesses (Grok Build is new, and it runs
+on the direct, Bedrock and LiteLLM backends), `[uipath]` installs the Delegate harness and the
+`uipath_eval` criterion, and `[harbor]` installs the Harbor export. `[all]` installs every harness
+and `[uipath]`. `docs/agents/` has one page for each harness.
+
+A plugin registers in `coder_eval.harnesses`, `coder_eval.criteria` or `coder_eval.workspace`. The
+0.12 `coder_eval.plugins` group is not read: when a package installs an entry point in it, each
+command logs a WARNING that names the entry point (`docs/EXTENDING.md`, "Moving a 0.12 plugin").
 
 ## v0.12.20 (2026-12-11)
 

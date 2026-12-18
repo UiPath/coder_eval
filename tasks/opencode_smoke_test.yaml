@@ -7,7 +7,7 @@ initial_prompt: "Create a Python file named app.py in the current working direct
 tags: [smoke, basic, pure-python, opencode]
 
 run_limits:
-  expected_turns: 5
+  expected_tool_calls: 5
   # The CLI drives a full agent loop per invocation; give it room but keep the
   # smoke bounded so a hung provider fails fast instead of stalling a suite.
   task_timeout: 600
@@ -21,7 +21,7 @@ agent:
   # step_finish event and the harness folds it into token_usage.total_cost_usd
   # (falling back to the rate card when the stream omits or zeroes it).
   model: "openrouter/deepseek/deepseek-v4-pro"
-  permission_mode: "acceptEdits"
+  permission_mode: "bypassPermissions"
 
 success_criteria:
   - type: "file_exists"

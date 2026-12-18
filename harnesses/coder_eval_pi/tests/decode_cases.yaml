@@ -1,0 +1,338 @@
+- id: bash maps to the canonical name Bash
+  lines:
+  - {type: tool_execution_start, toolCallId: c1, toolName: bash, args: {command: pytest}}
+  facts:
+  - {fact: ToolStarted, call_id: c1, canonical: Bash, native: bash, args: {command: pytest}}
+- id: find maps to Glob
+  note: Pi's search-by-pattern tool is find; a criterion written against Glob needs it.
+  lines:
+  - {type: tool_execution_start, toolCallId: c1, toolName: find, args: {}}
+  facts:
+  - {fact: ToolStarted, call_id: c1, canonical: Glob, native: find}
+- id: an unknown tool passes through
+  lines:
+  - {type: tool_execution_start, toolCallId: c1, toolName: some_new_tool, args: {x: 1}}
+  facts:
+  - {fact: ToolStarted, call_id: c1, canonical: some_new_tool, native: some_new_tool, args: {x: 1}}
+- id: edit argument keys map to the canonical ones
+  lines:
+  - {type: tool_execution_start, toolCallId: c1, toolName: edit, args: {path: a.py, oldString: a, newString: b, replaceAll: true}}
+  facts:
+  - {fact: ToolStarted, call_id: c1, canonical: Edit, native: edit, args: {file_path: a.py, old_string: a, new_string: b, replace_all: true}}
+- id: a failed call that mentions permission is a denial
+  note: Pi does not tag a denial, so the message is the only evidence there is.
+  lines:
+  - {type: tool_execution_end, toolCallId: c1, isError: true, result: {content: [{type: text, text: Permission denied for Bash}]}}
+  facts:
+  - {fact: ToolEnded, call_id: c1, status: permission_denied, output: Permission denied for Bash, error: Permission denied for Bash}
+- id: a failed call that names no permission word is an error
+  lines:
+  - {type: tool_execution_end, toolCallId: c1, isError: true, result: {content: [{type: text, text: 'exit code 2: no such file'}]}}
+  facts:
+  - {fact: ToolEnded, call_id: c1, status: error, output: 'exit code 2: no such file', error: 'exit code 2: no such file'}
+- id: two agent cycles book one generation each
+  note: 'Pi retries a transient error internally, so agent_end is not terminal. The decoder never reads agent_start or agent_end: a retried cycle is two turn_start/turn_end pairs.'
+  lines:
+  - {type: agent_start}
+  - {type: turn_start}
+  - {type: turn_end, message: {role: assistant, usage: {input: 100, output: 10}, stopReason: stop}}
+  - {type: agent_end, willRetry: true}
+  - {type: agent_start}
+  - {type: turn_start}
+  - {type: turn_end, message: {role: assistant, usage: {input: 200, output: 20}, stopReason: stop}}
+  - {type: agent_end, willRetry: false}
+  - {type: agent_settled}
+  finish: COMPLETED
+  facts:
+  - {fact: ModelTurnStarted, line: 2, turn_id: turn_1}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: GenerationEnded, line: 3, usage_delta: {uncached_input: 100, output: 10}, stop_reason: stop}
+  - {fact: ModelTurnStarted, line: 6, turn_id: turn_2}
+  - {fact: GenerationStarted, line: 6}
+  - {fact: GenerationEnded, line: 7, usage_delta: {uncached_input: 200, output: 20}, stop_reason: stop}
+  finished:
+  - {fact: TurnEnded, stop_reason: stop, harness_reported_turns: 2, assistant_turns: 2, result_subtype: completed, is_error: false}
+- id: the session line becomes a session id
+  lines:
+  - {type: session, sessionId: pi-session-1}
+  facts:
+  - {fact: SessionId, id: pi-session-1}
+- id: the same session is reported once
+  lines:
+  - {type: session, sessionId: pi-session-1}
+  - {type: session, sessionId: pi-session-1}
+  facts:
+  - {fact: SessionId, id: pi-session-1}
+- id: an error on the last step crashes the turn at finish
+  note: pi -p exits 0 after exhausting its retries, so the pending error crashes the turn.
+  lines:
+  - {type: turn_end, message: {usage: {input: 0, output: 0}, stopReason: error, errorMessage: provider returned 529 after 5 retries}}
+  finish: COMPLETED
+  facts:
+  - {fact: GenerationEnded, usage_delta: {uncached_input: 0, output: 0}, stop_reason: error}
+  finished:
+  - {fact: HarnessError, kind: agent_crash, message: provider returned 529 after 5 retries}
+  - {fact: TurnEnded, stop_reason: error, harness_reported_turns: 0, assistant_turns: 0}
+- id: an error turn with no message still says what happened
+  lines:
+  - {type: turn_end, message: {usage: {input: 0, output: 0, cacheRead: 0, cacheWrite: 0}, stopReason: error}}
+  finish: COMPLETED
+  facts:
+  - {fact: GenerationEnded, usage_delta: {uncached_input: 0, output: 0, cache_creation: 0, cache_read: 0}, stop_reason: error}
+  finished:
+  - {fact: HarnessError, kind: agent_crash, message: pi reported stopReason=error}
+  - {fact: TurnEnded, stop_reason: error, harness_reported_turns: 0, assistant_turns: 0}
+- id: an error pi retried and recovered from is no crash
+  note: A later step that succeeds clears the pending error, and the error it clears is a retried request.
+  lines:
+  - {type: turn_start}
+  - {type: turn_end, message: {usage: {input: 0, output: 0, cacheRead: 0, cacheWrite: 0}, stopReason: error}}
+  - {type: agent_end, willRetry: true}
+  - {type: turn_start}
+  - {type: turn_end, message: {role: assistant, usage: {input: 1, output: 1}, stopReason: stop}}
+  finish: COMPLETED
+  facts:
+  - {fact: ModelTurnStarted, turn_id: turn_1}
+  - {fact: GenerationStarted}
+  - {fact: GenerationEnded, line: 2, usage_delta: {uncached_input: 0, output: 0, cache_creation: 0, cache_read: 0}, stop_reason: error}
+  - {fact: ModelTurnStarted, line: 4, turn_id: turn_2}
+  - {fact: GenerationStarted, line: 4}
+  - {fact: GenerationEnded, line: 5, usage_delta: {uncached_input: 1, output: 1}, stop_reason: stop}
+  - {fact: ProviderRetried, line: 5, retry: {kind: agent_crash, message: pi reported stopReason=error}}
+  finished:
+  - {fact: TurnEnded, stop_reason: stop, harness_reported_turns: 2, assistant_turns: 2, result_subtype: completed, is_error: false}
+- id: an error after a recovered step is pending again
+  lines:
+  - {type: turn_end, message: {usage: {input: 0, output: 0, cacheRead: 0, cacheWrite: 0}, stopReason: error, errorMessage: late}}
+  - {type: turn_end, message: {role: assistant, usage: {input: 1, output: 1}, stopReason: stop}}
+  - {type: turn_end, message: {usage: {input: 0, output: 0, cacheRead: 0, cacheWrite: 0}, stopReason: error, errorMessage: late}}
+  finish: COMPLETED
+  facts:
+  - {fact: GenerationEnded, usage_delta: {uncached_input: 0, output: 0, cache_creation: 0, cache_read: 0}, stop_reason: error}
+  - {fact: GenerationEnded, line: 2, usage_delta: {uncached_input: 1, output: 1}, stop_reason: stop}
+  - {fact: ProviderRetried, line: 2, retry: {kind: agent_crash, message: late}}
+  - {fact: GenerationEnded, line: 3, usage_delta: {uncached_input: 0, output: 0, cache_creation: 0, cache_read: 0}, stop_reason: error}
+  finished:
+  - {fact: HarnessError, kind: agent_crash, message: late}
+  - {fact: TurnEnded, stop_reason: error, harness_reported_turns: 0, assistant_turns: 0}
+- id: two retries then a success are two retried requests and no crash
+  lines:
+  - {type: turn_end, message: {usage: {input: 0, output: 0, cacheRead: 0, cacheWrite: 0}, stopReason: error, errorMessage: first}}
+  - {type: turn_end, message: {usage: {input: 0, output: 0, cacheRead: 0, cacheWrite: 0}, stopReason: error, errorMessage: second}}
+  - {type: turn_end, message: {role: assistant, usage: {input: 1, output: 1}, stopReason: stop}}
+  finish: COMPLETED
+  facts:
+  - {fact: GenerationEnded, usage_delta: {uncached_input: 0, output: 0, cache_creation: 0, cache_read: 0}, stop_reason: error}
+  - {fact: GenerationEnded, line: 2, usage_delta: {uncached_input: 0, output: 0, cache_creation: 0, cache_read: 0}, stop_reason: error}
+  - {fact: ProviderRetried, line: 2, retry: {kind: agent_crash, message: first}}
+  - {fact: GenerationEnded, line: 3, usage_delta: {uncached_input: 1, output: 1}, stop_reason: stop}
+  - {fact: ProviderRetried, line: 3, retry: {kind: agent_crash, message: second}}
+  finished:
+  - {fact: TurnEnded, stop_reason: stop, harness_reported_turns: 0, assistant_turns: 0, result_subtype: completed, is_error: false}
+- id: a duplicate turn end after an error is its own step and retries the error
+  note: No turn_start between the two; the decoder books the duplicate as its own generation.
+  lines:
+  - {type: turn_start}
+  - {type: turn_end, message: {usage: {input: 0, output: 0, cacheRead: 0, cacheWrite: 0}, stopReason: error, errorMessage: flaky}}
+  - {type: turn_end, message: {role: assistant, usage: {input: 1, output: 1}, stopReason: stop}}
+  finish: COMPLETED
+  facts:
+  - {fact: ModelTurnStarted, turn_id: turn_1}
+  - {fact: GenerationStarted}
+  - {fact: GenerationEnded, line: 2, usage_delta: {uncached_input: 0, output: 0, cache_creation: 0, cache_read: 0}, stop_reason: error}
+  - {fact: GenerationEnded, line: 3, usage_delta: {uncached_input: 1, output: 1}, stop_reason: stop}
+  - {fact: ProviderRetried, line: 3, retry: {kind: agent_crash, message: flaky}}
+  finished:
+  - {fact: TurnEnded, stop_reason: stop, harness_reported_turns: 1, assistant_turns: 1, result_subtype: completed, is_error: false}
+- id: two error steps then the end are one retried request and one crash
+  lines:
+  - {type: turn_end, message: {usage: {input: 0, output: 0, cacheRead: 0, cacheWrite: 0}, stopReason: error, errorMessage: first}}
+  - {type: turn_end, message: {usage: {input: 0, output: 0, cacheRead: 0, cacheWrite: 0}, stopReason: error, errorMessage: last}}
+  finish: CRASHED
+  facts:
+  - {fact: GenerationEnded, usage_delta: {uncached_input: 0, output: 0, cache_creation: 0, cache_read: 0}, stop_reason: error}
+  - {fact: GenerationEnded, line: 2, usage_delta: {uncached_input: 0, output: 0, cache_creation: 0, cache_read: 0}, stop_reason: error}
+  - {fact: ProviderRetried, line: 2, retry: {kind: agent_crash, message: first}}
+  finished:
+  - {fact: HarnessError, kind: agent_crash, message: last}
+  - {fact: TurnEnded, stop_reason: error, harness_reported_turns: 0, assistant_turns: 0}
+- id: a stopped turn still carries the pending error
+  note: The runner's verdict puts the stop first; the decoder only says what the stream held.
+  lines:
+  - {type: turn_end, message: {usage: {input: 0, output: 0, cacheRead: 0, cacheWrite: 0}, stopReason: error}}
+  finish: TOOL_CALL_CAP
+  facts:
+  - {fact: GenerationEnded, usage_delta: {uncached_input: 0, output: 0, cache_creation: 0, cache_read: 0}, stop_reason: error}
+  finished:
+  - {fact: HarnessError, kind: agent_crash, message: pi reported stopReason=error}
+  - {fact: TurnEnded, stop_reason: error, harness_reported_turns: 0, assistant_turns: 0}
+- id: a turn_end with no usage object measures nothing
+  note: The form of the 0.12.7 require_token_telemetry; the fold refuses such a generation.
+  lines:
+  - {type: turn_end, message: {stopReason: stop}}
+  facts:
+  - {fact: GenerationEnded, stop_reason: stop}
+- id: a malformed bucket and an absent one are unmeasured
+  lines:
+  - {type: turn_end, message: {role: assistant, usage: {input: lots, output: 20}, stopReason: stop}}
+  facts:
+  - {fact: GenerationEnded, usage_delta: {output: 20}, stop_reason: stop}
+- id: a NaN bucket is unmeasured and does not raise
+  note: json.loads reads a bare NaN, and one such bucket must not crash the decode (ADR 0003).
+  lines:
+  - '{"type": "turn_end", "message": {"stopReason": "stop", "usage": {"input": 10, "output": NaN}}}'
+  facts:
+  - {fact: GenerationEnded, usage_delta: {uncached_input: 10}, stop_reason: stop}
+- id: a usage object with every bucket absent measured nothing
+  note: Pi's usage type requires every bucket but reasoning, so an omitted one is unmeasured, and an empty object is the same turn as a missing one (arch#opencode-and-pi).
+  lines:
+  - {type: turn_end, message: {role: assistant, usage: {}, stopReason: stop}}
+  facts:
+  - {fact: GenerationEnded, stop_reason: stop}
+- id: the output already holds the reasoning
+  lines:
+  - {type: turn_end, message: {role: assistant, usage: {input: 10, output: 12, reasoning: 7}, stopReason: stop}}
+  facts:
+  - {fact: GenerationEnded, usage_delta: {uncached_input: 10, output: 12, reasoning: 7}, stop_reason: stop}
+- id: a missing reasoning is unmeasured and leaves the output
+  lines:
+  - {type: turn_end, message: {role: assistant, usage: {input: 10, output: 5}, stopReason: stop}}
+  facts:
+  - {fact: GenerationEnded, usage_delta: {uncached_input: 10, output: 5}, stop_reason: stop}
+- id: the cost reported is the attempt's running total
+  lines:
+  - {type: turn_end, message: {role: assistant, usage: {input: 1, output: 1, cost: {total: 0.25}}, stopReason: stop}}
+  - {type: turn_end, message: {role: assistant, usage: {input: 1, output: 1, cost: {total: 0.5}}, stopReason: stop}}
+  facts:
+  - {fact: GenerationEnded, usage_delta: {uncached_input: 1, output: 1}, stop_reason: stop}
+  - {fact: CostReported, usd: 0.25}
+  - {fact: GenerationEnded, line: 2, usage_delta: {uncached_input: 1, output: 1}, stop_reason: stop}
+  - {fact: CostReported, line: 2, usd: 0.75}
+- id: a NaN cost is unmeasured and does not raise
+  note: json.loads reads a bare NaN; one such cost must not poison the running total (ADR 0003).
+  lines:
+  - '{"type": "turn_end", "message": {"stopReason": "stop", "usage": {"input": 1, "output": 1, "cost": {"total": NaN}}}}'
+  facts:
+  - {fact: GenerationEnded, usage_delta: {uncached_input: 1, output: 1}, stop_reason: stop}
+- id: an Infinity cost is unmeasured and does not raise
+  lines:
+  - '{"type": "turn_end", "message": {"stopReason": "stop", "usage": {"input": 1, "output": 1, "cost": {"total": Infinity}}}}'
+  facts:
+  - {fact: GenerationEnded, usage_delta: {uncached_input: 1, output: 1}, stop_reason: stop}
+- id: a negative cost is unmeasured and does not raise
+  lines:
+  - '{"type": "turn_end", "message": {"stopReason": "stop", "usage": {"input": 1, "output": 1, "cost": {"total": -0.5}}}}'
+  facts:
+  - {fact: GenerationEnded, usage_delta: {uncached_input: 1, output: 1}, stop_reason: stop}
+- id: an empty text delta says nothing
+  lines:
+  - {type: message_update, assistantMessageEvent: {type: text_delta, delta: ''}}
+  facts: []
+- id: a repeated tool start opens one call
+  lines:
+  - {type: tool_execution_start, toolCallId: c1, toolName: bash, args: {}}
+  - {type: tool_execution_start, toolCallId: c1, toolName: bash, args: {}}
+  facts:
+  - {fact: ToolStarted, call_id: c1, canonical: Bash, native: bash}
+- id: a text delta is the only message_update that speaks
+  lines:
+  - {type: message_update, assistantMessageEvent: {type: thinking_delta, delta: hmm}}
+  - {type: message_update, assistantMessageEvent: {type: text_delta, delta: hi}}
+  facts:
+  - {fact: TextDelta, line: 2, text: hi}
+- id: a line on stderr carries no fact
+  note: One rule for every arm, a decoder reads stdout (arch#opencode-and-pi).
+  src: stderr
+  lines:
+  - {type: turn_start}
+  facts: []
+- id: a line on stdin carries no fact
+  src: stdin
+  lines:
+  - {type: turn_start}
+  facts: []
+- id: a line that is not JSON carries no fact
+  lines:
+  - 'Warning: something the CLI printed'
+  facts: []
+- id: finish says nothing when no turn closed
+  lines:
+  - {type: turn_start}
+  finish: CRASHED
+  facts:
+  - {fact: ModelTurnStarted, turn_id: turn_1}
+  - {fact: GenerationStarted}
+  finished: []
+- id: a crashed turn is never labelled completed
+  lines:
+  - {type: turn_start}
+  - {type: turn_end, message: {role: assistant, usage: {input: 1, output: 1}, stopReason: stop}}
+  finish: CRASHED
+  facts:
+  - {fact: ModelTurnStarted, turn_id: turn_1}
+  - {fact: GenerationStarted}
+  - {fact: GenerationEnded, line: 2, usage_delta: {uncached_input: 1, output: 1}, stop_reason: stop}
+  finished:
+  - {fact: TurnEnded, stop_reason: stop, harness_reported_turns: 1, assistant_turns: 1}
+- id: an assistant message_start names the provider and the model
+  note: ADR 0018.
+  lines:
+  - {type: message_start, message: {content: [], role: assistant, provider: azure, model: gpt-5.6-luna}}
+  facts:
+  - {fact: HarnessApplied, applied: {model: azure/gpt-5.6-luna}}
+- id: a model with a slash keeps it
+  lines:
+  - {type: message_start, message: {content: [], role: assistant, provider: openrouter, model: moonshotai/kimi-k3}}
+  facts:
+  - {fact: HarnessApplied, applied: {model: openrouter/moonshotai/kimi-k3}}
+- id: every assistant message_start says it again
+  lines:
+  - {type: message_start, message: {content: [], role: assistant, provider: azure, model: gpt-5.6-luna}}
+  - {type: message_start, message: {content: [], role: assistant, provider: azure, model: gpt-5.6-luna}}
+  facts:
+  - {fact: HarnessApplied, applied: {model: azure/gpt-5.6-luna}}
+  - {fact: HarnessApplied, line: 2, applied: {model: azure/gpt-5.6-luna}}
+- id: the system message of pi 0.87 leaves the model to the first assistant message
+  note: The shape is a live 0.87.1 --mode json line, its long texts cut.
+  lines:
+  - {type: message_start, message: {role: system, content: '', sections: {preamble: You are an expert coding assistant operating inside pi., tools: '', cwd: ''}, toolsAdded: [{name: read, description: Read the contents of a file.}], timestamp: 1773442535423}}
+  - {type: message_end, message: {role: system, content: '', sections: {preamble: You are an expert coding assistant operating inside pi., tools: '', cwd: ''}, toolsAdded: [{name: read, description: Read the contents of a file.}], timestamp: 1773442535423}}
+  - {type: message_start, message: {content: [], role: assistant, provider: azure, model: gpt-5.6-luna}}
+  facts:
+  - {fact: HarnessApplied, line: 3, applied: {model: azure/gpt-5.6-luna}}
+- id: a user message_start says nothing
+  lines:
+  - {type: message_start, message: {content: [], role: user, provider: azure, model: gpt-5.6-luna}}
+  facts: []
+- id: a toolResult message_start says nothing
+  lines:
+  - {type: message_start, message: {content: [], role: toolResult, provider: azure, model: gpt-5.6-luna}}
+  facts: []
+- id: a message_start with no role says nothing
+  lines:
+  - {type: message_start, message: {content: [], role: null, provider: azure, model: gpt-5.6-luna}}
+  facts: []
+- id: a message_start with no provider says nothing
+  lines:
+  - {type: message_start, message: {content: [], role: assistant, model: gpt-5.6-luna}}
+  facts: []
+- id: a message_start with no model says nothing
+  lines:
+  - {type: message_start, message: {content: [], role: assistant, provider: azure}}
+  facts: []
+- id: a message_start with an empty provider says nothing
+  lines:
+  - {type: message_start, message: {content: [], role: assistant, provider: '', model: gpt-5.6-luna}}
+  facts: []
+- id: a message_start with an empty model says nothing
+  lines:
+  - {type: message_start, message: {content: [], role: assistant, provider: azure, model: ''}}
+  facts: []
+- id: a message_start whose model is not a string says nothing
+  lines:
+  - {type: message_start, message: {content: [], role: assistant, provider: azure, model: 5}}
+  facts: []
+- id: a message_start with no message object says nothing
+  lines:
+  - {type: message_start, message: assistant}
+  facts: []

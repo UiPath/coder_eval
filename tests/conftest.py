@@ -1,108 +1,195 @@
-"""Pytest configuration and shared fixtures."""
+"""Pytest configuration for the unit suite. Fixtures arrive with the modules they serve.
 
+It also holds the reach accounting for ``tests/unit/kernel/test_reducer_property.py``. That
+module's corpus may legitimately refuse a case, so every per-case assertion is satisfied by a
+reducer that refuses EVERY case — the floors below are what notice.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import dataclasses
+import functools
 import logging
-from collections.abc import Callable
-from datetime import datetime
+from collections import Counter
+from collections.abc import Awaitable, Callable, Iterator
 from pathlib import Path
-from typing import Any
 
 import pytest
 
+from coder_eval.cli.console import own_loggers
+from coder_eval.harness.registry import load_harnesses
+from coder_eval.kernel.retry import RetryDecision, decide_retry
+from coder_eval.schema.records.common import AgentErrorCategory
+
+
+pytest_plugins: list[str] = []
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _harnesses() -> None:
+    """Install the six built-in kinds once per session, the way the CLI root callback does.
+
+    Nothing under `schema` loads them itself, so a suite that builds a task with an
+    ``agent:`` block needs this the way a command needs the callback.
+    """
+    load_harnesses()
+
+
+@functools.cache
+def _own_logger_names() -> tuple[str, ...]:
+    """`own_loggers` reads the entry-point metadata; once per session is enough for the restore."""
+    return own_loggers()
+
 
 @pytest.fixture(autouse=True)
-def disable_telemetry_by_default():
-    """Hard-disable usage telemetry for every test (prevents prod pollution).
+def _restore_root_logging() -> Iterator[None]:
+    """`configure_logging` sets the levels of the root and own loggers and the root's handlers; put
+    them back after each case."""
+    with root_logging_restored():
+        yield
 
-    A developer's local ``.env`` carries a real ``APPLICATIONINSIGHTS_CONNECTION_STRING``,
-    and several CLI tests invoke the real Typer app, whose callback calls
-    ``init_telemetry()``. Without this guard, ``make test`` would emit real
-    ``CoderEval.*`` customEvents to the production App Insights resource. We flip
-    the canonical disable gate AND clear the connection string so
-    ``init_telemetry()`` no-ops on the ``not enabled or not connection_string``
-    early return.
 
-    Tests that specifically exercise telemetry re-enable it in-body via their own
-    ``monkeypatch`` (e.g. ``test_telemetry.enabled_settings``), which is applied
-    after this autouse fixture and therefore wins for the duration of that test.
-    """
-    from coder_eval.config import settings
-
-    original_enabled = settings.telemetry_enabled
-    original_conn = settings.telemetry_connection_string
-    settings.telemetry_enabled = False
-    settings.telemetry_connection_string = None
+@contextlib.contextmanager
+def root_logging_restored() -> Iterator[None]:
+    """The root and own loggers' levels and the root's handlers, put back on exit; a module-scoped
+    fixture that runs a command uses it, because the per-case restore does not cover it."""
+    root = logging.getLogger()
+    level, handlers = root.level, list(root.handlers)
+    own = {name: logging.getLogger(name).level for name in _own_logger_names()}
     try:
         yield
     finally:
-        settings.telemetry_enabled = original_enabled
-        settings.telemetry_connection_string = original_conn
-
-
-@pytest.fixture(autouse=True)
-def reset_logging_after_test():
-    """Reset logging configuration after each test to prevent test pollution.
-
-    This ensures that tests calling setup_logging() don't affect subsequent tests
-    by restoring the logger's propagate flag and clearing handlers.
-    """
-    yield
-
-    # Cleanup after test
-    app_logger = logging.getLogger("coder_eval")
-
-    # Restore propagate flag for pytest's caplog compatibility
-    app_logger.propagate = True
-
-    # Clear all handlers
-    app_logger.handlers.clear()
-
-    # Reset to default level
-    app_logger.setLevel(logging.NOTSET)
+        for handler in [handler for handler in root.handlers if handler not in handlers]:
+            root.removeHandler(handler)
+            handler.close()
+        root.setLevel(level)
+        for name, own_level in own.items():
+            logging.getLogger(name).setLevel(own_level)
 
 
 @pytest.fixture
-def write_run_json() -> Callable[..., Path]:
-    """Factory that writes a valid ``run.json`` (a real ``RunSummary``) into a run dir.
+def fake_dir(tmp_path: Path) -> Path:
+    """Where the generated fake CLI and its audit live, first on the runner's `path_prepend`."""
+    directory = tmp_path / "fake-bin"
+    directory.mkdir()
+    return directory
 
-    Shared by the JUnit writer tests (Phase 1) and the CLI report/run tests
-    (Phase 2) so both track the ``RunSummary`` model instead of hand-typed JSON.
-    Task-status counts (``tasks_succeeded``/``failed``/``error``) are computed
-    from each row's ``status`` via ``FinalStatus.category`` so the model's
-    task-count invariant always holds. Callers pass row dicts shaped like
-    ``eval_result_to_task_dict`` output; only ``task_id`` and ``status`` are
-    required per row.
+
+@pytest.fixture
+def slept(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    """Every delay a retry loop waited, with the wait itself made instant."""
+    waited: list[float] = []
+    real: Callable[[float], Awaitable[None]] = asyncio.sleep
+
+    async def scripted(delay: float, *args: object, **kwargs: object) -> None:
+        waited.append(delay)
+        await real(0)
+
+    monkeypatch.setattr(asyncio, "sleep", scripted)
+    return waited
+
+
+@pytest.fixture
+def instant_backoff(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    """Keep the retry table's own decisions and make the wait each one asks for instant.
+
+    The table's delays are seconds long on purpose (`kernel/retry.py` pins the arithmetic), so a
+    suite that drives the loop for its LINES rather than for its clock collects them here instead
+    of sleeping them. Patching `asyncio.sleep` would also fire every deadline at once.
     """
-    from coder_eval.models import FinalStatus, RunSummary, SkippedTask
+    waited: list[float] = []
 
-    def _build(
-        run_dir: Path,
-        rows: list[dict[str, Any]],
+    def scripted(
+        kind: AgentErrorCategory,
         *,
-        skipped: list[tuple[str, str]] | None = None,
-        run_id: str = "2026-07-21_12-00-00",
-    ) -> Path:
-        counts = {"succeeded": 0, "failed": 0, "error": 0}
-        for row in rows:
-            try:
-                category = FinalStatus(row.get("status")).category
-            except ValueError:
-                category = "error"  # unknown status → error bucket (mirrors the writer)
-            counts[category] += 1
-        summary = RunSummary(
-            run_id=run_id,
-            start_time=datetime(2026, 7, 21, 12, 0, 0),
-            end_time=datetime(2026, 7, 21, 12, 5, 0),
-            total_duration_seconds=300.0,
-            tasks_run=len(rows),
-            tasks_succeeded=counts["succeeded"],
-            tasks_failed=counts["failed"],
-            tasks_error=counts["error"],
-            skipped_tasks=[SkippedTask(path=p, reason=r) for p, r in (skipped or [])],
-            task_results=rows,
-            framework_version="test",
+        tool_calls: int,
+        retries_made: int,
+        jitter_fraction: float,
+        cap: int | None = None,
+    ) -> RetryDecision:
+        decision = decide_retry(
+            kind, tool_calls=tool_calls, retries_made=retries_made, jitter_fraction=jitter_fraction, cap=cap
         )
-        run_dir.mkdir(parents=True, exist_ok=True)
-        (run_dir / "run.json").write_text(summary.model_dump_json(indent=2), encoding="utf-8")
-        return run_dir / "run.json"
+        if decision.delay_s is None:
+            return decision
+        waited.append(decision.delay_s)
+        return dataclasses.replace(decision, delay_s=0.0)
 
-    return _build
+    monkeypatch.setattr("coder_eval.harness.runner.decide_retry", scripted)
+    return waited
+
+
+REACH_CASE = "tests/unit/kernel/test_reducer_property.py::test_a_random_script_either_refuses_or_closes"
+"""The parametrised case whose runs are tallied — that one node id, matched exactly once its
+parameters are stripped, so a test added beside it does not shift the total. Counted from the node
+id, so the tally does not ride the same mechanism as the arms below: a gate that can only fail
+open is not a gate."""
+
+REACH_PROPERTY = "reducer_property_reach"
+"""The arm name each property case records. A case records ``refused``, or ``closed`` plus every
+further arm it reached, so the arms NEST rather than partition."""
+
+REACH_TOTAL = 1200
+"""The full parametrisation (200 seeds x 2 bases x 3 granularities), which
+``test_reducer_property`` asserts against its own parameters. A filtered run floors nothing."""
+
+REACH_FLOORS: dict[str, int] = {"closed": 600, "closed-tokens": 560, "closed-measured": 80}
+"""Measured over the 1200 cases: 750 close, 708 of those compare at least one token
+bucket, 102 close a fully measured turn. Each floor sits ~20% under its own measurement.
+
+Nested, not disjoint: a floor on "closed but unmeasured" would go RED when a generator change made
+more cases fully measured, which is an improvement."""
+
+_reach: Counter[str] = Counter()
+_cases = Counter[str]()
+
+
+def pytest_runtest_logreport(report: pytest.TestReport) -> None:
+    """Tally the corpus in the controller, where xdist delivers every worker's report.
+
+    The Makefile runs xdist workers, so a module-level counter never aggregates and this hook plus
+    ``pytest_sessionfinish`` are the pair that survives. This file is an INITIAL conftest; a hook
+    in ``tests/unit/kernel/conftest.py`` is never loaded by the controller under ``pytest tests/``
+    and would gate nothing.
+    """
+    if report.when != "call":
+        return
+    # Exact, not a prefix: a test named `…_closes_and_more` would silently shift the total and
+    # take the floors with it.
+    if report.nodeid.partition("[")[0] == REACH_CASE:
+        _cases["ran"] += 1
+    for name, value in report.user_properties:
+        if name == REACH_PROPERTY:
+            _reach[str(value)] += 1
+
+
+def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
+    """Fail an otherwise green run whose property corpus stopped reaching its assertions."""
+    if hasattr(session.config, "workerinput") or exitstatus != 0:
+        return
+    if _cases["ran"] != REACH_TOTAL:
+        return
+    reporter = session.config.pluginmanager.get_plugin("terminalreporter")
+    recorded = _reach["refused"] + _reach["closed"]
+    if recorded != _cases["ran"]:
+        _fail(session, reporter, f"the reach accounting recorded {recorded} of {_cases['ran']} cases")
+        return
+    short = {name: _reach[name] for name, floor in REACH_FLOORS.items() if _reach[name] < floor}
+    if short:
+        below = ", ".join(f"{name} {count} < {REACH_FLOORS[name]}" for name, count in sorted(short.items()))
+        _fail(session, reporter, f"the reducer property corpus is below its reach floor: {below}")
+
+
+def _fail(session: pytest.Session, reporter: pytest.TerminalReporter | None, headline: str) -> None:
+    session.exitstatus = pytest.ExitCode.TESTS_FAILED
+    if reporter is None:
+        return
+    counts = ", ".join(f"{name}={count}" for name, count in sorted(_reach.items()))
+    reporter.write_line(headline, red=True)
+    reporter.write_line(f"  per-arm counts: {counts}")
+    reporter.write_line(
+        "  Every case still passes. That is the point: the corpus no longer drives the fold far "
+        + "enough for passing to mean anything. Re-measure before moving a floor."
+    )

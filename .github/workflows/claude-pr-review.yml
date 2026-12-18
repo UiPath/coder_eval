@@ -29,11 +29,13 @@ jobs:
     # Comment & review events run privileged (repo secrets + write token, base-branch
     # context) regardless of who authored the comment, so they are gated on
     # author_association to keep untrusted users from invoking a privileged run.
-    #   - pull_request: non-fork PRs only (pushing a non-fork branch requires write access).
-    #   - issue_comment: PR comments only, @claude, from an owner / member / collaborator.
+    #   - pull_request: non-fork PRs only (pushing a non-fork branch requires write access), and
+    #     not a Dependabot run: it gets the empty Dependabot secret set, and the action refuses a bot.
+    #   - issue_comment: PR comments only, @claude, from an owner / member / collaborator, and
+    #     same-repo PRs only: the event carries no head repository, so the first step checks it.
     #   - review (comment / submission): non-fork PRs, @claude, from an owner / member / collaborator.
     if: |
-      (github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository) ||
+      (github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]') ||
       (github.event_name == 'issue_comment' && github.event.issue.pull_request && contains(github.event.comment.body, '@claude') && contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)) ||
       (github.event_name == 'pull_request_review_comment' && contains(github.event.comment.body, '@claude') && github.event.pull_request.head.repo.full_name == github.repository && contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)) ||
       (github.event_name == 'pull_request_review' && contains(github.event.review.body, '@claude') && github.event.pull_request.head.repo.full_name == github.repository && contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.review.author_association))
@@ -47,8 +49,18 @@ jobs:
       issues: write
 
     steps:
+      - name: Refuse a pull request from a fork
+        if: github.event_name == 'issue_comment'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR: ${{ github.event.issue.number }}
+        shell: bash
+        run: |
+          head_repo=$(printf 'Authorization: Bearer %s\n' "$GH_TOKEN" | curl -fsS --proto '=https' --connect-timeout 15 --max-time 30 -H @- -H 'Accept: application/vnd.github+json' "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/pulls/$PR" | jq -r '.head.repo.full_name // ""')
+          if [ "$head_repo" != "$GITHUB_REPOSITORY" ]; then echo "::error::@claude reviews only a pull request whose branch is in $GITHUB_REPOSITORY (this one: ${head_repo:-a deleted fork})"; exit 1; fi
+
       - name: Checkout code
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           fetch-depth: 0
           # Do NOT persist the GITHUB_TOKEN into .git/config. Default-true
@@ -75,6 +87,7 @@ jobs:
       # other host git might contact via a remote or a cross-host redirect.
       - name: Configure env-only git credentials for the action's fetch
         run: |
+          # shellcheck disable=SC2016  # the helper expands GIT_FETCH_TOKEN when git calls it, not here
           git config --global credential.https://github.com.helper '!f() { echo "username=x-access-token"; echo "password=${GIT_FETCH_TOKEN}"; }; f'
 
       - name: Claude Code Action
@@ -87,8 +100,8 @@ jobs:
         # dummy api_key. OIDC + IAM role is the action's documented Bedrock
         # path; this bearer-token path skips that infra and is the same one
         # the Claude CLI uses directly (exercised end-to-end by the
-        # live-tests BedrockRoute step).
-        uses: anthropics/claude-code-action@37b464ce72700f7b2c5ff8d2db7fa7b15df792f5  # v1.0.169
+        # pr-checks.yml smoke job).
+        uses: anthropics/claude-code-action@4845bacbb38b3c4b15d948f035349786f678e068  # v1.0.267
         env:
           AWS_BEARER_TOKEN_BEDROCK: ${{ secrets.AWS_BEARER_TOKEN_BEDROCK }}
           AWS_REGION: ${{ secrets.AWS_REGION }}

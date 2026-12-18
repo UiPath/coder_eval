@@ -1,0 +1,11 @@
+# rejects: HarnessContractError
+task_id: contract-max-turns-on-none
+description: the none harness reports no per-response turn boundary
+agent:
+  type: none
+run_limits:
+  max_turns: 3
+success_criteria:
+  - type: file_exists
+    path: out.txt
+    description: the file exists

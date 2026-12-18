@@ -1,0 +1,26 @@
+task_id: harbor_e2e_agentless
+description: >
+  Harbor E2E with no credential: the `none` harness on the coder-eval-agent image. pre_run writes
+  proof.txt in the agent phase, and the verifier's two file criteria read it back. Proves the
+  install layer, the baked-in task, the identity experiment and the reward in a real Harbor trial.
+
+agent:
+  type: none
+
+sandbox:
+  driver: docker
+  docker:
+    image: coder-eval-agent:latest
+
+pre_run:
+  - command: "printf coder-eval-ran-without-a-coder > proof.txt"
+
+success_criteria:
+  - type: file_exists
+    path: proof.txt
+    description: "pre_run wrote its output file in the agent phase."
+  - type: file_contains
+    path: proof.txt
+    includes:
+      - "coder-eval-ran-without-a-coder"
+    description: "The file has the expected deterministic content."

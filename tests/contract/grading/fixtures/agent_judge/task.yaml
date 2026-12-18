@@ -1,0 +1,30 @@
+task_id: "grading_agent_judge"
+description: "Exit-gate fixture: the corpus's agent_judge names claude-code, whose judge needs a login this gate does not have."
+tags: [fixture]
+
+agent:
+  type: "claude-code"
+  permission_mode: "acceptEdits"
+
+sandbox:
+  template_sources:
+    - type: "starter_files"
+      files:
+        - path: "greet.py"
+          content: |
+            def greet(name: str) -> str:
+                return f"Hello, {name}!"
+
+initial_prompt: "Write greet.py. The starter file already has it."
+
+success_criteria:
+  - type: "agent_judge"
+    description: "The fake judge kind grades greet.py through the in-process verdict tool."
+    prompt: "Grade greet.py structurally."
+    files: ["greet.py"]
+    include_reference: false
+    agent:
+      # The fake kind `tests/unit/grading/fake_judge_harness.py` registers for the gate: it hosts
+      # the verdict tool and calls it with a canned verdict, so no model and no login is needed.
+      type: "fake-judge-kind"
+      allowed_tools: []

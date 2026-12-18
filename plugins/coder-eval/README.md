@@ -61,7 +61,7 @@ nor credentials — it only reads files.
 - `run-layout.md` — the on-disk run-directory contract that `analyze` reads: what is
   *inside* a run directory.
 - `repo-layout.md` — how every skill finds *where* your eval tree is: discovered by
-  content (`task_id:` files, `run.json`), never assumed to be `tasks/` and `runs/`.
+  content (`task_id:` files, `plan.json`), never assumed to be `tasks/` and `runs/`.
 - `templates/` — the canonical activation suite `check-skill` copies into your repo.
 
 ## Links

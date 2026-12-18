@@ -1,0 +1,237 @@
+{
+ "facts": [
+  {"line": 4, "facts": [{"fact": "HarnessApplied", "applied": {"tools_listed": ["run_terminal_command", "read_file", "search_replace", "list_dir", "grep", "kill_command_or_subagent", "todo_write", "get_command_or_subagent_output", "spawn_subagent", "scheduler_create", "scheduler_delete", "scheduler_list", "monitor", "search_tool", "use_tool", "workflow", "enter_plan_mode", "exit_plan_mode", "ask_user_question", "image_edit", "write"]}}]},
+  {"line": 6, "facts": [{"fact": "ModelTurnStarted", "turn_id": "gen_1"}, {"fact": "GenerationStarted"}, {"fact": "TextDelta", "text": "I'll"}]},
+  {"line": 7, "facts": [{"fact": "TextDelta", "text": " create"}]},
+  {"line": 8, "facts": [{"fact": "TextDelta", "text": " `"}]},
+  {"line": 9, "facts": [{"fact": "TextDelta", "text": "out"}]},
+  {"line": 10, "facts": [{"fact": "TextDelta", "text": ".txt"}]},
+  {"line": 11, "facts": [{"fact": "TextDelta", "text": "`"}]},
+  {"line": 12, "facts": [{"fact": "TextDelta", "text": " with"}]},
+  {"line": 13, "facts": [{"fact": "TextDelta", "text": " the"}]},
+  {"line": 14, "facts": [{"fact": "TextDelta", "text": " word"}]},
+  {"line": 15, "facts": [{"fact": "TextDelta", "text": " ready"}]},
+  {"line": 16, "facts": [{"fact": "TextDelta", "text": "."}]},
+  {"line": 18, "facts": [{"fact": "ToolStarted", "call_id": "call-00000000-0000-4000-8000-000000000001-0", "canonical": "Write", "native": "write", "args": {"file_path": "/workspace/out.txt", "content": "ready"}}]},
+  {"line": 20, "facts": [{"fact": "ToolEnded", "call_id": "call-00000000-0000-4000-8000-000000000001-0", "status": "success"}]},
+  {"line": 21, "facts": [{"fact": "GenerationEnded", "blocks": [{"block": {"kind": "text", "sequence": 0}, "text": "I'll create `out.txt` with the word ready."}, {"block": {"kind": "tool_use", "sequence": 1, "tool_use_id": "call-00000000-0000-4000-8000-000000000001-0"}}], "usage_delta": {"uncached_input": 10922, "output": 122, "cache_creation": 0, "cache_read": 0, "reasoning": 63}}, {"fact": "HarnessError", "kind": "agent_auth_error", "message": "Unauthorized (401) from EXAMPLE-RESOURCE.openai.azure.com/openai/v1/chat/completions: Access denied due to invalid subscription key or wrong API endpoint. Make sure to provide a valid key for an active subscription and use a correct regional API endpoint for your resource.\n\n  Model:     grok-4.7\n  Auth:      ApiKey\n  Version:   1.0.112\n  Available: grok-4.6, grok-4.5, grok-4.7"}]},
+  {"finish": "CRASHED", "facts": []}
+ ],
+ "trajectory": {
+ "schema_version": "ATIF-v1.8",
+ "session_id": null,
+ "trajectory_id": null,
+ "agent": {
+  "name": "grok-build",
+  "version": "1.0.112",
+  "model_name": null,
+  "tool_definitions": null,
+  "extra": null
+ },
+ "steps": [
+  {
+   "step_id": 1,
+   "timestamp": "2026-01-15T08:59:59.900000Z",
+   "source": "user",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": "go",
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": null,
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1
+    }
+   }
+  },
+  {
+   "step_id": 2,
+   "timestamp": "2026-01-15T09:00:00.200000Z",
+   "source": "agent",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": [
+    {
+     "type": "text",
+     "text": "I'll create `out.txt` with the word ready.",
+     "source": null
+    }
+   ],
+   "reasoning_content": null,
+   "tool_calls": [
+    {
+     "tool_call_id": "call-00000000-0000-4000-8000-000000000001-0",
+     "function_name": "Write",
+     "arguments": {
+      "file_path": "/workspace/out.txt",
+      "content": "ready"
+     },
+     "extra": {
+      "coder_eval": {
+       "canonical_name": "Write",
+       "assistant_turn_index": 0,
+       "native_name": "write",
+       "sequence": 0,
+       "issued_at": "2026-01-15T09:00:01.400000Z"
+      }
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "call-00000000-0000-4000-8000-000000000001-0",
+      "content": null,
+      "subagent_trajectory_ref": null,
+      "extra": {
+       "coder_eval": {
+        "status": "success",
+        "execution_started_at": "2026-01-15T09:00:01.400000Z",
+        "execution_completed_at": "2026-01-15T09:00:01.600000Z",
+        "duration_ms": 200.0
+       }
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 10922,
+    "completion_tokens": 122,
+    "cached_tokens": 0,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 0,
+     "started_at": "2026-01-15T09:00:00.200000Z",
+     "completed_at": "2026-01-15T09:00:01.700000Z",
+     "generation_ms": 1300.0,
+     "usage": {
+      "uncached_input": 10922,
+      "output": 122,
+      "cache_creation": 0,
+      "cache_read": 0,
+      "reasoning": 63
+     },
+     "blocks": [
+      {
+       "kind": "text",
+       "sequence": 0
+      },
+      {
+       "kind": "tool_use",
+       "sequence": 1,
+       "tool_use_id": "call-00000000-0000-4000-8000-000000000001-0"
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "notes": null,
+ "final_metrics": {
+  "total_prompt_tokens": 10922,
+  "total_completion_tokens": 122,
+  "total_cached_tokens": 0,
+  "total_cost_usd": null,
+  "total_steps": 2,
+  "extra": null
+ },
+ "continued_trajectory_ref": null,
+ "extra": {
+  "coder_eval": {
+   "schema_version": "1",
+   "timing_basis": "turn_clock",
+   "harness": {
+    "kind": "grok-build",
+    "version": "1.0.112"
+   },
+   "requested": {},
+   "applied": {
+    "tools_listed": [
+     "run_terminal_command",
+     "read_file",
+     "search_replace",
+     "list_dir",
+     "grep",
+     "kill_command_or_subagent",
+     "todo_write",
+     "get_command_or_subagent_output",
+     "spawn_subagent",
+     "scheduler_create",
+     "scheduler_delete",
+     "scheduler_list",
+     "monitor",
+     "search_tool",
+     "use_tool",
+     "workflow",
+     "enter_plan_mode",
+     "exit_plan_mode",
+     "ask_user_question",
+     "image_edit",
+     "write"
+    ]
+   },
+   "usage": {
+    "uncached_input": 10922,
+    "output": 122,
+    "cache_creation": 0,
+    "cache_read": 0,
+    "reasoning": 63
+   },
+   "cost": {
+    "source": "none",
+    "complete": false
+   },
+   "turns": [
+    {
+     "turn": 1,
+     "attempt": 1,
+     "started_at": "2026-01-15T08:59:59.900000Z",
+     "ended_at": "2026-01-15T09:00:01.800000Z",
+     "outcome": "CRASHED",
+     "hit_tool_call_cap": false,
+     "error": "Unauthorized (401) from EXAMPLE-RESOURCE.openai.azure.com/openai/v1/chat/completions: Access denied due to invalid subscription key or wrong API endpoint. Make sure to provide a valid key for an …",
+     "usage": {
+      "uncached_input": 10922,
+      "output": 122,
+      "cache_creation": 0,
+      "cache_read": 0,
+      "reasoning": 63
+     },
+     "cost": {
+      "source": "none",
+      "complete": false
+     },
+     "provider_calls": [],
+     "provider_retries": [],
+     "harness_reported_turns": 1,
+     "assistant_turns": 1,
+     "timing": {
+      "head_ms": 300.0,
+      "generation_ms": 1300.0,
+      "tool_ms": 200.0,
+      "tail_ms": 100.0
+     },
+     "duration_ms": 1900.0,
+     "agent_output": "I'll create `out.txt` with the word ready."
+    }
+   ]
+  }
+ },
+ "subagent_trajectories": null
+}
+}

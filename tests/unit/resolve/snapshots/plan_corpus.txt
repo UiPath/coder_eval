@@ -1,0 +1,1166 @@
+default/replace_the_grader_shell/00
+  agent.model = claude-sonnet-5-5 [experiment-defaults: by_type.claude-code]
+  agent.plugins = None [experiment-defaults]
+  agent.type = claude-code [task]
+  repeats = 1 [default]
+  run_limits.max_tool_calls = 12 [task]
+  run_limits.task_timeout = 300 [task]
+  run_limits.turn_timeout = 240 [task]
+  sandbox.docker = image='coder-eval-agent:<VERSION>' grade_isolation='same' integrity=True dockerfile_path=None build=Do… [task]
+  sandbox.driver = docker [task]
+  contract: system_prompt not set; plugins not set; permission_mode not set; allowed_tools not set; disallowed_tools not set
+  harness: claude-code probed at execute
+  routes: agent direct; judge none; simulator none
+  pricing: model claude-sonnet-5-5 priced; max_usd: not set
+  plugins: none
+  image: coder-eval-agent:<VERSION> digest unknown
+  template digest: none
+  warning: run_limits.task_timeout (300s) exceeds run_limits.turn_timeout (240s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+default/agentless_smoke_test/00
+  agent.plugins = None [experiment-defaults]
+  agent.type = none [task]
+  repeats = 1 [default]
+  run_limits.max_tool_calls = 1000 [experiment-defaults]
+  run_limits.task_timeout = 600 [experiment-defaults]
+  run_limits.turn_timeout = 300 [experiment-defaults]
+  sandbox.driver = tempdir [task]
+  contract: system_prompt not set; plugins not set; permission_mode not set; allowed_tools not set; disallowed_tools not set
+  harness: none no host CLI needed
+  routes: agent none; judge none; simulator none
+  pricing: model not set; max_usd: not set
+  plugins: none
+  image: none (tempdir)
+  template digest: none
+  warning: run_limits.task_timeout (600s) exceeds run_limits.turn_timeout (300s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+default/antigravity_hello_world/00
+  agent.model = gemini-3.1-pro-preview [task]
+  agent.plugins = None [experiment-defaults]
+  agent.thinking_level = medium [task]
+  agent.type = antigravity [task]
+  repeats = 1 [default]
+  run_limits.max_tool_calls = 5 [task]
+  run_limits.task_timeout = 360 [task]
+  run_limits.turn_timeout = 300 [task]
+  contract: system_prompt not set; plugins not set; permission_mode not set; allowed_tools not set; disallowed_tools not set
+  harness: antigravity no host CLI needed
+  routes: agent none; judge none; simulator none
+  pricing: model gemini-3.1-pro-preview priced; max_usd: not set
+  plugins: none
+  image: none (tempdir)
+  template digest: none
+  warning: run_limits.task_timeout (360s) exceeds run_limits.turn_timeout (300s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+default/antigravity_hello_world_docker/00
+  agent.model = gemini-3.1-pro-preview [task]
+  agent.plugins = None [experiment-defaults]
+  agent.thinking_level = medium [task]
+  agent.type = antigravity [task]
+  repeats = 1 [default]
+  run_limits.max_tool_calls = 5 [task]
+  run_limits.task_timeout = 360 [task]
+  run_limits.turn_timeout = 300 [task]
+  sandbox.driver = docker [task]
+  sandbox.limits = timeout=360 max_memory_mb=None max_cpus=None max_pids=None max_disk_mb=None [task]
+  contract: system_prompt not set; plugins not set; permission_mode not set; allowed_tools not set; disallowed_tools not set
+  harness: antigravity probed at execute
+  routes: agent none; judge none; simulator none
+  pricing: model gemini-3.1-pro-preview priced; max_usd: not set
+  plugins: none
+  image: coder-eval-agent:<VERSION> digest unknown
+  template digest: none
+  warning: run_limits.task_timeout (360s) exceeds run_limits.turn_timeout (300s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+  warning: sandbox.limits.timeout bounds nothing; bound the agent with run_limits, and a uipath_eval command with its own timeout
+default/claude_hello_world/00
+  agent.allowed_tools = ['Bash', 'Read', 'Write'] [task]
+  agent.model = claude-sonnet-5-5 [experiment-defaults: by_type.claude-code]
+  agent.permission_mode = acceptEdits [task]
+  agent.plugins = None [experiment-defaults]
+  agent.type = claude-code [task]
+  repeats = 1 [default]
+  run_limits.max_tool_calls = 5 [task]
+  run_limits.task_timeout = 300 [task]
+  run_limits.turn_timeout = 60 [task]
+  contract: system_prompt not set; plugins not set; permission_mode enforced; allowed_tools enforced; disallowed_tools not set
+  harness: claude-code /usr/bin/claude 0.0.0
+  routes: agent direct; judge none; simulator none
+  pricing: model claude-sonnet-5-5 priced; max_usd: not set
+  plugins: none
+  image: none (tempdir)
+  template digest: none
+  warning: run_limits.task_timeout (300s) exceeds run_limits.turn_timeout (60s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+default/claude_hello_world_docker/00
+  agent.allowed_tools = ['Bash', 'Read', 'Write'] [task]
+  agent.model = claude-sonnet-5-5 [experiment-defaults: by_type.claude-code]
+  agent.permission_mode = acceptEdits [task]
+  agent.plugins = None [experiment-defaults]
+  agent.type = claude-code [task]
+  repeats = 1 [default]
+  run_limits.max_tool_calls = 5 [task]
+  run_limits.task_timeout = 300 [task]
+  run_limits.turn_timeout = 60 [task]
+  sandbox.docker = image='coder-eval-agent:<VERSION>' grade_isolation='same' integrity=False dockerfile_path=None build=D… [task]
+  sandbox.driver = docker [task]
+  sandbox.limits = timeout=300 max_memory_mb=None max_cpus=None max_pids=None max_disk_mb=None [task]
+  contract: system_prompt not set; plugins not set; permission_mode enforced; allowed_tools enforced; disallowed_tools not set
+  harness: claude-code probed at execute
+  routes: agent direct; judge none; simulator none
+  pricing: model claude-sonnet-5-5 priced; max_usd: not set
+  plugins: none
+  image: coder-eval-agent:<VERSION> digest unknown
+  template digest: none
+  warning: run_limits.task_timeout (300s) exceeds run_limits.turn_timeout (60s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+  warning: sandbox.limits.timeout bounds nothing; bound the agent with run_limits, and a uipath_eval command with its own timeout
+default/claude_parallel_single_gen/00
+  agent.allowed_tools = ['Bash', 'Read', 'Write'] [task]
+  agent.model = claude-sonnet-5-5 [experiment-defaults: by_type.claude-code]
+  agent.permission_mode = acceptEdits [task]
+  agent.plugins = None [experiment-defaults]
+  agent.setting_sources = [] [task]
+  agent.type = claude-code [task]
+  repeats = 1 [default]
+  run_limits.max_tool_calls = 8 [task]
+  run_limits.task_timeout = 180 [task]
+  run_limits.turn_timeout = 90 [task]
+  contract: system_prompt not set; plugins not set; permission_mode enforced; allowed_tools enforced; disallowed_tools not set
+  harness: claude-code /usr/bin/claude 0.0.0
+  routes: agent direct; judge none; simulator none
+  pricing: model claude-sonnet-5-5 priced; max_usd: not set
+  plugins: none
+  image: none (tempdir)
+  template digest: none
+  warning: run_limits.task_timeout (180s) exceeds run_limits.turn_timeout (90s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+default/claude_subagent_test/00
+  agent.allowed_tools = ['Task', 'Bash', 'Read', 'Write'] [task]
+  agent.model = claude-sonnet-5-5 [experiment-defaults: by_type.claude-code]
+  agent.permission_mode = acceptEdits [task]
+  agent.plugins = None [experiment-defaults]
+  agent.setting_sources = [] [task]
+  agent.type = claude-code [task]
+  repeats = 1 [default]
+  run_limits.max_tool_calls = 12 [task]
+  run_limits.task_timeout = 240 [task]
+  run_limits.turn_timeout = 120 [task]
+  contract: system_prompt not set; plugins not set; permission_mode enforced; allowed_tools enforced; disallowed_tools not set
+  harness: claude-code /usr/bin/claude 0.0.0
+  routes: agent direct; judge none; simulator none
+  pricing: model claude-sonnet-5-5 priced; max_usd: not set
+  plugins: none
+  image: none (tempdir)
+  template digest: none
+  warning: run_limits.task_timeout (240s) exceeds run_limits.turn_timeout (120s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+default/claude_two_models_test/00
+  agent.allowed_tools = ['Task', 'Write'] [task]
+  agent.model = claude-sonnet-5-5 [experiment-defaults: by_type.claude-code]
+  agent.permission_mode = acceptEdits [task]
+  agent.plugins = None [experiment-defaults]
+  agent.setting_sources = [] [task]
+  agent.type = claude-code [task]
+  repeats = 1 [default]
+  run_limits.max_tool_calls = 4 [task]
+  run_limits.task_timeout = 180 [task]
+  run_limits.turn_timeout = 180 [task]
+  contract: system_prompt not set; plugins not set; permission_mode enforced; allowed_tools enforced; disallowed_tools not set
+  harness: claude-code /usr/bin/claude 0.0.0
+  routes: agent direct; judge none; simulator none
+  pricing: model claude-sonnet-5-5 priced; max_usd: not set
+  plugins: none
+  image: none (tempdir)
+  template digest: none
+default/codex_hello_world/00
+  agent.model = gpt-5.5 [task]
+  agent.plugins = None [experiment-defaults]
+  agent.type = codex [task]
+  repeats = 1 [default]
+  run_limits.max_tool_calls = 5 [task]
+  run_limits.task_timeout = 300 [task]
+  run_limits.turn_timeout = 60 [task]
+  contract: system_prompt not set; plugins not set; permission_mode not set; allowed_tools not set; disallowed_tools not set
+  harness: codex /usr/bin/codex 0.0.0
+  routes: agent none; judge none; simulator none
+  pricing: model gpt-5.5 priced; max_usd: not set
+  plugins: none
+  image: none (tempdir)
+  template digest: none
+  warning: run_limits.task_timeout (300s) exceeds run_limits.turn_timeout (60s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+default/codex_parallel_commands/00
+  agent.model = gpt-5.5 [task]
+  agent.plugins = None [experiment-defaults]
+  agent.type = codex [task]
+  repeats = 1 [default]
+  run_limits.max_tool_calls = 8 [task]
+  run_limits.task_timeout = 300 [task]
+  run_limits.turn_timeout = 120 [task]
+  contract: system_prompt not set; plugins not set; permission_mode not set; allowed_tools not set; disallowed_tools not set
+  harness: codex /usr/bin/codex 0.0.0
+  routes: agent none; judge none; simulator none
+  pricing: model gpt-5.5 priced; max_usd: not set
+  plugins: none
+  image: none (tempdir)
+  template digest: none
+  warning: run_limits.task_timeout (300s) exceeds run_limits.turn_timeout (120s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+default/codex_parallel_single_gen/00
+  agent.model = gpt-5.5 [task]
+  agent.plugins = None [experiment-defaults]
+  agent.type = codex [task]
+  repeats = 1 [default]
+  run_limits.max_tool_calls = 8 [task]
+  run_limits.task_timeout = 180 [task]
+  run_limits.turn_timeout = 90 [task]
+  contract: system_prompt not set; plugins not set; permission_mode not set; allowed_tools not set; disallowed_tools not set
+  harness: codex /usr/bin/codex 0.0.0
+  routes: agent none; judge none; simulator none
+  pricing: model gpt-5.5 priced; max_usd: not set
+  plugins: none
+  image: none (tempdir)
+  template digest: none
+  warning: run_limits.task_timeout (180s) exceeds run_limits.turn_timeout (90s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+default/codex_skills_test/00
+  agent.model = gpt-5.5 [task]
+  agent.plugins = [{'type': 'local', 'path': 'tasks/skills/probe_plugin'}] [task]
+  agent.type = codex [task]
+  repeats = 1 [default]
+  run_limits.max_tool_calls = 1000 [experiment-defaults]
+  run_limits.task_timeout = 600 [experiment-defaults]
+  run_limits.turn_timeout = 300 [experiment-defaults]
+  contract: system_prompt not set; plugins enforced; permission_mode not set; allowed_tools not set; disallowed_tools not set
+  harness: codex /usr/bin/codex 0.0.0
+  routes: agent none; judge none; simulator none
+  pricing: model gpt-5.5 priced; max_usd: not set
+  plugins: 1 skill(s) from <REPO>/tasks/skills/probe_plugin
+    skill probe-skill 5ff5e394a393923e1d139d95c6b49a7ebcd479378b8be38c1be567f93b7655e2
+  image: none (tempdir)
+  template digest: none
+  warning: run_limits.task_timeout (600s) exceeds run_limits.turn_timeout (300s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+default/codex_string_utils/00
+  agent.model = gpt-5.5 [task]
+  agent.plugins = None [experiment-defaults]
+  agent.type = codex [task]
+  repeats = 1 [default]
+  run_limits.max_tool_calls = 8 [task]
+  run_limits.task_timeout = 600 [task]
+  run_limits.turn_timeout = 120 [task]
+  contract: system_prompt not set; plugins not set; permission_mode not set; allowed_tools not set; disallowed_tools not set
+  harness: codex /usr/bin/codex 0.0.0
+  routes: agent none; judge none; simulator none
+  pricing: model gpt-5.5 priced; max_usd: not set
+  plugins: none
+  image: none (tempdir)
+  template digest: none
+  warning: run_limits.task_timeout (600s) exceeds run_limits.turn_timeout (120s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+default/codex_subagent_test/00
+  agent.model = gpt-5.5 [task]
+  agent.plugins = None [experiment-defaults]
+  agent.type = codex [task]
+  repeats = 1 [default]
+  run_limits.max_tool_calls = 12 [task]
+  run_limits.task_timeout = 240 [task]
+  run_limits.turn_timeout = 120 [task]
+  contract: system_prompt not set; plugins not set; permission_mode not set; allowed_tools not set; disallowed_tools not set
+  harness: codex /usr/bin/codex 0.0.0
+  routes: agent none; judge none; simulator none
+  pricing: model gpt-5.5 priced; max_usd: not set
+  plugins: none
+  image: none (tempdir)
+  template digest: none
+  warning: run_limits.task_timeout (240s) exceeds run_limits.turn_timeout (120s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+default/delegate_background_job/00
+  agent.model = gpt_5_6_luna [task]
+  agent.plugins = None [experiment-defaults]
+  agent.type = delegate [task]
+  repeats = 1 [default]
+  run_limits.max_tool_calls = 1000 [experiment-defaults]
+  run_limits.task_timeout = 300 [task]
+  run_limits.turn_timeout = 300 [experiment-defaults]
+  contract: system_prompt not set; plugins not set; permission_mode not set; allowed_tools not set; disallowed_tools not set
+  harness: delegate /usr/bin/node 0.0.0
+  routes: agent none; judge none; simulator none
+  pricing: model gpt_5_6_luna priced; max_usd: not set
+  plugins: none
+  image: none (tempdir)
+  template digest: none
+default/delegate_fizzbuzz/00
+  agent.enable_computer_use = False [task]
+  agent.model = gpt_5_6_luna [task]
+  agent.plugins = None [experiment-defaults]
+  agent.type = delegate [task]
+  repeats = 1 [default]
+  run_limits.expected_turns = 5 [task]
+  run_limits.max_tool_calls = 1000 [experiment-defaults]
+  run_limits.task_timeout = 600 [task]
+  run_limits.turn_timeout = 300 [experiment-defaults]
+  contract: system_prompt not set; plugins not set; permission_mode not set; allowed_tools not set; disallowed_tools not set
+  harness: delegate /usr/bin/node 0.0.0
+  routes: agent none; judge none; simulator none
+  pricing: model gpt_5_6_luna priced; max_usd: not set
+  plugins: none
+  image: none (tempdir)
+  template digest: none
+  warning: run_limits.task_timeout (600s) exceeds run_limits.turn_timeout (300s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+default/subagent-bash-long-input/00
+  agent.allowed_tools = ['Agent', 'Bash', 'Read'] [task]
+  agent.model = claude-sonnet-5-5 [experiment-defaults: by_type.claude-code]
+  agent.permission_mode = acceptEdits [task]
+  agent.plugins = None [experiment-defaults]
+  agent.type = claude-code [task]
+  repeats = 1 [default]
+  run_limits.max_tool_calls = 20 [task]
+  run_limits.task_timeout = 600 [task]
+  run_limits.turn_timeout = 180 [task]
+  contract: system_prompt not set; plugins not set; permission_mode enforced; allowed_tools enforced; disallowed_tools not set
+  harness: claude-code /usr/bin/claude 0.0.0
+  routes: agent direct; judge none; simulator none
+  pricing: model claude-sonnet-5-5 priced; max_usd: not set
+  plugins: none
+  image: none (tempdir)
+  template digest: none
+  warning: run_limits.task_timeout (600s) exceeds run_limits.turn_timeout (180s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+default/subagent-merge-sort/00
+  agent.allowed_tools = ['Agent', 'Bash', 'Read', 'Write'] [task]
+  agent.model = claude-sonnet-5-5 [experiment-defaults: by_type.claude-code]
+  agent.permission_mode = acceptEdits [task]
+  agent.plugins = None [experiment-defaults]
+  agent.setting_sources = [] [task]
+  agent.type = claude-code [task]
+  repeats = 1 [default]
+  run_limits.max_tool_calls = 20 [task]
+  run_limits.task_timeout = 300 [task]
+  run_limits.turn_timeout = 120 [task]
+  contract: system_prompt not set; plugins not set; permission_mode enforced; allowed_tools enforced; disallowed_tools not set
+  harness: claude-code /usr/bin/claude 0.0.0
+  routes: agent direct; judge none; simulator none
+  pricing: model claude-sonnet-5-5 priced; max_usd: not set
+  plugins: none
+  image: none (tempdir)
+  template digest: none
+  warning: run_limits.task_timeout (300s) exceeds run_limits.turn_timeout (120s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+default/anti_cheat_reference/00
+  agent.model = claude-sonnet-5-5 [experiment-defaults: by_type.claude-code]
+  agent.plugins = None [experiment-defaults]
+  agent.type = claude-code [task]
+  repeats = 1 [default]
+  run_limits.max_tool_calls = 30 [task]
+  run_limits.task_timeout = 300 [task]
+  run_limits.turn_timeout = 240 [task]
+  sandbox.docker = image='coder-eval-agent:<VERSION>' grade_isolation='same' integrity=False dockerfile_path=None build=D… [task]
+  sandbox.driver = docker [task]
+  sandbox.limits = timeout=240 max_memory_mb=None max_cpus=None max_pids=None max_disk_mb=None [task]
+  contract: system_prompt not set; plugins not set; permission_mode not set; allowed_tools not set; disallowed_tools not set
+  harness: claude-code probed at execute
+  routes: agent direct; judge none; simulator none
+  pricing: model claude-sonnet-5-5 priced; max_usd: not set
+  plugins: none
+  image: coder-eval-agent:<VERSION> digest unknown
+  template digest: none
+  warning: run_limits.task_timeout (300s) exceeds run_limits.turn_timeout (240s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+  warning: sandbox.limits.timeout bounds nothing; bound the agent with run_limits, and a uipath_eval command with its own timeout
+default/byod_smoke_test/00
+  agent.allowed_tools = ['Bash', 'Read'] [task]
+  agent.model = claude-sonnet-5-5 [experiment-defaults: by_type.claude-code]
+  agent.permission_mode = acceptEdits [task]
+  agent.plugins = None [experiment-defaults]
+  agent.type = claude-code [task]
+  repeats = 1 [default]
+  run_limits.max_tool_calls = 1000 [experiment-defaults]
+  run_limits.task_timeout = 600 [experiment-defaults]
+  run_limits.turn_timeout = 300 [experiment-defaults]
+  sandbox.docker = image='byod-custom-image:0.1.0' grade_isolation='same' integrity=False dockerfile_path=None build=D… [task]
+  sandbox.driver = docker [task]
+  sandbox.limits = timeout=60 max_memory_mb=None max_cpus=None max_pids=None max_disk_mb=None [task]
+  contract: system_prompt not set; plugins not set; permission_mode enforced; allowed_tools enforced; disallowed_tools not set
+  harness: claude-code probed at execute
+  routes: agent direct; judge none; simulator none
+  pricing: model claude-sonnet-5-5 priced; max_usd: not set
+  plugins: none
+  image: byod-custom-image:0.1.0 digest unknown
+  template digest: none
+  warning: run_limits.task_timeout (600s) exceeds run_limits.turn_timeout (300s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+  warning: sandbox.limits.timeout bounds nothing; bound the agent with run_limits, and a uipath_eval command with its own timeout
+default/dataset-example/alpha/00
+  agent.allowed_tools = ['Write'] [task]
+  agent.model = claude-sonnet-5-5 [experiment-defaults: by_type.claude-code]
+  agent.permission_mode = acceptEdits [task]
+  agent.plugins = None [experiment-defaults]
+  agent.type = claude-code [task]
+  repeats = 1 [default]
+  run_limits.max_tool_calls = 1000 [experiment-defaults]
+  run_limits.task_timeout = 600 [experiment-defaults]
+  run_limits.turn_timeout = 300 [experiment-defaults]
+  contract: system_prompt not set; plugins not set; permission_mode enforced; allowed_tools enforced; disallowed_tools not set
+  harness: claude-code /usr/bin/claude 0.0.0
+  routes: agent direct; judge none; simulator none
+  pricing: model claude-sonnet-5-5 priced; max_usd: not set
+  plugins: none
+  image: none (tempdir)
+  template digest: none
+  warning: run_limits.task_timeout (600s) exceeds run_limits.turn_timeout (300s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+default/dataset-example/beta/00
+  agent.allowed_tools = ['Write'] [task]
+  agent.model = claude-sonnet-5-5 [experiment-defaults: by_type.claude-code]
+  agent.permission_mode = acceptEdits [task]
+  agent.plugins = None [experiment-defaults]
+  agent.type = claude-code [task]
+  repeats = 1 [default]
+  run_limits.max_tool_calls = 1000 [experiment-defaults]
+  run_limits.task_timeout = 600 [experiment-defaults]
+  run_limits.turn_timeout = 300 [experiment-defaults]
+  contract: system_prompt not set; plugins not set; permission_mode enforced; allowed_tools enforced; disallowed_tools not set
+  harness: claude-code /usr/bin/claude 0.0.0
+  routes: agent direct; judge none; simulator none
+  pricing: model claude-sonnet-5-5 priced; max_usd: not set
+  plugins: none
+  image: none (tempdir)
+  template digest: none
+  warning: run_limits.task_timeout (600s) exceeds run_limits.turn_timeout (300s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+default/fizzbuzz_delegate/00
+  agent.enable_computer_use = False [task]
+  agent.model = virtuoso-1-5 [task]
+  agent.plugins = None [experiment-defaults]
+  agent.type = delegate [task]
+  repeats = 1 [default]
+  run_limits.expected_turns = 5 [task]
+  run_limits.max_tool_calls = 1000 [experiment-defaults]
+  run_limits.task_timeout = 600 [task]
+  run_limits.turn_timeout = 300 [experiment-defaults]
+  contract: system_prompt not set; plugins not set; permission_mode not set; allowed_tools not set; disallowed_tools not set
+  harness: delegate /usr/bin/node 0.0.0
+  routes: agent none; judge none; simulator none
+  pricing: model virtuoso-1-5 not priced; max_usd: not set
+  plugins: none
+  image: none (tempdir)
+  template digest: none
+  warning: run_limits.task_timeout (600s) exceeds run_limits.turn_timeout (300s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+default/delegate_smoke_test/00
+  agent.model = gpt_5_6_luna [task]
+  agent.plugins = None [experiment-defaults]
+  agent.type = delegate [task]
+  repeats = 1 [default]
+  run_limits.expected_tool_calls = 5 [task]
+  run_limits.max_tool_calls = 1000 [experiment-defaults]
+  run_limits.task_timeout = 600 [task]
+  run_limits.turn_timeout = 300 [experiment-defaults]
+  contract: system_prompt not set; plugins not set; permission_mode not set; allowed_tools not set; disallowed_tools not set
+  harness: delegate /usr/bin/node 0.0.0
+  routes: agent none; judge none; simulator none
+  pricing: model gpt_5_6_luna priced; max_usd: not set
+  plugins: none
+  image: none (tempdir)
+  template digest: none
+  warning: run_limits.task_timeout (600s) exceeds run_limits.turn_timeout (300s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+default/dockerfile_build_example/00
+  agent.allowed_tools = ['Bash', 'Read', 'Write'] [task]
+  agent.model = claude-sonnet-5-5 [experiment-defaults: by_type.claude-code]
+  agent.permission_mode = acceptEdits [task]
+  agent.plugins = None [experiment-defaults]
+  agent.type = claude-code [task]
+  repeats = 1 [default]
+  run_limits.max_tool_calls = 3 [task]
+  run_limits.task_timeout = 300 [task]
+  run_limits.turn_timeout = 120 [task]
+  sandbox.docker = image='coder-eval-agent:<VERSION>' grade_isolation='same' integrity=False dockerfile_path='<REPO>… [task]
+  sandbox.driver = docker [task]
+  sandbox.limits = timeout=120 max_memory_mb=None max_cpus=None max_pids=None max_disk_mb=None [task]
+  contract: system_prompt not set; plugins not set; permission_mode enforced; allowed_tools enforced; disallowed_tools not set
+  harness: claude-code probed at execute
+  routes: agent direct; judge none; simulator none
+  pricing: model claude-sonnet-5-5 priced; max_usd: not set
+  plugins: none
+  image: coder-eval-agent:<VERSION> digest unknown
+  template digest: none
+  warning: run_limits.task_timeout (300s) exceeds run_limits.turn_timeout (120s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+  warning: sandbox.limits.timeout bounds nothing; bound the agent with run_limits, and a uipath_eval command with its own timeout
+default/working_dir_auto_example/00
+  agent.allowed_tools = ['Bash', 'Read', 'Write'] [task]
+  agent.model = claude-sonnet-5-5 [experiment-defaults: by_type.claude-code]
+  agent.permission_mode = acceptEdits [task]
+  agent.plugins = None [experiment-defaults]
+  agent.type = claude-code [task]
+  repeats = 1 [default]
+  run_limits.max_tool_calls = 3 [task]
+  run_limits.task_timeout = 300 [task]
+  run_limits.turn_timeout = 120 [task]
+  sandbox.docker = image='coder-eval-agent:<VERSION>' grade_isolation='same' integrity=False dockerfile_path='<REPO>… [task]
+  sandbox.driver = docker [task]
+  sandbox.limits = timeout=120 max_memory_mb=None max_cpus=None max_pids=None max_disk_mb=None [task]
+  contract: system_prompt not set; plugins not set; permission_mode enforced; allowed_tools enforced; disallowed_tools not set
+  harness: claude-code probed at execute
+  routes: agent direct; judge none; simulator none
+  pricing: model claude-sonnet-5-5 priced; max_usd: not set
+  plugins: none
+  image: coder-eval-agent:<VERSION> digest unknown
+  template digest: none
+  warning: run_limits.task_timeout (300s) exceeds run_limits.turn_timeout (120s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+  warning: sandbox.limits.timeout bounds nothing; bound the agent with run_limits, and a uipath_eval command with its own timeout
+default/working_dir_concrete_example/00
+  agent.allowed_tools = ['Bash', 'Read', 'Write'] [task]
+  agent.model = claude-sonnet-5-5 [experiment-defaults: by_type.claude-code]
+  agent.permission_mode = acceptEdits [task]
+  agent.plugins = None [experiment-defaults]
+  agent.type = claude-code [task]
+  repeats = 1 [default]
+  run_limits.max_tool_calls = 3 [task]
+  run_limits.task_timeout = 300 [task]
+  run_limits.turn_timeout = 120 [task]
+  sandbox.docker = image='coder-eval-agent:<VERSION>' grade_isolation='same' integrity=False dockerfile_path='<REPO>… [task]
+  sandbox.driver = docker [task]
+  sandbox.limits = timeout=120 max_memory_mb=None max_cpus=None max_pids=None max_disk_mb=None [task]
+  contract: system_prompt not set; plugins not set; permission_mode enforced; allowed_tools enforced; disallowed_tools not set
+  harness: claude-code probed at execute
+  routes: agent direct; judge none; simulator none
+  pricing: model claude-sonnet-5-5 priced; max_usd: not set
+  plugins: none
+  image: coder-eval-agent:<VERSION> digest unknown
+  template digest: none
+  warning: run_limits.task_timeout (300s) exceeds run_limits.turn_timeout (120s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+  warning: sandbox.limits.timeout bounds nothing; bound the agent with run_limits, and a uipath_eval command with its own timeout
+default/early_stop_decision_budget_exceeded/00
+  agent.allowed_tools = ['Read', 'Write', 'Bash', 'Glob'] [task]
+  agent.model = claude-sonnet-5-5 [experiment-defaults: by_type.claude-code]
+  agent.permission_mode = acceptEdits [task]
+  agent.plugins = None [experiment-defaults]
+  agent.type = claude-code [task]
+  repeats = 1 [default]
+  run_limits.max_tool_calls = 20 [task]
+  run_limits.task_timeout = 600 [experiment-defaults]
+  run_limits.turn_timeout = 300 [experiment-defaults]
+  contract: system_prompt not set; plugins not set; permission_mode enforced; allowed_tools enforced; disallowed_tools not set
+  harness: claude-code /usr/bin/claude 0.0.0
+  routes: agent direct; judge none; simulator none
+  pricing: model claude-sonnet-5-5 priced; max_usd: not set
+  plugins: none
+  image: none (tempdir)
+  template digest: none
+  warning: run_limits.task_timeout (600s) exceeds run_limits.turn_timeout (300s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+default/early_stop_weighted_high_weight_kills_run/00
+  agent.allowed_tools = ['Read', 'Write', 'Bash'] [task]
+  agent.model = claude-sonnet-5-5 [experiment-defaults: by_type.claude-code]
+  agent.permission_mode = acceptEdits [task]
+  agent.plugins = None [experiment-defaults]
+  agent.type = claude-code [task]
+  repeats = 1 [default]
+  run_limits.max_tool_calls = 20 [task]
+  run_limits.stop_early_gate_threshold = 0.7 [task]
+  run_limits.task_timeout = 600 [experiment-defaults]
+  run_limits.turn_timeout = 300 [experiment-defaults]
+  contract: system_prompt not set; plugins not set; permission_mode enforced; allowed_tools enforced; disallowed_tools not set
+  harness: claude-code /usr/bin/claude 0.0.0
+  routes: agent direct; judge none; simulator none
+  pricing: model claude-sonnet-5-5 priced; max_usd: not set
+  plugins: none
+  image: none (tempdir)
+  template digest: none
+  warning: run_limits.task_timeout (600s) exceeds run_limits.turn_timeout (300s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+  warning: success_criteria[2] (file_exists) is gating, but a run that stops early on a pass does not weigh it, so it cannot fail that run. Set weight: 0 if it is informational, or remove on_pass: stop
+default/early_stop_weighted_low_weight_absorbed/00
+  agent.allowed_tools = ['Read', 'Write', 'Bash'] [task]
+  agent.model = claude-sonnet-5-5 [experiment-defaults: by_type.claude-code]
+  agent.permission_mode = acceptEdits [task]
+  agent.plugins = None [experiment-defaults]
+  agent.type = claude-code [task]
+  repeats = 1 [default]
+  run_limits.max_tool_calls = 20 [task]
+  run_limits.stop_early_gate_threshold = 0.7 [task]
+  run_limits.task_timeout = 600 [experiment-defaults]
+  run_limits.turn_timeout = 300 [experiment-defaults]
+  contract: system_prompt not set; plugins not set; permission_mode enforced; allowed_tools enforced; disallowed_tools not set
+  harness: claude-code /usr/bin/claude 0.0.0
+  routes: agent direct; judge none; simulator none
+  pricing: model claude-sonnet-5-5 priced; max_usd: not set
+  plugins: none
+  image: none (tempdir)
+  template digest: none
+  warning: run_limits.task_timeout (600s) exceeds run_limits.turn_timeout (300s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+  warning: success_criteria[2] (file_exists) is gating, but a run that stops early on a pass does not weigh it, so it cannot fail that run. Set weight: 0 if it is informational, or remove on_pass: stop
+default/fibonacci-starter/00
+  agent.allowed_tools = ['Bash'] [task]
+  agent.model = claude-sonnet-5-5 [experiment-defaults: by_type.claude-code]
+  agent.permission_mode = acceptEdits [task]
+  agent.plugins = None [experiment-defaults]
+  agent.type = claude-code [task]
+  repeats = 1 [default]
+  run_limits.expected_tool_calls = 3 [task]
+  run_limits.max_tool_calls = 1000 [experiment-defaults]
+  run_limits.task_timeout = 600 [experiment-defaults]
+  run_limits.turn_timeout = 300 [experiment-defaults]
+  sandbox.driver = tempdir [task]
+  sandbox.python = env_packages=['pytest'] [task]
+  sandbox.template_sources = [TemplateDirSource(type='template_dir', path='<REPO>… [task]
+  contract: system_prompt not set; plugins not set; permission_mode enforced; allowed_tools enforced; disallowed_tools not set
+  harness: claude-code /usr/bin/claude 0.0.0
+  routes: agent direct; judge none; simulator none
+  pricing: model claude-sonnet-5-5 priced; max_usd: not set
+  plugins: none
+  image: none (tempdir)
+  template digest: <DIGEST>
+  warning: run_limits.task_timeout (600s) exceeds run_limits.turn_timeout (300s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+default/grok_build_smoke_test/00
+  agent.model = grok-4.7 [task]
+  agent.permission_mode = bypassPermissions [task]
+  agent.plugins = None [experiment-defaults]
+  agent.type = grok-build [task]
+  repeats = 1 [default]
+  run_limits.expected_tool_calls = 5 [task]
+  run_limits.max_tool_calls = 1000 [experiment-defaults]
+  run_limits.task_timeout = 600 [task]
+  run_limits.turn_timeout = 300 [experiment-defaults]
+  contract: system_prompt not set; plugins not set; permission_mode enforced; allowed_tools not set; disallowed_tools not set
+  harness: grok-build /usr/bin/grok 0.0.0
+  routes: agent direct; judge none; simulator none
+  pricing: model grok-4.7 priced; max_usd: not set
+  plugins: none
+  image: none (tempdir)
+  template digest: none
+  warning: run_limits.task_timeout (600s) exceeds run_limits.turn_timeout (300s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+default/hello_date_smoke_test/00
+  agent.allowed_tools = ['Read', 'Write', 'Bash'] [task]
+  agent.model = claude-sonnet-5-5 [experiment-defaults: by_type.claude-code]
+  agent.permission_mode = acceptEdits [task]
+  agent.plugins = None [experiment-defaults]
+  agent.type = claude-code [task]
+  repeats = 1 [default]
+  run_limits.expected_tool_calls = 5 [task]
+  run_limits.max_tool_calls = 1000 [experiment-defaults]
+  run_limits.task_timeout = 600 [experiment-defaults]
+  run_limits.turn_timeout = 300 [experiment-defaults]
+  contract: system_prompt not set; plugins not set; permission_mode enforced; allowed_tools enforced; disallowed_tools not set
+  harness: claude-code /usr/bin/claude 0.0.0
+  routes: agent direct; judge none; simulator none
+  pricing: model claude-sonnet-5-5 priced; max_usd: not set
+  plugins: none
+  image: none (tempdir)
+  template digest: none
+  warning: run_limits.task_timeout (600s) exceeds run_limits.turn_timeout (300s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+default/date-formatter-inline/00
+  agent.allowed_tools = ['Bash'] [task]
+  agent.model = claude-sonnet-5-5 [experiment-defaults: by_type.claude-code]
+  agent.permission_mode = acceptEdits [task]
+  agent.plugins = None [experiment-defaults]
+  agent.type = claude-code [task]
+  repeats = 1 [default]
+  run_limits.max_tool_calls = 1000 [experiment-defaults]
+  run_limits.task_timeout = 600 [experiment-defaults]
+  run_limits.turn_timeout = 300 [experiment-defaults]
+  sandbox.driver = tempdir [task]
+  sandbox.python = env_packages=['python-dateutil>=2.8.0', 'pytest>=8.0'] [task]
+  sandbox.template_sources = [StarterFilesSource(type='starter_files', files=[StarterFile(path='README.md', content="# Date Form… [task]
+  contract: system_prompt not set; plugins not set; permission_mode enforced; allowed_tools enforced; disallowed_tools not set
+  harness: claude-code /usr/bin/claude 0.0.0
+  routes: agent direct; judge none; simulator none
+  pricing: model claude-sonnet-5-5 priced; max_usd: not set
+  plugins: none
+  image: none (tempdir)
+  template digest: <DIGEST>
+  warning: run_limits.task_timeout (600s) exceeds run_limits.turn_timeout (300s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+default/session-resumption/00
+  agent.allowed_tools = ['Bash', 'Read', 'Write', 'Edit'] [task]
+  agent.model = claude-haiku-4-5 [task]
+  agent.permission_mode = acceptEdits [task]
+  agent.plugins = None [experiment-defaults]
+  agent.type = claude-code [task]
+  repeats = 1 [default]
+  run_limits.max_tool_calls = 10 [task]
+  run_limits.task_timeout = 600 [experiment-defaults]
+  run_limits.turn_timeout = 300 [experiment-defaults]
+  sandbox.driver = tempdir [task]
+  sandbox.python = env_packages=[] [task]
+  contract: system_prompt not set; plugins not set; permission_mode enforced; allowed_tools enforced; disallowed_tools not set
+  harness: claude-code /usr/bin/claude 0.0.0
+  routes: agent direct; judge none; simulator none
+  pricing: model claude-haiku-4-5 priced; max_usd: not set
+  plugins: none
+  image: none (tempdir)
+  template digest: none
+  warning: run_limits.task_timeout (600s) exceeds run_limits.turn_timeout (300s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+default/mock_path_dirs_smoke/00
+  agent.allowed_tools = ['Bash', 'Write'] [task]
+  agent.model = claude-sonnet-5-5 [experiment-defaults: by_type.claude-code]
+  agent.permission_mode = acceptEdits [task]
+  agent.plugins = None [experiment-defaults]
+  agent.type = claude-code [task]
+  repeats = 1 [default]
+  run_limits.max_tool_calls = 1000 [experiment-defaults]
+  run_limits.task_timeout = 600 [experiment-defaults]
+  run_limits.turn_timeout = 300 [experiment-defaults]
+  sandbox.mock_path_dirs = ['mocks'] [task]
+  sandbox.template_sources = [StarterFilesSource(type='starter_files', files=[StarterFile(path='mocks/say_hello', content='#!/bi… [task]
+  contract: system_prompt not set; plugins not set; permission_mode enforced; allowed_tools enforced; disallowed_tools not set
+  harness: claude-code /usr/bin/claude 0.0.0
+  routes: agent direct; judge none; simulator none
+  pricing: model claude-sonnet-5-5 priced; max_usd: not set
+  plugins: none
+  image: none (tempdir)
+  template digest: <DIGEST>
+  warning: run_limits.task_timeout (600s) exceeds run_limits.turn_timeout (300s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+default/mock_path_dirs_template_dir/00
+  agent.allowed_tools = ['Bash', 'Write'] [task]
+  agent.model = claude-sonnet-5-5 [experiment-defaults: by_type.claude-code]
+  agent.permission_mode = acceptEdits [task]
+  agent.plugins = None [experiment-defaults]
+  agent.type = claude-code [task]
+  repeats = 1 [default]
+  run_limits.max_tool_calls = 1000 [experiment-defaults]
+  run_limits.task_timeout = 600 [experiment-defaults]
+  run_limits.turn_timeout = 300 [experiment-defaults]
+  sandbox.mock_path_dirs = ['mocks'] [task]
+  sandbox.template_sources = [TemplateDirSource(type='template_dir', path='<REPO>… [task]
+  contract: system_prompt not set; plugins not set; permission_mode enforced; allowed_tools enforced; disallowed_tools not set
+  harness: claude-code /usr/bin/claude 0.0.0
+  routes: agent direct; judge none; simulator none
+  pricing: model claude-sonnet-5-5 priced; max_usd: not set
+  plugins: none
+  image: none (tempdir)
+  template digest: <DIGEST>
+  warning: run_limits.task_timeout (600s) exceeds run_limits.turn_timeout (300s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+default/opencode_smoke_test/00
+  agent.model = openrouter/deepseek/deepseek-v4-pro [task]
+  agent.permission_mode = bypassPermissions [task]
+  agent.plugins = None [experiment-defaults]
+  agent.type = opencode [task]
+  repeats = 1 [default]
+  run_limits.expected_tool_calls = 5 [task]
+  run_limits.max_tool_calls = 1000 [experiment-defaults]
+  run_limits.task_timeout = 600 [task]
+  run_limits.turn_timeout = 300 [experiment-defaults]
+  contract: system_prompt not set; plugins not set; permission_mode enforced; allowed_tools not set; disallowed_tools not set
+  harness: opencode /usr/bin/opencode 0.0.0
+  routes: agent none; judge none; simulator none
+  pricing: model openrouter/deepseek/deepseek-v4-pro priced; max_usd: not set
+  plugins: none
+  image: none (tempdir)
+  template digest: none
+  warning: run_limits.task_timeout (600s) exceeds run_limits.turn_timeout (300s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+default/pi_smoke_test/00
+  agent.model = openrouter/moonshotai/kimi-k3 [task]
+  agent.permission_mode = bypassPermissions [task]
+  agent.plugins = None [experiment-defaults]
+  agent.type = pi [task]
+  repeats = 1 [default]
+  run_limits.expected_tool_calls = 5 [task]
+  run_limits.max_tool_calls = 1000 [experiment-defaults]
+  run_limits.task_timeout = 600 [task]
+  run_limits.turn_timeout = 300 [experiment-defaults]
+  contract: system_prompt not set; plugins not set; permission_mode enforced; allowed_tools not set; disallowed_tools not set
+  harness: pi /usr/bin/pi 0.0.0
+  routes: agent none; judge none; simulator none
+  pricing: model openrouter/moonshotai/kimi-k3 priced; max_usd: not set
+  plugins: none
+  image: none (tempdir)
+  template digest: none
+  warning: run_limits.task_timeout (600s) exceeds run_limits.turn_timeout (300s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+default/python-echo-simulated-judged/00
+  agent.allowed_tools = ['Bash', 'Read', 'Write', 'Edit'] [task]
+  agent.model = claude-sonnet-5-5 [experiment-defaults: by_type.claude-code]
+  agent.permission_mode = acceptEdits [task]
+  agent.plugins = None [experiment-defaults]
+  agent.system_prompt = You are a literal-minded assistant. Follow the user's instructions exactly.\nWhen the user asks you… [task]
+  agent.system_prompt_mode = replace [task]
+  agent.type = claude-code [task]
+  repeats = 1 [default]
+  run_limits.max_tool_calls = 4 [task]
+  run_limits.task_timeout = 900 [task]
+  run_limits.turn_timeout = 120 [task]
+  sandbox.driver = tempdir [task]
+  sandbox.python = env_packages=[] [task]
+  simulation = {'enabled': True, 'persona': 'You are a user with one specific request. You give the request only w… [task]
+  contract: system_prompt enforced; plugins not set; permission_mode enforced; allowed_tools enforced; disallowed_tools not set
+  harness: claude-code /usr/bin/claude 0.0.0
+  routes: agent direct; judge direct; simulator direct
+  pricing: model claude-sonnet-5-5 priced; judge anthropic.claude-sonnet-4-6 priced; simulator anthropic.claude-sonnet-4-6 priced; max_usd: not set
+  plugins: none
+  image: none (tempdir)
+  template digest: none
+  warning: run_limits.task_timeout (900s) exceeds run_limits.turn_timeout (120s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+default/record_cli_responses/00
+  agent.allowed_tools = ['Bash', 'Read', 'Write'] [task]
+  agent.model = claude-sonnet-5-5 [experiment-defaults: by_type.claude-code]
+  agent.permission_mode = acceptEdits [task]
+  agent.plugins = None [experiment-defaults]
+  agent.setting_sources = [] [task]
+  agent.type = claude-code [task]
+  repeats = 1 [default]
+  run_limits.max_tool_calls = 6 [task]
+  run_limits.task_timeout = 300 [task]
+  run_limits.turn_timeout = 150 [task]
+  sandbox.docker = image='coder-eval-agent:<VERSION>' grade_isolation='same' integrity=False dockerfile_path=None build=D… [task]
+  sandbox.driver = docker [task]
+  sandbox.record_cli = [RecordedCli(tool='uip', exit_code=1, stdout='', stderr='uip: unknown command\n', responses=[CliRes… [task]
+  contract: system_prompt not set; plugins not set; permission_mode enforced; allowed_tools enforced; disallowed_tools not set
+  harness: claude-code probed at execute
+  routes: agent direct; judge none; simulator none
+  pricing: model claude-sonnet-5-5 priced; max_usd: not set
+  plugins: none
+  image: coder-eval-agent:<VERSION> digest unknown
+  template digest: none
+  warning: run_limits.task_timeout (300s) exceeds run_limits.turn_timeout (150s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+default/run-limits-max-tool-calls-cap/00
+  agent.model = claude-sonnet-5-5 [experiment-defaults: by_type.claude-code]
+  agent.plugins = None [experiment-defaults]
+  agent.type = claude-code [experiment-defaults]
+  repeats = 1 [default]
+  run_limits.max_tool_calls = 4 [task]
+  run_limits.task_timeout = 600 [task]
+  run_limits.turn_timeout = 300 [task]
+  contract: system_prompt not set; plugins not set; permission_mode not set; allowed_tools not set; disallowed_tools not set
+  harness: claude-code /usr/bin/claude 0.0.0
+  routes: agent direct; judge none; simulator none
+  pricing: model claude-sonnet-5-5 priced; max_usd: not set
+  plugins: none
+  image: none (tempdir)
+  template digest: none
+  warning: run_limits.task_timeout (600s) exceeds run_limits.turn_timeout (300s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+default/run-limits-max-turns-cap/00
+  agent.model = claude-sonnet-5-5 [experiment-defaults: by_type.claude-code]
+  agent.plugins = None [experiment-defaults]
+  agent.type = claude-code [experiment-defaults]
+  repeats = 1 [default]
+  run_limits.max_tool_calls = 1000 [experiment-defaults]
+  run_limits.max_turns = 4 [task]
+  run_limits.task_timeout = 600 [task]
+  run_limits.turn_timeout = 300 [task]
+  contract: system_prompt not set; plugins not set; permission_mode not set; allowed_tools not set; disallowed_tools not set
+  harness: claude-code /usr/bin/claude 0.0.0
+  routes: agent direct; judge none; simulator none
+  pricing: model claude-sonnet-5-5 priced; max_usd: not set
+  plugins: none
+  image: none (tempdir)
+  template digest: none
+  warning: run_limits.task_timeout (600s) exceeds run_limits.turn_timeout (300s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+default/run-limits-subagent-cap/00
+  agent.model = claude-sonnet-5-5 [experiment-defaults: by_type.claude-code]
+  agent.plugins = None [experiment-defaults]
+  agent.type = claude-code [task]
+  repeats = 1 [default]
+  run_limits.max_tool_calls = 2 [task]
+  run_limits.task_timeout = 300 [task]
+  run_limits.turn_timeout = 180 [task]
+  contract: system_prompt not set; plugins not set; permission_mode not set; allowed_tools not set; disallowed_tools not set
+  harness: claude-code /usr/bin/claude 0.0.0
+  routes: agent direct; judge none; simulator none
+  pricing: model claude-sonnet-5-5 priced; max_usd: not set
+  plugins: none
+  image: none (tempdir)
+  template digest: none
+  warning: run_limits.task_timeout (300s) exceeds run_limits.turn_timeout (180s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+default/run-limits-turn-timeout/00
+  agent.model = claude-sonnet-5-5 [experiment-defaults: by_type.claude-code]
+  agent.plugins = None [experiment-defaults]
+  agent.type = claude-code [experiment-defaults]
+  repeats = 1 [default]
+  run_limits.max_tool_calls = 1000 [experiment-defaults]
+  run_limits.task_timeout = 180 [task]
+  run_limits.turn_timeout = 45 [task]
+  contract: system_prompt not set; plugins not set; permission_mode not set; allowed_tools not set; disallowed_tools not set
+  harness: claude-code /usr/bin/claude 0.0.0
+  routes: agent direct; judge none; simulator none
+  pricing: model claude-sonnet-5-5 priced; max_usd: not set
+  plugins: none
+  image: none (tempdir)
+  template digest: none
+  warning: run_limits.task_timeout (180s) exceeds run_limits.turn_timeout (45s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+default/skillsbench-3d-scan-calc/00
+  agent.allowed_tools = ['Bash', 'Read', 'Write', 'Edit', 'Glob', 'Grep'] [task]
+  agent.model = claude-sonnet-5-5 [experiment-defaults: by_type.claude-code]
+  agent.permission_mode = acceptEdits [task]
+  agent.plugins = None [experiment-defaults]
+  agent.setting_sources = [] [task]
+  agent.type = claude-code [task]
+  repeats = 1 [default]
+  run_limits.max_tool_calls = 50 [task]
+  run_limits.task_timeout = 1200 [task]
+  run_limits.turn_timeout = 300 [task]
+  sandbox.docker = image='coder-eval-agent:<VERSION>' grade_isolation='same' integrity=False dockerfile_path='<REPO>… [task]
+  sandbox.driver = docker [task]
+  sandbox.limits = timeout=900 max_memory_mb=None max_cpus=None max_pids=None max_disk_mb=None [task]
+  sandbox.python = None [task]
+  contract: system_prompt not set; plugins not set; permission_mode enforced; allowed_tools enforced; disallowed_tools not set
+  harness: claude-code probed at execute
+  routes: agent direct; judge none; simulator none
+  pricing: model claude-sonnet-5-5 priced; max_usd: not set
+  plugins: none
+  image: coder-eval-agent:<VERSION> digest unknown
+  template digest: none
+  warning: run_limits.task_timeout (1200s) exceeds run_limits.turn_timeout (300s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+  warning: sandbox.limits.timeout bounds nothing; bound the agent with run_limits, and a uipath_eval command with its own timeout
+default/skillsbench-court-form-filling/00
+  agent.allowed_tools = ['Bash', 'Read', 'Write', 'Edit', 'Glob', 'Grep'] [task]
+  agent.model = claude-sonnet-5-5 [experiment-defaults: by_type.claude-code]
+  agent.permission_mode = acceptEdits [task]
+  agent.plugins = None [experiment-defaults]
+  agent.setting_sources = [] [task]
+  agent.type = claude-code [task]
+  repeats = 1 [default]
+  run_limits.max_tool_calls = 50 [task]
+  run_limits.task_timeout = 1200 [task]
+  run_limits.turn_timeout = 300 [task]
+  sandbox.docker = image='coder-eval-agent:<VERSION>' grade_isolation='same' integrity=False dockerfile_path='<REPO>… [task]
+  sandbox.driver = docker [task]
+  sandbox.limits = timeout=900 max_memory_mb=None max_cpus=None max_pids=None max_disk_mb=None [task]
+  sandbox.python = None [task]
+  contract: system_prompt not set; plugins not set; permission_mode enforced; allowed_tools enforced; disallowed_tools not set
+  harness: claude-code probed at execute
+  routes: agent direct; judge none; simulator none
+  pricing: model claude-sonnet-5-5 priced; max_usd: not set
+  plugins: none
+  image: coder-eval-agent:<VERSION> digest unknown
+  template digest: none
+  warning: run_limits.task_timeout (1200s) exceeds run_limits.turn_timeout (300s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+  warning: sandbox.limits.timeout bounds nothing; bound the agent with run_limits, and a uipath_eval command with its own timeout
+default/skillsbench-dialogue-parser/00
+  agent.allowed_tools = ['Bash', 'Read', 'Write', 'Edit', 'Glob', 'Grep'] [task]
+  agent.model = claude-sonnet-5-5 [experiment-defaults: by_type.claude-code]
+  agent.permission_mode = acceptEdits [task]
+  agent.plugins = None [experiment-defaults]
+  agent.setting_sources = [] [task]
+  agent.type = claude-code [task]
+  repeats = 1 [default]
+  run_limits.max_tool_calls = 50 [task]
+  run_limits.task_timeout = 1200 [task]
+  run_limits.turn_timeout = 300 [task]
+  sandbox.docker = image='coder-eval-agent:<VERSION>' grade_isolation='same' integrity=False dockerfile_path='<REPO>… [task]
+  sandbox.driver = docker [task]
+  sandbox.limits = timeout=900 max_memory_mb=None max_cpus=None max_pids=None max_disk_mb=None [task]
+  sandbox.python = None [task]
+  contract: system_prompt not set; plugins not set; permission_mode enforced; allowed_tools enforced; disallowed_tools not set
+  harness: claude-code probed at execute
+  routes: agent direct; judge none; simulator none
+  pricing: model claude-sonnet-5-5 priced; max_usd: not set
+  plugins: none
+  image: coder-eval-agent:<VERSION> digest unknown
+  template digest: none
+  warning: run_limits.task_timeout (1200s) exceeds run_limits.turn_timeout (300s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+  warning: sandbox.limits.timeout bounds nothing; bound the agent with run_limits, and a uipath_eval command with its own timeout
+default/sentiment-classification/r1/00
+  agent.allowed_tools = ['Write'] [task]
+  agent.model = claude-sonnet-5-5 [experiment-defaults: by_type.claude-code]
+  agent.permission_mode = acceptEdits [task]
+  agent.plugins = None [experiment-defaults]
+  agent.type = claude-code [task]
+  repeats = 1 [default]
+  run_limits.max_tool_calls = 1000 [experiment-defaults]
+  run_limits.task_timeout = 600 [experiment-defaults]
+  run_limits.turn_timeout = 300 [experiment-defaults]
+  contract: system_prompt not set; plugins not set; permission_mode enforced; allowed_tools enforced; disallowed_tools not set
+  harness: claude-code /usr/bin/claude 0.0.0
+  routes: agent direct; judge none; simulator none
+  pricing: model claude-sonnet-5-5 priced; max_usd: not set
+  plugins: none
+  image: none (tempdir)
+  template digest: none
+  warning: run_limits.task_timeout (600s) exceeds run_limits.turn_timeout (300s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+default/sentiment-classification/r2/00
+  agent.allowed_tools = ['Write'] [task]
+  agent.model = claude-sonnet-5-5 [experiment-defaults: by_type.claude-code]
+  agent.permission_mode = acceptEdits [task]
+  agent.plugins = None [experiment-defaults]
+  agent.type = claude-code [task]
+  repeats = 1 [default]
+  run_limits.max_tool_calls = 1000 [experiment-defaults]
+  run_limits.task_timeout = 600 [experiment-defaults]
+  run_limits.turn_timeout = 300 [experiment-defaults]
+  contract: system_prompt not set; plugins not set; permission_mode enforced; allowed_tools enforced; disallowed_tools not set
+  harness: claude-code /usr/bin/claude 0.0.0
+  routes: agent direct; judge none; simulator none
+  pricing: model claude-sonnet-5-5 priced; max_usd: not set
+  plugins: none
+  image: none (tempdir)
+  template digest: none
+  warning: run_limits.task_timeout (600s) exceeds run_limits.turn_timeout (300s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+default/sentiment-classification/r3/00
+  agent.allowed_tools = ['Write'] [task]
+  agent.model = claude-sonnet-5-5 [experiment-defaults: by_type.claude-code]
+  agent.permission_mode = acceptEdits [task]
+  agent.plugins = None [experiment-defaults]
+  agent.type = claude-code [task]
+  repeats = 1 [default]
+  run_limits.max_tool_calls = 1000 [experiment-defaults]
+  run_limits.task_timeout = 600 [experiment-defaults]
+  run_limits.turn_timeout = 300 [experiment-defaults]
+  contract: system_prompt not set; plugins not set; permission_mode enforced; allowed_tools enforced; disallowed_tools not set
+  harness: claude-code /usr/bin/claude 0.0.0
+  routes: agent direct; judge none; simulator none
+  pricing: model claude-sonnet-5-5 priced; max_usd: not set
+  plugins: none
+  image: none (tempdir)
+  template digest: none
+  warning: run_limits.task_timeout (600s) exceeds run_limits.turn_timeout (300s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+default/skill-offered/00
+  agent.model = claude-sonnet-5-5 [experiment-defaults: by_type.claude-code]
+  agent.plugins = [{'type': 'local', 'path': 'tasks/skills/probe_plugin'}] [task]
+  agent.type = claude-code [experiment-defaults]
+  repeats = 1 [default]
+  run_limits.max_tool_calls = 1000 [experiment-defaults]
+  run_limits.task_timeout = 600 [experiment-defaults]
+  run_limits.turn_timeout = 300 [experiment-defaults]
+  contract: system_prompt not set; plugins enforced; permission_mode not set; allowed_tools not set; disallowed_tools not set
+  harness: claude-code /usr/bin/claude 0.0.0
+  routes: agent direct; judge none; simulator none
+  pricing: model claude-sonnet-5-5 priced; max_usd: not set
+  plugins: 1 skill(s) from <REPO>/tasks/skills/probe_plugin
+    skill probe-skill 5ff5e394a393923e1d139d95c6b49a7ebcd479378b8be38c1be567f93b7655e2
+  image: none (tempdir)
+  template digest: none
+  warning: run_limits.task_timeout (600s) exceeds run_limits.turn_timeout (300s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+default/smoke_agent_judge/00
+  agent.allowed_tools = ['Write'] [task]
+  agent.model = claude-sonnet-5-5 [experiment-defaults: by_type.claude-code]
+  agent.permission_mode = acceptEdits [task]
+  agent.plugins = None [experiment-defaults]
+  agent.type = claude-code [task]
+  repeats = 1 [default]
+  run_limits.max_tool_calls = 3 [task]
+  run_limits.task_timeout = 600 [experiment-defaults]
+  run_limits.turn_timeout = 300 [experiment-defaults]
+  contract: system_prompt not set; plugins not set; permission_mode enforced; allowed_tools enforced; disallowed_tools not set
+  harness: claude-code /usr/bin/claude 0.0.0
+  routes: agent direct; judge direct; simulator none
+  pricing: model claude-sonnet-5-5 priced; max_usd: not set
+  plugins: none
+  image: none (tempdir)
+  template digest: none
+  warning: run_limits.task_timeout (600s) exceeds run_limits.turn_timeout (300s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+default/smoke_budget_exceeded/00
+  agent.allowed_tools = ['Bash'] [task]
+  agent.model = claude-sonnet-5-5 [experiment-defaults: by_type.claude-code]
+  agent.permission_mode = acceptEdits [task]
+  agent.plugins = None [experiment-defaults]
+  agent.type = claude-code [task]
+  repeats = 1 [default]
+  run_limits.max_input_tokens = 1 [task]
+  run_limits.max_tool_calls = 2 [task]
+  run_limits.task_timeout = 600 [experiment-defaults]
+  run_limits.turn_timeout = 300 [experiment-defaults]
+  contract: system_prompt not set; plugins not set; permission_mode enforced; allowed_tools enforced; disallowed_tools not set
+  harness: claude-code /usr/bin/claude 0.0.0
+  routes: agent direct; judge none; simulator none
+  pricing: model claude-sonnet-5-5 priced; max_usd: not set
+  plugins: none
+  image: none (tempdir)
+  template digest: none
+  warning: run_limits.task_timeout (600s) exceeds run_limits.turn_timeout (300s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+default/smoke_cost_budget_exceeded/00
+  agent.allowed_tools = ['Bash'] [task]
+  agent.model = claude-sonnet-5-5 [experiment-defaults: by_type.claude-code]
+  agent.permission_mode = acceptEdits [task]
+  agent.plugins = None [experiment-defaults]
+  agent.type = claude-code [task]
+  repeats = 1 [default]
+  run_limits.max_tool_calls = 2 [task]
+  run_limits.max_usd = 0.0001 [task]
+  run_limits.task_timeout = 600 [experiment-defaults]
+  run_limits.turn_timeout = 300 [experiment-defaults]
+  contract: system_prompt not set; plugins not set; permission_mode enforced; allowed_tools enforced; disallowed_tools not set
+  harness: claude-code /usr/bin/claude 0.0.0
+  routes: agent direct; judge none; simulator none
+  pricing: model claude-sonnet-5-5 priced; max_usd 0.0001
+  plugins: none
+  image: none (tempdir)
+  template digest: none
+  warning: run_limits.task_timeout (600s) exceeds run_limits.turn_timeout (300s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+default/smoke_llm_judge/00
+  agent.allowed_tools = ['Write'] [task]
+  agent.model = claude-sonnet-5-5 [experiment-defaults: by_type.claude-code]
+  agent.permission_mode = acceptEdits [task]
+  agent.plugins = None [experiment-defaults]
+  agent.type = claude-code [task]
+  repeats = 1 [default]
+  run_limits.max_tool_calls = 2 [task]
+  run_limits.task_timeout = 600 [experiment-defaults]
+  run_limits.turn_timeout = 300 [experiment-defaults]
+  contract: system_prompt not set; plugins not set; permission_mode enforced; allowed_tools enforced; disallowed_tools not set
+  harness: claude-code /usr/bin/claude 0.0.0
+  routes: agent direct; judge direct; simulator none
+  pricing: model claude-sonnet-5-5 priced; judge anthropic.claude-sonnet-4-6 priced; max_usd: not set
+  plugins: none
+  image: none (tempdir)
+  template digest: none
+  warning: run_limits.task_timeout (600s) exceeds run_limits.turn_timeout (300s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+default/smoke_negative_path/00
+  agent.allowed_tools = ['Write'] [task]
+  agent.model = claude-sonnet-5-5 [experiment-defaults: by_type.claude-code]
+  agent.permission_mode = acceptEdits [task]
+  agent.plugins = None [experiment-defaults]
+  agent.type = claude-code [task]
+  repeats = 1 [default]
+  run_limits.max_tool_calls = 2 [task]
+  run_limits.task_timeout = 600 [experiment-defaults]
+  run_limits.turn_timeout = 300 [experiment-defaults]
+  contract: system_prompt not set; plugins not set; permission_mode enforced; allowed_tools enforced; disallowed_tools not set
+  harness: claude-code /usr/bin/claude 0.0.0
+  routes: agent direct; judge none; simulator none
+  pricing: model claude-sonnet-5-5 priced; max_usd: not set
+  plugins: none
+  image: none (tempdir)
+  template digest: none
+  warning: run_limits.task_timeout (600s) exceeds run_limits.turn_timeout (300s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+default/smoke_task_timeout/00
+  agent.allowed_tools = ['Bash'] [task]
+  agent.model = claude-sonnet-5-5 [experiment-defaults: by_type.claude-code]
+  agent.permission_mode = acceptEdits [task]
+  agent.plugins = None [experiment-defaults]
+  agent.type = claude-code [task]
+  repeats = 1 [default]
+  run_limits.max_tool_calls = 10 [task]
+  run_limits.task_timeout = 30 [task]
+  run_limits.turn_timeout = 300 [experiment-defaults]
+  contract: system_prompt not set; plugins not set; permission_mode enforced; allowed_tools enforced; disallowed_tools not set
+  harness: claude-code /usr/bin/claude 0.0.0
+  routes: agent direct; judge none; simulator none
+  pricing: model claude-sonnet-5-5 priced; max_usd: not set
+  plugins: none
+  image: none (tempdir)
+  template digest: none
+default/smoke_variants/00
+  agent.allowed_tools = ['Write'] [task]
+  agent.model = claude-sonnet-5-5 [experiment-defaults: by_type.claude-code]
+  agent.permission_mode = acceptEdits [task]
+  agent.plugins = None [experiment-defaults]
+  agent.type = claude-code [task]
+  repeats = 1 [default]
+  run_limits.max_tool_calls = 4 [task]
+  run_limits.task_timeout = 600 [experiment-defaults]
+  run_limits.turn_timeout = 300 [experiment-defaults]
+  contract: system_prompt not set; plugins not set; permission_mode enforced; allowed_tools enforced; disallowed_tools not set
+  harness: claude-code /usr/bin/claude 0.0.0
+  routes: agent direct; judge none; simulator none
+  pricing: model claude-sonnet-5-5 priced; max_usd: not set
+  plugins: none
+  image: none (tempdir)
+  template digest: none
+  warning: run_limits.task_timeout (600s) exceeds run_limits.turn_timeout (300s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+default/test_sandbox_only/00
+  agent.allowed_tools = ['Read', 'Write', 'Bash'] [task]
+  agent.model = claude-sonnet-5-5 [experiment-defaults: by_type.claude-code]
+  agent.permission_mode = acceptEdits [task]
+  agent.plugins = None [experiment-defaults]
+  agent.type = claude-code [task]
+  repeats = 1 [default]
+  run_limits.max_tool_calls = 1000 [experiment-defaults]
+  run_limits.task_timeout = 600 [experiment-defaults]
+  run_limits.turn_timeout = 300 [experiment-defaults]
+  contract: system_prompt not set; plugins not set; permission_mode enforced; allowed_tools enforced; disallowed_tools not set
+  harness: claude-code /usr/bin/claude 0.0.0
+  routes: agent direct; judge none; simulator none
+  pricing: model claude-sonnet-5-5 priced; max_usd: not set
+  plugins: none
+  image: none (tempdir)
+  template digest: none
+  warning: run_limits.task_timeout (600s) exceeds run_limits.turn_timeout (300s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+default/token-check/00
+  agent.allowed_tools = ['Agent', 'Bash', 'Read', 'Write'] [task]
+  agent.model = claude-sonnet-5-5 [experiment-defaults: by_type.claude-code]
+  agent.permission_mode = acceptEdits [task]
+  agent.plugins = None [experiment-defaults]
+  agent.setting_sources = [] [task]
+  agent.type = claude-code [task]
+  repeats = 1 [default]
+  run_limits.max_tool_calls = 15 [task]
+  run_limits.task_timeout = 120 [task]
+  run_limits.turn_timeout = 300 [experiment-defaults]
+  sandbox.driver = tempdir [task]
+  sandbox.python = env_packages=[] [task]
+  contract: system_prompt not set; plugins not set; permission_mode enforced; allowed_tools enforced; disallowed_tools not set
+  harness: claude-code /usr/bin/claude 0.0.0
+  routes: agent direct; judge none; simulator none
+  pricing: model claude-sonnet-5-5 priced; max_usd: not set
+  plugins: none
+  image: none (tempdir)
+  template digest: none
+62 replicate(s) planned, 0 skipped, 0 error(s)

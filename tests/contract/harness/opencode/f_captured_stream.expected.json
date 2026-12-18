@@ -1,0 +1,301 @@
+{
+ "facts": [
+  {"line": 4, "facts": [{"fact": "SessionId", "id": "ses_captured"}, {"fact": "ModelTurnStarted", "turn_id": "step_1"}, {"fact": "GenerationStarted", "mark": "2026-02-09T23:16:56.802000"}]},
+  {"line": 5, "facts": [{"fact": "ToolStarted", "call_id": "toolu_016ZZZbGJz51bwQrFrxN4Sv2", "canonical": "Write", "native": "write", "args": {"file_path": "/work/hello.txt", "content": "hi"}, "started_at": "2026-02-09T23:16:57.966000"}, {"fact": "ToolEnded", "call_id": "toolu_016ZZZbGJz51bwQrFrxN4Sv2", "status": "success", "output": "Wrote file successfully.", "completed_at": "2026-02-09T23:16:57.973000", "started_at": "2026-02-09T23:16:57.966000", "args": {"file_path": "/work/hello.txt", "content": "hi"}}]},
+  {"line": 6, "facts": [{"fact": "TextDelta", "text": "I'll help you create the file and list the directory."}]},
+  {"line": 7, "facts": [{"fact": "ToolStarted", "call_id": "toolu_01DYyaQT59GsS3Qyj9smkbrb", "canonical": "Bash", "native": "bash", "args": {"command": "ls -la /work/"}, "started_at": "2026-02-09T23:16:58.259000"}, {"fact": "ToolEnded", "call_id": "toolu_01DYyaQT59GsS3Qyj9smkbrb", "status": "success", "output": "total 8\ndrwx------      3 user  staff       96 Sep 16 15:57 .\ndrwx------@ 39029 user  staff  1248928 Sep 16 15:57 ..\n-rw-r--r--      1 user  staff        2 Sep 16 15:57 hello.txt\n", "completed_at": "2026-02-09T23:16:58.309000", "started_at": "2026-02-09T23:16:58.259000", "args": {"command": "ls -la /work/"}}]},
+  {"line": 8, "facts": [{"fact": "GenerationEnded", "message_id": "msg_0ac700f2b001SSGFoj9fVWpcYA", "blocks": [{"block": {"kind": "text", "sequence": 0}, "text": "I'll help you create the file and list the directory."}, {"block": {"kind": "tool_use", "sequence": 1, "tool_use_id": "toolu_016ZZZbGJz51bwQrFrxN4Sv2"}}, {"block": {"kind": "tool_use", "sequence": 2, "tool_use_id": "toolu_01DYyaQT59GsS3Qyj9smkbrb"}}], "usage_delta": {"uncached_input": 3, "output": 210, "cache_creation": 16336, "cache_read": 0, "reasoning": 0}, "stop_reason": "tool-calls", "completed_at": "2026-02-09T23:16:58.318000"}, {"fact": "CostReported", "usd": 0.021473}]},
+  {"line": 9, "facts": [{"fact": "ModelTurnStarted", "turn_id": "step_2"}, {"fact": "GenerationStarted", "mark": "2026-02-09T23:16:59.029000"}]},
+  {"line": 10, "facts": [{"fact": "TextDelta", "text": "DONE"}]},
+  {"line": 11, "facts": [{"fact": "GenerationEnded", "message_id": "msg_0ac701b6a001f4VpkH4NL51mAe", "blocks": [{"block": {"kind": "text", "sequence": 0}, "text": "DONE"}], "usage_delta": {"uncached_input": 7, "output": 5, "cache_creation": 355, "cache_read": 16336, "reasoning": 0}, "stop_reason": "stop", "completed_at": "2026-02-09T23:16:59.076000"}, {"fact": "CostReported", "usd": 0.02358235}]},
+  {"finish": "COMPLETED", "facts": [{"fact": "TurnEnded", "stop_reason": "stop", "harness_reported_turns": 2, "assistant_turns": 2, "result_subtype": "completed", "is_error": false}]}
+ ],
+ "trajectory": {
+ "schema_version": "ATIF-v1.8",
+ "session_id": "ses_captured",
+ "trajectory_id": null,
+ "agent": {
+  "name": "opencode",
+  "version": "1.18.30",
+  "model_name": null,
+  "tool_definitions": null,
+  "extra": null
+ },
+ "steps": [
+  {
+   "step_id": 1,
+   "timestamp": "2026-02-09T23:16:56.703000Z",
+   "source": "user",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": "go",
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": null,
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1
+    }
+   }
+  },
+  {
+   "step_id": 2,
+   "timestamp": "2026-02-09T23:16:56.802000Z",
+   "source": "agent",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": [
+    {
+     "type": "text",
+     "text": "I'll help you create the file and list the directory.",
+     "source": null
+    }
+   ],
+   "reasoning_content": null,
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_016ZZZbGJz51bwQrFrxN4Sv2",
+     "function_name": "Write",
+     "arguments": {
+      "file_path": "/work/hello.txt",
+      "content": "hi"
+     },
+     "extra": {
+      "coder_eval": {
+       "canonical_name": "Write",
+       "assistant_turn_index": 0,
+       "native_name": "write",
+       "sequence": 0,
+       "issued_at": "2026-02-09T23:16:57.966000Z"
+      }
+     }
+    },
+    {
+     "tool_call_id": "toolu_01DYyaQT59GsS3Qyj9smkbrb",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "ls -la /work/"
+     },
+     "extra": {
+      "coder_eval": {
+       "canonical_name": "Bash",
+       "assistant_turn_index": 0,
+       "native_name": "bash",
+       "sequence": 1,
+       "issued_at": "2026-02-09T23:16:58.259000Z"
+      }
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_016ZZZbGJz51bwQrFrxN4Sv2",
+      "content": "Wrote file successfully.",
+      "subagent_trajectory_ref": null,
+      "extra": {
+       "coder_eval": {
+        "status": "success",
+        "execution_started_at": "2026-02-09T23:16:57.966000Z",
+        "execution_completed_at": "2026-02-09T23:16:57.973000Z",
+        "duration_ms": 7.0
+       }
+      }
+     },
+     {
+      "source_call_id": "toolu_01DYyaQT59GsS3Qyj9smkbrb",
+      "content": "total 8\ndrwx------      3 user  staff       96 Sep 16 15:57 .\ndrwx------@ 39029 user  staff  1248928 Sep 16 15:57 ..\n-rw-r--r--      1 user  staff        2 Sep 16 15:57 hello.txt\n",
+      "subagent_trajectory_ref": null,
+      "extra": {
+       "coder_eval": {
+        "status": "success",
+        "execution_started_at": "2026-02-09T23:16:58.259000Z",
+        "execution_completed_at": "2026-02-09T23:16:58.309000Z",
+        "duration_ms": 50.0
+       }
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 16339,
+    "completion_tokens": 210,
+    "cached_tokens": 0,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 0,
+     "started_at": "2026-02-09T23:16:56.802000Z",
+     "completed_at": "2026-02-09T23:16:58.318000Z",
+     "generation_ms": 1459.0,
+     "usage": {
+      "uncached_input": 3,
+      "output": 210,
+      "cache_creation": 16336,
+      "cache_read": 0,
+      "reasoning": 0
+     },
+     "message_id": "msg_0ac700f2b001SSGFoj9fVWpcYA",
+     "stop_reason": "tool-calls",
+     "blocks": [
+      {
+       "kind": "text",
+       "sequence": 0
+      },
+      {
+       "kind": "tool_use",
+       "sequence": 1,
+       "tool_use_id": "toolu_016ZZZbGJz51bwQrFrxN4Sv2"
+      },
+      {
+       "kind": "tool_use",
+       "sequence": 2,
+       "tool_use_id": "toolu_01DYyaQT59GsS3Qyj9smkbrb"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "step_id": 3,
+   "timestamp": "2026-02-09T23:16:58.318000Z",
+   "source": "agent",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": [
+    {
+     "type": "text",
+     "text": "DONE",
+     "source": null
+    }
+   ],
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": {
+    "prompt_tokens": 16698,
+    "completion_tokens": 5,
+    "cached_tokens": 16336,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 1,
+     "started_at": "2026-02-09T23:16:58.318000Z",
+     "completed_at": "2026-02-09T23:16:59.076000Z",
+     "generation_ms": 758.0,
+     "usage": {
+      "uncached_input": 7,
+      "output": 5,
+      "cache_creation": 355,
+      "cache_read": 16336,
+      "reasoning": 0
+     },
+     "message_id": "msg_0ac701b6a001f4VpkH4NL51mAe",
+     "stop_reason": "stop",
+     "blocks": [
+      {
+       "kind": "text",
+       "sequence": 0
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "notes": null,
+ "final_metrics": {
+  "total_prompt_tokens": 33037,
+  "total_completion_tokens": 215,
+  "total_cached_tokens": 16336,
+  "total_cost_usd": 0.02358235,
+  "total_steps": 3,
+  "extra": null
+ },
+ "continued_trajectory_ref": null,
+ "extra": {
+  "coder_eval": {
+   "schema_version": "1",
+   "timing_basis": "cli_epoch_ms",
+   "harness": {
+    "kind": "opencode",
+    "version": "1.18.30"
+   },
+   "requested": {},
+   "applied": {},
+   "usage": {
+    "uncached_input": 10,
+    "output": 215,
+    "cache_creation": 16691,
+    "cache_read": 16336,
+    "reasoning": 0
+   },
+   "cost": {
+    "usd": 0.02358235,
+    "source": "native",
+    "complete": true
+   },
+   "turns": [
+    {
+     "turn": 1,
+     "attempt": 1,
+     "started_at": "2026-02-09T23:16:56.703000Z",
+     "ended_at": "2026-02-09T23:16:59.177000Z",
+     "outcome": "COMPLETED",
+     "stop_reason": "stop",
+     "hit_tool_call_cap": false,
+     "usage": {
+      "uncached_input": 10,
+      "output": 215,
+      "cache_creation": 16691,
+      "cache_read": 16336,
+      "reasoning": 0
+     },
+     "cost": {
+      "usd": 0.02358235,
+      "source": "native",
+      "complete": true
+     },
+     "provider_calls": [],
+     "provider_retries": [],
+     "harness_reported_turns": 2,
+     "assistant_turns": 2,
+     "final_reply": "DONE",
+     "timing": {
+      "head_ms": 99.0,
+      "generation_ms": 2217.0,
+      "tool_ms": 57.0,
+      "tail_ms": 101.0
+     },
+     "duration_ms": 2474.0,
+     "result_subtype": "completed",
+     "is_error": false,
+     "agent_output": "I'll help you create the file and list the directory.DONE"
+    }
+   ]
+  }
+ },
+ "subagent_trajectories": null
+}
+}

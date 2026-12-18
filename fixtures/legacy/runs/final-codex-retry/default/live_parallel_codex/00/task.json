@@ -1,0 +1,358 @@
+{
+  "task_id": "live_parallel_codex",
+  "task_description": "Live timing probe: three CONCURRENT Bash calls in one turn (pi).",
+  "variant_id": "default",
+  "agent_type": "codex",
+  "model_used": "claude-sonnet-4-6",
+  "started_at": "2026-02-25T15:36:20.321297",
+  "completed_at": "2026-02-25T15:36:33.696738",
+  "duration_seconds": 13.375448942184448,
+  "setup_ms": 1624.1397089324892,
+  "grading_ms": 2.8511248528957367,
+  "final_status": "FAILURE",
+  "max_turns_exhausted": false,
+  "weighted_score": 0.0,
+  "iteration_count": 1,
+  "success_criteria_results": [
+    {
+      "result_kind": "basic",
+      "criterion_type": "file_exists",
+      "description": "a.txt written by its own parallel Bash call.",
+      "score": 0.0,
+      "details": "File 'a.txt' does not exist",
+      "error": null,
+      "evaluation_status": "evaluated",
+      "pass_threshold": 0.9,
+      "gating": true
+    },
+    {
+      "result_kind": "basic",
+      "criterion_type": "file_exists",
+      "description": "b.txt written by its own parallel Bash call.",
+      "score": 0.0,
+      "details": "File 'b.txt' does not exist",
+      "error": null,
+      "evaluation_status": "evaluated",
+      "pass_threshold": 0.9,
+      "gating": true
+    },
+    {
+      "result_kind": "basic",
+      "criterion_type": "file_exists",
+      "description": "c.txt written by its own parallel Bash call.",
+      "score": 0.0,
+      "details": "File 'c.txt' does not exist",
+      "error": null,
+      "evaluation_status": "evaluated",
+      "pass_threshold": 0.9,
+      "gating": true
+    }
+  ],
+  "post_failure_criteria_results": [],
+  "iterations": [
+    {
+      "iteration": 1,
+      "user_input": "Your working directory is: /private/var/folders/3l/fabricatedtokennothostof0000gn/T/coder_eval_live_parallel_codex_x3klxllp\n\nIn a SINGLE message, issue exactly three Bash tool calls at the same time (in parallel, not one after another):\n  1. sleep 3 && echo alpha > a.txt\n  2. sleep 3 && echo beta  > b.txt\n  3. sleep 3 && echo gamma > c.txt\nDo not run them sequentially and do not combine them into one command. Then stop.\n",
+      "agent_output": "{\n  \"completed_at\": 1772058993,\n  \"duration_ms\": 11522,\n  \"error\": {\n    \"additional_details\": null,\n    \"codex_error_info\": \"CodexErrorInfoValue.other\",\n    \"message\": \"unexpected status 404 Not Found: The API deployment for this resource does not exist. If you created the deployment within the last 5 minutes, please wait a moment and try again., url: https://example-eastus2-aif-resource.openai.azure.com/openai/v1/responses\"\n  },\n  \"id\": \"01a097c3-bad7-72f1-8b41-3ad61a15078c\",\n  \"items\": [],\n  \"items_view\": \"TurnItemsView.not_loaded\",\n  \"started_at\": 1772058982,\n  \"status\": \"TurnStatus.failed\"\n}",
+      "commands": [],
+      "timestamp": "2026-02-25T15:36:33.635382",
+      "duration_seconds": 11.689145290991291,
+      "harness_startup_ms": null,
+      "harness_teardown_ms": null,
+      "tool_union_ms": null,
+      "token_usage": null,
+      "model_used": "claude-sonnet-4-6",
+      "assistant_turn_count": 1,
+      "messages": [],
+      "num_turns": 1,
+      "max_turns_exhausted": false,
+      "result_summary": null,
+      "provider_call_costs": [],
+      "crashed": false,
+      "crash_reason": null
+    }
+  ],
+  "error_message": null,
+  "error_details": null,
+  "error_log_tail": "2026-02-25 15:36:21 [WARNING] coder_eval.orchestrator: [live_parallel_codex] run_limits.task_timeout (300s) exceeds run_limits.turn_timeout (180s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.\n2026-02-25 15:36:21 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js\n2026-02-25 15:36:21 [INFO] coder_eval.orchestrator: API routing: anthropic_direct (judge transport: none)\n2026-02-25 15:36:21 [DEBUG] coder_eval.criteria: Discovered 15 criterion checkers\n2026-02-25 15:36:21 [DEBUG] coder_eval.criteria: Validated 15 criterion checkers\n2026-02-25 15:36:21 [DEBUG] coder_eval.agents.codex_agent: [codex] CODEX_API_KEY configured\n2026-02-25 15:36:21 [DEBUG] coder_eval.agents.codex_agent: [codex] Codex client initialized\n2026-02-25 15:36:21 [DEBUG] coder_eval.agents.codex_agent: [codex] Found skills from plugin_tools_dir: /opt/homebrew/lib/node_modules/@uipath\n2026-02-25 15:36:21 [WARNING] coder_eval.agents.codex_agent: [codex] 0 skills linked into /var/folders/3l/fabricatedtokennothostof0000gn/T/coder_eval_live_parallel_codex_x3klxllp/.agents/skills despite 1 plugin source(s): ['/opt/homebrew/lib/node_modules/@uipath']; check the plugin path points at a skills repo root\n2026-02-25 15:36:21 [DEBUG] coder_eval.agents.codex_agent: [codex] Allowed tools: Bash, Read, Write, Edit, Glob, Grep, Skill\n2026-02-25 15:36:21 [DEBUG] coder_eval.agents.codex_agent: [codex] Permission mode: bypassPermissions\n2026-02-25 15:36:21 [WARNING] coder_eval.agents.codex_agent: [codex] [SECURITY] Codex runs full-access on every permission_mode (configured: bypassPermissions); permission_mode does not confine it. OS-level isolation of untrusted code is the docker driver's job — use it for adversarial or untrusted evals; the tempdir/host driver is not a confinement boundary.\n2026-02-25 15:36:21 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js\n2026-02-25 15:36:21 [DEBUG] coder_eval.orchestrator: Sending prompt: In a SINGLE message, issue exactly three Bash tool calls at the same time (in parallel, not one afte...\n2026-02-25 15:36:21 [DEBUG] coder_eval.agents.codex_agent: [codex] Codex model pinned to claude-sonnet-4-6\n2026-02-25 15:36:21 [DEBUG] coder_eval.agents.codex_agent: [codex] Permission mode bypassPermissions → sandbox=full_access, approval_mode=deny_all\n2026-02-25 15:36:21 [DEBUG] coder_eval.agents.codex_agent: [codex] Allowed tools (normalized): shell, shell, apply_patch, apply_patch, shell, shell, Skill\n2026-02-25 15:36:21 [DEBUG] coder_eval.agents.codex_agent: [codex] Codex routed via custom provider (host=example-eastus2-aif-resource.openai.azure.com, api_version=unset)\n2026-02-25 15:36:22 [DEBUG] coder_eval.agents.codex_agent: [codex] Starting Codex turn...\n2026-02-25 15:36:33 [DEBUG] coder_eval.orchestrator: Agent response received (602 chars)\n2026-02-25 15:36:33 [DEBUG] coder_eval.orchestrator: Checking success criteria\n2026-02-25 15:36:33 [DEBUG] coder_eval.evaluation.checker: Criterion 'file_exists' score: 0.00\n2026-02-25 15:36:33 [INFO] coder_eval.evaluation.checker: Criterion 'file_exists' FAILED (score=0.00, threshold=0.90): File 'a.txt' does not exist\n2026-02-25 15:36:33 [DEBUG] coder_eval.evaluation.checker: Criterion 'file_exists' score: 0.00\n2026-02-25 15:36:33 [INFO] coder_eval.evaluation.checker: Criterion 'file_exists' FAILED (score=0.00, threshold=0.90): File 'b.txt' does not exist\n2026-02-25 15:36:33 [DEBUG] coder_eval.evaluation.checker: Criterion 'file_exists' score: 0.00\n2026-02-25 15:36:33 [INFO] coder_eval.evaluation.checker: Criterion 'file_exists' FAILED (score=0.00, threshold=0.90): File 'c.txt' does not exist\n2026-02-25 15:36:33 [INFO] coder_eval.orchestrator: Success criteria: 0/3 passed, weighted score: 0.000\n2026-02-25 15:36:33 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js\n2026-02-25 15:36:33 [INFO] coder_eval.orchestrator: Running post-run command: rm -rf node_modules .npm-prefix\n2026-02-25 15:36:33 [INFO] coder_eval.orchestrator: Sandbox preserved to: runs/final-codex-retry/default/live_parallel_codex/00/artifacts/live_parallel_codex\n",
+  "environment_info": {
+    "git_commit": "92026999",
+    "skills_git_commit": "8594a09f6",
+    "cli_version": "1.201.0",
+    "tool_plugins": {},
+    "coder_eval": "0.12.0",
+    "claude_code_cli": "2.1.270 (Claude Code)",
+    "uv": "uv 0.9.9 (Homebrew 2025-11-12)",
+    "anthropic": "1.0.0",
+    "openai": "2.54.0",
+    "pydantic": "2.12.5",
+    "api_routing": "anthropic_direct",
+    "eval_routing": "anthropic_direct",
+    "simulator_routing": "anthropic_direct",
+    "judge_transport": "none",
+    "system_prompt_semantics": "append",
+    "codex_base_url_host": "example-eastus2-aif-resource.openai.azure.com",
+    "codex_wire_api": "responses",
+    "codex_api_version": "",
+    "codex_model_is_deployment": true
+  },
+  "agent_config": {
+    "type": "codex",
+    "model": "claude-sonnet-4-6",
+    "permission_mode": "bypassPermissions",
+    "allowed_tools": [
+      "Bash",
+      "Read",
+      "Write",
+      "Edit",
+      "Glob",
+      "Grep",
+      "Skill"
+    ],
+    "disallowed_tools": null,
+    "plugins": null,
+    "system_prompt": null,
+    "system_prompt_file": null,
+    "ignore_patterns": []
+  },
+  "sdk_options": null,
+  "sandbox_path": "runs/final-codex-retry/default/live_parallel_codex/00/artifacts/live_parallel_codex",
+  "task_config": {
+    "resolved": {
+      "task_id": "live_parallel_codex",
+      "description": "Live timing probe: three CONCURRENT Bash calls in one turn (pi).",
+      "initial_prompt": "In a SINGLE message, issue exactly three Bash tool calls at the same time (in parallel, not one after another):\n  1. sleep 3 && echo alpha > a.txt\n  2. sleep 3 && echo beta  > b.txt\n  3. sleep 3 && echo gamma > c.txt\nDo not run them sequentially and do not combine them into one command. Then stop.\n",
+      "initial_prompt_file": null,
+      "tags": [
+        "live-timing"
+      ],
+      "skip": false,
+      "agent": {
+        "type": "codex",
+        "model": "claude-sonnet-4-6",
+        "permission_mode": "bypassPermissions",
+        "allowed_tools": [
+          "Bash",
+          "Read",
+          "Write",
+          "Edit",
+          "Glob",
+          "Grep",
+          "Skill"
+        ],
+        "disallowed_tools": null,
+        "plugins": null,
+        "system_prompt": null,
+        "system_prompt_file": null,
+        "ignore_patterns": []
+      },
+      "sandbox": {
+        "driver": "tempdir",
+        "docker": {
+          "image": "coder-eval-agent:0.12.0",
+          "dockerfile_path": null,
+          "build": {
+            "buildkit": null,
+            "args": {},
+            "secrets": [],
+            "extra_args": []
+          },
+          "network": "bridge",
+          "working_dir": null,
+          "env_passthrough": [
+            "ANTHROPIC_API_KEY",
+            "API_BACKEND",
+            "UIPATH_LLM_BACKEND",
+            "UIPATH_ACCESS_TOKEN",
+            "UIPATH_URL",
+            "UIPATH_TENANT_ID",
+            "UIPATH_ORGANIZATION_ID",
+            "UIPATH_CLI_DISABLE_VERSION_SYNC",
+            "AWS_BEARER_TOKEN_BEDROCK",
+            "AWS_REGION",
+            "BEDROCK_MODEL",
+            "CLAUDE_CODE_USE_BEDROCK",
+            "ANTHROPIC_MODEL",
+            "LITELLM_BASE_URL",
+            "LITELLM_AUTH_TOKEN",
+            "LITELLM_MODEL",
+            "LITELLM_SMALL_MODEL",
+            "LITELLM_COST_LOG",
+            "CODEX_API_KEY",
+            "CODEX_BASE_URL",
+            "CODEX_MODEL",
+            "GEMINI_API_KEY",
+            "ANTIGRAVITY_MODEL",
+            "OPENROUTER_API_KEY",
+            "HOME"
+          ],
+          "env_passthrough_extra": [],
+          "extra_mounts": []
+        },
+        "python": {
+          "env_packages": []
+        },
+        "node": null,
+        "limits": {
+          "timeout": 300,
+          "max_memory_mb": null,
+          "max_cpus": null,
+          "max_pids": null,
+          "max_disk_mb": null
+        },
+        "template_sources": null,
+        "mock_path_dirs": null,
+        "record_cli": null,
+        "ignore_patterns": []
+      },
+      "success_criteria": [
+        {
+          "type": "file_exists",
+          "description": "a.txt written by its own parallel Bash call.",
+          "weight": 1.0,
+          "pass_threshold": 0.9,
+          "suite_thresholds": null,
+          "path": "a.txt"
+        },
+        {
+          "type": "file_exists",
+          "description": "b.txt written by its own parallel Bash call.",
+          "weight": 1.0,
+          "pass_threshold": 0.9,
+          "suite_thresholds": null,
+          "path": "b.txt"
+        },
+        {
+          "type": "file_exists",
+          "description": "c.txt written by its own parallel Bash call.",
+          "weight": 1.0,
+          "pass_threshold": 0.9,
+          "suite_thresholds": null,
+          "path": "c.txt"
+        }
+      ],
+      "checker_context": {
+        "api_route": null
+      },
+      "run_limits": {
+        "max_turns": 6,
+        "expected_turns": null,
+        "task_timeout": 300,
+        "turn_timeout": 180,
+        "max_input_tokens": null,
+        "max_output_tokens": null,
+        "max_total_tokens": null,
+        "max_usd": null,
+        "count_cached_input": false,
+        "count_cache_creation": false,
+        "stop_early": null,
+        "stop_early_gate_threshold": 1.0
+      },
+      "reference": null,
+      "expected_commands": null,
+      "pre_run": [],
+      "post_run": [
+        {
+          "command": "rm -rf node_modules .npm-prefix",
+          "timeout": 30
+        }
+      ],
+      "dataset": null,
+      "suite_id": null,
+      "row_id": null,
+      "simulation": null
+    },
+    "source_yaml": "task_id: \"live_parallel_codex\"\ndescription: \"Live timing probe: three CONCURRENT Bash calls in one turn (pi).\"\ninitial_prompt: |\n  In a SINGLE message, issue exactly three Bash tool calls at the same time (in parallel, not one after another):\n    1. sleep 3 && echo alpha > a.txt\n    2. sleep 3 && echo beta  > b.txt\n    3. sleep 3 && echo gamma > c.txt\n  Do not run them sequentially and do not combine them into one command. Then stop.\ntags: [live-timing]\n\nrun_limits:\n  max_turns: 6\n  task_timeout: 300\n  turn_timeout: 180\n\nagent:\n  type: \"codex\"\n  permission_mode: \"bypassPermissions\"\n\nsuccess_criteria:\n  - type: \"file_exists\"\n    path: \"a.txt\"\n    description: \"a.txt written by its own parallel Bash call.\"\n  - type: \"file_exists\"\n    path: \"b.txt\"\n    description: \"b.txt written by its own parallel Bash call.\"\n  - type: \"file_exists\"\n    path: \"c.txt\"\n    description: \"c.txt written by its own parallel Bash call.\"\n",
+    "source_file": "tmp/live/live_parallel_codex.yaml",
+    "lineage": {
+      "agent.type": {
+        "value": "codex",
+        "source": "task",
+        "source_detail": null
+      },
+      "agent.permission_mode": {
+        "value": "bypassPermissions",
+        "source": "task",
+        "source_detail": null
+      },
+      "agent.model": {
+        "value": "claude-sonnet-4-6",
+        "source": "experiment-defaults",
+        "source_detail": null
+      },
+      "agent.allowed_tools": {
+        "value": [
+          "Bash",
+          "Read",
+          "Write",
+          "Edit",
+          "Glob",
+          "Grep",
+          "Skill"
+        ],
+        "source": "experiment-defaults",
+        "source_detail": null
+      },
+      "agent.plugins": {
+        "value": null,
+        "source": "experiment-defaults",
+        "source_detail": null
+      },
+      "agent.ignore_patterns": {
+        "value": [],
+        "source": "experiment-defaults",
+        "source_detail": null
+      },
+      "run_limits.max_turns": {
+        "value": 6,
+        "source": "task",
+        "source_detail": null
+      },
+      "run_limits.task_timeout": {
+        "value": 300,
+        "source": "task",
+        "source_detail": null
+      },
+      "run_limits.turn_timeout": {
+        "value": 180,
+        "source": "task",
+        "source_detail": null
+      },
+      "repeats": {
+        "value": 1,
+        "source": "default",
+        "source_detail": null
+      }
+    }
+  },
+  "command_stats": {
+    "total_commands": 0,
+    "commands_by_tool": {},
+    "total_command_time_ms": 0.0,
+    "avg_command_time_ms": null,
+    "slowest_commands": [],
+    "successful_commands": 0,
+    "failed_commands": 0,
+    "unknown_commands": 0,
+    "success_rate": 0.0,
+    "most_common_sequence": null
+  },
+  "total_token_usage": null,
+  "total_assistant_turns": 1,
+  "expected_commands": null,
+  "actual_commands": 0,
+  "commands_efficiency": null,
+  "pre_run_results": [],
+  "post_run_results": [
+    {
+      "command": "rm -rf node_modules .npm-prefix",
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": "",
+      "duration_seconds": 0.04368782043457031,
+      "error": null
+    }
+  ],
+  "simulation": null,
+  "early_stop": null
+}

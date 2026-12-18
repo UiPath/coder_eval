@@ -1,0 +1,11 @@
+experiment_id: legacy-rollups-ab
+description: "Spike: two agentless variants that write different labels."
+defaults:
+  repeats: 2
+variants:
+  - variant_id: pos
+    pre_run:
+      - command: "echo positive> label.txt"
+  - variant_id: neg
+    pre_run:
+      - command: "echo negative> label.txt"

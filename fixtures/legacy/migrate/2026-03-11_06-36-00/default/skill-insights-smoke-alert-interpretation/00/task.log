@@ -1,0 +1,35 @@
+2026-03-10 23:37:22 [WARNING] coder_eval.orchestrator: [skill-insights-smoke-alert-interpretation] run_limits.task_timeout (1200s) exceeds run_limits.turn_timeout (900s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+2026-03-10 23:37:22 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js
+2026-03-10 23:37:22 [INFO] coder_eval.orchestrator: API routing: aws_bedrock
+2026-03-10 23:37:22 [DEBUG] coder_eval.criteria: Criteria already discovered, skipping
+2026-03-10 23:37:22 [DEBUG] coder_eval.criteria: Validated 16 criterion checkers
+2026-03-10 23:37:22 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js
+2026-03-10 23:37:22 [DEBUG] coder_eval.orchestrator: Sending prompt: A colleague pasted these four `uip insights` outputs from another tenant
+and asked me six questions....
+2026-03-10 23:37:22 [DEBUG] coder_eval.agents.claude_code_agent: [coder] Starting agent query stream...
+2026-03-10 23:38:10 [DEBUG] coder_eval.agents.claude_code_agent: [coder] session_id changed: None -> b6a25aee-d21a-4173-9c2d-cfd47716b66d
+2026-03-10 23:38:10 [DEBUG] coder_eval.agents.claude_code_agent: [coder] Agent query stream ended
+2026-03-10 23:38:10 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js
+2026-03-10 23:38:10 [DEBUG] coder_eval.orchestrator: Agent response received (2085 chars)
+2026-03-10 23:38:10 [DEBUG] coder_eval.orchestrator: Checking success criteria
+2026-03-10 23:38:10 [DEBUG] coder_eval.evaluation.checker: Criterion 'skill_triggered' score: 0.00
+2026-03-10 23:38:10 [INFO] coder_eval.evaluation.checker: Criterion 'skill_triggered' FAILED (score=0.00, threshold=1.00): observed='no', expected='yes' (skill_name='uipath-insights')
+2026-03-10 23:38:10 [DEBUG] coder_eval.evaluation.checker: Criterion 'command_executed' score: 1.00
+2026-03-10 23:38:10 [DEBUG] coder_eval.evaluation.checker: Criterion 'command_executed' score: 1.00
+2026-03-10 23:38:10 [DEBUG] coder_eval.evaluation.checker: Criterion 'command_executed' score: 1.00
+2026-03-10 23:38:10 [DEBUG] coder_eval.evaluation.checker: Criterion 'command_executed' score: 1.00
+2026-03-10 23:38:10 [DEBUG] coder_eval.evaluation.checker: Criterion 'command_executed' score: 1.00
+2026-03-10 23:38:10 [DEBUG] coder_eval.evaluation.checker: Criterion 'json_check' score: 1.00
+2026-03-10 23:38:10 [DEBUG] coder_eval.evaluation.checker: Criterion 'file_exists' score: 1.00
+2026-03-10 23:38:16 [DEBUG] coder_eval.evaluation.checker: Criterion 'llm_judge' score: 0.50
+2026-03-10 23:38:16 [INFO] coder_eval.evaluation.checker: Criterion 'llm_judge' FAILED (score=0.50, threshold=1.00): score=0.500
+2026-03-10 23:38:20 [DEBUG] coder_eval.evaluation.checker: Criterion 'llm_judge' score: 0.00
+2026-03-10 23:38:20 [INFO] coder_eval.evaluation.checker: Criterion 'llm_judge' FAILED (score=0.00, threshold=1.00): score=0.000
+2026-03-10 23:38:23 [DEBUG] coder_eval.evaluation.checker: Criterion 'llm_judge' score: 0.00
+2026-03-10 23:38:23 [INFO] coder_eval.evaluation.checker: Criterion 'llm_judge' FAILED (score=0.00, threshold=1.00): score=0.000
+2026-03-10 23:38:23 [INFO] coder_eval.orchestrator: Success criteria: 7/11 passed, weighted score: 0.631
+2026-03-10 23:38:23 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js
+2026-03-10 23:38:23 [INFO] coder_eval.orchestrator: Running post-run command: find . -maxdepth 5 -type d \( -name node_modules -o -name .npm-prefix -o -name .venv \) -prune -exec rm -rf {} +
+2026-03-10 23:38:23 [INFO] coder_eval.orchestrator: Sandbox preserved to: /Users/runner/src/coder_eval/tmp/parity/pt-v2/sk-claude-code-tenant/old/default/skill-insights-smoke-alert-interpretation/00/artifacts/skill-insights-smoke-alert-interpretation
+2026-03-10 23:38:23 [INFO] coder_eval.orchestrator: Task finished: status=FAILURE duration=61.4s score=0.631 iterations=1
+2026-03-10 23:38:24 [DEBUG] coder_eval.evaluation.judge_persistence: spilled 3 judge transcript(s) to /Users/runner/src/coder_eval/tmp/parity/pt-v2/sk-claude-code-tenant/old/default/skill-insights-smoke-alert-interpretation/00

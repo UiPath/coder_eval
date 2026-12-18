@@ -11,5 +11,10 @@ RUN pip install --no-cache-dir graphviz==0.20.3 pytest==8.3.4 pytest-json-ctrf==
     && apt-get install -y --no-install-recommends graphviz \
     && rm -rf /var/lib/apt/lists/*
 
-# Task input, baked at the absolute path the prompt and verifier reference.
-COPY script.txt /app/script.txt
+# The verifier dirs, writable by the agent uid (1000).
+RUN mkdir -p /verifier /logs/verifier && chown 1000:1000 /verifier /logs/verifier
+
+# Task input, baked at the absolute path the prompt and verifier reference. The prompt asks for
+# the deliverables in /app, so /app belongs to the agent uid (1000), as it does to root.
+COPY --chown=1000:1000 script.txt /app/script.txt
+RUN chown 1000:1000 /app

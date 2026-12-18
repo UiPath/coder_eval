@@ -1,9 +1,11 @@
 task_id: antigravity_hello_world_docker
 description: |
   A simple hello world task for testing the Antigravity agent (Google's Gemini
-  coding harness) running inside the Docker sandbox. The bundled `localharness`
-  binary ships in the image via the [antigravity] extra; GEMINI_API_KEY is
-  forwarded into the container via the env passthrough allowlist.
+  coding harness) running inside the Docker sandbox. The `localharness` binary
+  ships in the framework image at /opt/antigravity/bin/localharness, and the SDK
+  runs beside it in the container, in the replicate's adapter (ADR 0021). The
+  adapter receives GEMINI_API_KEY on stdin and the SDK hands it to the harness in
+  its handshake, so the key is in no environment of the container.
 
 tags:
   - antigravity
@@ -18,8 +20,6 @@ agent:
 
 sandbox:
   driver: docker
-  docker:
-    network: bridge
   limits:
     timeout: 360
 
@@ -47,6 +47,6 @@ success_criteria:
     weight: 0.3
 
 run_limits:
-  max_turns: 5
+  max_tool_calls: 5
   task_timeout: 360
   turn_timeout: 300

@@ -1,0 +1,109 @@
+{% extends "base.html.j2" %}
+{% import "macros.html.j2" as ui %}
+{% block title %}{{ view.title }}{% endblock %}
+{% macro criteria(section) %}
+<h2>{{ section.heading }} <span class="muted" style="font-weight:400">({{ section.summary }})</span></h2>
+{% if section.diagnostic %}
+<div class="card"><p class="muted">Diagnostic evidence collected after the agent failed. It does not change the terminal status, canonical score, or pass/fail gate.</p></div>
+{% endif %}
+<div class="card" style="padding:0">
+<table>
+<thead><tr><th style="width:15%">Type</th><th style="width:35%">Description</th><th style="width:10%">Score</th><th>Details</th></tr></thead>
+<tbody>
+{% for c in section.rows %}
+<tr class="criterion-row">
+<td>{{ c.criterion_type }}</td>
+<td>{{ c.description }}{% if c.advisory %}<div class="dim" style="margin-top:4px">{{ c.advisory }}</div>{% endif %}</td>
+<td style="text-align:center">{% if c.evaluated %}{{ ui.pill(c.score, c.tone) }}{% else %}{{ ui.badge("NOT EVALUATED") }}{% endif %}</td>
+<td>{% if c.error %}{{ c.error }}{% if c.details %}<br/>{% endif %}{% endif %}{% if c.summary %}<details><summary class="mono dim">{{ c.summary }}</summary><div class="details-body"><pre style="margin:6px 0 0 0">{{ c.details }}</pre></div></details>{% elif c.details %}<div class="dim mono" style="white-space:pre-wrap">{{ c.details }}</div>{% elif not c.error %}<span class="dim">—</span>{% endif %}</td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% if section.judges %}
+<h2>{{ "Post-failure Judge Evidence" if section.diagnostic else "Judge Verdicts" }} ({{ section.judges|length }})</h2>
+<div class="judge-section">
+{% for j in section.judges %}
+<div class="card judge-card">
+<div class="judge-card-head"><div class="judge-card-title"><span class="mono dim">{{ j.criterion_type }}</span> &middot; {{ j.description }}</div><div class="judge-card-score">{{ ui.pill(j.score, j.tone) }}</div></div>
+{% if j.rationale %}<div class="judge-rationale">{{ j.rationale }}</div>{% endif %}
+{% if j.findings %}<details open style="margin-top:8px"><summary class="mono dim">Findings ({{ j.findings|length }})</summary><ul class="judge-findings">{% for f in j.findings %}<li>{{ f }}</li>{% endfor %}</ul></details>{% endif %}
+{% if j.transcript %}
+<details style="margin-top:4px"><summary class="mono dim">Judge transcript{% if j.transcript.tool_calls %} ({{ j.transcript.tool_calls.rows|length }} tool calls){% endif %}</summary>
+<div class="details-body">
+{% if j.transcript.meta %}<div class="dim mono" style="margin-top:4px">{{ j.transcript.meta }}</div>{% endif %}
+{% if j.transcript.tool_calls %}{{ ui.table(j.transcript.tool_calls) }}{% endif %}
+{% if j.transcript.raw_verdict %}<details style="margin-top:6px"><summary class="mono dim">Raw verdict</summary><pre style="white-space:pre-wrap">{{ j.transcript.raw_verdict }}</pre></details>{% endif %}
+<details style="margin-top:6px"><summary class="mono dim">Judge prompts</summary><h4>System prompt</h4><pre style="white-space:pre-wrap">{{ j.transcript.system_prompt }}</pre><h4>Prompt</h4><pre style="white-space:pre-wrap">{{ j.transcript.prompt }}</pre></details>
+</div></details>
+{% elif j.transcript_missing %}<div class="dim">transcript unavailable</div>{% endif %}
+</div>
+{% endfor %}
+</div>
+{% endif %}
+{% endmacro %}
+{% block body %}
+<div class="header-bar">
+<div class="title-group"><h1>Task: {{ view.task_id }}</h1><div class="subtitle">{{ view.subtitle }}</div></div>
+<div class="badges">
+{% for b in view.badges %}{{ ui.badge(b.text, b.tone, b.title) }}
+{% endfor %}
+<span class="nav-toggle" onclick="toggleTheme()">Toggle theme</span>
+</div>
+</div>
+<div class="card">{{ ui.lines(view.stats) }}</div>
+{% if view.simulation %}<h2>Simulation</h2><div class="card">{{ ui.lines(view.simulation) }}</div>{% endif %}
+{% if view.criteria and view.criteria.rows %}{{ criteria(view.criteria) }}{% elif view.criteria %}
+<div class="card"><h2 style="margin-top:0;border:none;padding:0">Success Criteria</h2><p class="muted">No criteria were evaluated (task may have errored before the checker ran).</p></div>
+{% endif %}
+{% if view.diagnostics %}{{ criteria(view.diagnostics) }}{% endif %}
+{% if view.error %}
+<h2>Error</h2>
+<div class="card" style="border-left:4px solid var(--status-error)">
+<div class="badges" style="margin-bottom:10px">{% for b in view.error.badges %}{{ ui.badge(b.text, b.tone) }}{% endfor %}</div>
+<h4>Message</h4><pre>{{ view.error.message }}</pre>
+{% if view.error.logs %}<details><summary>Logs</summary><div class="details-body"><pre>{{ view.error.logs }}</pre></div></details>{% endif %}
+</div>
+{% endif %}
+{% if view.run_steps %}<h2>Pre-run and Post-run</h2><div class="card" style="padding:0">{{ ui.table(view.run_steps) }}</div>{% endif %}
+<h2>Conversation Trace ({{ view.trace_count }})</h2>
+{% for group in view.iterations %}
+{% if group.banner %}<div class="iteration-group {{ group.modifier }}"><h3 class="iteration-group__banner">{{ group.banner }}</h3>{% endif %}
+{% for a in group.attempts %}
+<div class="card">
+<div class="turn-header"><h3>{{ a.heading }}</h3>
+<div class="badges">{{ ui.badge(a.assistant_turns) }}{{ ui.badge(a.tokens) }}{{ ui.badge(a.duration) }}{% if a.exhausted %}{{ ui.badge("tool-call cap reached", "failure") }}{% endif %}{% if a.crashed %}{{ ui.badge("crashed (partial)", "error") }}{% endif %}{% if a.recovered %}{{ ui.badge("recovered", "success") }}{% endif %}</div></div>
+<details><summary>Prompt to agent</summary><div class="details-body"><pre>{{ a.prompt }}</pre></div></details>
+{% if a.response %}<details><summary>Agent response</summary><div class="details-body"><pre>{{ a.response }}</pre></div></details>{% endif %}
+<h4 style="margin-top:12px">Tool Calls ({{ a.calls|length }})</h4>
+{% for c in a.calls %}
+<details><summary><span class="tool-row"><span class="tool-seq">{{ c.sequence }}</span><span class="tool-name">{{ c.tool }}</span><span class="{{ 'tool-status-ok' if c.ok else 'tool-status-err' }}">{{ c.status }}</span><span class="tool-duration">{{ c.duration }}</span></span></summary>
+<div class="details-body"><h4>Parameters</h4><pre>{{ c.parameters }}</pre><h4>Result</h4><pre>{% if c.result %}{{ c.result }}{% else %}<span class="dim">(no summary)</span>{% endif %}</pre>{% if c.error %}<h4>Error</h4><pre>{{ c.error }}</pre>{% endif %}</div></details>
+{% else %}<p class="muted">No tool calls recorded for this turn.</p>{% endfor %}
+</div>
+{% if a.transition %}<div class="attempt-transition"><span class="attempt-transition__icon">⚠</span><span><strong>{{ a.transition }}</strong> · resuming ↓</span></div>{% endif %}
+{% endfor %}
+{% if group.banner %}</div>{% endif %}
+{% else %}<div class="card"><p class="muted">No turn data (agent communication failed before producing any turns).</p></div>
+{% endfor %}
+{% if view.commands %}{% set s = view.commands %}
+<h2>Command Telemetry</h2>
+<div class="card">
+{{ ui.lines([("Total", s.total), ("Success Rate", s.success_rate)] + (s.performance|list)) }}
+<div style="display:grid;grid-template-columns:1fr 2fr;gap:16px;margin-top:12px">
+<div><h4>By Tool</h4>{{ ui.table(s.by_tool) }}</div>
+<div><h4>Slowest</h4>{% if s.slowest %}{{ ui.table(s.slowest) }}{% else %}<p class="muted">—</p>{% endif %}</div>
+</div>
+{% if s.pattern %}<p><strong>Most Common Pattern:</strong> <code>{{ s.pattern }}</code></p>{% endif %}
+{% if s.skill_invocations %}<p><strong>Skill Tool Invoked:</strong> {{ s.skill_invocations }}</p>{% endif %}
+</div>
+{% endif %}
+<h2>Generation Metrics</h2><div class="card">{{ ui.lines(view.generation) }}</div>
+{% if view.tokens %}<h2>Token Usage</h2><div class="card">{{ ui.lines(view.tokens) }}</div>{% endif %}
+{% if view.efficiency %}<h2>Commands Efficiency</h2><div class="card">{{ ui.lines(view.efficiency) }}</div>{% endif %}
+{% if view.agent_settings %}<h2>Agent Settings</h2><div class="card">{{ ui.lines(view.agent_settings) }}</div>{% endif %}
+{% if view.installed_tools %}<h2>Installed Tools</h2><div class="card" style="padding:0">{{ ui.table(view.installed_tools) }}</div>{% endif %}
+{% if view.environment %}<h2>Environment</h2><div class="card">{{ ui.lines(view.environment) }}</div>{% endif %}
+{% if view.grader %}<h2>Grader</h2><div class="card">{{ ui.lines(view.grader) }}</div>{% endif %}
+{% endblock %}

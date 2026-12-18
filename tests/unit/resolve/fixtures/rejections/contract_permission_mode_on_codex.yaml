@@ -1,0 +1,11 @@
+# rejects: HarnessContractError
+task_id: contract-permission-mode-on-codex
+description: codex honours no permission mode, so setting one is refused
+initial_prompt: do it
+agent:
+  type: codex
+  permission_mode: acceptEdits
+success_criteria:
+  - type: file_exists
+    path: out.txt
+    description: the file exists

@@ -1,220 +1,168 @@
 ---
 description: >-
   Run Grok Build, xAI's grok coding-agent CLI, as the agent under evaluation in
-  Coder Eval — installation, the xAI, Azure Foundry and AWS Bedrock endpoints,
-  the API backend, reasoning effort, the enforced and unenforced config fields, telemetry, and Docker.
+  Coder Eval: setup, the direct, Bedrock and LiteLLM routes, model selection,
+  permissions, and how its event stream maps to the records.
 ---
 
 # Running Grok Build in Coder Eval
 
 ## Overview
 
-[Grok Build](https://x.ai/cli) is xAI's terminal coding agent, the `grok` CLI (a
-single Rust binary). Coder Eval drives it headless:
+[Grok Build](https://x.ai/cli) is xAI's terminal coding agent, the `grok` CLI (one binary).
+Coder Eval runs it **non-interactively**, one process per turn:
 
 ```bash
-grok --prompt-file <GROK_HOME>/prompt-1.txt --verbatim --output-format streaming-json \
-     --cwd <workdir> -m <model> --always-approve -s <session-uuid>
+grok --prompt-file <GROK_HOME>/prompt.md --verbatim --output-format streaming-json \
+  --cwd <workspace> --trust --model=<model> [--reasoning-effort <effort>] \
+  [--rules=<system prompt>] [<tool flags>] (--always-approve | --permission-mode plan) \
+  [--resume=<session>]
 ```
 
-`--output-format streaming-json` streams **newline-delimited JSON events** on
-stdout. `GrokBuildAgent` reduces that stream into the standardized event protocol
-and lets `EventCollector` build the `TurnRecord`, as for every other harness.
+The model, the system prompt and the session are attached to their flag with `=`. grok reads a
+separate value that starts with `-` (for example a system prompt that is a YAML bullet list) as a
+flag, and then exits with code 2.
 
-Each agent gets its own generated `GROK_HOME` (a temporary directory) that holds
-the CLI's `config.toml`, its sessions and its logs. The generated config points
-the CLI at your endpoint, turns off telemetry, auto-update and side features, and
-stops the CLI from reading `~/.claude`, `~/.cursor` and Codex settings. The
-directory is removed when the agent stops.
+`--output-format streaming-json` writes **newline-delimited JSON events** on stdout, one event per
+line. The runner stores each line in `stream.jsonl`, and the [harness](../GLOSSARY.md#harness)
+decodes the lines into the [trajectory](../GLOSSARY.md#trajectory), as for every other agent.
 
-The harness was verified against `grok` **1.0.112** with Grok 4.7 served from
-Azure Foundry and AWS Bedrock.
+grok speaks the OpenAI API formats. The harness sends it to one of three routes: the **direct
+route** (an OpenAI-compatible endpoint that you name), the **Bedrock route** (`--backend bedrock`)
+or the **LiteLLM route** (`--backend litellm`). The tested endpoints are Azure AI Foundry and
+Bedrock, with `grok-4.7`, and the LiteLLM proxy, with `deepseek.v3.2`.
 
 ## Setup
 
-### 1. Install the Grok Build CLI
+### 1. Install the grok CLI
+
+grok is one binary that x.ai publishes per version, operating system and architecture:
 
 ```bash
-curl -fsSL https://x.ai/cli/install.sh | bash
+curl -fsSL https://x.ai/cli/grok-1.0.112-linux-x86_64.gz | gzip -dc > ~/.local/bin/grok
+chmod +x ~/.local/bin/grok
 grok --version     # grok 1.0.112 (…)
 ```
 
-> A community project also installs a command named `grok`
-> (`superagent-ai/grok-cli`). It is a different tool. Check that `grok --version`
-> prints `grok <version> (<commit>)`.
+The other builds are `linux-aarch64` and `macos-aarch64`. The harness package `coder_eval_grok` is
+the `[grok-build]` extra (`uv tool install 'coder-eval[grok-build]'`) and has no third-party
+Python dependency. The contract accepts grok 1.0.112 and later (see
+[Run-Limit Parity](HARNESS_PARITY.md#how-each-harness-reports)).
 
-The `coder-eval[grok-build]` extra carries **no Python dependencies** — the agent
-shells out to the binary and imports no third-party package:
+> A community project also installs a command named `grok`. It is a different tool. Make sure
+> that `grok --version` prints `grok <version> (<commit>)`.
 
-```bash
-uv sync --extra grok-build   # documents the opt-in; installs no extra packages
-```
+### 2. Choose an endpoint
 
-If the binary is missing, the task fails at `start()` with an error that names
-the install command. This failure and the other `start()` failures below are
-recorded as `agent_config_error` and are not retried.
+grok reads its key only from the variable that its config names, and the harness writes that
+config. Thus you set two values, not a grok login:
 
-### 2. Authentication
+- `GROK_BASE_URL`: the OpenAI-compatible endpoint of the direct route. The default is
+  `https://api.x.ai/v1`.
+- `GROK_API_KEY`: the key for that endpoint.
 
-`agent.api_key_env` is the **name** of the environment variable that holds the
-API key (default `XAI_API_KEY`). The CLI sends the key as a Bearer token. Only
-the variable name is written into the generated config, never the key. If the
-variable is unset or empty, the task fails at `start()` with an error that names
-the variable.
+Put them in `.env` or in the environment. A task cannot set the endpoint: a stored task file must
+not choose the host that gets your key. The direct route uses the Chat Completions API. grok saves
+the URL in its `config.toml`, and it adds the API path itself. Thus `plan` refuses a
+`GROK_BASE_URL` that is not an http(s) URL with a host, that has a malformed host or port (port 0
+included), that carries a user name, a password, a query or a fragment, or whose path ends in
+`/chat/completions` or `/responses` (with or without a trailing `/`).
 
-```bash
-export XAI_API_KEY="xai-..."            # xAI's own endpoint
-export AZURE_FOUNDRY_KEY="..."          # or a key for a custom endpoint
-```
-
-Coder Eval also reads keys from `.env`.
-
-### 3. Which key may go to which endpoint
-
-`api_key_env` and `base_url` come from the task file, from `-D`, or (for
-`evaluate <run_dir>` and `--resume`) from a recorded config. A task that you did
-not write could otherwise send any host variable to a host that it chooses. Thus
-the agent sends a key only to an endpoint that is paired with it. Two pairs are
-built in:
-
-| `api_key_env` | Allowed `base_url` |
-|---|---|
-| `XAI_API_KEY` | unset, or `https://api.x.ai/...` |
-| `AWS_BEARER_TOKEN_BEDROCK` | `https://` on a Bedrock host (see [AWS Bedrock](#aws-bedrock)) |
-
-With no `base_url`, only `XAI_API_KEY` is allowed. Every other pair, Azure
-Foundry included, must be listed by the operator in the host variable
-`CODER_EVAL_GROK_ENDPOINTS`:
+#### Azure AI Foundry (tested)
 
 ```bash
-export CODER_EVAL_GROK_ENDPOINTS="myres.openai.azure.com=AZURE_FOUNDRY_KEY,openrouter.ai=OPENROUTER_API_KEY"
+GROK_BASE_URL=https://<resource>.openai.azure.com/openai/v1
+GROK_API_KEY=<the Azure key>
 ```
 
-- The value is a comma-separated list of `host=KEY_VAR` or `host:port=KEY_VAR`
-  entries. A bare host means `https://` on port 443 only. Plain `http://` or
-  another port needs an explicit port (`gateway.local:8080=GW_KEY`, or
-  `gateway.local:80=GW_KEY` for `http://gateway.local`). An entry with an explicit
-  port allows `http://` and `https://` on that port.
-- The host is compared exactly (case-insensitive) with the `base_url` host and
-  port. There are no wildcards: list each Azure resource by its own name.
-- Each host has one key variable. A malformed entry, or a host that is listed two
-  times, stops every grok-build task with an error. The error gives the position
-  of the entry (for example `entry 2`), never its text, because the entry can
-  contain a key value by mistake.
-- It is not a config field. A task file, a variant, `-D` and a recorded config
-  cannot set it. Only the environment of the process that runs `coder-eval`
-  (or its `.env`) sets it. List a host only if you trust it with that key.
+Set `agent.model` to the deployment name, for example `grok-4.7`. Do not add
+`/chat/completions` to the URL: grok adds the path.
 
-A pair that is not allowed fails before the task starts, on every driver, with an
-`agent_config_error` that names the variable and the host (never the key value).
-Under `driver: docker` the key is then not forwarded into the container, and
-under `network: llm_only` the host is not allowlisted.
+#### AWS Bedrock (tested)
 
-## Azure Foundry
-
-Set `base_url` to the Foundry resource's OpenAI-compatible base and name the key
-variable. `model` is required with `base_url`: it is the model id sent on the
-wire. Any config layer can supply it: the task can set `base_url`, and a variant,
-`--model` or `-D agent.model=` can set `model`.
-
-A task with no `model` inherits `claude-sonnet-4-6` from `experiments/default.yaml`.
-The agent cannot send a Claude model to a Grok endpoint, so a Claude model id fails
-at `start()` with an error that tells you to set `agent.model`. Set `model` in the
-task, or pass `-D agent.model=grok-4.7` (or `--model grok-4.7`).
-
-```yaml
-agent:
-  type: "grok-build"
-  model: "grok-4.7"
-  base_url: "https://<resource>.openai.azure.com/openai/v1"
-  api_key_env: "AZURE_FOUNDRY_KEY"
-  sdk_options:
-    effort: "low"
-```
-
-An Azure host is not a built-in pair: anybody can create an Azure resource. List
-your resource on the host before you run (see
-[Which key may go to which endpoint](#3-which-key-may-go-to-which-endpoint)):
+The Bedrock route is `--backend bedrock` (or `API_BACKEND=bedrock`):
 
 ```bash
-export CODER_EVAL_GROK_ENDPOINTS="<resource>.openai.azure.com=AZURE_FOUNDRY_KEY"
+API_BACKEND=bedrock
+AWS_BEARER_TOKEN_BEDROCK=<a Bedrock API key>
+AWS_REGION=us-east-1
+BEDROCK_MODEL=us.anthropic.claude-haiku-4-5-20251001-v1:0
 ```
 
-- Do not append `/chat/completions` or `/responses`: the CLI adds the path itself,
-  and the config rejects a `base_url` that ends with one of them, or that has a
-  query string.
-- Foundry accepts the key as `Authorization: Bearer`, which is what the CLI sends.
-- Foundry's `grok-4.7` accepts the effort tiers `minimal`, `low`, `medium`,
-  `high` and `xhigh`. It rejects `none` and `max` with HTTP 400.
-- Keep the default API backend (`chat_completions`). See
-  [API backend](#api-backend).
-- The agent knows a host as Azure when it is
-  `<name>.openai.azure.com`, `<name>.services.ai.azure.com` or
-  `<name>.cognitiveservices.azure.com`, or the same name under `azure.us` or
-  `azure.cn`. Token counting and the API backend warning use this list. It does
-  not allow a key: only `CODER_EVAL_GROK_ENDPOINTS` does.
+grok calls `https://bedrock-runtime.<AWS_REGION>.amazonaws.com/openai/v1` with the Responses API,
+and the launch gives it the token. grok does not read `GROK_BASE_URL`, `GROK_API_KEY` or
+`BEDROCK_MODEL` on this route. The route check needs `BEDROCK_MODEL` all the same, because the
+Bedrock settings of the run are checked as one set. Set it to a Claude model, because grading reads
+it:
 
-## AWS Bedrock
+- With no `BEDROCK_SMALL_MODEL`, it is the small model of the judge route. An `agent_judge` runs
+  Claude Code on that route, and Claude Code gets this model as `ANTHROPIC_SMALL_FAST_MODEL`.
+- A task whose `checker_context.api_route.route` is `bedrock` and that names no model uses it as
+  the judge model.
 
-Bedrock serves Grok 4.7 on its OpenAI-compatible endpoint. The model id is
-`us.xai.grok-4.7`, and the key is a Bedrock API key (bearer token).
-`AWS_BEARER_TOKEN_BEDROCK` to a Bedrock host is a built-in pair, so
-`CODER_EVAL_GROK_ENDPOINTS` is not necessary:
+The default model of an `llm_judge` and the model of the dialog simulator do not come from
+`BEDROCK_MODEL`.
+
+The model of grok comes from `agent.model`: the harness adds the `xai.` qualifier and then the
+inference profile of the region, so `grok-4.7` becomes `us.xai.grok-4.7` in `us-east-1` and
+`eu.xai.grok-4.7` in `eu-north-1`. A model id that already starts with `xai.` gets no second `xai.`,
+but it still gets the region's profile (`xai.grok-4.7` becomes `us.xai.grok-4.7`). A model id with
+a region prefix is not changed.
+
+#### LiteLLM proxy (tested)
+
+The LiteLLM route is `--backend litellm` (or `API_BACKEND=litellm`). Start the proxy with
+`tools/litellm_proxy/start-litellm.sh`, then set:
 
 ```bash
-uv run coder-eval run tasks/my_task.yaml --type grok-build \
-  -D agent.base_url=https://bedrock-runtime.us-east-2.amazonaws.com/openai/v1 \
-  -D agent.api_key_env=AWS_BEARER_TOKEN_BEDROCK \
-  -D agent.model=us.xai.grok-4.7 \
-  -D agent.response_timeout=1200 \
-  -D run_limits.turn_timeout=1800 -D run_limits.task_timeout=3600
+API_BACKEND=litellm
+LITELLM_BASE_URL=http://localhost:4000
+LITELLM_AUTH_TOKEN=<the proxy's master key>
+LITELLM_MODEL=deepseek.v3.2
+LITELLM_COST_LOG=<the cost log path of the proxy>
 ```
 
-On a Bedrock host (`bedrock-runtime.<region>.amazonaws.com`, its `-fips` form, or
-`bedrock-mantle.<region>.api.aws`) the agent sets `api_backend = "responses"` and
-`reasoning_summary = "none"` unless you set them. The reasons:
+`LITELLM_BASE_URL` is the proxy root: the harness adds `/v1`, and grok calls the proxy's
+Chat Completions API. The launch gives grok the key in `LITELLM_AUTH_TOKEN`. The model is
+`agent.model`, else `LITELLM_MODEL`, and it must be a model that the proxy serves; it goes to the
+proxy as written. grok does not read `GROK_BASE_URL` or `GROK_API_KEY` on this route. grok saves
+the URL in its `config.toml`, so `plan` refuses a `LITELLM_BASE_URL` that carries a user name, a
+password, a query or a fragment.
 
-- Chat Completions on Bedrock rejects an image inside a tool result with HTTP 400,
-  so the first screenshot or image read ends the turn. The Responses API accepts
-  images in a tool result.
-- On the Responses API the CLI sends the model's encrypted reasoning back on
-  every step, so the model reasons on each step. Chat Completions carries no
-  reasoning between steps.
-- `reasoning_summary = "none"` only omits the field. `bedrock-runtime` accepts a
-  summary, but `bedrock-mantle` rejects one.
+Each model call sends the `x-ce-cost` header, so the run joins the proxy's real bill of each call
+from `LITELLM_COST_LOG` (the same path as the proxy's). grok's two session-title requests ask the
+proxy for `grok-4.6`, and they do not send the header. The shipped proxy config
+(`tools/litellm_proxy/litellm-config.yaml`) does not serve `grok-4.6`, so they fail with no bill,
+and the recorded cost is the whole bill. A proxy config with a wildcard route serves and bills
+them, and the join does not see these bills, so the recorded cost is less than the proxy's bill.
 
-`-D agent.api_backend=responses` is the explicit equivalent: on a Bedrock host,
-an unset `reasoning_summary` is `none` with it too. To opt out, set `-D agent.api_backend=chat_completions`. Other hosts
-in front of Bedrock (a trailing-dot host name, China regions, PrivateLink
-endpoints) are not detected: set `api_backend` yourself.
+#### OpenRouter (supported, not tested)
 
-**Timeouts.** With reasoning on every step, responses of 30k to 55k tokens are
-common, and Bedrock can send no byte while the model reasons. In one benchmark,
-`response_timeout=1200` worked and the CLI's 300 s default killed 3 of 95 runs.
-Raise `run_limits.turn_timeout` and `run_limits.task_timeout` too: their defaults
-(300 s and 600 s) end the turn first.
+```bash
+GROK_BASE_URL=https://openrouter.ai/api/v1
+GROK_API_KEY=<the OpenRouter key>
+```
+
+Set `agent.model` to OpenRouter's id, `x-ai/grok-4.7`. The account's guardrail settings must
+allow an xAI model.
+
+#### xAI (supported, not tested)
+
+```bash
+# GROK_BASE_URL is unset: the default is https://api.x.ai/v1
+GROK_API_KEY=<the xAI key>
+```
+
+Set `agent.model` to `grok-4.7`.
 
 ## Usage
 
 ### Command line
 
 ```bash
-CODER_EVAL_GROK_ENDPOINTS="<resource>.openai.azure.com=AZURE_FOUNDRY_KEY" \
-uv run coder-eval run tasks/grok_build_smoke_test.yaml \
-  -D agent.base_url=https://<resource>.openai.azure.com/openai/v1 \
-  -D agent.api_key_env=AZURE_FOUNDRY_KEY
-uv run coder-eval run tasks/my_task.yaml --type grok-build -D agent.model=grok-4.7
-```
-
-### Other OpenAI-compatible gateways
-
-Any other endpoint works when the operator lists it with its key variable:
-
-```bash
-export CODER_EVAL_GROK_ENDPOINTS="openrouter.ai=OPENROUTER_API_KEY"
-uv run coder-eval run tasks/my_task.yaml --type grok-build \
-  -D agent.base_url=https://openrouter.ai/api/v1 \
-  -D agent.api_key_env=OPENROUTER_API_KEY -D agent.model=x-ai/grok-4.7
+coder-eval run tasks/grok_build_smoke_test.yaml
+coder-eval run tasks/my_task.yaml --type grok-build --model grok-4.7
+coder-eval run tasks/grok_build_smoke_test.yaml --backend bedrock
 ```
 
 ### Task definition (YAML)
@@ -222,283 +170,279 @@ uv run coder-eval run tasks/my_task.yaml --type grok-build \
 ```yaml
 agent:
   type: "grok-build"
-  model: "grok-4.7"
+  model: "grok-4.7"          # required
   permission_mode: "bypassPermissions"
-  sdk_options:
-    effort: "medium"
+  effort: "high"             # optional: --reasoning-effort
 ```
 
-With no `base_url`, the CLI uses xAI's own endpoint with `XAI_API_KEY`, and
-`api_key_env` must be `XAI_API_KEY`. This route is supported in code but was not
-verified live.
+The fields that every harness accepts are in
+[`BaseAgentConfig`](../TASK_REFERENCE.md#baseagentconfig). Grok Build adds one field of its own,
+`effort`.
 
-### Reasoning effort
+### Model selection
 
-`sdk_options.effort` is passed as `--reasoning-effort`. The config accepts the
-CLI's own set: `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`. A model
-can accept fewer (see Azure Foundry above). With a custom `base_url`, the
-generated model entry declares exactly the configured tier, which the CLI needs
-before it sends any effort. Unset sends no effort, and the model's default
-applies.
+`agent.model` is required off the LiteLLM route: `plan` refuses a `grok-build` task without it.
+On the LiteLLM route, `LITELLM_MODEL` is the model when the task sets none. On the direct and the
+LiteLLM routes the id goes to the endpoint as written, so it is the name that the endpoint knows (an
+Azure deployment name, the xAI model id, the OpenRouter id or a model of the proxy). On the Bedrock
+route the harness qualifies it, as [AWS Bedrock](#aws-bedrock-tested) says.
 
-### Context window
+### `effort`
 
-`context_window` is written on the model's entry in the generated config
-(`context_window = N`) and drives the CLI's auto-compaction. The range is
-`>= 32768` tokens, and `model` must be set.
+The reasoning effort, passed as `--reasoning-effort`. The values are `none`, `minimal`, `low`,
+`medium`, `high`, `xhigh` and `max`; a model can accept fewer. With `effort` set, the model entry
+in grok's config also declares that one tier, because grok sends an effort only for a model that
+declares it. When `effort` is not set, the launch passes no flag, and the model default applies.
 
-### API backend
+<a id="plugins--skill-injection"></a>
 
-`api_backend` selects the API format the CLI uses for the model. It is written
-on the model's entry in the generated config, so `model` must be set.
+### Skills
 
-| Value | API | Status |
-|---|---|---|
-| `chat_completions` | `POST <base_url>/chat/completions` | the CLI's default; verified on Azure Foundry; on Bedrock it fails on the first image in a tool result |
-| `responses` | `POST <base_url>/responses` | the default on Bedrock hosts; verified on Bedrock |
+A `plugins:` entry names a plugin root or a bare skills directory:
 
-The CLI also has an Anthropic Messages backend. The config does not accept it:
-no tested endpoint serves Grok over it, and the agent cannot send Anthropic's
-`x-api-key` header.
+```yaml
+agent:
+  plugins:
+    - type: "local"
+      path: "$SKILLS_REPO_PATH"
+```
 
-Unset means `responses` on a Bedrock host (see [AWS Bedrock](#aws-bedrock)) and
-the CLI's default `chat_completions` everywhere else (nothing is written).
-`environment_info.grok_api_backend` records the backend used, and
-`environment_info.grok_reasoning_summary` the summary written (when one is).
+`plan` refuses an unset variable, a missing directory, or a path with no `SKILL.md`. The builder
+copies the skill directories into the environment, and the launch lists the staged `skills`
+directory in `[skills] paths` of grok's config. Only skills reach grok: a plugin's agents, hooks,
+commands and MCP servers do not.
 
-`reasoning_summary` (`none`, `auto`, `concise`, `detailed`) applies to the
-Responses API only. `none` omits the field; unset means `none` on the Responses
-API at a Bedrock host, else the CLI's default (`concise`). A `reasoning_summary` with any other
-effective backend fails at `start()` with `agent_config_error`. The check runs on
-the final config, so a task can set `reasoning_summary` and the command line can
-set `-D agent.api_backend=responses`.
+## How the launch configures grok
 
-On Azure Foundry keep `chat_completions`. Foundry's Responses API drops images in
-tool results without an error, returns no reasoning to carry between steps, and
-rejects a summary (HTTP 400 unless `reasoning_summary=none`). The agent logs a
-warning when `api_backend` is `responses` on a Foundry host.
-
-### Enforced config fields
-
-| Field | How |
-|---|---|
-| `model` | `-m <model>`, plus the generated model entry when `base_url` is set |
-| `base_url` / `api_key_env` | the generated model entry (`base_url`, `env_key`) |
-| `sdk_options.effort` | `--reasoning-effort <tier>` |
-| `system_prompt` | `--rules <text>` (appended, semantics `append`) |
-| `permission_mode` | `--permission-mode plan` for `plan`; `--always-approve` otherwise |
-| `context_window` | `context_window` on the generated model entry |
-| `api_backend` | `api_backend` on the generated model entry (`responses` by default on Bedrock hosts) |
-| `reasoning_summary` | `reasoning_summary` on the generated model entry |
-| `plugins` | each resolved skills dir is listed in the config's `[skills] paths` |
-| `max_turns` (run limit) | `--max-turns N` |
-| `response_timeout` | `[models] inference_idle_timeout_secs` in the generated config, and the env var `GROK_HEADLESS_RETRY_DEADLINE_SECS` |
-
-### Unenforced config fields
-
-`allowed_tools` / `disallowed_tools` are **not** forwarded as a tool list. The
-shared default (`experiments/default.yaml`) names Claude tools such as `Glob` and
-`Skill` that have no grok equivalent, so forwarding them with `--tools` would
-remove real tools. Two parts are applied:
-
-- The web tools the lists do not permit are removed with
-  `--disallowed-tools web_search,web_fetch` (only the refused ones), and a refused
-  `WebSearch` also passes `--disable-web-search`.
-- When `disallowed_tools` names `Agent`, the agent passes `--no-subagents`.
-
-`system_prompt_file` is not read by the agent. `start()` logs a warning that names
-each unenforced field that is set.
+- **One `GROK_HOME` per [replicate](../GLOSSARY.md#replicate).** Each harness instance makes a
+  folder `.coder_eval/grok/<id>` under the agent's HOME, and the launch sets `GROK_HOME` to it.
+  grok keeps its config, sessions and logs there. On tempdir that HOME is yours, so the folder is
+  `~/.coder_eval/grok/<id>`. Two replicates never share a folder.
+- **Each turn uploads two files** into that folder: `config.toml` and `prompt.md`. grok reads the
+  prompt from the file (`--prompt-file`) as written (`--verbatim`), and it reads no stdin.
+- **`config.toml`** turns off the auto-update, telemetry, xAI's backend tools (the web tools
+  included) and the other side features. It also stops grok from reading the agents, hooks, MCP
+  servers, rules and skills of Claude Code and Cursor, and the hooks and skills of Codex. It holds one model entry, with the
+  endpoint, the name of the key variable and the API format, and the skills paths. On the LiteLLM
+  route the model entry also holds the cost tag (the run id, the task id, the turn, the attempt
+  and a nonce) as the `x-ce-cost` header in `extra_headers`.
+- **The env** sets `GROK_DISABLE_AUTOUPDATER=1` and `GROK_MEMORY=0`. On the direct route the
+  runner gives grok `GROK_API_KEY`; on the Bedrock route the launch gives it
+  `AWS_BEARER_TOKEN_BEDROCK` from the settings, and on the LiteLLM route `LITELLM_AUTH_TOKEN`. No
+  key is written to a file or put on the command line.
+- **Every run passes `--trust`.** Without it grok does not load the workspace `AGENTS.md` and the
+  project rules. Claude Code reads its project settings in the same way.
+- **`system_prompt`** goes to `--rules=`. grok appends it to its own system prompt (semantics
+  `append`).
 
 ## Permissions
 
-Headless approvals cannot be answered, so every `permission_mode` except `plan`
-passes `--always-approve`; `plan` passes `--permission-mode plan`. Thus
-`acceptEdits` and `default` also approve every shell command. Use
-`bypassPermissions` (or `plan`) to state what the CLI really does. The sandbox
-driver is the isolation boundary.
+The contract and the tool names are in
+[Run-Limit Parity](HARNESS_PARITY.md#what-each-harness-honours). Grok Build accepts
+`permission_mode: plan` and `bypassPermissions`. `default` and `acceptEdits` have no grok meaning:
+`plan` warns and ignores them, and `plan --strict` refuses them. A task that sets no
+`permission_mode` runs with `bypassPermissions`.
 
-## Multi-turn and simulation
+| Field | grok flags |
+| --- | --- |
+| `allowed_tools` | `--tools` with the mapped grok tools, less the denied ones |
+| `disallowed_tools` | `--disallowed-tools` with the mapped grok tools |
+| a denied `Bash` | also `--deny Bash` |
+| both `Write` and `Edit` denied | also `--deny Edit` |
+| `permission_mode: plan` | `--permission-mode plan`, and the Write, Edit and Bash equivalents denied as above |
+| `permission_mode: bypassPermissions` | `--always-approve` |
 
-A standard task reaches its solution inside a single `communicate()` call; the CLI
-runs its own multi-step loop there. A dialog task calls `communicate()` once per
-user turn. The agent keeps one session id for its life: the first call passes
-`-s <uuid>` (create), later calls pass `-r <uuid>` (resume). Sessions live under
-the agent's `GROK_HOME`. If the first turn crashed before the CLI created the
-session, the next turn creates it again. `grok_session_id` is recorded under
-`environment_info`.
+grok's deny rules work by class. Its `bash` class holds every tool that runs a shell, `monitor`
+included, so a denied `Bash` adds `--deny Bash`: a deny of the tool names alone lets the model run
+a shell through `monitor`. Its `edit` class holds `write` and `search_replace`, so `--deny Edit`
+is added only when both `Write` and `Edit` are denied. A task that denies only `Write` keeps
+`search_replace`.
+
+The canonical names map to grok's tools: `run_terminal_command` and `monitor` → `Bash`,
+`read_file` → `Read`, `write` → `Write`, `search_replace` → `Edit`, `grep` → `Grep`, `list_dir`
+→ `LS`, `todo_write` → `TodoWrite`, `spawn_subagent` and `workflow` → `Agent`,
+`ask_user_question` → `AskUserQuestion`. `Glob`, `NotebookEdit`, `Skill`, `TaskCreate`, `TaskGet`,
+`TaskList`, `TaskUpdate`, `ToolSearch`, `WebFetch` and `WebSearch` have no grok tool.
+
+**An allowlist must keep one grok tool.** `--tools ""` gives grok every tool. Thus `plan` refuses
+an `allowed_tools` list that maps to no grok tool after the denied names are removed: for
+example `[]`, `[Glob]`, or `[Bash]` under `plan`.
 
 ## Telemetry
 
 | grok event | Becomes |
-|---|---|
-| first `text` / `thought` after a `usage` | `TurnStartEvent` (a new generation) |
-| `text` | `TextChunkEvent` + `agent_output` |
-| `usage` | one `AssistantMessage` + `TurnEndEvent` |
-| `tool_call` | `ToolStartEvent`; the call joins the message of the preceding `usage` |
-| `tool_call_update` (`completed` / `failed`) | `ToolEndEvent` |
-| `end` | the turn total, stop reason and (when present) cost |
-| `error` | a crashed turn |
+| --- | --- |
+| `available_commands` (the first) | the tools that grok lists |
+| `thought` | the start of a generation; the thinking text is not recorded |
+| `text` | reply text |
+| `usage` | the tokens of the generation |
+| `tool_call` | a tool call that starts, in the generation of the last `usage` |
+| `tool_call_update` (`completed` or `failed`) | the end of that tool call |
+| `end` | the session id, the model that served the turn, and the stop reason |
+| `error` | a harness error, of the kind that its HTTP status gives |
 
-- **Tokens.** Each `usage` line is one model response. `input_tokens` is uncached
-  input; `cache_read_input_tokens` and `cache_creation_input_tokens` map to the
-  cache buckets. `reasoning_tokens` bill at the output rate and stay visible as
-  `reasoning_tokens` per message. The CLI passes the provider's numbers through,
-  and providers count reasoning differently. Chat Completions at xAI's endpoint
-  and at an Azure host (see [Azure Foundry](#azure-foundry)) reports reasoning
-  apart from output, so the agent adds it to `output_tokens`. Bedrock, any
-  Responses endpoint and other hosts count it inside output, so the agent does
-  not add it. A line whose reasoning is larger than its output proves that the
-  endpoint reports them apart: the agent then adds reasoning for the whole turn
-  (the earlier lines' reasoning goes into the turn total as one amount) and logs
-  a warning. The next turn starts again from the host rule.
-  `environment_info.grok_api_backend` and `grok_base_url_host` record the inputs
-  of this rule. The turn total is `end.usage` when the stream reports a complete
-  one, else the sum of the lines. Summing the buckets across
-  `TurnRecord.messages` equals `token_usage`.
-- **Cost.** On Azure Foundry the stream carries no cost, so the rate card prices
-  the turn (`grok-4.7`: $2.00 input, $0.50 cached input, $6.00 output per 1M
-  tokens). The rate card is keyed by `agent.model`, which is also the deployment
-  name sent on the wire. A deployment with another name (for example `my-grok`)
-  is therefore not priced: its cost shows as 0 and `run_limits.max_usd` cannot
-  fire. The agent logs a warning at start when this occurs. To get a cost, name
-  the deployment after a priced model id (for example `grok-4.7`), or register a
-  rate for your deployment name with `register_pricing()` (see
-  [Extending Coder Eval](../EXTENDING.md)). The rate card has no long-context
-  tier, so a prompt above 200k input tokens is under-priced. When the stream does report `total_cost_usd`, that
-  value is used.
-- **Tools.** Names and argument keys are normalized to the canonical vocabulary:
-  `run_terminal_command` → `Bash`, `read_file` → `Read` (`target_file` →
-  `file_path`), `write` → `Write`, `search_replace` → `Edit`, `grep` → `Grep`,
-  `list_dir` → `LS` (`target_directory` → `path`), `todo_write` → `TodoWrite`,
-  `spawn_subagent` → `Agent`. A shell command that exits non-zero is recorded as
-  a tool **error**, although the CLI reports it as `completed`.
-- **Sub-agents.** Sub-agent lines are interleaved in the same stream with no tag.
-  While one `spawn_subagent` call is open, its generations carry
-  `parent_tool_use_id` and do not count as main turns. With two or more open at
-  once, they stay unattributed.
-- **`message_id`** is synthesized per generation (`<turn_id>-msg-<n>`): the stream
-  has no response id.
+**Timing.** grok stamps no line, so the runner's own clock bounds each window
+(`timing_basis: turn_clock`). grok writes the tool calls of a generation after its `usage` line.
+Thus a generation closes at the next `thought`, `text` or `usage` line of its thread, at the end of
+the call that spawned its thread, at `end`, at `error` or at the end of the stream.
 
-### Failure classification
+**Tokens** come from each `usage` line, one line per generation. `input_tokens` is the fresh
+input, and the two cache buckets map as named. The reasoning convention is read from each line: a
+line with a `signature` counts the reasoning inside `output_tokens`, and a line without one
+reports it apart, so the decoder adds it to the output. The reasoning stays visible as
+`reasoning`. A bucket that the line omits is unmeasured. The per-generation deltas are the usage of
+the turn, and the decoder emits no separate turn total. The input and cache deltas add up to grok's
+`end.usage`. The output deltas add up to `end.usage.output_tokens` only when each line has a
+`signature`: on a line without one, the output delta also holds the reasoning tokens, and
+`end.usage.output_tokens` does not.
 
-An `error` line ends the turn as a crash, classified from the structured status
-the CLI puts in it:
+**Cost.** grok reports no cost (`reports_cost: no`), so the rate card prices the turn. On the
+LiteLLM route with `LITELLM_COST_LOG` set, the proxy's real bill prices each turn that the join
+credits (see [LiteLLM proxy](#litellm-proxy-tested)); any other turn gets the rate card. The
+`grok-build` package prices `grok-4.7` at the rate of the `xai.grok-4.7` Bedrock row, on every
+endpoint. `us.xai.grok-4.7` and OpenRouter's `x-ai/grok-4.7` resolve to the same rate. A
+deployment with another name is not priced, so its cost is unmeasured, and `plan` refuses a task
+that sets `run_limits.max_usd` with that model.
 
-- The headless retry deadline (`error_kind: retry_deadline`) is `agent_timeout`,
-  whatever the status. It is not retried: the CLI already waited the whole
-  deadline, retries included. Raise `agent.response_timeout` for a slow endpoint.
-- 401/403 is `agent_auth_error`, 402 `agent_billing_error` (both not retried),
-  429 `agent_rate_limit` and 5xx `agent_api_error` (both retried).
-- Any other 4xx (for example 400, 404, 413, 422: the provider rejected the
-  request) is `agent_invalid_output`. It is not retried: the same request would
-  fail the same way. 408, 409 and 425 can be transient and stay `agent_crash`.
-- Any other error line is `agent_crash`, which is retried.
+**Tool calls.** The output of a call is the text that grok returns; a `write` returns a diff and
+no text. A `failed` call whose text says `permission policy` is a denied call, and another failed
+call is an error. A completed shell call with a non-zero exit code is an error (`exit code <n>`),
+but a `grep` that exits 1 for no match is not. `read_file`'s `target_file` becomes `file_path`, and
+`list_dir`'s `target_directory` becomes `path`.
 
-The crash reason keeps the line's `error_kind` and `http_status`. Runs from
-before this classification are not comparable on `error_category` or attempt
-counts: a retry deadline was `agent_crash` with three attempts and is now
-`agent_timeout` with one; a rejected 4xx is now `agent_invalid_output` with one.
+**Sub-agents.** While exactly one foreground `spawn_subagent` call is open, the main agent waits
+on it, so every `thought`, `text` and `usage` line books on the sub-agent's thread. A tool call
+books on the thread of the last such line.
 
-### Drift is crashed, not scored
+**Errors.** An `error` line whose message is `Internal error:` with a JSON body takes its kind from
+the body's `http_status`: 401 and 403 are `agent_auth_error`, 402 is `agent_billing_error`, 429 is
+`agent_rate_limit`, and every other status is `agent_crash`. A message with no such body (for
+example `Not signed in`) is `agent_crash`. The kind never comes from the message text.
 
-A turn whose CLI exits cleanly fails when:
-
-- the stream carried **no content event** (`text`, `thought`, `tool_call`,
-  `tool_call_update`, `usage`, `end`, `error`, `max_turns_reached`). The
-  housekeeping events (`available_commands`, `plan`, `auto_compact_*`) do not
-  count, because every stream opens with `available_commands`. The error names
-  the unrecognized event types it saw, and JSON lines that are not objects.
-- the stream sent `end` but no line carried token usage.
-
-A stop or a max-turns cut is exempt. The tested CLI version is 1.0.112.
+**Turns and sessions.** Only the stop reason `end_turn` is a completed turn; `refusal` is also
+recorded as a refusal. A stream with no `end` line has no turn end, so the attempt reads as
+truncated. `end.sessionId` is the replicate's session, and a later turn passes `--resume=<id>` in
+the same `GROK_HOME`, so a dialog continues in the same grok session.
 
 ## Running in Docker
 
-Grok Build **is supported under `--driver docker`**, on an image that contains
-`grok`. The shared image leaves it out by default; build it in with:
+The framework image does **not** carry grok by default, because the binary comes from x.ai and not
+from a package registry. Build an image with grok in it:
 
 ```bash
-make docker-image-grok        # = make docker-image INSTALL_GROK=1
+make docker-image INSTALL_GROK=1
 ```
 
-With `INSTALL_GROK=1`, `docker/Dockerfile` installs the pinned `grok` binary and
-checks its SHA-256 (x86_64 and aarch64). On an image without `grok`, the task fails
-at `start()` with an `agent_config_error` that names `make docker-image-grok`, and
-it is not retried.
+`docker/Dockerfile` installs grok when its build arg `INSTALL_GROK` has a value that is not empty.
+`make docker-image` gives that build arg only for `INSTALL_GROK=1`, so `make docker-image
+INSTALL_GROK=0` builds no grok, but `docker build --build-arg INSTALL_GROK=0` installs it. The
+Dockerfile downloads the pinned grok version and checks its SHA-256 for the architecture of the
+build (x86_64 or aarch64). A different binary fails the build before it is installed. Without the
+build arg the image has no `grok`, and a docker run refuses at the CLI version probe, before the
+agent starts.
 
-The docker driver forwards the variable that `agent.api_key_env` names only when
-its pair is allowed (see
-[Which key may go to which endpoint](#3-which-key-may-go-to-which-endpoint)), so
-a Foundry or Bedrock key reaches the container with no `env_passthrough_extra`,
-and other agents' containers do not get it. The host checks the pair before it
-builds the image, and a refused pair starts no container.
-
-The container also receives `CODER_EVAL_GROK_ENDPOINTS` with the host's value
-(empty when unset), so the in-container `start()` makes the same decision. The
-driver sets this value explicitly, so an `ENV` line in a task Dockerfile cannot
-change it, and an `env_passthrough_extra` entry can only forward the host's own
-value.
-
-A name in `env_passthrough` or `env_passthrough_extra` is still forwarded
-because the task asks for it, but the agent does not send it to a host unless the
-pair is allowed. The pairing check does not make a container a boundary: under
-`network: bridge` the agent's own tools can read every forwarded variable, and a
-task image can replace the agent code. `network: llm_only` limits where they can
-send it. The consent prompt of `evaluate <run_dir>` names the agent's key variable
-and its endpoint when the pair is allowed.
+The launch carries `GROK_API_KEY` from the host, with no `env_passthrough` entry. On the Bedrock
+route it carries `AWS_BEARER_TOKEN_BEDROCK`, and on the LiteLLM route `LITELLM_AUTH_TOKEN` and
+the proxy URL that the container reaches. The container gets no grok file from the host HOME.
 
 ```bash
-export AZURE_FOUNDRY_KEY="..."
-export CODER_EVAL_GROK_ENDPOINTS="<resource>.openai.azure.com=AZURE_FOUNDRY_KEY"
-uv run coder-eval run tasks/grok_build_smoke_test.yaml --driver docker \
-  -D agent.base_url=https://<resource>.openai.azure.com/openai/v1 \
-  -D agent.api_key_env=AZURE_FOUNDRY_KEY
+make docker-image INSTALL_GROK=1
+coder-eval run tasks/grok_build_smoke_test.yaml --driver docker
 ```
 
-Under `network: llm_only`, the derived allowlist is the `base_url` host (else
-`api.x.ai:443`, which is not verified yet). With the generated config, the CLI contacted no other host in
-the spike (see [Docker Isolation](../DOCKER_ISOLATION.md)). The variable must
-exist on the host, or the in-container `start()` fails and names it.
+Use the docker driver for untrusted runs: the container is the boundary, not the tool
+restrictions (see [Docker Isolation](../DOCKER_ISOLATION.md)).
 
 ## Known limitations
 
-- **The CLI has two 300 s limits.** The *idle timeout* abandons a request when
-  no byte arrives for 300 s (also before the first byte) and sends it again. The
-  *headless retry deadline* ends the turn when the model has not answered within
-  300 s, across those retries. An unreachable or very slow endpoint therefore ends
-  the turn after 300 s as `agent_timeout`, which is not retried. For a slow
-  endpoint (for example high effort with a long time to first token), set
-  `agent.response_timeout` (seconds); it raises both limits. A `turn_timeout`
-  below the limit fires first. A `GROK_HEADLESS_RETRY_DEADLINE_SECS` exported on
-  the host never reaches the CLI: only `response_timeout` sets it. For Bedrock
-  values, see [AWS Bedrock](#aws-bedrock).
-- **Unknown gateways are assumed to count reasoning inside output.** A gateway
-  that relays xAI's Chat Completions format, on a host that is not xAI or Azure,
-  reports reasoning apart, so its output is under-counted until a line's
-  reasoning is larger than its output.
-- **One side call gets a 404.** The CLI sends a session-title request to its own
-  default title model. On a custom endpoint that model does not exist, so the call
-  fails with no spend and no effect on the token totals.
-- **Parallel sub-agents are unattributed** (see Telemetry).
-- **A hooks warning in Docker.** In a container whose workspace belongs to another
-  uid, the CLI logs `Hooks loaded with 1 error` (git `safe.directory`). Project
-  hooks are then skipped. The run is not affected.
-- **grok is not in the default Docker image.** `make docker-image-grok` adds it.
-  That build fetches the pinned binary from `x.ai/cli`, not from a package
-  registry, and checks its SHA-256. If x.ai removes or replaces that version, or
-  is down, only that build fails.
-- **A process the agent starts in the background can outlive a clean turn.**
-  grok runs each shell command in its own session. On a timeout, a stop or a
-  kill, coder_eval kills the CLI's whole process tree, tool shells included. But
-  when the CLI exits by itself, a process that a tool shell left running (for
-  example `server &`) is no longer connected to the CLI and is not found. Under
-  `driver: docker` the container removes it.
-- **Project rules are loaded.** An `AGENTS.md` or `CLAUDE.md` at the sandbox's git
-  root is read, as Claude Code reads a sandbox `CLAUDE.md`.
+- **Tool restrictions are not a boundary.** They limit which tools the model can call, not what
+  a permitted shell call can do. Use the [docker driver](../DOCKER_ISOLATION.md) for untrusted
+  runs.
+- **On tempdir grok reads your Claude permission rules.** grok reads the permission rules of
+  `~/.claude/settings.json` and of the project's `.claude/settings*.json`, and its config cannot
+  turn that off. On tempdir the agent HOME is yours, so your rules apply. Under docker the
+  container HOME has no such file.
+- **The reasoning rule is exact only on the measured endpoints.** These are Azure AI Foundry with
+  Chat Completions and Bedrock with the Responses API. An endpoint that counts the reasoning inside
+  `output_tokens` and sends no `signature` over-counts the output by the reasoning tokens.
+- **One rate for every endpoint.** `grok-4.7` is priced at the `xai.grok-4.7` Bedrock row on Azure
+  AI Foundry and on xAI too. OpenRouter's per-request fee is not in the cost.
+- **Some sub-agents book on the main thread.** With two or more foreground sub-agents open at the
+  same time, with a background spawn and with a `workflow` run, no line names its sub-agent, so
+  their lines book on the main thread (or on the one open foreground sub-agent). Their text joins
+  the reply, and their generations count as main generations.
+- **The spawning step follows its sub-agent.** The main generation that spawned a foreground
+  sub-agent closes when that sub-agent ends, so the trajectory lists it after the sub-agent's
+  steps.
+- **grok's daemon route is not decoded.** Each measured run with the launch's config used grok's
+  shell route. A stream of the daemon route (zero-count `usage` lines and one turn total) is not
+  read correctly.
+- **Plan mode writes no plan file.** In plan mode grok keeps its plan in a file under
+  `GROK_HOME`. The launch removes `write` and `search_replace` from the tool list in plan mode, so
+  the model cannot write that file. It gives the plan in its reply.
+- **Azure's content filter can block a plan-mode turn.** On Azure AI Foundry, a prompt that asks
+  for a file write under grok's plan-mode instructions can be blocked with the label `Jailbreak`.
+  Azure's answer is an HTTP 400 that holds no top-level JSON error object, so grok reports only
+  `API error (status 400 Bad Request): Request failed (HTTP 400).`, which is recorded as
+  `agent_crash`.
+- **Each run sends two session-title requests to `grok-4.6`.** grok asks a second model,
+  `grok-4.6` by default, for a session title. The launch turns off the title refresh of later turns
+  (`title_refresh = false`), but no setting turns off these requests: `models.session_summary`
+  only selects their model. The requests are not in the stream, the record or the cost. On an
+  endpoint that serves `grok-4.6` they are billed calls, also on a LiteLLM proxy with a wildcard
+  route; on an endpoint that does not, such as the LiteLLM proxy with the shipped config, they fail
+  and the run continues.
+- **A task that denies `Write` and `Edit` gets no sub-agents.** grok's `edit` class also holds
+  `spawn_subagent`, so `--deny Edit` denies it too.
+- **Each tempdir replicate leaves a folder in your HOME.** On tempdir the agent HOME is yours, and
+  each replicate writes its `GROK_HOME` to `~/.coder_eval/grok/<id>`: `config.toml`, the prompt
+  file, and grok's sessions and logs. Nothing removes these folders. Remove them yourself. Under
+  docker they stay in the container.
+- **Evalboard has no per-message rate for `grok-4.7`.** grok names no model per generation, so
+  each message is recorded under `requested.model`: `agent.model` on the direct route, on Bedrock
+  the inference-profile id (for example `us.xai.grok-4.7`), and on the LiteLLM route `agent.model`,
+  else `LITELLM_MODEL`. Evalboard's own rate table holds
+  `xai.grok-4.7`, but not the alias `grok-4.7` that this package registers. With
+  `agent.model: grok-4.7` on the direct route, Evalboard
+  thus divides the priced cost of the turn across its messages by their tokens, and the USD view
+  of each token column shows `—`. The cost of the run and of each turn does not change.
+- **A bad xAI key is a 400.** xAI answers `Incorrect API key provided` with HTTP 400, not 401, so
+  the error is `agent_crash`, and the attempt is tried twice more.
+- **`AGENTS.md` loads only in a git workspace.** grok reads the workspace `AGENTS.md` only when the
+  workspace is a git repository, even with `--trust`.
+
+## Troubleshooting
+
+**`Not signed in`**: `GROK_API_KEY` is not set, or it is empty. grok does not use `XAI_API_KEY`
+for the model entry that the harness writes.
+
+**`Unauthorized (401)`**: the key is wrong, or `GROK_BASE_URL` names another endpoint than the
+one that the key is for.
+
+**`No session found with ID: …`**: the turn resumed a session that its `GROK_HOME` does not hold.
+The session lives in the folder of one harness instance.
+
+**`grok-build needs agent.model`** at `plan`: set `agent.model`, for example with
+`--model grok-4.7`, or set `LITELLM_MODEL` on the litellm backend.
+
+**`grok-build has no tool for any name left in agent.allowed_tools`** at `plan`: add a tool that
+grok has, such as `Read` or `Bash`, to `allowed_tools`.
+
+**`GROK_BASE_URL …`** at `plan`: on the direct backend, the URL is wrong.
+
+- `must be an http(s) URL with a host` or `has a malformed host or port`: correct the URL. Port 0
+  is malformed.
+- `carries a user name or password` or `carries a query or fragment`: remove that part, and put
+  the key in `GROK_API_KEY`.
+- `names an API path`: remove `/chat/completions` or `/responses` from the end of the URL. grok
+  adds the path itself.
+
+**`LITELLM_BASE_URL …`** at `plan`: on the litellm backend, the URL is not http(s) with a host,
+has a malformed host or port, or carries a user name, a password, a query or a fragment; put the
+key in `LITELLM_AUTH_TOKEN`.
 
 ## References
 
-- [Grok Build](https://x.ai/cli) · [docs](https://docs.x.ai/build/overview)
-- [Run-Limit Parity](HARNESS_PARITY.md)
-- [Extending Coder Eval](../EXTENDING.md) — the agent plugin SPI
+- [Grok Build](https://x.ai/cli)
+- [Extending Coder Eval](../EXTENDING.md): how a harness registers through the SPI.
 - [Task Definition Guide](../TASK_DEFINITION_GUIDE.md)
