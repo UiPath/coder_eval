@@ -1,0 +1,253 @@
+{
+ "facts": [
+  {"line": 4, "facts": [{"fact": "ModelTurnStarted", "turn_id": "turn_1"}, {"fact": "GenerationStarted"}]},
+  {"line": 5, "facts": [{"fact": "ToolStarted", "call_id": "call_1", "canonical": "Bash", "native": "bash", "args": {"command": "ls"}}]},
+  {"line": 6, "facts": [{"fact": "ToolEnded", "call_id": "call_1", "status": "success", "output": "main.py"}]},
+  {"line": 7, "facts": [{"fact": "GenerationEnded", "blocks": [{"block": {"kind": "tool_use", "sequence": 0, "tool_use_id": "call_1"}}], "usage_delta": {"uncached_input": 100, "output": 20, "cache_creation": 0, "cache_read": 0, "reasoning": 0}, "stop_reason": "stop"}, {"fact": "CostReported", "usd": 0.001}]},
+  {"line": 8, "facts": [{"fact": "ModelTurnStarted", "turn_id": "turn_2"}, {"fact": "GenerationStarted"}]},
+  {"line": 9, "facts": [{"fact": "TextDelta", "text": "Listed it."}]},
+  {"line": 10, "facts": [{"fact": "GenerationEnded", "blocks": [{"block": {"kind": "text", "sequence": 0}, "text": "Listed it."}], "usage_delta": {"uncached_input": 50, "output": 30, "cache_creation": 0, "cache_read": 0, "reasoning": 0}, "stop_reason": "stop"}, {"fact": "CostReported", "usd": 0.003}]},
+  {"finish": "COMPLETED", "facts": [{"fact": "TurnEnded", "stop_reason": "stop", "harness_reported_turns": 2, "assistant_turns": 2, "result_subtype": "completed", "is_error": false}]}
+ ],
+ "trajectory": {
+ "schema_version": "ATIF-v1.8",
+ "session_id": null,
+ "trajectory_id": null,
+ "agent": {
+  "name": "pi",
+  "version": "0.85.1",
+  "model_name": null,
+  "tool_definitions": null,
+  "extra": null
+ },
+ "steps": [
+  {
+   "step_id": 1,
+   "timestamp": "2026-01-15T08:59:59.900000Z",
+   "source": "user",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": "go",
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": null,
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1
+    }
+   }
+  },
+  {
+   "step_id": 2,
+   "timestamp": "2026-01-15T09:00:00Z",
+   "source": "agent",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": [],
+   "reasoning_content": null,
+   "tool_calls": [
+    {
+     "tool_call_id": "call_1",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "ls"
+     },
+     "extra": {
+      "coder_eval": {
+       "canonical_name": "Bash",
+       "assistant_turn_index": 0,
+       "native_name": "bash",
+       "sequence": 0,
+       "issued_at": "2026-01-15T09:00:00.100000Z"
+      }
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "call_1",
+      "content": "main.py",
+      "subagent_trajectory_ref": null,
+      "extra": {
+       "coder_eval": {
+        "status": "success",
+        "execution_started_at": "2026-01-15T09:00:00.100000Z",
+        "execution_completed_at": "2026-01-15T09:00:00.200000Z",
+        "duration_ms": 100.0
+       }
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 100,
+    "completion_tokens": 20,
+    "cached_tokens": 0,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 0,
+     "started_at": "2026-01-15T09:00:00Z",
+     "completed_at": "2026-01-15T09:00:00.300000Z",
+     "generation_ms": 200.0,
+     "usage": {
+      "uncached_input": 100,
+      "output": 20,
+      "cache_creation": 0,
+      "cache_read": 0,
+      "reasoning": 0
+     },
+     "stop_reason": "stop",
+     "blocks": [
+      {
+       "kind": "tool_use",
+       "sequence": 0,
+       "tool_use_id": "call_1"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "step_id": 3,
+   "timestamp": "2026-01-15T09:00:00.300000Z",
+   "source": "agent",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": [
+    {
+     "type": "text",
+     "text": "Listed it.",
+     "source": null
+    }
+   ],
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": {
+    "prompt_tokens": 50,
+    "completion_tokens": 30,
+    "cached_tokens": 0,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 1,
+     "started_at": "2026-01-15T09:00:00.300000Z",
+     "completed_at": "2026-01-15T09:00:00.600000Z",
+     "generation_ms": 300.0,
+     "usage": {
+      "uncached_input": 50,
+      "output": 30,
+      "cache_creation": 0,
+      "cache_read": 0,
+      "reasoning": 0
+     },
+     "stop_reason": "stop",
+     "blocks": [
+      {
+       "kind": "text",
+       "sequence": 0
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "notes": null,
+ "final_metrics": {
+  "total_prompt_tokens": 150,
+  "total_completion_tokens": 50,
+  "total_cached_tokens": 0,
+  "total_cost_usd": 0.003,
+  "total_steps": 3,
+  "extra": null
+ },
+ "continued_trajectory_ref": null,
+ "extra": {
+  "coder_eval": {
+   "schema_version": "1",
+   "timing_basis": "turn_clock",
+   "harness": {
+    "kind": "pi",
+    "version": "0.85.1"
+   },
+   "requested": {},
+   "applied": {},
+   "usage": {
+    "uncached_input": 150,
+    "output": 50,
+    "cache_creation": 0,
+    "cache_read": 0,
+    "reasoning": 0
+   },
+   "cost": {
+    "usd": 0.003,
+    "source": "native",
+    "complete": true
+   },
+   "turns": [
+    {
+     "turn": 1,
+     "attempt": 1,
+     "started_at": "2026-01-15T08:59:59.900000Z",
+     "ended_at": "2026-01-15T09:00:00.700000Z",
+     "outcome": "COMPLETED",
+     "stop_reason": "stop",
+     "hit_tool_call_cap": false,
+     "usage": {
+      "uncached_input": 150,
+      "output": 50,
+      "cache_creation": 0,
+      "cache_read": 0,
+      "reasoning": 0
+     },
+     "cost": {
+      "usd": 0.003,
+      "source": "native",
+      "complete": true
+     },
+     "provider_calls": [],
+     "provider_retries": [],
+     "harness_reported_turns": 2,
+     "assistant_turns": 2,
+     "final_reply": "Listed it.",
+     "timing": {
+      "head_ms": 100.0,
+      "generation_ms": 500.0,
+      "tool_ms": 100.0,
+      "tail_ms": 100.0
+     },
+     "duration_ms": 800.0,
+     "result_subtype": "completed",
+     "is_error": false,
+     "agent_output": "Listed it."
+    }
+   ]
+  }
+ },
+ "subagent_trajectories": null
+}
+}

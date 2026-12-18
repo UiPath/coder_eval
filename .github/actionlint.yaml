@@ -7,5 +7,3 @@
 self-hosted-runner:
   labels:
     - uipath-ubuntu-latest
-    - uipath-ubuntu-24.04
-    - uipath-windows-latest

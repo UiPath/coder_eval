@@ -1,0 +1,20 @@
+03:17:48 [WARNING] [default/record_cli_responses/00] orchestrator: [record_cli_responses] run_limits.task_timeout (300s) exceeds run_limits.turn_timeout (150s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+03:17:48 [INFO   ] [default/record_cli_responses/00] sandbox: Generated 1 CLI recorder(s) in cli_mocks/ (+ argv_match.py): uip(exit 1, 2 rule(s))
+03:17:48 [INFO   ] [default/record_cli_responses/00] orchestrator: API routing: anthropic_direct (judge transport: none)
+03:17:49 [WARNING] [default/record_cli_responses/00] errors.executor: [record_cli_responses] Agent communication failed (attempt 1/3): agent_crash - Communication with agent failed: Claude Code returned an error result: success
+Details: Not logged in · Please run /login. Retrying in 5.1s...
+  💡 Tip: Claude CLI process exited unexpectedly. Common causes: insufficient API credits, invalid API key, or network issues. Run 'claude --version' to verify the CLI works, then try running your prompt directly with 'claude' to see the actual error.
+03:17:54 [WARNING] [default/record_cli_responses/00] errors.executor: [record_cli_responses] Agent communication failed (attempt 2/3): agent_crash - Communication with agent failed: Claude Code returned an error result: success
+Details: Not logged in · Please run /login. Retrying in 10.7s...
+  💡 Tip: Claude CLI process exited unexpectedly. Common causes: insufficient API credits, invalid API key, or network issues. Run 'claude --version' to verify the CLI works, then try running your prompt directly with 'claude' to see the actual error.
+03:18:06 [ERROR  ] [default/record_cli_responses/00] errors.executor: [record_cli_responses] Agent communication failed after 3 attempts: agent_crash - Communication with agent failed: Claude Code returned an error result: success
+Details: Not logged in · Please run /login
+03:18:06 [INFO   ] [default/record_cli_responses/00] evaluation.checker: Criterion 'file_matches_regex' FAILED (score=0.00, threshold=0.90): Pattern '"argv": \["ixp", "dummy1"\][^\n]*"rule": 0' not found in file
+03:18:06 [INFO   ] [default/record_cli_responses/00] evaluation.checker: Criterion 'file_matches_regex' FAILED (score=0.00, threshold=0.90): Pattern '"argv": \["ixp", "dummy2"\][^\n]*"rule": 1' not found in file
+03:18:06 [INFO   ] [default/record_cli_responses/00] evaluation.checker: Criterion 'file_contains' FAILED (score=0.00, threshold=0.90): File 'captured.txt' does not exist
+03:18:06 [INFO   ] [default/record_cli_responses/00] evaluation.checker: Criterion 'file_exists' FAILED (score=0.00, threshold=0.90): File 'captured.txt' does not exist
+03:18:06 [ERROR  ] [default/record_cli_responses/00] orchestrator: Evaluation failed: Communication with agent failed: Claude Code returned an error result: success
+Details: Not logged in · Please run /login
+03:18:06 [INFO   ] [default/record_cli_responses/00] orchestrator: Running post-run command: rm -rf node_modules .npm-prefix
+03:18:06 [INFO   ] [default/record_cli_responses/00] orchestrator: Sandbox preserved (in-place): /work/output/artifacts/record_cli_responses
+03:18:06 [INFO   ] [default/record_cli_responses/00] orchestrator: Task finished: status=ERROR duration=18.7s score=0.000 iterations=1

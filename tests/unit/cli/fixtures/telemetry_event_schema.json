@@ -1,0 +1,92 @@
+{
+  "provenance": "The events `coder-eval run` sends, in order. Each key set is the 0.12.7 event's: the process dimensions, the event's own dimensions, and the current run counts on the command event (arch#telemetry). `optional` keys are left out when nobody measured them.",
+  "events": [
+    {
+      "name": "CoderEval.Run.Start",
+      "keys": [
+        "AgentType",
+        "Arch",
+        "ExperimentProvided",
+        "Grade",
+        "InstallId",
+        "IsCI",
+        "MaxParallel",
+        "OS",
+        "OSVersion",
+        "PythonVersion",
+        "Resume",
+        "SchemaVersion",
+        "SessionId",
+        "Source",
+        "StreamMode",
+        "TaskFileCount",
+        "Version",
+        "microsoft.custom_event.name"
+      ],
+      "optional": []
+    },
+    {
+      "name": "CoderEval.Task.End",
+      "keys": [
+        "AgentType",
+        "Arch",
+        "Category",
+        "Driver",
+        "EarlyStopReason",
+        "EarlyStopped",
+        "InstallId",
+        "IsCI",
+        "Iterations",
+        "Model",
+        "OS",
+        "OSVersion",
+        "PythonVersion",
+        "SchemaVersion",
+        "SessionId",
+        "Source",
+        "Status",
+        "TaskId",
+        "VariantId",
+        "Version",
+        "microsoft.custom_event.name"
+      ],
+      "optional": [
+        "DurationMs",
+        "GenerationMs",
+        "Score",
+        "StartupMs",
+        "TeardownMs",
+        "ToolExecMs"
+      ]
+    },
+    {
+      "name": "CoderEval.Cli.run",
+      "keys": [
+        "Arch",
+        "Driver",
+        "DurationMs",
+        "Error",
+        "ErrorType",
+        "Failed",
+        "Grade",
+        "InstallId",
+        "IsCI",
+        "MaxParallel",
+        "OS",
+        "OSVersion",
+        "PythonVersion",
+        "Resume",
+        "Rows",
+        "SchemaVersion",
+        "SessionId",
+        "Source",
+        "Status",
+        "Succeeded",
+        "Ungraded",
+        "Version",
+        "microsoft.custom_event.name"
+      ],
+      "optional": []
+    }
+  ]
+}

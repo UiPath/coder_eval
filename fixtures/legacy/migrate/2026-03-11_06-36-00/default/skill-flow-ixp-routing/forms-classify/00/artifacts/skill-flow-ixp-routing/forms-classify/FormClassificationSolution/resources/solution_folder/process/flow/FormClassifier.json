@@ -1,0 +1,38 @@
+{
+  "docVersion": "1.0.0",
+  "resource": {
+    "name": "FormClassifier",
+    "kind": "process",
+    "type": "flow",
+    "apiVersion": "orchestrator.uipath.com/v1",
+    "projectKey": "0884687a-7e7d-4947-bc53-0b05e75d9058",
+    "dependencies": [
+      {
+        "kind": "package",
+        "name": "FormClassifier"
+      }
+    ],
+    "runtimeDependencies": [],
+    "folders": [
+      {
+        "fullyQualifiedName": "solution_folder"
+      }
+    ],
+    "spec": {
+      "runtimeProfile": "Standard",
+      "type": "Flow",
+      "name": "FormClassifier",
+      "package": {
+        "key": "0b88de74-281f-461b-8842-eaf7751ac489"
+      },
+      "targetFrameworkValue": "Portable",
+      "retentionAction": "Delete",
+      "retentionPeriod": 30,
+      "staleRetentionAction": "Delete",
+      "staleRetentionPeriod": 180
+    },
+    "locks": [],
+    "key": "713651ae-139b-46ec-898a-4067e040e579",
+    "files": []
+  }
+}

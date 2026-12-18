@@ -1,0 +1,2634 @@
+{
+  "$defs": {
+    "AgentStepExtension": {
+      "additionalProperties": false,
+      "description": "``Step.extra.coder_eval`` on an agent step.",
+      "properties": {
+        "attempt": {
+          "default": 1,
+          "description": "The attempt of that turn this step belongs to.",
+          "minimum": 1,
+          "title": "Attempt",
+          "type": "integer"
+        },
+        "blocks": {
+          "description": "The message's blocks in emission order.",
+          "items": {
+            "$ref": "#/$defs/Block"
+          },
+          "title": "Blocks",
+          "type": "array"
+        },
+        "completed_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "When the message arrived.",
+          "title": "Completed At"
+        },
+        "cost": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Cost"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What this step cost."
+        },
+        "generation_ms": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Generation time, tool time removed.",
+          "title": "Generation Ms"
+        },
+        "inner_turn": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Position within the turn's inner loop.",
+          "title": "Inner Turn"
+        },
+        "message_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Identity of the generation this emission belongs to.",
+          "title": "Message Id"
+        },
+        "parent_tool_call_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The tool call that spawned this thread.",
+          "title": "Parent Tool Call Id"
+        },
+        "started_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "When generation started.",
+          "title": "Started At"
+        },
+        "stop_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Why the model stopped.",
+          "title": "Stop Reason"
+        },
+        "thread_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The sub-agent thread, or None on the main thread.",
+          "title": "Thread Id"
+        },
+        "turn": {
+          "description": "The turn this step belongs to.",
+          "minimum": 1,
+          "title": "Turn",
+          "type": "integer"
+        },
+        "usage": {
+          "$ref": "#/$defs/Usage",
+          "description": "This step's token delta."
+        }
+      },
+      "required": [
+        "turn"
+      ],
+      "title": "AgentStepExtension",
+      "type": "object"
+    },
+    "Applied": {
+      "additionalProperties": false,
+      "description": "What the harness reported back that it actually used. ``None`` is 'never read back'.",
+      "properties": {
+        "launch_options": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/JsonValue"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The vendor options object the launch built, as the harness serialised it. It is archived user data and is NOT redacted: it can carry the agent's environment, and so a credential.",
+          "title": "Launch Options"
+        },
+        "mcp_tools": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "MCP tools the harness listed at startup.",
+          "title": "Mcp Tools"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The model the harness reported using.",
+          "title": "Model"
+        },
+        "skills_listed": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Skills the harness listed at startup.",
+          "title": "Skills Listed"
+        },
+        "system_prompt_semantics": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How the harness combined the system prompt: append, replace or unknown.",
+          "title": "System Prompt Semantics"
+        },
+        "tools_listed": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Built-in tools the harness listed at startup, in its own names; MCP tools are in mcp_tools.",
+          "title": "Tools Listed"
+        }
+      },
+      "title": "Applied",
+      "type": "object"
+    },
+    "AtifAgent": {
+      "additionalProperties": false,
+      "description": "The agent configuration that produced the trajectory.\n\nharbor names this model ``Agent``; renamed here to avoid clashing with\n``coder_eval.agent.Agent``.",
+      "properties": {
+        "extra": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Custom agent-level metadata.",
+          "title": "Extra"
+        },
+        "model_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Default model for the trajectory's steps.",
+          "title": "Model Name"
+        },
+        "name": {
+          "description": "Agent name (e.g. the registered agent kind).",
+          "title": "Name",
+          "type": "string"
+        },
+        "tool_definitions": {
+          "anyOf": [
+            {
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Tool/function definitions available to the agent (OpenAI function-calling schema).",
+          "title": "Tool Definitions"
+        },
+        "version": {
+          "description": "Agent version string (REQUIRED by the ATIF spec).",
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version"
+      ],
+      "title": "AtifAgent",
+      "type": "object"
+    },
+    "Block": {
+      "additionalProperties": false,
+      "description": "One content block of a message, in emission order.\n\nATIF splits a message into ``message`` / ``reasoning_content`` / ``tool_calls``, which loses\nthe original order, the Anthropic thinking signature and, when a message carries several\nthinking blocks, the text of each one. ``content`` carries a thinking block's own text.",
+      "properties": {
+        "content": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A thinking block's own text.",
+          "title": "Content"
+        },
+        "is_error": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Whether a tool_result block reports an error.",
+          "title": "Is Error"
+        },
+        "kind": {
+          "description": "The block kind.",
+          "enum": [
+            "text",
+            "thinking",
+            "tool_use",
+            "tool_result"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "sequence": {
+          "description": "Zero-based position within the message.",
+          "minimum": 0,
+          "title": "Sequence",
+          "type": "integer"
+        },
+        "signature": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The signature of a thinking block.",
+          "title": "Signature"
+        },
+        "tool_use_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The tool invocation id of a tool_use or tool_result.",
+          "title": "Tool Use Id"
+        }
+      },
+      "required": [
+        "kind",
+        "sequence"
+      ],
+      "title": "Block",
+      "type": "object"
+    },
+    "ContentPart": {
+      "additionalProperties": false,
+      "description": "One part of a multimodal message (text, image or audio).\n\ncoder_eval emits text-only content; the image and audio variants exist so ATIF\ndocuments produced by other agents still parse.",
+      "properties": {
+        "source": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The media source of an image or audio part (`media_type`, `path`, and for audio `duration_sec`). Untyped by design, so a foreign v1.x part parses.",
+          "title": "Source"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Text content. Required when type='text'.",
+          "title": "Text"
+        },
+        "type": {
+          "description": "Content part kind.",
+          "enum": [
+            "text",
+            "image",
+            "audio"
+          ],
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "ContentPart",
+      "type": "object"
+    },
+    "Cost": {
+      "additionalProperties": false,
+      "description": "What something cost, where the number came from, and whether it is the whole bill.",
+      "properties": {
+        "complete": {
+          "default": true,
+          "description": "False when the price is a floor: some spend is unpriced.",
+          "title": "Complete",
+          "type": "boolean"
+        },
+        "provider_call_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The upstream generation id a proxy_actual price was joined from.",
+          "title": "Provider Call Id"
+        },
+        "source": {
+          "default": "none",
+          "description": "Where the price came from.",
+          "enum": [
+            "native",
+            "rate_card",
+            "proxy_actual",
+            "none"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "usd": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The price in USD, or None when nothing was priced.",
+          "title": "Usd"
+        }
+      },
+      "title": "Cost",
+      "type": "object"
+    },
+    "Enforcement": {
+      "description": "Whether a harness honors a uniform agent field.",
+      "enum": [
+        "enforced",
+        "unsupported"
+      ],
+      "title": "Enforcement",
+      "type": "string"
+    },
+    "FinalMetrics": {
+      "additionalProperties": false,
+      "description": "Summary metrics for the entire trajectory.",
+      "properties": {
+        "extra": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Custom final-metrics metadata.",
+          "title": "Extra"
+        },
+        "total_cached_tokens": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Total cached prompt tokens.",
+          "title": "Total Cached Tokens"
+        },
+        "total_completion_tokens": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Total completion tokens.",
+          "title": "Total Completion Tokens"
+        },
+        "total_cost_usd": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Total cost in USD.",
+          "title": "Total Cost Usd"
+        },
+        "total_prompt_tokens": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Total prompt tokens across the trajectory.",
+          "title": "Total Prompt Tokens"
+        },
+        "total_steps": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Number of steps in the trajectory.",
+          "title": "Total Steps"
+        }
+      },
+      "title": "FinalMetrics",
+      "type": "object"
+    },
+    "HarnessContract": {
+      "additionalProperties": false,
+      "description": "The per-agent declaration of which uniform fields reach the harness.\n\nA task that sets a field this contract marks ``UNSUPPORTED``, or a\n``permission_mode`` value outside ``permission_modes``, is rejected at\nresolution. Every registered agent class declares one.",
+      "properties": {
+        "allowed_tools": {
+          "$ref": "#/$defs/Enforcement",
+          "description": "Whether the harness offers only the tools agent.allowed_tools names (and pre-approves them where it asks for approval)."
+        },
+        "cooperative_stop": {
+          "description": "Whether communicate() honors the should_stop poll.",
+          "title": "Cooperative Stop",
+          "type": "boolean"
+        },
+        "credential_variables": {
+          "default": [],
+          "description": "On a direct route, or for a harness that reads no route, the environment variables the harness reads its credential from, in the order coder-eval enforces: the agent gets the first one it inherits with a value through its launch, and its launch blanks every later one. Empty when the harness does not say. Only the names are ever logged.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Credential Variables",
+          "type": "array"
+        },
+        "disallowed_tools": {
+          "$ref": "#/$defs/Enforcement",
+          "description": "Whether agent.disallowed_tools denies the harness's tools."
+        },
+        "empty_turn_exempt": {
+          "default": false,
+          "description": "Whether a turn that produced no model generation is still a completed turn. True for the agentless kind, which runs no model at all.",
+          "title": "Empty Turn Exempt",
+          "type": "boolean"
+        },
+        "home_dirs": {
+          "default": [],
+          "description": "The HOME-relative paths (a folder or a file) the harness writes its own state to (a login, sessions, a launch file). A working_dir capture never copies out the top folder or file of each, at any depth. Same path rules as home_files.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Home Dirs",
+          "type": "array"
+        },
+        "home_files": {
+          "default": [],
+          "description": "The HOME-relative POSIX paths that the harness asks an isolated driver to copy from the host HOME into the agent's HOME; a path that is not a file on the host is skipped. An absolute path, a '.' or '..' part, an empty part, a NUL, a backslash and a '*', '?' or '[' are refused. CODER_EVAL_NO_CLAUDE_MOUNT makes the driver copy none of them.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Home Files",
+          "type": "array"
+        },
+        "honours_route": {
+          "default": false,
+          "description": "Whether the launch reads LaunchSpec.route: the backend (--backend / API_BACKEND) reaches the agent's model calls. When False, the plan gives the agent no route; the judge and simulator routes are still resolved from the backend.",
+          "title": "Honours Route",
+          "type": "boolean"
+        },
+        "permission_mode": {
+          "$ref": "#/$defs/Enforcement",
+          "description": "Whether agent.permission_mode is honored."
+        },
+        "permission_modes": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/PermissionMode"
+              },
+              "type": "array",
+              "uniqueItems": true
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The permission_mode values honored, each with its Claude Code meaning. None iff permission_mode is unsupported.",
+          "title": "Permission Modes"
+        },
+        "plugin_skills": {
+          "$ref": "#/$defs/Enforcement",
+          "description": "Whether the skills of agent.plugins reach the harness."
+        },
+        "reports_cost": {
+          "default": false,
+          "description": "Whether every finished turn with usage carries a cost the harness computed for any model it can run. When False, run_limits.max_usd requires that pricing.py prices the model the run launches with.",
+          "title": "Reports Cost",
+          "type": "boolean"
+        },
+        "sdk_package": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The vendor SDK distribution whose notifications stream.jsonl stores, or None when it stores the CLI's own lines. A stream of SDK notifications replays only with that SDK installed at the recorded version.",
+          "title": "Sdk Package"
+        },
+        "session_resume": {
+          "default": false,
+          "description": "Whether a new process can continue the conversation a previous turn left, from the session id the decoder reported. Dialog mode needs it: every turn is its own process, so a harness that cannot resume would answer each user utterance with no memory of the last. False refuses simulation.enabled at plan.",
+          "title": "Session Resume",
+          "type": "boolean"
+        },
+        "stall_seconds": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How long the runner waits for output while a generation is open and no tool is running before it calls the turn stalled, at least one second. None disarms the stall watchdog.",
+          "title": "Stall Seconds"
+        },
+        "system_prompt": {
+          "$ref": "#/$defs/Enforcement",
+          "description": "Whether agent.system_prompt reaches the harness."
+        },
+        "system_prompt_semantics": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SystemPromptMode"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How the prompt combines with the harness's own system prompt, through the system or developer instruction channel of the model request, never the user turn. None iff system_prompt is unsupported."
+        },
+        "timing_basis": {
+          "$ref": "#/$defs/TimingBasis",
+          "description": "Where recorded stamps come from: turn_clock (the runner stamps the turn bracket, every tool and every window from the attempt's one TurnClock) or cli_epoch_ms (the adapter passes the CLI's own stamps for windows and main-thread tools)."
+        },
+        "usage_granularity": {
+          "$ref": "#/$defs/UsageGranularity",
+          "description": "How often the harness reports a usage delta (GenerationEnded.usage_delta): per model generation, per agent-loop step, or once per attempt. A budget can overshoot by one such report."
+        },
+        "version_range": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/VersionRange"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The harness CLI versions this decoder was written against. None admits every version."
+        }
+      },
+      "required": [
+        "system_prompt",
+        "plugin_skills",
+        "permission_mode",
+        "allowed_tools",
+        "disallowed_tools",
+        "cooperative_stop",
+        "usage_granularity",
+        "timing_basis"
+      ],
+      "title": "HarnessContract",
+      "type": "object"
+    },
+    "HarnessRef": {
+      "additionalProperties": false,
+      "description": "Which harness produced a record, and the contract it ran under.",
+      "properties": {
+        "contract": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HarnessContract"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The contract the plan checked this run against."
+        },
+        "kind": {
+          "description": "The registered harness kind, e.g. 'claude-code'.",
+          "title": "Kind",
+          "type": "string"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The harness CLI version found in the environment.",
+          "title": "Version"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "HarnessRef",
+      "type": "object"
+    },
+    "JsonValue": {},
+    "Metrics": {
+      "additionalProperties": false,
+      "description": "Per-step LLM metrics.",
+      "properties": {
+        "cached_tokens": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Prompt tokens served from cache.",
+          "title": "Cached Tokens"
+        },
+        "completion_token_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Token ids of the completion (RL pipelines).",
+          "title": "Completion Token Ids"
+        },
+        "completion_tokens": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Completion tokens generated by this call.",
+          "title": "Completion Tokens"
+        },
+        "cost_usd": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Cost of this call in USD.",
+          "title": "Cost Usd"
+        },
+        "extra": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Custom metrics-level metadata.",
+          "title": "Extra"
+        },
+        "logprobs": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Per-token logprobs of the completion.",
+          "title": "Logprobs"
+        },
+        "prompt_token_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Token ids of the prompt (RL pipelines).",
+          "title": "Prompt Token Ids"
+        },
+        "prompt_tokens": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Prompt tokens for this LLM call (full prompt).",
+          "title": "Prompt Tokens"
+        }
+      },
+      "title": "Metrics",
+      "type": "object"
+    },
+    "ModelSpend": {
+      "additionalProperties": false,
+      "description": "One model's share of a turn.",
+      "properties": {
+        "cost": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Cost"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What this model cost; None when the split of the bill is unmeasured."
+        },
+        "usage": {
+          "$ref": "#/$defs/Usage",
+          "description": "The tokens this model burned."
+        }
+      },
+      "title": "ModelSpend",
+      "type": "object"
+    },
+    "Observation": {
+      "additionalProperties": false,
+      "description": "The environment feedback for one step.",
+      "properties": {
+        "results": {
+          "description": "Result objects from tool calls or actions.",
+          "items": {
+            "$ref": "#/$defs/ObservationResult"
+          },
+          "title": "Results",
+          "type": "array"
+        }
+      },
+      "required": [
+        "results"
+      ],
+      "title": "Observation",
+      "type": "object"
+    },
+    "ObservationExtension": {
+      "additionalProperties": false,
+      "description": "``ObservationResult.extra.coder_eval``.",
+      "properties": {
+        "duration_ms": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How long execution took.",
+          "title": "Duration Ms"
+        },
+        "error_message": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The failure text, when the call failed.",
+          "title": "Error Message"
+        },
+        "execution_completed_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "When execution ended.",
+          "title": "Execution Completed At"
+        },
+        "execution_started_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "When execution began.",
+          "title": "Execution Started At"
+        },
+        "result_data": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "items": {},
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The first parsed JSON object or array in the result.",
+          "title": "Result Data"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "enum": [
+                "success",
+                "error",
+                "permission_denied",
+                "unknown"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How the call ended.",
+          "title": "Status"
+        }
+      },
+      "title": "ObservationExtension",
+      "type": "object"
+    },
+    "ObservationResult": {
+      "additionalProperties": false,
+      "description": "The result of one tool call or action within a step's observation.",
+      "properties": {
+        "content": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "$ref": "#/$defs/ContentPart"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The output from the tool execution (string, or ContentPart list for multimodal).",
+          "title": "Content"
+        },
+        "extra": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Custom observation-result-level metadata.",
+          "title": "Extra"
+        },
+        "source_call_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The tool_call_id from this step's tool_calls that this result corresponds to. Null for results from actions that don't use the standard tool-calling format.",
+          "title": "Source Call Id"
+        },
+        "subagent_trajectory_ref": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/SubagentTrajectoryRef"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "References to delegated subagent trajectories spawned by this call.",
+          "title": "Subagent Trajectory Ref"
+        }
+      },
+      "title": "ObservationResult",
+      "type": "object"
+    },
+    "PermissionMode": {
+      "description": "How much the agent may do without asking.",
+      "enum": [
+        "default",
+        "acceptEdits",
+        "plan",
+        "bypassPermissions"
+      ],
+      "title": "PermissionMode",
+      "type": "string"
+    },
+    "ProviderCall": {
+      "additionalProperties": false,
+      "description": "One upstream API call priced proxy-side, which the SDK's own totals do not carry.\n\nOnly a gateway backend records these: the vendor transport drops the real per-call cost and\ncache buckets before the host sees them, so a proxy callback captures each call and the\nrunner joins them onto the turn.",
+      "properties": {
+        "call_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The upstream generation id.",
+          "title": "Call Id"
+        },
+        "cost": {
+          "$ref": "#/$defs/Cost",
+          "description": "What this call actually cost."
+        },
+        "usage": {
+          "$ref": "#/$defs/Usage",
+          "description": "The call's own token buckets."
+        }
+      },
+      "title": "ProviderCall",
+      "type": "object"
+    },
+    "ProviderRetry": {
+      "additionalProperties": false,
+      "description": "One provider request that failed and that the harness retried by itself.",
+      "properties": {
+        "at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "When coder-eval stored the line that announced it, on the runner's clock, in UTC.",
+          "title": "At"
+        },
+        "code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The vendor's own error category, as it spelled it.",
+          "title": "Code"
+        },
+        "http_status": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The upstream HTTP status, when the vendor sent one.",
+          "title": "Http Status"
+        },
+        "kind": {
+          "description": "The error class the harness's own table gives the code.",
+          "enum": [
+            "agent_rate_limit",
+            "agent_auth_error",
+            "agent_billing_error",
+            "agent_invalid_output",
+            "agent_crash",
+            "agent_config_error"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "message": {
+          "description": "The vendor's error text, capped as a crash reason is; 'retry <n>' when the vendor sends no text (Claude Code).",
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "message"
+      ],
+      "title": "ProviderRetry",
+      "type": "object"
+    },
+    "Reconciliation": {
+      "additionalProperties": false,
+      "description": "Tokens the harness billed but never surfaced as a generation.\n\nEvery bucket is an ``int``: a residual is computed from two totals, so ``0`` is the fact\nthat nothing was left over, not a missing measurement.",
+      "properties": {
+        "cache_creation": {
+          "description": "Residual cache-creation tokens.",
+          "title": "Cache Creation",
+          "type": "integer"
+        },
+        "cache_read": {
+          "description": "Residual cache-read tokens.",
+          "title": "Cache Read",
+          "type": "integer"
+        },
+        "note": {
+          "description": "Why these tokens are unattributed.",
+          "title": "Note",
+          "type": "string"
+        },
+        "output": {
+          "description": "Residual completion tokens.",
+          "title": "Output",
+          "type": "integer"
+        },
+        "uncached_input": {
+          "description": "Residual uncached prompt tokens.",
+          "title": "Uncached Input",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "uncached_input",
+        "output",
+        "cache_creation",
+        "cache_read",
+        "note"
+      ],
+      "title": "Reconciliation",
+      "type": "object"
+    },
+    "Requested": {
+      "additionalProperties": false,
+      "description": "What the plan asked the harness for.",
+      "properties": {
+        "allowed_tools": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Canonical tool names the run allowed.",
+          "title": "Allowed Tools"
+        },
+        "disallowed_tools": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Canonical tool names the run denied.",
+          "title": "Disallowed Tools"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The model the launch pinned: the config's (qualified for the route on Bedrock), else the harness's own default from a route or a setting. A directory grade and a record migrated from 0.12 hold the config's model.",
+          "title": "Model"
+        },
+        "permission_mode": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PermissionMode"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The requested permission mode."
+        },
+        "skills_offered": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Skills staged for the run.",
+          "title": "Skills Offered"
+        }
+      },
+      "title": "Requested",
+      "type": "object"
+    },
+    "SimulatorInfo": {
+      "additionalProperties": false,
+      "description": "The simulated user behind a user step in dialog mode.",
+      "properties": {
+        "input_tokens": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Simulator prompt tokens.",
+          "title": "Input Tokens"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The model that played the user.",
+          "title": "Model"
+        },
+        "output_tokens": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Simulator completion tokens.",
+          "title": "Output Tokens"
+        },
+        "stop_requested": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Whether the simulator emitted its stop token.",
+          "title": "Stop Requested"
+        }
+      },
+      "title": "SimulatorInfo",
+      "type": "object"
+    },
+    "Step": {
+      "additionalProperties": false,
+      "description": "A single step in the trajectory (one message event).",
+      "properties": {
+        "extra": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Custom step-level metadata.",
+          "title": "Extra"
+        },
+        "is_copied_context": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "True when the step's content was copied from a prior context (compaction).",
+          "title": "Is Copied Context"
+        },
+        "llm_call_count": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Number of LLM calls this step represents.",
+          "title": "Llm Call Count"
+        },
+        "message": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "$ref": "#/$defs/ContentPart"
+              },
+              "type": "array"
+            }
+          ],
+          "description": "The dialogue message (string, or ContentPart list for multimodal).",
+          "title": "Message"
+        },
+        "metrics": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Metrics"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "LLM metrics for this step."
+        },
+        "model_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "LLM model used for this step. Omission implies the root agent config's model.",
+          "title": "Model Name"
+        },
+        "observation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Observation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Environment feedback for this step."
+        },
+        "reasoning_content": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The agent's explicit internal reasoning.",
+          "title": "Reasoning Content"
+        },
+        "reasoning_effort": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Qualitative or quantitative measure of effort.",
+          "title": "Reasoning Effort"
+        },
+        "source": {
+          "description": "The originator of this step.",
+          "enum": [
+            "system",
+            "user",
+            "agent"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "step_id": {
+          "description": "Ordinal index of the step (sequential, starting from 1).",
+          "minimum": 1,
+          "title": "Step Id",
+          "type": "integer"
+        },
+        "timestamp": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "ISO 8601 timestamp of when this step occurred.",
+          "title": "Timestamp"
+        },
+        "tool_calls": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/ToolCall"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Tool calls issued in this step.",
+          "title": "Tool Calls"
+        }
+      },
+      "required": [
+        "step_id",
+        "source",
+        "message"
+      ],
+      "title": "Step",
+      "type": "object"
+    },
+    "SubagentTrajectoryRef": {
+      "additionalProperties": false,
+      "description": "Reference to a delegated subagent trajectory.\n\nEvery field is optional, as in Harbor's model: a reference may carry ``session_id``\nalone (no ``trajectory_id``) or ``trajectory_path`` alone (the spec's file-ref form),\nand ``extra`` holds custom reference-level metadata.",
+      "properties": {
+        "extra": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Custom reference-level metadata.",
+          "title": "Extra"
+        },
+        "session_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "session_id of the referenced subagent trajectory, when addressed that way.",
+          "title": "Session Id"
+        },
+        "trajectory_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "trajectory_id of the referenced subagent trajectory.",
+          "title": "Trajectory Id"
+        },
+        "trajectory_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Path to an external trajectory file. Null means embedded resolution: the id matches an entry in the root trajectory's subagent_trajectories array.",
+          "title": "Trajectory Path"
+        }
+      },
+      "title": "SubagentTrajectoryRef",
+      "type": "object"
+    },
+    "SystemPromptMode": {
+      "enum": [
+        "append",
+        "replace"
+      ],
+      "type": "string"
+    },
+    "SystemStepExtension": {
+      "additionalProperties": false,
+      "description": "``Step.extra.coder_eval`` on a system step.",
+      "properties": {
+        "attempt": {
+          "default": 1,
+          "description": "The attempt of that turn this step belongs to.",
+          "minimum": 1,
+          "title": "Attempt",
+          "type": "integer"
+        },
+        "post_tokens": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The context's tokens after the compaction, as the harness reported them.",
+          "title": "Post Tokens"
+        },
+        "pre_tokens": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The context's tokens before the compaction, as the harness reported them.",
+          "title": "Pre Tokens"
+        },
+        "thread_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The sub-agent thread, or None on the main thread.",
+          "title": "Thread Id"
+        },
+        "trigger": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What started the compaction, as the harness named it.",
+          "title": "Trigger"
+        },
+        "turn": {
+          "description": "The turn this step belongs to.",
+          "minimum": 1,
+          "title": "Turn",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "turn"
+      ],
+      "title": "SystemStepExtension",
+      "type": "object"
+    },
+    "Timing": {
+      "additionalProperties": false,
+      "description": "The four wall-clock buckets of a turn, in milliseconds. ``None`` is unmeasured.",
+      "properties": {
+        "generation_ms": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Model generation, tool time removed.",
+          "title": "Generation Ms"
+        },
+        "head_ms": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Turn start until the first model output.",
+          "title": "Head Ms"
+        },
+        "tail_ms": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Last generation window closing until the turn ends.",
+          "title": "Tail Ms"
+        },
+        "tool_ms": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Union of the main-thread tool spans.",
+          "title": "Tool Ms"
+        }
+      },
+      "title": "Timing",
+      "type": "object"
+    },
+    "TimingBasis": {
+      "description": "Where a harness's recorded stamps come from, which decides who stamps a tool and a window.",
+      "enum": [
+        "turn_clock",
+        "cli_epoch_ms"
+      ],
+      "title": "TimingBasis",
+      "type": "string"
+    },
+    "ToolCall": {
+      "additionalProperties": false,
+      "description": "A tool call within a step.",
+      "properties": {
+        "arguments": {
+          "additionalProperties": true,
+          "description": "Arguments passed to the function (can be empty dict).",
+          "title": "Arguments",
+          "type": "object"
+        },
+        "extra": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Custom tool-call-level metadata.",
+          "title": "Extra"
+        },
+        "function_name": {
+          "description": "The name of the function or tool being invoked.",
+          "title": "Function Name",
+          "type": "string"
+        },
+        "tool_call_id": {
+          "description": "Unique identifier for this specific tool call.",
+          "title": "Tool Call Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "tool_call_id",
+        "function_name",
+        "arguments"
+      ],
+      "title": "ToolCall",
+      "type": "object"
+    },
+    "ToolCallExtension": {
+      "additionalProperties": false,
+      "description": "``ToolCall.extra.coder_eval``.",
+      "properties": {
+        "assistant_turn_index": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Which agent message of the turn issued the call, as the harness reported it.",
+          "title": "Assistant Turn Index"
+        },
+        "canonical_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The canonical tool name.",
+          "title": "Canonical Name"
+        },
+        "generation_completed_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "When the model finished emitting the tool_use block.",
+          "title": "Generation Completed At"
+        },
+        "issued_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "When the tool_use block arrived.",
+          "title": "Issued At"
+        },
+        "native_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The name the harness used.",
+          "title": "Native Name"
+        },
+        "sequence": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Zero-based order within the turn.",
+          "title": "Sequence"
+        }
+      },
+      "title": "ToolCallExtension",
+      "type": "object"
+    },
+    "Trajectory": {
+      "additionalProperties": false,
+      "description": "Agent Trajectory in ATIF (Agent Trajectory Interchange Format).",
+      "properties": {
+        "agent": {
+          "$ref": "#/$defs/AtifAgent",
+          "description": "The agent configuration that produced this trajectory."
+        },
+        "continued_trajectory_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Reference to the continuation trajectory file, if continued elsewhere.",
+          "title": "Continued Trajectory Ref"
+        },
+        "extra": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Custom root-level metadata.",
+          "title": "Extra"
+        },
+        "final_metrics": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FinalMetrics"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Summary metrics for the trajectory."
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Custom information, design notes, or explanations.",
+          "title": "Notes"
+        },
+        "schema_version": {
+          "default": "ATIF-v1.8",
+          "description": "ATIF compatibility version. Any v1.x parses (forward-tolerant read, unlike harbor's closed Literal); v2+ is rejected.",
+          "pattern": "^ATIF-v1\\.\\d+$",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "session_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Run-scoped identifier; may be shared by a parent trajectory and its embedded subagents.",
+          "title": "Session Id"
+        },
+        "steps": {
+          "description": "The complete interaction history.",
+          "items": {
+            "$ref": "#/$defs/Step"
+          },
+          "minItems": 1,
+          "title": "Steps",
+          "type": "array"
+        },
+        "subagent_trajectories": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Trajectory"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Embedded subagent trajectories; each must carry a unique, non-null trajectory_id.",
+          "title": "Subagent Trajectories"
+        },
+        "trajectory_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Per-trajectory-document unique identifier. Optional on standalone trajectories; REQUIRED and unique on trajectories embedded in a parent's subagent_trajectories array.",
+          "title": "Trajectory Id"
+        }
+      },
+      "required": [
+        "agent",
+        "steps"
+      ],
+      "title": "Trajectory",
+      "type": "object"
+    },
+    "TrajectoryExtension": {
+      "additionalProperties": false,
+      "description": "``Trajectory.extra.coder_eval``: everything about the run ATIF has no field for.",
+      "properties": {
+        "applied": {
+          "$ref": "#/$defs/Applied",
+          "description": "What the harness reported back."
+        },
+        "cost": {
+          "$ref": "#/$defs/Cost",
+          "description": "What the replicate's agent turns cost."
+        },
+        "harness": {
+          "$ref": "#/$defs/HarnessRef",
+          "description": "The harness that produced the trajectory."
+        },
+        "reconciliation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Reconciliation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The residual that makes the step usages sum to the totals."
+        },
+        "requested": {
+          "$ref": "#/$defs/Requested",
+          "description": "What the plan asked for."
+        },
+        "schema_version": {
+          "const": "1",
+          "default": "1",
+          "description": "Extension major version. A reader refuses anything else.",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "timing_basis": {
+          "$ref": "#/$defs/TimingBasis",
+          "default": "turn_clock",
+          "description": "Which clock the timing buckets were measured on."
+        },
+        "turns": {
+          "description": "One entry per communicate() call.",
+          "items": {
+            "$ref": "#/$defs/TurnEntry"
+          },
+          "title": "Turns",
+          "type": "array"
+        },
+        "usage": {
+          "$ref": "#/$defs/Usage",
+          "description": "Token totals over the replicate."
+        }
+      },
+      "required": [
+        "harness"
+      ],
+      "title": "TrajectoryExtension",
+      "type": "object"
+    },
+    "TurnEntry": {
+      "additionalProperties": false,
+      "description": "One ``communicate()`` call: its outcome, its own usage and its own four timing buckets.",
+      "properties": {
+        "agent_output": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The streamed main-thread text, which the steps do not reproduce.",
+          "title": "Agent Output"
+        },
+        "assistant_turns": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Agent messages the harness counted for this attempt. Its own number, not the step count.",
+          "title": "Assistant Turns"
+        },
+        "attempt": {
+          "default": 1,
+          "description": "One-based attempt number for this turn.",
+          "minimum": 1,
+          "title": "Attempt",
+          "type": "integer"
+        },
+        "by_model": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/ModelSpend"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Per-model usage and cost, when the turn ran two or more models. The entries add up to usage.",
+          "title": "By Model"
+        },
+        "cost": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Cost"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What this turn cost."
+        },
+        "duration_ms": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The turn's wall clock.",
+          "title": "Duration Ms"
+        },
+        "ended_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "When the turn ended.",
+          "title": "Ended At"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The failure text on a crashed or timed-out turn.",
+          "title": "Error"
+        },
+        "final_reply": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The agent's final reply text.",
+          "title": "Final Reply"
+        },
+        "harness_reported_turns": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Inner-loop turns the harness reported for this call.",
+          "title": "Harness Reported Turns"
+        },
+        "hit_tool_call_cap": {
+          "default": false,
+          "description": "Whether the tool-call cap latched in this attempt, also when its last fact reached the cap.",
+          "title": "Hit Tool Call Cap",
+          "type": "boolean"
+        },
+        "is_error": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Whether the harness called the finished turn errored.",
+          "title": "Is Error"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The model this turn ran on.",
+          "title": "Model"
+        },
+        "outcome": {
+          "description": "How the attempt ended.",
+          "enum": [
+            "COMPLETED",
+            "CRASHED",
+            "TIMEOUT",
+            "STOPPED_EARLY",
+            "TOOL_CALL_CAP",
+            "MODEL_TURN_CAP",
+            "TOKEN_BUDGET",
+            "COST_BUDGET"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        },
+        "provider_calls": {
+          "description": "Per-call prices a proxy captured; empty on every other backend.",
+          "items": {
+            "$ref": "#/$defs/ProviderCall"
+          },
+          "title": "Provider Calls",
+          "type": "array"
+        },
+        "provider_retries": {
+          "description": "Provider requests that failed and that the harness retried by itself, in arrival order.",
+          "items": {
+            "$ref": "#/$defs/ProviderRetry"
+          },
+          "title": "Provider Retries",
+          "type": "array"
+        },
+        "reconciliation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Reconciliation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Tokens billed on this turn that no generation surfaced."
+        },
+        "result_subtype": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The harness's own coarse end-status label.",
+          "title": "Result Subtype"
+        },
+        "started_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "When the turn started.",
+          "title": "Started At"
+        },
+        "stop_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Why the turn stopped, as the harness reported it.",
+          "title": "Stop Reason"
+        },
+        "timing": {
+          "$ref": "#/$defs/Timing",
+          "description": "The turn's four wall-clock buckets."
+        },
+        "turn": {
+          "description": "One-based turn number within the replicate.",
+          "minimum": 1,
+          "title": "Turn",
+          "type": "integer"
+        },
+        "usage": {
+          "$ref": "#/$defs/Usage",
+          "description": "Tokens this turn burned."
+        }
+      },
+      "required": [
+        "turn",
+        "outcome"
+      ],
+      "title": "TurnEntry",
+      "type": "object"
+    },
+    "Usage": {
+      "additionalProperties": false,
+      "description": "The five token buckets, each ``None`` when the harness did not report it.\n\nThe three prompt buckets are mutually exclusive and sum to the full prompt;\n``reasoning`` is a subset of ``output``.",
+      "properties": {
+        "cache_creation": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Prompt tokens written to the cache.",
+          "title": "Cache Creation"
+        },
+        "cache_read": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Prompt tokens served from the cache.",
+          "title": "Cache Read"
+        },
+        "output": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Completion tokens.",
+          "title": "Output"
+        },
+        "reasoning": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Extended-thinking tokens; a subset of output.",
+          "title": "Reasoning"
+        },
+        "uncached_input": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Fresh prompt tokens, billed at the input rate.",
+          "title": "Uncached Input"
+        }
+      },
+      "title": "Usage",
+      "type": "object"
+    },
+    "UsageGranularity": {
+      "description": "How often a harness reports token usage on the event stream, which bounds a budget's overshoot.",
+      "enum": [
+        "generation",
+        "step",
+        "turn"
+      ],
+      "title": "UsageGranularity",
+      "type": "string"
+    },
+    "UserStepExtension": {
+      "additionalProperties": false,
+      "description": "``Step.extra.coder_eval`` on a user step.",
+      "properties": {
+        "attempt": {
+          "default": 1,
+          "description": "The attempt of that turn this step belongs to.",
+          "minimum": 1,
+          "title": "Attempt",
+          "type": "integer"
+        },
+        "completed_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "When the simulator call ended.",
+          "title": "Completed At"
+        },
+        "generation_ms": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The simulator's generation time.",
+          "title": "Generation Ms"
+        },
+        "raw_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The simulator's output before stop-token stripping.",
+          "title": "Raw Text"
+        },
+        "simulator": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SimulatorInfo"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "None for a pinned opener."
+        },
+        "started_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "When the simulator call started.",
+          "title": "Started At"
+        },
+        "turn": {
+          "description": "The turn this step belongs to.",
+          "minimum": 1,
+          "title": "Turn",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "turn"
+      ],
+      "title": "UserStepExtension",
+      "type": "object"
+    },
+    "VersionRange": {
+      "additionalProperties": false,
+      "description": "The harness CLI versions a decoder was written against: ``[minimum, below)``.\n\nBoth bounds are optional and compare on the leading dotted integers only, so a version\nstring that carries a suffix is still comparable. An unbounded range admits everything,\nincluding a version nothing can parse.",
+      "properties": {
+        "below": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The first version refused, exclusive.",
+          "title": "Below"
+        },
+        "minimum": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The oldest version admitted, inclusive.",
+          "title": "Minimum"
+        }
+      },
+      "title": "VersionRange",
+      "type": "object"
+    }
+  },
+  "$ref": "#/$defs/Trajectory",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

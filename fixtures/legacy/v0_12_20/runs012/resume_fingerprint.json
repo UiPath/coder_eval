@@ -1,0 +1,21 @@
+{
+  "agent_type": null,
+  "artifacts_dir_template": "${run_dir}/${variant}/${task}/${repeat}/artifacts/${task}",
+  "backend": "direct",
+  "bedrock_model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+  "exclude_tags": null,
+  "experiment_id": "default",
+  "grade": true,
+  "include_skipped": false,
+  "include_tags": null,
+  "logging_dir_template": "${run_dir}/${variant}/${task}/${repeat}",
+  "max_parallel": 1,
+  "max_rows": null,
+  "overrides": {},
+  "preservation_mode": null,
+  "repeats": null,
+  "run_dir": "/Users/runner/src/coder_eval2/tmp/pkgcheck/runs012",
+  "sample_per_stratum": null,
+  "verbose": false,
+  "workspace_dir": null
+}

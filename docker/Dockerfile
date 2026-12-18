@@ -1,156 +1,119 @@
-# coder-eval-agent: per-task evaluation container.
+# coder-eval-agent: the framework image. Node, a Python 3.13 task toolchain, the four vendor CLIs,
+# and grok when built with INSTALL_GROK=1, and nothing of coder-eval.
 #
-# Built once per coder_eval release (`make docker-image`). The host's
-# DockerRunner spawns one container per task; the entrypoint runs the same
-# Orchestrator/Sandbox/Agent code as host-process mode and writes task.json
-# to a bind-mounted output dir.
+# coder-eval does not run inside the container (arch#rule-policy-host-processes): the host drives every command
+# through `docker exec`, so there is no entrypoint to pin, no orchestrator to install and no
+# version label for the host to assert. The CLI's own version is probed at execute start
+# (ADR 0014).
 #
-# Credentials (ANTHROPIC_API_KEY etc.) are NEVER baked in -- the host passes
-# them via -e at run time.
+# A task Dockerfile that starts `FROM coder-eval-agent:latest` inherits these CLIs and adds
+# whatever the task needs. Nothing here may be removed without a contract test failing:
+# tests/contract/env/test_docker_image_contract.py asks each CLI for its version.
+# uv 0.12.11 and later copy across filesystems about 40 times slower, and an agent's uv copies
+# from the image cache into a bind-mounted workspace: time an install on a bind mount before a bump.
+ARG UV_VERSION=0.9.9
 
-FROM python:3.13-slim
+FROM ghcr.io/astral-sh/uv:${UV_VERSION} AS uv
 
-ENV DEBIAN_FRONTEND=noninteractive \
-    PYTHONUNBUFFERED=1 \
-    PYTHONDONTWRITEBYTECODE=1 \
-    PIP_DISABLE_PIP_VERSION_CHECK=1 \
-    PIP_NO_CACHE_DIR=1
+FROM node:22-bookworm-slim
 
-# System deps: git for repo-source templates; curl/ca-certs for HTTPS;
-# build-essential because some Python deps (pylint plugins) compile.
-RUN apt-get update && apt-get install -y --no-install-recommends \
-        ca-certificates \
-        curl \
-        git \
-        build-essential \
-    && rm -rf /var/lib/apt/lists/*
+# A task image's `RUN set -o pipefail` needs bash: bookworm's dash refuses it. A task image built
+# FROM this one inherits SHELL, and this image's own RUNs run under bash too (ADR 0010#framework-image-runs-run).
+SHELL ["/bin/bash", "-c"]
 
-# Node LTS + the Claude Code CLI, pinned. The agent binary is a dominant
-# non-model driver of eval results, so it travels with the coder_eval release
-# tag and is bumped deliberately -- mirrors the codex CLI pin
-# (`openai-codex-cli-bin==…` in pyproject). Leaving it at `@latest` let Docker
-# layer caching freeze it nondeterministically across rebuilds.
-ARG CLAUDE_CODE_VERSION=2.1.281
-RUN curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
-    && apt-get install -y --no-install-recommends nodejs \
-    && rm -rf /var/lib/apt/lists/* \
-    && npm install -g @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}
-
-# Pi Node CLI, pinned — same rationale as the Claude Code pin above (the agent
-# binary is a dominant non-model driver of results; @latest would freeze
-# nondeterministically under layer caching). Node 22 + npm are already present.
+ARG CLAUDE_CODE_VERSION=2.1.346
 ARG PI_VERSION=0.87.1
-RUN npm install -g @earendil-works/pi-coding-agent@${PI_VERSION}
+ARG OPENCODE_VERSION=1.19.6
+ARG CODEX_CLI_BIN_VERSION=0.156.1
+ARG ANTIGRAVITY_SDK_VERSION=0.1.24
+ARG CLAUDE_AGENT_SDK_VERSION=0.2.193
+ARG OPENAI_CODEX_VERSION=0.156.1
+ARG PYTHON_VERSION=3.13.9
 
-# Grok Build CLI (xAI's `grok`, a single Rust binary), pinned for the same reason
-# as the CLIs above. xAI publishes no checksum, so the SHA-256 of each
-# decompressed 1.0.112 binary is pinned here; a re-published artifact fails the
-# build instead of changing the agent silently.
-# Off by default: the download comes from x.ai, not a registry.
-# `make docker-image-grok` (build arg INSTALL_GROK=1) turns it on.
-ARG INSTALL_GROK=0
+# procps is not optional: the environment's liveness probe and its sweep both read `ps`, and the
+# grader layer's busybox `ps` cannot see a process the image's own kernel view hides. git is what
+# a task's own `pre_run` needs; this python3 (3.11) is the vendor venvs' interpreter. ripgrep is
+# what several agents' own base prompts reach for first, and a host shell usually has it, so
+# leaving it out scored the same task differently on the two drivers (ADR 0010#framework-image-pins-uv).
+# build-essential and curl serve a declared package that compiles and a task or agent that
+# fetches. The Delegate SDK's .NET interop needs ICU (ADR 0023#delegate-runs-under-docker).
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      python3 python3-venv procps ca-certificates git ripgrep build-essential curl libicu72 \
+ && rm -rf /var/lib/apt/lists/*
+
+# The `uv venv` / `uv pip install` fast path: without it PythonEnvStep falls back to
+# a pip-seeded `python3 -m venv` (ADR 0010#framework-image-pins-uv).
+COPY --from=uv /uv /uvx /usr/local/bin/
+
+# Tasks get Python 3.13, first on PATH with every script pip installs; the
+# marker is removed so pip install works as in python:3.13-slim (ADR 0010#framework-image-pins-uv).
+ENV UV_PYTHON_INSTALL_DIR=/opt/python
+RUN uv python install ${PYTHON_VERSION} \
+ && ln -s "$(dirname "$(dirname "$(uv python find ${PYTHON_VERSION})")")" /opt/python/current \
+ && rm "$(/opt/python/current/bin/python3 -c 'import sysconfig; print(sysconfig.get_path("stdlib"))')/EXTERNALLY-MANAGED"
+ENV PATH=/opt/python/current/bin:$PATH \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_ROOT_USER_ACTION=ignore \
+    UV_PYTHON_DOWNLOADS=never
+# Debian's /etc/profile resets PATH, and Codex runs every command in a login shell (ADR 0010#framework-image-pins-uv).
+RUN printf 'export PATH=/opt/python/current/bin:$PATH\n' > /etc/profile.d/task-python.sh
+
+RUN npm install -g @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION} \
+      @earendil-works/pi-coding-agent@${PI_VERSION} \
+      opencode-ai@${OPENCODE_VERSION}
+
+# grok (Grok Build) installs only when INSTALL_GROK is not empty, whatever its value (`0` too);
+# `make docker-image` gives the arg only for INSTALL_GROK=1. It is opt-in because the binary comes
+# from x.ai and not from a registry (ADR 0024#grok-image-opt-in). x.ai
+# publishes no checksum, so the SHA-256 of each decompressed binary is pinned here: a changed binary
+# fails the build before it is installed or run.
+ARG INSTALL_GROK=
 ARG GROK_VERSION=1.0.112
 ARG GROK_SHA256_X86_64=ceafd11e39f97a608b7ff467bc7830a4f2102ae5ca2465445f032c12e2233145
 ARG GROK_SHA256_AARCH64=9c6df4f65f27989298260b52bc206404472b2b878b803cf094115fbac07b9d27
-RUN set -eu; \
-    if [ "${INSTALL_GROK}" != "1" ]; then echo "grok: skipped (INSTALL_GROK=${INSTALL_GROK})"; exit 0; fi; \
-    case "$(uname -m)" in \
-      x86_64) arch=x86_64; sum="${GROK_SHA256_X86_64}" ;; \
-      aarch64) arch=aarch64; sum="${GROK_SHA256_AARCH64}" ;; \
-      *) echo "unsupported arch $(uname -m)" >&2; exit 1 ;; \
-    esac; \
-    curl -fsSL "https://x.ai/cli/grok-${GROK_VERSION}-linux-${arch}.gz" -o /tmp/grok.gz; \
-    gzip -dc /tmp/grok.gz > /usr/local/bin/grok; \
-    rm /tmp/grok.gz; \
-    echo "${sum}  /usr/local/bin/grok" | sha256sum -c -; \
-    chmod 0755 /usr/local/bin/grok; \
-    grok --version
+RUN set -euo pipefail; \
+    if [ -n "${INSTALL_GROK}" ]; then \
+      case "$(uname -m)" in \
+        x86_64) arch=x86_64; sum="${GROK_SHA256_X86_64}" ;; \
+        aarch64) arch=aarch64; sum="${GROK_SHA256_AARCH64}" ;; \
+        *) echo "grok: no pinned binary for $(uname -m)" >&2; exit 1 ;; \
+      esac; \
+      curl -fsSL "https://x.ai/cli/grok-${GROK_VERSION}-linux-${arch}.gz" -o /tmp/grok.gz; \
+      gzip -dc /tmp/grok.gz > /tmp/grok; \
+      echo "${sum}  /tmp/grok" | sha256sum -c -; \
+      install -m 0755 /tmp/grok /usr/local/bin/grok; \
+      rm /tmp/grok.gz /tmp/grok; \
+      grok --version; \
+    else \
+      echo "grok: skipped (INSTALL_GROK is empty)"; \
+    fi
 
-# uv: matches host sandbox.py's `uv venv` + `uv pip install` fast path.
-# Pinned for the same reason as the CLIs above: agents run `uv` themselves
-# (coded-agent / function tasks build a venv in the workspace), so its speed is
-# part of every such task's wall clock. The workspace is a bind mount and uv's
-# cache is not, so uv cannot hardlink and copies every file instead. From 0.12.11
-# that cross-filesystem copy is ~40x slower (146-package `uipath-langchain`
-# install: 0.3s on 0.12.10, 10-14s on 0.12.11/.12/.19/.21; 60-130s on the CI
-# host), and the unpinned install picked it up silently in the 0.12.1 image
-# (2026-09-12, uv 0.12.12). Bump deliberately, after timing an install into a
-# bind-mounted dir.
-ARG UV_VERSION=0.12.10
-RUN curl -LsSf https://astral.sh/uv/${UV_VERSION}/install.sh | env UV_INSTALL_DIR=/usr/local/bin sh
+RUN /usr/bin/python3 -m venv /opt/codex \
+ && /opt/codex/bin/pip install --no-cache-dir openai-codex-cli-bin==${CODEX_CLI_BIN_VERSION} \
+ && ln -s /opt/codex/lib/python3*/site-packages/codex_cli_bin/bin/codex /opt/codex/bin/codex \
+ && ln -s /opt/codex/bin/codex /usr/local/bin/codex
 
-WORKDIR /opt/coder_eval
+# Antigravity's harness binary ships inside the `google-antigravity` wheel, whose Linux build
+# carries a standalone Go executable. This venv holds only that binary, so `--no-deps` keeps the
+# wheel's Python dependencies out of it: the SDK that drives the binary runs from the adapter kit
+# below, which drops its own copy of the binary. The path is NOT on PATH: the launch names it
+# outright, and it answers no `--version` (arch#antigravity).
+RUN /usr/bin/python3 -m venv /opt/antigravity \
+ && /opt/antigravity/bin/pip install --no-cache-dir --no-deps \
+      google-antigravity==${ANTIGRAVITY_SDK_VERSION} \
+ && ln -s /opt/antigravity/lib/python3*/site-packages/google/antigravity/bin/localharness \
+      /opt/antigravity/bin/localharness
 
-# Install the coder_eval package itself. Build context expects to be the
-# repo root; we copy the install-relevant subset to maximize cache hits.
-COPY pyproject.toml uv.lock README.md ./
-COPY src/ ./src/
-# experiments/default.yaml is force-included by hatchling per pyproject.toml.
-COPY experiments/default.yaml ./experiments/default.yaml
+# The adapter kit (ADR 0021#kit-carries-three-sdks): a relocatable Python and the three vendor SDKs, root-owned
+# and not on PATH. The framework image carries each vendor binary already, so the kit drops the
+# copies the SDK wheels bundle.
+RUN UV_PYTHON_DOWNLOADS=automatic UV_PYTHON_INSTALL_DIR=/opt/coder-eval/python-dist uv python install ${PYTHON_VERSION} \
+ && ln -s "$(dirname "$(dirname "$(UV_PYTHON_INSTALL_DIR=/opt/coder-eval/python-dist uv python find ${PYTHON_VERSION})")")" /opt/coder-eval/python \
+ && uv pip install --no-cache --python /opt/coder-eval/python/bin/python3 --target /opt/coder-eval/site-packages \
+      claude-agent-sdk==${CLAUDE_AGENT_SDK_VERSION} google-antigravity==${ANTIGRAVITY_SDK_VERSION} openai-codex==${OPENAI_CODEX_VERSION} \
+ && rm -rf /opt/coder-eval/site-packages/claude_agent_sdk/_bundled /opt/coder-eval/site-packages/codex_cli_bin \
+      /opt/coder-eval/site-packages/google/antigravity/bin \
+ && /opt/coder-eval/python/bin/python3 -m compileall -q /opt/coder-eval/site-packages
 
-# Codex, Antigravity, litellm, and harbor are always baked into the image --
-# codex/antigravity are peers to the claude-code agent installed above;
-# litellm backs the `checker_context.api_route.route: litellm` judge dispatch
-# (see pyproject.toml's `litellm` extra), which every DockerRunner-isolated
-# task needs available IN-container since the checker runs there too, not
-# just on the host; harbor lets this same image double as a Harbor agent
-# image (`coder_eval.harbor.agent:CoderEvalAgent`, a
-# `harbor.agents.installed.base.BaseInstalledAgent` subclass -- see
-# src/coder_eval/harbor/agent.py) without a separate build. `openai-codex`
-# (+ its pinned cli-bin), `google-antigravity` (which bundles its
-# `localharness` binary as a manylinux wheel), `litellm`, and `harbor` all
-# come from public PyPI, so this needs no private-index credentials. The RUN
-# below always passes `--extra codex --extra antigravity --extra litellm --extra harbor`.
-#
-# `pi` IS baked above (pinned PI_VERSION) and its OPENROUTER_API_KEY provider
-# credential is in DockerDriverConfig.env_passthrough, so `--driver docker --type pi`
-# is supported. `grok` is baked only with INSTALL_GROK=1 (`make docker-image-grok`;
-# pinned GROK_VERSION, checksummed): the agent config forwards its agent.api_key_env
-# (default XAI_API_KEY) itself, so `--driver docker --type grok-build` works on that image.
-# NOT every built-in agent ships here, though: `opencode` is
-# registered unconditionally but its CLI is a Node package
-# (`npm install -g opencode-ai`), absent from this image -- so `--driver docker`
-# does not support it. (OPENROUTER_API_KEY IS now in env_passthrough, added for Pi,
-# so an OpenCode env-auth run would authenticate once the CLI is baked; the CLI is
-# the remaining blocker.) Adding it means a pinned version that travels with the release
-# tag (as CLAUDE_CODE_VERSION / PI_VERSION do) plus an env_passthrough block; see
-# docs/agents/OPENCODE.md "Running in Docker".
-#
-# CODER_EVAL_UV_EXTRAS carries ADDITIONAL opt-in extras on top of those; it
-# defaults to none. `make docker-image-full` passes `--extra uipath`, which
-# pulls the `uipath` SDK from public PyPI (no credentials required).
-ARG CODER_EVAL_UV_EXTRAS=""
-
-# safe-chain min-age exclusions for the codex cli-bin pin (see pyproject [tool.uv]),
-# the pinned Antigravity harness, and claude-agent-sdk (its wheel bundles the Claude
-# Code CLI). All three are always installed, so the default excludes their pinned
-# packages from the min-age gate (each tracks a rapidly-moving harness and may be
-# newer than the gate window); callers may override.
-ARG SAFE_CHAIN_MINIMUM_PACKAGE_AGE_EXCLUSIONS="openai-codex-cli-bin,openai-codex,google-antigravity,claude-agent-sdk"
-
-# All extras (codex, antigravity, litellm, and the opt-in uipath) resolve from
-# public PyPI per uv.lock, so the build needs no private-index credentials.
-RUN export SAFE_CHAIN_MINIMUM_PACKAGE_AGE_EXCLUSIONS="${SAFE_CHAIN_MINIMUM_PACKAGE_AGE_EXCLUSIONS}" && \
-    uv export --frozen --extra codex --extra antigravity --extra litellm --extra harbor ${CODER_EVAL_UV_EXTRAS} | uv pip install --system -r /dev/stdin
-
-# Sanity check: the in-container entrypoint subcommand must be wired up.
-RUN coder-eval _run-task-internal --help > /dev/null
-
-# Stamp the image with the installed coder_eval version so the host can do
-# a pre-flight version assertion against `docker image inspect` BEFORE
-# spawning the container. Without this the host can only detect drift
-# AFTER the (billed) run completes via the version field in task.json.
-ARG CODER_EVAL_VERSION=unknown
-LABEL org.coder-eval.version="${CODER_EVAL_VERSION}"
-# Stamp the pinned agent binary too, so the host can assert it via
-# `docker image inspect` before a (billed) run — same rationale as above.
 LABEL org.coder-eval.claude-code-version="${CLAUDE_CODE_VERSION}"
 
 WORKDIR /work
-# Coder-eval-specific filename so it never collides with a base image's own
-# /usr/local/bin/entrypoint.sh. Deliberately NO `ENTRYPOINT` is baked: the host
-# pins it at run time via `docker run --entrypoint
-# /usr/local/bin/coder_eval_entrypoint.sh`, which makes the in-container
-# orchestrator launch robust to whatever a task image's Dockerfile declares.
-COPY docker/coder_eval_entrypoint.sh /usr/local/bin/coder_eval_entrypoint.sh
-RUN chmod +x /usr/local/bin/coder_eval_entrypoint.sh

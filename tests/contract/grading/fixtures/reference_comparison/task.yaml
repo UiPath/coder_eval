@@ -1,0 +1,33 @@
+task_id: "grading_reference_comparison"
+description: "Exit-gate fixture: no corpus task declares reference_comparison, so this one does."
+tags: [fixture]
+
+agent:
+  # `reference_comparison` declares `requires_agent`, so a `type: none` task may not use it.
+  # The gate drives `NoneHarness` whatever the task names, as it does for the corpus tasks.
+  type: "claude-code"
+  permission_mode: "acceptEdits"
+
+sandbox:
+  template_sources:
+    - type: "starter_files"
+      files:
+        - path: "solution.py"
+          content: |
+            """The reference solution the criterion compares an agent's file against."""
+
+            def add(a: int, b: int) -> int:
+                return a + b
+
+reference:
+  directory: "reference"
+
+initial_prompt: "Write solution.py with an `add(a, b)` function. The starter file already has one."
+
+success_criteria:
+  - type: "reference_comparison"
+    agent_file: "solution.py"
+    reference_file: "solution.py"
+    comparison_method: "ast"
+    pass_threshold: 0.8
+    description: "The agent's solution matches the reference's structure."

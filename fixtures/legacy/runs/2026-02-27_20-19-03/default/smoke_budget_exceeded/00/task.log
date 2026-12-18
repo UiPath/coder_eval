@@ -1,0 +1,23 @@
+2026-02-27 20:19:12 [WARNING] coder_eval.orchestrator: [smoke_budget_exceeded] run_limits.task_timeout (600s) exceeds run_limits.turn_timeout (300s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+2026-02-27 20:19:12 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js
+2026-02-27 20:19:12 [INFO] coder_eval.orchestrator: API routing: anthropic_direct (judge transport: none)
+2026-02-27 20:19:12 [DEBUG] coder_eval.criteria: Criteria already discovered, skipping
+2026-02-27 20:19:12 [DEBUG] coder_eval.criteria: Validated 15 criterion checkers
+2026-02-27 20:19:12 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js
+2026-02-27 20:19:12 [DEBUG] coder_eval.orchestrator: Sending prompt: Print the word "ok".
+...
+2026-02-27 20:19:12 [DEBUG] coder_eval.agents.claude_code_agent: [coder] Starting agent query stream...
+2026-02-27 20:19:15 [DEBUG] coder_eval.agents.claude_code_agent: [coder] session_id changed: None -> 6477f1eb-e95f-49cc-8388-11ca101ac5a0
+2026-02-27 20:19:15 [DEBUG] coder_eval.agents.claude_code_agent: [coder] Agent query stream ended
+2026-02-27 20:19:15 [INFO] coder_eval.orchestration.turn_monitor: [smoke_budget_exceeded] input_tokens budget reached: 9 > 1
+2026-02-27 20:19:15 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js
+2026-02-27 20:19:15 [DEBUG] coder_eval.orchestrator: Agent response received (36 chars)
+2026-02-27 20:19:15 [DEBUG] coder_eval.orchestrator: Checking success criteria
+2026-02-27 20:19:15 [DEBUG] coder_eval.evaluation.checker: Criterion 'file_exists' score: 0.00
+2026-02-27 20:19:15 [INFO] coder_eval.evaluation.checker: Criterion 'file_exists' FAILED (score=0.00, threshold=0.90): File 'should_never_be_checked.txt' does not exist
+2026-02-27 20:19:15 [INFO] coder_eval.orchestrator: Success criteria: 0/1 passed, weighted score: 0.000
+2026-02-27 20:19:15 [WARNING] coder_eval.orchestrator: Run limit exceeded: input_tokens budget exceeded: 9 > 1 (iteration 1)
+2026-02-27 20:19:15 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js
+2026-02-27 20:19:15 [INFO] coder_eval.orchestrator: Running post-run command: rm -rf node_modules .npm-prefix
+2026-02-27 20:19:15 [INFO] coder_eval.orchestrator: Sandbox preserved to: runs/2026-02-27_20-19-03/default/smoke_budget_exceeded/00/artifacts/smoke_budget_exceeded
+2026-02-27 20:19:15 [INFO] coder_eval.orchestrator: Task finished: status=TOKEN_BUDGET_EXCEEDED duration=3.8s score=0.000 iterations=1

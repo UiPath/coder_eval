@@ -1,0 +1,15 @@
+
+# coder-eval, installed by `coder-eval export`
+{% if user %}
+USER root
+{% endif %}
+COPY --from={{ uv_image }} /uv /usr/local/bin/uv
+COPY {{ wheels_dir }}/ /opt/coder-eval-wheels/
+RUN UV_TOOL_DIR=/opt/coder-eval-tool UV_TOOL_BIN_DIR=/usr/local/bin \
+    UV_PYTHON_INSTALL_DIR=/opt/coder-eval-python UV_PYTHON_DOWNLOADS=automatic \
+    UV_PYTHON_PREFERENCE=only-managed \
+    uv tool install --python 3.13 --find-links /opt/coder-eval-wheels "{{ spec }}"
+COPY {{ task_context_dir }}/ {{ agent_task_dir }}/
+{% if user %}
+USER {{ user }}
+{% endif %}

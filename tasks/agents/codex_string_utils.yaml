@@ -12,12 +12,6 @@ tags:
 agent:
   type: codex
   model: gpt-5.5
-  permission_mode: acceptEdits
-  allowed_tools:
-    - Bash
-    - Read
-    - Write
-    - Grep
 
 initial_prompt: |
   Create a Python module named `string_utils.py` with the following functions:
@@ -47,21 +41,24 @@ success_criteria:
     weight: 0.3
 
   - type: run_command
-    command: "python -c 'from string_utils import reverse_string; assert reverse_string(\"hello\") == \"olleh\"'"
+    command: >-
+      python -c "from string_utils import reverse_string; assert reverse_string('hello') == 'olleh'"
     description: "reverse_string() must work correctly."
     weight: 0.15
 
   - type: run_command
-    command: "python -c 'from string_utils import capitalize_words; assert capitalize_words(\"hello world\") == \"Hello World\"'"
+    command: >-
+      python -c "from string_utils import capitalize_words; assert capitalize_words('hello world') == 'Hello World'"
     description: "capitalize_words() must work correctly."
     weight: 0.15
 
   - type: run_command
-    command: "python -c 'from string_utils import is_palindrome; assert is_palindrome(\"racecar\") == True'"
+    command: >-
+      python -c "from string_utils import is_palindrome; assert is_palindrome('racecar') == True"
     description: "is_palindrome() must work correctly."
     weight: 0.2
 
 run_limits:
-  max_turns: 8
+  max_tool_calls: 8
   task_timeout: 600
   turn_timeout: 120

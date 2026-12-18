@@ -7,34 +7,29 @@ evaluation (not just a smoke test) with one command.
 They are vendored from [**benchflow-ai/skillsbench**](https://github.com/benchflow-ai/skillsbench)
 (Apache-2.0), pinned at commit
 [`95b3e60`](https://github.com/benchflow-ai/skillsbench/tree/95b3e60de7a075090e2f9137f32e0d24da1a289b).
-Each sample keeps the upstream prompt and inputs. The container base and
-coder_eval task wiring were added locally, along with two verifier patches:
+Each sample keeps the upstream prompt and inputs; the container base and the
+coder_eval task wiring were added. Two verifiers are patched locally:
 
-- `3d-scan-calc` grades against fixed expected values instead of re-deriving
-  them from the agent-writable `scan_data.stl` (issue #233).
-- `court-form-filling` fails when required checkbox data or fields that must
-  remain blank are missing (issue #234). Its blank-field checks also replace
-  a nonexistent county field with the omitted third trial court address field.
-  AcroForm read and field dereference errors propagate to the test runner.
-  The output must keep the SC-100 AcroForm fields: a flattened PDF scores 0,
-  even when it renders correctly. Checkbox grading reads AcroForm values only.
-  The verifier's XFA fallback cannot parse the shipped form's datasets, as
-  upstream, and now emits a warning when that happens.
-  Its environment pins pypdf 7.0.1 (upstream 5.1.0) and cryptography 50.0.2
-  (upstream 43.0.3) to pick up their security fixes. It keeps upstream's
-  `PyPDF2==3.0.1`, the final release of that deprecated package, which has
-  known advisories with no fixed version.
+- `3d-scan-calc` grades against fixed expected values instead of deriving them
+  from the agent-writable input, which closes the scan_data.stl vector
+  ([#233](https://github.com/UiPath/coder_eval/issues/233)). That verifier still
+  runs the `pytest` it finds on `PATH`
+  ([#238](https://github.com/UiPath/coder_eval/issues/238)).
+- `court-form-filling` never skips a check: it fails when the checkbox data or a
+  field that must stay blank is missing
+  ([#234](https://github.com/UiPath/coder_eval/issues/234)). Its blank-field list
+  names the third trial court address field in place of a county field that the
+  form does not have, and an AcroForm read or field dereference error reaches the
+  test runner. The output PDF must keep the SC-100 AcroForm fields: a flattened PDF
+  scores 0, even when it renders correctly. The checkboxes are read from the
+  AcroForm fields only; the XFA fallback cannot parse the shipped form's datasets,
+  and it gives a warning. The task environment pins newer `pypdf` and
+  `cryptography` than upstream, for their security fixes; it keeps upstream's
+  `PyPDF2`, a deprecated package whose advisories have no fixed release.
 
 The `dialogue-parser` verifier is unchanged and takes part of its ground truth
-from the agent-writable `/app/script.txt`. The `court-form-filling` verifier
-also reads the agent-writable `/root/sc100-blank.pdf` for its input-versus-output
-identity check.
-
-The `3d-scan-calc` patch closes only the `scan_data.stl` vector. Grading still
-runs in the agent's container, so the `pytest` on `PATH`, auto-loaded `pytest11`
-plugins, site-packages, and the `$TASK_DIR` verifier copy remain tamperable by
-the agent. See the follow-up issue
-[#238](https://github.com/UiPath/coder_eval/issues/238).
+from the agent-writable `/app/script.txt`. The `court-form-filling` verifier reads
+the agent-writable `/root/sc100-blank.pdf` for its input-versus-output check.
 
 ## What they do
 
@@ -71,7 +66,7 @@ coder-eval run tasks/samples/skillsbench/*/*.yaml
 
 Each task builds its container, runs the agent (Claude Sonnet 4.6 by default) in
 an isolated sandbox, then scores the result with the upstream verifier (for
-`3d-scan-calc` and `court-form-filling`, the local patches described above).
+`3d-scan-calc` and `court-form-filling`, with the local patches described above).
 Budget roughly 1–3 minutes per task.
 
 ## Interpreting the results
@@ -102,14 +97,18 @@ is non-deterministic, so exact numbers vary from run to run:
 | Task | Typical score |
 |------|---------------|
 | `3d-scan-calc` | 1.00 |
-| `court-form-filling` | TBD (re-baseline after #234) |
+| `court-form-filling` | 1.00 |
 | `dialogue-parser` | ~0.83 |
+
+The `court-form-filling` score in this table is from the upstream verifier, which
+skips the checkbox checks when it extracts no checkbox data; the patched verifier
+can score lower.
 
 ## How it works (brief)
 
 - **`environment/Dockerfile`** rebases the upstream task onto `coder-eval-agent` and bakes the inputs at the paths the prompt expects.
 - **`pre_run`** seeds those inputs into the agent's working directory and links the output path, so the agent's writes are captured whether it uses an absolute or a relative path.
-- At scoring time a **`run_command`** criterion runs the upstream `verifier/test.sh` verbatim and reports the reward it writes, via `score_from_stdout`.
+- At scoring time a **`run_command`** criterion runs the upstream `verifier/test.sh`, staged from the task's `reference/` (for `3d-scan-calc` and `court-form-filling`, with the patched `test_outputs.py`) and reports the reward it writes, via `score_from_stdout`.
 - The optional upstream **skills** (hints) are omitted, so a score reflects the agent's own ability.
 
 ## Attribution & license

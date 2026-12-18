@@ -1,0 +1,22 @@
+{
+  "agent_type": "codex",
+  "backend": "bedrock",
+  "bedrock_model": "eu.anthropic.claude-sonnet-5",
+  "exclude_tags": null,
+  "experiment_id": "skill-tests-nightly",
+  "include_skipped": false,
+  "include_tags": [
+    "windows"
+  ],
+  "max_parallel": 1,
+  "max_rows": null,
+  "overrides": {
+    "agent.model": "gpt-5.6-terra",
+    "sandbox.driver": "tempdir"
+  },
+  "preservation_mode": null,
+  "repeats": null,
+  "run_dir": "runs\\2026-02-22_04-18-37",
+  "sample_per_stratum": null,
+  "verbose": true
+}

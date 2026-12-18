@@ -1,0 +1,1926 @@
+{
+  "$defs": {
+    "Applied": {
+      "additionalProperties": false,
+      "description": "What the harness reported back that it actually used. ``None`` is 'never read back'.",
+      "properties": {
+        "launch_options": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/JsonValue"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The vendor options object the launch built, as the harness serialised it. It is archived user data and is NOT redacted: it can carry the agent's environment, and so a credential.",
+          "title": "Launch Options"
+        },
+        "mcp_tools": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "MCP tools the harness listed at startup.",
+          "title": "Mcp Tools"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The model the harness reported using.",
+          "title": "Model"
+        },
+        "skills_listed": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Skills the harness listed at startup.",
+          "title": "Skills Listed"
+        },
+        "system_prompt_semantics": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How the harness combined the system prompt: append, replace or unknown.",
+          "title": "System Prompt Semantics"
+        },
+        "tools_listed": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Built-in tools the harness listed at startup, in its own names; MCP tools are in mcp_tools.",
+          "title": "Tools Listed"
+        }
+      },
+      "title": "Applied",
+      "type": "object"
+    },
+    "BedrockRoute": {
+      "additionalProperties": false,
+      "description": "Through AWS Bedrock with bearer-token authentication.\n\nIt carries no credential: a route flows through recorded state, and the token is a secret.\nEach consumer that needs it reads the settings itself.",
+      "properties": {
+        "disable_attribution_header": {
+          "default": true,
+          "description": "Whether to drop the billing header Bedrock rejects as a reserved keyword.",
+          "title": "Disable Attribution Header",
+          "type": "boolean"
+        },
+        "kind": {
+          "const": "bedrock",
+          "default": "bedrock",
+          "title": "Kind",
+          "type": "string"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Cross-region model id, e.g. eu.anthropic.claude-sonnet-4-6.",
+          "title": "Model"
+        },
+        "region": {
+          "description": "An AWS region such as eu-north-1; the Bedrock host is built from it, and its prefix qualifies the model ids. Empty only in a migrated record that named none.",
+          "pattern": "^$|^[a-z]{2}(-gov|-iso[a-z]?)?-[a-z]+-[0-9]+$",
+          "title": "Region",
+          "type": "string"
+        },
+        "small_model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Cross-region small-model id.",
+          "title": "Small Model"
+        }
+      },
+      "required": [
+        "region"
+      ],
+      "title": "BedrockRoute",
+      "type": "object"
+    },
+    "CommandResult": {
+      "additionalProperties": false,
+      "description": "One ``pre_run`` or ``post_run`` command.",
+      "properties": {
+        "command": {
+          "description": "The command as the task definition wrote it.",
+          "title": "Command",
+          "type": "string"
+        },
+        "duration_ms": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How long it ran.",
+          "title": "Duration Ms"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Why it could not be executed.",
+          "title": "Error"
+        },
+        "exit_code": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The exit code; None when it never started or timed out.",
+          "title": "Exit Code"
+        },
+        "stderr": {
+          "default": "",
+          "description": "Captured stderr.",
+          "title": "Stderr",
+          "type": "string"
+        },
+        "stdout": {
+          "default": "",
+          "description": "Captured stdout.",
+          "title": "Stdout",
+          "type": "string"
+        }
+      },
+      "required": [
+        "command"
+      ],
+      "title": "CommandResult",
+      "type": "object"
+    },
+    "Cost": {
+      "additionalProperties": false,
+      "description": "What something cost, where the number came from, and whether it is the whole bill.",
+      "properties": {
+        "complete": {
+          "default": true,
+          "description": "False when the price is a floor: some spend is unpriced.",
+          "title": "Complete",
+          "type": "boolean"
+        },
+        "provider_call_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The upstream generation id a proxy_actual price was joined from.",
+          "title": "Provider Call Id"
+        },
+        "source": {
+          "default": "none",
+          "description": "Where the price came from.",
+          "enum": [
+            "native",
+            "rate_card",
+            "proxy_actual",
+            "none"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "usd": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The price in USD, or None when nothing was priced.",
+          "title": "Usd"
+        }
+      },
+      "title": "Cost",
+      "type": "object"
+    },
+    "DialogInfo": {
+      "additionalProperties": false,
+      "description": "One simulated dialog trajectory. ``None`` on the record means simulation was off.",
+      "properties": {
+        "cost": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Cost"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What the simulator's turns cost."
+        },
+        "n_trials": {
+          "description": "Trials the task was expanded into.",
+          "minimum": 1,
+          "title": "N Trials",
+          "type": "integer"
+        },
+        "route": {
+          "anyOf": [
+            {
+              "discriminator": {
+                "mapping": {
+                  "bedrock": "#/$defs/BedrockRoute",
+                  "direct": "#/$defs/DirectRoute",
+                  "litellm": "#/$defs/LiteLLMRoute"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/DirectRoute"
+                },
+                {
+                  "$ref": "#/$defs/BedrockRoute"
+                },
+                {
+                  "$ref": "#/$defs/LiteLLMRoute"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The route the simulator ran on.",
+          "title": "Route"
+        },
+        "simulator_failures": {
+          "default": 0,
+          "description": "Simulator calls that raised.",
+          "minimum": 0,
+          "title": "Simulator Failures",
+          "type": "integer"
+        },
+        "simulator_model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The model that played the user.",
+          "title": "Simulator Model"
+        },
+        "simulator_usage": {
+          "$ref": "#/$defs/Usage",
+          "description": "Tokens the simulator burned."
+        },
+        "stop_reason": {
+          "description": "Why the dialog terminated.",
+          "enum": [
+            "criteria_passed",
+            "stop_token",
+            "max_turns",
+            "tool_call_cap",
+            "budget",
+            "error",
+            "run_limit_exceeded",
+            "agent_crashed"
+          ],
+          "title": "Stop Reason",
+          "type": "string"
+        },
+        "total_turns": {
+          "description": "User-agent exchanges completed.",
+          "minimum": 0,
+          "title": "Total Turns",
+          "type": "integer"
+        },
+        "trial_index": {
+          "description": "Zero-based trial number within (task, variant).",
+          "minimum": 0,
+          "title": "Trial Index",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "n_trials",
+        "trial_index",
+        "total_turns",
+        "stop_reason"
+      ],
+      "title": "DialogInfo",
+      "type": "object"
+    },
+    "DirectRoute": {
+      "additionalProperties": false,
+      "description": "Straight to the provider, with no gateway between: the Anthropic API for a Claude model, or the\nendpoint that a harness's own settings name. The harness picks its own credential.\n\nA judge or a simulator on a direct route uses the ``ANTHROPIC_API_KEY`` of the host that makes\nthe call.",
+      "properties": {
+        "kind": {
+          "const": "direct",
+          "default": "direct",
+          "title": "Kind",
+          "type": "string"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Where checker_context.api_route.model lands; the harness never reads it.",
+          "title": "Model"
+        }
+      },
+      "title": "DirectRoute",
+      "type": "object"
+    },
+    "EarlyStopInfo": {
+      "additionalProperties": false,
+      "description": "Why and when the run stopped early. Present on the record means it did.",
+      "properties": {
+        "armed_criteria": {
+          "description": "'type: description' for the armed set.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Armed Criteria",
+          "type": "array"
+        },
+        "deciding_criterion_description": {
+          "description": "Human-readable label of the deciding criterion.",
+          "title": "Deciding Criterion Description",
+          "type": "string"
+        },
+        "deciding_criterion_type": {
+          "description": "Type of the criterion whose live verdict fired the stop.",
+          "title": "Deciding Criterion Type",
+          "type": "string"
+        },
+        "elapsed_seconds": {
+          "description": "Wall-clock seconds from the first agent-start event to the stop.",
+          "title": "Elapsed Seconds",
+          "type": "number"
+        },
+        "gate_threshold": {
+          "description": "The weighted-gate threshold in effect for this stop.",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Gate Threshold",
+          "type": "number"
+        },
+        "reason": {
+          "description": "Which of the three early-stop conditions fired.",
+          "enum": [
+            "criterion_passed",
+            "criterion_failed",
+            "decision_budget_exceeded"
+          ],
+          "title": "Reason",
+          "type": "string"
+        },
+        "sdk_turn_index": {
+          "description": "Main-thread model turns started at the stop.",
+          "title": "Sdk Turn Index",
+          "type": "integer"
+        },
+        "tool_call_index": {
+          "description": "One-based index of the tool call that decided the stop.",
+          "title": "Tool Call Index",
+          "type": "integer"
+        },
+        "tool_calls_remaining_at_stop": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "max_tool_calls minus tool_call_index; None when the cap is unset.",
+          "title": "Tool Calls Remaining At Stop"
+        }
+      },
+      "required": [
+        "reason",
+        "deciding_criterion_type",
+        "deciding_criterion_description",
+        "sdk_turn_index",
+        "tool_call_index",
+        "elapsed_seconds",
+        "gate_threshold"
+      ],
+      "title": "EarlyStopInfo",
+      "type": "object"
+    },
+    "Enforcement": {
+      "description": "Whether a harness honors a uniform agent field.",
+      "enum": [
+        "enforced",
+        "unsupported"
+      ],
+      "title": "Enforcement",
+      "type": "string"
+    },
+    "EnvironmentInfo": {
+      "additionalProperties": false,
+      "description": "Where the agent ran, and what the harness reported about itself while it did.",
+      "properties": {
+        "image": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The container image name, under docker.",
+          "title": "Image"
+        },
+        "image_digest": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The image digest, when it is known.",
+          "title": "Image Digest"
+        },
+        "isolation": {
+          "description": "How isolated the agent's processes were.",
+          "enum": [
+            "none",
+            "container"
+          ],
+          "title": "Isolation",
+          "type": "string"
+        },
+        "kind": {
+          "description": "Which environment implementation ran.",
+          "enum": [
+            "local",
+            "docker",
+            "harbor"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "reported": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "description": "What the harness and the route reported about themselves, keyed by the writer's vocabulary.",
+          "title": "Reported",
+          "type": "object"
+        },
+        "user": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The user the agent ran as: 'root' or a uid.",
+          "title": "User"
+        },
+        "versions": {
+          "$ref": "#/$defs/Versions",
+          "description": "Versions observed at execute time."
+        }
+      },
+      "required": [
+        "kind",
+        "isolation"
+      ],
+      "title": "EnvironmentInfo",
+      "type": "object"
+    },
+    "ErrorCategory": {
+      "description": "The persisted error taxonomy, a pinned cross-repo contract.\n\nThese strings land in a record and are read by the evalboard, so adding, renaming or\nremoving a member is a deliberate act that needs a label downstream.",
+      "enum": [
+        "agent_timeout",
+        "agent_api_error",
+        "agent_rate_limit",
+        "agent_auth_error",
+        "agent_billing_error",
+        "agent_crash",
+        "agent_invalid_output",
+        "agent_config_error",
+        "sandbox_setup_error",
+        "venv_creation_error",
+        "package_install_error",
+        "template_copy_error",
+        "git_clone_error",
+        "criterion_check_error",
+        "task_not_found",
+        "task_invalid",
+        "disk_full",
+        "out_of_memory",
+        "budget_exceeded",
+        "unknown"
+      ],
+      "title": "ErrorCategory",
+      "type": "string"
+    },
+    "ExecutionError": {
+      "additionalProperties": false,
+      "description": "Why the agent phase failed. ``None`` on the record means it did not.",
+      "properties": {
+        "attempt": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "One-based attempt the failure happened on.",
+          "title": "Attempt"
+        },
+        "boundary": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FailureBoundary"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Whose fault the failure was; None only on a record that coder-eval migrate converted from an older release."
+        },
+        "category": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ErrorCategory"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The persisted taxonomy value; None when nothing classified the failure."
+        },
+        "component": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Which part of the pipeline raised.",
+          "title": "Component"
+        },
+        "disk_usage_gb": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Disk in use when a disk_full failure was raised.",
+          "title": "Disk Usage Gb"
+        },
+        "error_tip": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "An operator-facing hint for this category.",
+          "title": "Error Tip"
+        },
+        "exception_type": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The exception class name.",
+          "title": "Exception Type"
+        },
+        "memory_usage_gb": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Memory in use when an OOM was raised.",
+          "title": "Memory Usage Gb"
+        },
+        "message": {
+          "description": "The failure text.",
+          "title": "Message",
+          "type": "string"
+        },
+        "occurred_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "When the failure was observed.",
+          "title": "Occurred At"
+        },
+        "retry_delay_seconds": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How long the runner waited before a retry.",
+          "title": "Retry Delay Seconds"
+        },
+        "retryable": {
+          "default": false,
+          "description": "Whether the runner considered another attempt.",
+          "title": "Retryable",
+          "type": "boolean"
+        },
+        "stack_trace": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The traceback, as captured.",
+          "title": "Stack Trace"
+        },
+        "stderr_tail": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The tail of the harness's stderr.",
+          "title": "Stderr Tail"
+        },
+        "stdout_tail": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The tail of the harness's stdout.",
+          "title": "Stdout Tail"
+        }
+      },
+      "required": [
+        "message"
+      ],
+      "title": "ExecutionError",
+      "type": "object"
+    },
+    "FailureBoundary": {
+      "description": "Whose fault a failure was. Only provider, sandbox and framework are infrastructure.",
+      "enum": [
+        "provider",
+        "harness",
+        "sandbox",
+        "task",
+        "framework",
+        "agent"
+      ],
+      "title": "FailureBoundary",
+      "type": "string"
+    },
+    "HarnessContract": {
+      "additionalProperties": false,
+      "description": "The per-agent declaration of which uniform fields reach the harness.\n\nA task that sets a field this contract marks ``UNSUPPORTED``, or a\n``permission_mode`` value outside ``permission_modes``, is rejected at\nresolution. Every registered agent class declares one.",
+      "properties": {
+        "allowed_tools": {
+          "$ref": "#/$defs/Enforcement",
+          "description": "Whether the harness offers only the tools agent.allowed_tools names (and pre-approves them where it asks for approval)."
+        },
+        "cooperative_stop": {
+          "description": "Whether communicate() honors the should_stop poll.",
+          "title": "Cooperative Stop",
+          "type": "boolean"
+        },
+        "credential_variables": {
+          "default": [],
+          "description": "On a direct route, or for a harness that reads no route, the environment variables the harness reads its credential from, in the order coder-eval enforces: the agent gets the first one it inherits with a value through its launch, and its launch blanks every later one. Empty when the harness does not say. Only the names are ever logged.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Credential Variables",
+          "type": "array"
+        },
+        "disallowed_tools": {
+          "$ref": "#/$defs/Enforcement",
+          "description": "Whether agent.disallowed_tools denies the harness's tools."
+        },
+        "empty_turn_exempt": {
+          "default": false,
+          "description": "Whether a turn that produced no model generation is still a completed turn. True for the agentless kind, which runs no model at all.",
+          "title": "Empty Turn Exempt",
+          "type": "boolean"
+        },
+        "home_dirs": {
+          "default": [],
+          "description": "The HOME-relative paths (a folder or a file) the harness writes its own state to (a login, sessions, a launch file). A working_dir capture never copies out the top folder or file of each, at any depth. Same path rules as home_files.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Home Dirs",
+          "type": "array"
+        },
+        "home_files": {
+          "default": [],
+          "description": "The HOME-relative POSIX paths that the harness asks an isolated driver to copy from the host HOME into the agent's HOME; a path that is not a file on the host is skipped. An absolute path, a '.' or '..' part, an empty part, a NUL, a backslash and a '*', '?' or '[' are refused. CODER_EVAL_NO_CLAUDE_MOUNT makes the driver copy none of them.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Home Files",
+          "type": "array"
+        },
+        "honours_route": {
+          "default": false,
+          "description": "Whether the launch reads LaunchSpec.route: the backend (--backend / API_BACKEND) reaches the agent's model calls. When False, the plan gives the agent no route; the judge and simulator routes are still resolved from the backend.",
+          "title": "Honours Route",
+          "type": "boolean"
+        },
+        "permission_mode": {
+          "$ref": "#/$defs/Enforcement",
+          "description": "Whether agent.permission_mode is honored."
+        },
+        "permission_modes": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/PermissionMode"
+              },
+              "type": "array",
+              "uniqueItems": true
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The permission_mode values honored, each with its Claude Code meaning. None iff permission_mode is unsupported.",
+          "title": "Permission Modes"
+        },
+        "plugin_skills": {
+          "$ref": "#/$defs/Enforcement",
+          "description": "Whether the skills of agent.plugins reach the harness."
+        },
+        "reports_cost": {
+          "default": false,
+          "description": "Whether every finished turn with usage carries a cost the harness computed for any model it can run. When False, run_limits.max_usd requires that pricing.py prices the model the run launches with.",
+          "title": "Reports Cost",
+          "type": "boolean"
+        },
+        "sdk_package": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The vendor SDK distribution whose notifications stream.jsonl stores, or None when it stores the CLI's own lines. A stream of SDK notifications replays only with that SDK installed at the recorded version.",
+          "title": "Sdk Package"
+        },
+        "session_resume": {
+          "default": false,
+          "description": "Whether a new process can continue the conversation a previous turn left, from the session id the decoder reported. Dialog mode needs it: every turn is its own process, so a harness that cannot resume would answer each user utterance with no memory of the last. False refuses simulation.enabled at plan.",
+          "title": "Session Resume",
+          "type": "boolean"
+        },
+        "stall_seconds": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How long the runner waits for output while a generation is open and no tool is running before it calls the turn stalled, at least one second. None disarms the stall watchdog.",
+          "title": "Stall Seconds"
+        },
+        "system_prompt": {
+          "$ref": "#/$defs/Enforcement",
+          "description": "Whether agent.system_prompt reaches the harness."
+        },
+        "system_prompt_semantics": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SystemPromptMode"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How the prompt combines with the harness's own system prompt, through the system or developer instruction channel of the model request, never the user turn. None iff system_prompt is unsupported."
+        },
+        "timing_basis": {
+          "$ref": "#/$defs/TimingBasis",
+          "description": "Where recorded stamps come from: turn_clock (the runner stamps the turn bracket, every tool and every window from the attempt's one TurnClock) or cli_epoch_ms (the adapter passes the CLI's own stamps for windows and main-thread tools)."
+        },
+        "usage_granularity": {
+          "$ref": "#/$defs/UsageGranularity",
+          "description": "How often the harness reports a usage delta (GenerationEnded.usage_delta): per model generation, per agent-loop step, or once per attempt. A budget can overshoot by one such report."
+        },
+        "version_range": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/VersionRange"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The harness CLI versions this decoder was written against. None admits every version."
+        }
+      },
+      "required": [
+        "system_prompt",
+        "plugin_skills",
+        "permission_mode",
+        "allowed_tools",
+        "disallowed_tools",
+        "cooperative_stop",
+        "usage_granularity",
+        "timing_basis"
+      ],
+      "title": "HarnessContract",
+      "type": "object"
+    },
+    "HarnessInfo": {
+      "additionalProperties": false,
+      "description": "The harness on an execution record: which one, under what contract, asked what, applied what.",
+      "properties": {
+        "applied": {
+          "$ref": "#/$defs/Applied",
+          "description": "What the harness reported back."
+        },
+        "contract": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HarnessContract"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The contract the plan checked this run against."
+        },
+        "contract_reported": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/JsonValue"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The contract exactly as the run recorded it, kept when that shape is not today's.",
+          "title": "Contract Reported"
+        },
+        "kind": {
+          "description": "The registered harness kind, e.g. 'claude-code'.",
+          "title": "Kind",
+          "type": "string"
+        },
+        "requested": {
+          "$ref": "#/$defs/Requested",
+          "description": "What the plan asked for."
+        },
+        "version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The harness CLI version found in the environment.",
+          "title": "Version"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "HarnessInfo",
+      "type": "object"
+    },
+    "Identity": {
+      "additionalProperties": false,
+      "description": "Which replicate of which run this record describes.",
+      "properties": {
+        "execution_nonce": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The nonce this execution tagged its provider calls with; None when no gateway route was used.",
+          "title": "Execution Nonce"
+        },
+        "replicate": {
+          "description": "Zero-based replicate index.",
+          "minimum": 0,
+          "title": "Replicate",
+          "type": "integer"
+        },
+        "row_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The dataset row this replicate ran, when there was one.",
+          "title": "Row Id"
+        },
+        "run_id": {
+          "description": "The run this replicate belongs to.",
+          "title": "Run Id",
+          "type": "string"
+        },
+        "suite_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The suite this task belongs to, when there is one.",
+          "title": "Suite Id"
+        },
+        "task_id": {
+          "description": "The task id.",
+          "title": "Task Id",
+          "type": "string"
+        },
+        "variant_id": {
+          "description": "The experiment variant, or 'default'.",
+          "title": "Variant Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "run_id",
+        "task_id",
+        "variant_id",
+        "replicate"
+      ],
+      "title": "Identity",
+      "type": "object"
+    },
+    "JsonValue": {},
+    "LiteLLMRoute": {
+      "additionalProperties": false,
+      "description": "Through the LiteLLM gateway, which serves the Anthropic and the OpenAI formats, or any provider the\n``litellm`` library reaches.\n\nIt carries no base URL and no credential, for the same reason :class:`BedrockRoute` does\nnot. ``params`` is passed to the completion call verbatim; ``env_params`` maps a keyword\nname to the environment variable to read it from at call time, so a provider's secrets stay\nout of the task YAML and only ``env_params`` is safe to record.",
+      "properties": {
+        "env_params": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Kwarg name -> the environment variable to read its value from at call time.",
+          "title": "Env Params"
+        },
+        "kind": {
+          "const": "litellm",
+          "default": "litellm",
+          "title": "Kind",
+          "type": "string"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The provider's model id.",
+          "title": "Model"
+        },
+        "params": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Provider kwargs, passed through verbatim.",
+          "title": "Params"
+        },
+        "small_model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The provider's small-model id.",
+          "title": "Small Model"
+        }
+      },
+      "title": "LiteLLMRoute",
+      "type": "object"
+    },
+    "Outcome": {
+      "description": "How the agent phase ended. An execution fact; grading cannot change it.",
+      "enum": [
+        "COMPLETED",
+        "TIMEOUT",
+        "CRASHED",
+        "BUILD_FAILED",
+        "TOKEN_BUDGET",
+        "COST_BUDGET",
+        "TOOL_CALL_CAP",
+        "MODEL_TURN_CAP",
+        "STOPPED_EARLY",
+        "ENDED_BEFORE_FIRST_TURN",
+        "REFUSED"
+      ],
+      "title": "Outcome",
+      "type": "string"
+    },
+    "PermissionMode": {
+      "description": "How much the agent may do without asking.",
+      "enum": [
+        "default",
+        "acceptEdits",
+        "plan",
+        "bypassPermissions"
+      ],
+      "title": "PermissionMode",
+      "type": "string"
+    },
+    "PhaseTiming": {
+      "additionalProperties": false,
+      "description": "The execute phase's wall clock, in milliseconds. ``None`` is unmeasured.",
+      "properties": {
+        "agent_ms": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The agent turns.",
+          "title": "Agent Ms"
+        },
+        "setup_ms": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Workspace build and pre-run.",
+          "title": "Setup Ms"
+        },
+        "teardown_ms": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Post-run, which runs after the in-run grade; None when the task has no post_run.",
+          "title": "Teardown Ms"
+        },
+        "total_ms": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "From the first stream line to the outcome line; post_run is not in it.",
+          "title": "Total Ms"
+        }
+      },
+      "title": "PhaseTiming",
+      "type": "object"
+    },
+    "PlanRef": {
+      "additionalProperties": false,
+      "description": "A pointer into ``plan.json``. The plan is the config record; nothing is copied.",
+      "properties": {
+        "plan_digest": {
+          "description": "sha256 of the plan the run was compiled from.",
+          "title": "Plan Digest",
+          "type": "string"
+        },
+        "task_key": {
+          "$ref": "#/$defs/ReplicateKey",
+          "description": "The plan entry this execution ran."
+        }
+      },
+      "required": [
+        "task_key",
+        "plan_digest"
+      ],
+      "title": "PlanRef",
+      "type": "object"
+    },
+    "ReplicateKey": {
+      "additionalProperties": false,
+      "description": "Which replicate a record belongs to. The store's key and the plan's key are this.",
+      "properties": {
+        "replicate": {
+          "description": "Zero-based replicate index within (variant, task).",
+          "minimum": 0,
+          "title": "Replicate",
+          "type": "integer"
+        },
+        "task_id": {
+          "description": "The task id.",
+          "title": "Task Id",
+          "type": "string"
+        },
+        "variant_id": {
+          "description": "The experiment variant, or 'default'.",
+          "title": "Variant Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "variant_id",
+        "task_id",
+        "replicate"
+      ],
+      "title": "ReplicateKey",
+      "type": "object"
+    },
+    "Requested": {
+      "additionalProperties": false,
+      "description": "What the plan asked the harness for.",
+      "properties": {
+        "allowed_tools": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Canonical tool names the run allowed.",
+          "title": "Allowed Tools"
+        },
+        "disallowed_tools": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Canonical tool names the run denied.",
+          "title": "Disallowed Tools"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The model the launch pinned: the config's (qualified for the route on Bedrock), else the harness's own default from a route or a setting. A directory grade and a record migrated from 0.12 hold the config's model.",
+          "title": "Model"
+        },
+        "permission_mode": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PermissionMode"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The requested permission mode."
+        },
+        "skills_offered": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Skills staged for the run.",
+          "title": "Skills Offered"
+        }
+      },
+      "title": "Requested",
+      "type": "object"
+    },
+    "SystemPromptMode": {
+      "enum": [
+        "append",
+        "replace"
+      ],
+      "type": "string"
+    },
+    "TimingBasis": {
+      "description": "Where a harness's recorded stamps come from, which decides who stamps a tool and a window.",
+      "enum": [
+        "turn_clock",
+        "cli_epoch_ms"
+      ],
+      "title": "TimingBasis",
+      "type": "string"
+    },
+    "Usage": {
+      "additionalProperties": false,
+      "description": "The five token buckets, each ``None`` when the harness did not report it.\n\nThe three prompt buckets are mutually exclusive and sum to the full prompt;\n``reasoning`` is a subset of ``output``.",
+      "properties": {
+        "cache_creation": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Prompt tokens written to the cache.",
+          "title": "Cache Creation"
+        },
+        "cache_read": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Prompt tokens served from the cache.",
+          "title": "Cache Read"
+        },
+        "output": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Completion tokens.",
+          "title": "Output"
+        },
+        "reasoning": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Extended-thinking tokens; a subset of output.",
+          "title": "Reasoning"
+        },
+        "uncached_input": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Fresh prompt tokens, billed at the input rate.",
+          "title": "Uncached Input"
+        }
+      },
+      "title": "Usage",
+      "type": "object"
+    },
+    "UsageGranularity": {
+      "description": "How often a harness reports token usage on the event stream, which bounds a budget's overshoot.",
+      "enum": [
+        "generation",
+        "step",
+        "turn"
+      ],
+      "title": "UsageGranularity",
+      "type": "string"
+    },
+    "VersionRange": {
+      "additionalProperties": false,
+      "description": "The harness CLI versions a decoder was written against: ``[minimum, below)``.\n\nBoth bounds are optional and compare on the leading dotted integers only, so a version\nstring that carries a suffix is still comparable. An unbounded range admits everything,\nincluding a version nothing can parse.",
+      "properties": {
+        "below": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The first version refused, exclusive.",
+          "title": "Below"
+        },
+        "minimum": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The oldest version admitted, inclusive.",
+          "title": "Minimum"
+        }
+      },
+      "title": "VersionRange",
+      "type": "object"
+    },
+    "Versions": {
+      "additionalProperties": false,
+      "description": "What produced the run: coder-eval itself, the interpreter, the harness and the host tools.",
+      "properties": {
+        "coder_eval": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The coder-eval version that ran the replicate.",
+          "title": "Coder Eval"
+        },
+        "git_commit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The coder-eval commit.",
+          "title": "Git Commit"
+        },
+        "harness_cli": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The harness CLI version found in the environment.",
+          "title": "Harness Cli"
+        },
+        "image_versions": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Name -> version from the image's /etc/coder-eval/image-versions.json; None when the environment has no image or the image declares none.",
+          "title": "Image Versions"
+        },
+        "installed_tools": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Packages the workspace build installed into the environment.",
+          "title": "Installed Tools"
+        },
+        "packages": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Host tool and package versions, e.g. anthropic, uv, claude_code_cli.",
+          "title": "Packages",
+          "type": "object"
+        },
+        "python": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The interpreter version on the host.",
+          "title": "Python"
+        },
+        "skills_git_commit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The short commit of the git checkout that contains the first staged plugin source (the nearest enclosing checkout, which is the skills repository when the source is its root or one of its folders); None when no plugin is staged or the source is in no checkout.",
+          "title": "Skills Git Commit"
+        },
+        "tool_plugins": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Tool name -> version, as the workspace step measured them.",
+          "title": "Tool Plugins"
+        }
+      },
+      "title": "Versions",
+      "type": "object"
+    },
+    "WorkspaceInfo": {
+      "additionalProperties": false,
+      "description": "Where the agent's files ended up.",
+      "properties": {
+        "changed_files": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How many files the agent changed.",
+          "title": "Changed Files"
+        },
+        "path": {
+          "description": "The workspace path, as the environment saw it.",
+          "title": "Path",
+          "type": "string"
+        },
+        "plugin_root": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The staged plugin root, as the environment saw it; None when nothing was staged (no plugins, or a tempdir run that references the source).",
+          "title": "Plugin Root"
+        },
+        "snapshot_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The snapshot the grade adopted, when there was one.",
+          "title": "Snapshot Ref"
+        },
+        "tree_digest": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A digest over the workspace tree.",
+          "title": "Tree Digest"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "title": "WorkspaceInfo",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "What the execute phase did. Written once per replicate, derived from ``stream.jsonl``.",
+  "properties": {
+    "cost": {
+      "$ref": "#/$defs/Cost",
+      "description": "Agent spend, copied from the trajectory. A TIMEOUT row's cost is a floor (complete is false): the kill lost an in-flight turn."
+    },
+    "dialog": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DialogInfo"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Set in dialog mode."
+    },
+    "early_stop": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/EarlyStopInfo"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Set when the run stopped early."
+    },
+    "ended_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "When the execute phase ended.",
+      "title": "Ended At"
+    },
+    "environment": {
+      "$ref": "#/$defs/EnvironmentInfo",
+      "description": "Where the agent ran."
+    },
+    "error": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ExecutionError"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Why it failed, when it did."
+    },
+    "harness": {
+      "$ref": "#/$defs/HarnessInfo",
+      "description": "Which harness ran, and what it asked for and applied."
+    },
+    "identity": {
+      "$ref": "#/$defs/Identity",
+      "description": "Which replicate of which run."
+    },
+    "log_tail": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The tail of the task log. A run can leave one without failing.",
+      "title": "Log Tail"
+    },
+    "model_turns": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Main-thread model turns the monitor counted. None when nothing counted them.",
+      "title": "Model Turns"
+    },
+    "outcome": {
+      "$ref": "#/$defs/Outcome",
+      "description": "How the agent phase ended."
+    },
+    "plan_ref": {
+      "$ref": "#/$defs/PlanRef",
+      "description": "The plan entry and digest this execution ran."
+    },
+    "post_run": {
+      "description": "The post-run commands.",
+      "items": {
+        "$ref": "#/$defs/CommandResult"
+      },
+      "title": "Post Run",
+      "type": "array"
+    },
+    "pre_run": {
+      "description": "The pre-run commands.",
+      "items": {
+        "$ref": "#/$defs/CommandResult"
+      },
+      "title": "Pre Run",
+      "type": "array"
+    },
+    "schema_version": {
+      "const": "1",
+      "default": "1",
+      "description": "Record major version. A reader refuses anything else.",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "started_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "When the execute phase started.",
+      "title": "Started At"
+    },
+    "timing": {
+      "$ref": "#/$defs/PhaseTiming",
+      "description": "The phase's wall-clock buckets."
+    },
+    "usage": {
+      "$ref": "#/$defs/Usage",
+      "description": "Token totals, copied from the trajectory."
+    },
+    "workspace": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/WorkspaceInfo"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Where the agent's files ended up."
+    }
+  },
+  "required": [
+    "identity",
+    "plan_ref",
+    "outcome",
+    "environment",
+    "harness"
+  ],
+  "title": "ExecutionRecord",
+  "type": "object"
+}

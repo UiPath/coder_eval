@@ -1,0 +1,14 @@
+2026-02-24 20:07:28 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js
+2026-02-24 20:07:28 [INFO] coder_eval.orchestrator: API routing: anthropic_direct (judge transport: none)
+2026-02-24 20:07:28 [DEBUG] coder_eval.criteria: Discovered 15 criterion checkers
+2026-02-24 20:07:28 [DEBUG] coder_eval.criteria: Validated 15 criterion checkers
+2026-02-24 20:07:28 [WARNING] coder_eval.agents.pi_agent: pi: permission_mode, allowed_tools set but NOT enforced — the CLI has no equivalent knob in JSON print mode, so the run is unconstrained by them; do not rely on them as a boundary (see docs/agents/PI.md).
+2026-02-24 20:07:28 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js
+2026-02-24 20:07:28 [DEBUG] coder_eval.orchestrator: Sending prompt: Create one file z.txt containing just the letter z, then stop.
+...
+2026-02-24 20:08:58 [ERROR] coder_eval.orchestrator: Task timed out: Task timed out after 90s
+2026-02-24 20:08:58 [INFO] coder_eval.orchestrator: [timing-pi-smoke] Recovered the hard-killed turn: 0 tokens, unpriced
+2026-02-24 20:08:58 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js
+2026-02-24 20:08:58 [INFO] coder_eval.orchestrator: Running post-run command: rm -rf node_modules .npm-prefix
+2026-02-24 20:08:58 [INFO] coder_eval.orchestrator: Sandbox preserved to: runs/2026-02-24_20-07-27/default/timing-pi-smoke/00/artifacts/timing-pi-smoke
+2026-02-24 20:08:58 [INFO] coder_eval.orchestrator: Task finished: status=TIMEOUT duration=91.2s score=0.000 iterations=1

@@ -11,11 +11,6 @@ tags:
 agent:
   type: codex
   model: gpt-5.5
-  permission_mode: acceptEdits
-  allowed_tools:
-    - Bash
-    - Read
-    - Write
 
 initial_prompt: |
   Create a simple Python script called `hello.py` that prints "Hello, Codex!" when run.
@@ -41,6 +36,6 @@ success_criteria:
     weight: 0.3
 
 run_limits:
-  max_turns: 5
+  max_tool_calls: 5
   task_timeout: 300
   turn_timeout: 60

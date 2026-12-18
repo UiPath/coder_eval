@@ -1,0 +1,45 @@
+{
+  "argv": [
+    "claude",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--allowedTools=Glob(./**),Grep(./**)",
+    "--disallowedTools=ToolSearch,Monitor",
+    "--permission-mode=bypassPermissions",
+    "--resume=11111111-2222-3333-4444-555555555555",
+    "--include-partial-messages",
+    "--setting-sources=project",
+    "--input-format",
+    "stream-json"
+  ],
+  "initialize": {
+    "request": {
+      "excludeDynamicSections": true,
+      "hooks": null,
+      "subtype": "initialize"
+    },
+    "request_id": "<request_id>",
+    "type": "control_request"
+  },
+  "stdin": [
+    {
+      "request": {
+        "excludeDynamicSections": true,
+        "hooks": null,
+        "subtype": "initialize"
+      },
+      "request_id": "<request_id>",
+      "type": "control_request"
+    },
+    {
+      "message": {
+        "content": "do the task",
+        "role": "user"
+      },
+      "parent_tool_use_id": null,
+      "session_id": "default",
+      "type": "user"
+    }
+  ]
+}

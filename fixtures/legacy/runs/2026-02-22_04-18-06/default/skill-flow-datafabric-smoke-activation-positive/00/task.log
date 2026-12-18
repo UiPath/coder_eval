@@ -1,0 +1,63 @@
+2026-02-22 04:46:39 [WARNING] coder_eval.orchestrator: [skill-flow-datafabric-smoke-activation-positive] run_limits.task_timeout (1200s) exceeds run_limits.turn_timeout (900s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+2026-02-22 04:46:39 [DEBUG] coder_eval.criteria: Discovered 15 criterion checkers
+2026-02-22 04:46:43 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/usr/lib/node_modules/@uipath from `uip` at /usr/lib/node_modules/@uipath/cli/dist/index.js
+2026-02-22 04:46:43 [INFO] coder_eval.orchestrator: API routing: aws_bedrock
+2026-02-22 04:46:43 [DEBUG] coder_eval.criteria: Criteria already discovered, skipping
+2026-02-22 04:46:43 [DEBUG] coder_eval.criteria: Validated 15 criterion checkers
+2026-02-22 04:46:44 [DEBUG] coder_eval.agents.codex_agent: [codex] CODEX_API_KEY configured
+2026-02-22 04:46:54 [DEBUG] coder_eval.agents.codex_agent: [codex] Codex client initialized
+2026-02-22 04:46:54 [DEBUG] coder_eval.agents.codex_agent: [codex] Found skills from plugin: /home/runner/azp/agent/C_work/1/s/skills
+2026-02-22 04:46:54 [DEBUG] coder_eval.agents.codex_agent: [codex] Found skills from plugin_tools_dir: /usr/lib/node_modules/@uipath
+2026-02-22 04:46:54 [DEBUG] coder_eval.agents.codex_agent: [codex] Linked skill: uipath-planner
+2026-02-22 04:46:54 [DEBUG] coder_eval.agents.codex_agent: [codex] Linked skill: uipath-maestro-case
+2026-02-22 04:46:54 [DEBUG] coder_eval.agents.codex_agent: [codex] Linked skill: uipath-solution
+2026-02-22 04:46:54 [DEBUG] coder_eval.agents.codex_agent: [codex] Linked skill: uipath-automation-discovery
+2026-02-22 04:46:54 [DEBUG] coder_eval.agents.codex_agent: [codex] Linked skill: uipath-mcp-servers
+2026-02-22 04:46:54 [DEBUG] coder_eval.agents.codex_agent: [codex] Linked skill: uipath-coded-apps
+2026-02-22 04:46:54 [DEBUG] coder_eval.agents.codex_agent: [codex] Linked skill: uipath-feedback
+2026-02-22 04:46:54 [DEBUG] coder_eval.agents.codex_agent: [codex] Linked skill: uipath-process-mining
+2026-02-22 04:46:54 [DEBUG] coder_eval.agents.codex_agent: [codex] Linked skill: uipath-maestro-flow
+2026-02-22 04:46:54 [DEBUG] coder_eval.agents.codex_agent: [codex] Linked skill: uipath-api-workflow
+2026-02-22 04:46:54 [DEBUG] coder_eval.agents.codex_agent: [codex] Linked skill: uipath-test
+2026-02-22 04:46:54 [DEBUG] coder_eval.agents.codex_agent: [codex] Linked skill: uipath-functions
+2026-02-22 04:46:54 [DEBUG] coder_eval.agents.codex_agent: [codex] Linked skill: uipath-human-in-the-loop
+2026-02-22 04:46:54 [DEBUG] coder_eval.agents.codex_agent: [codex] Linked skill: uipath-platform
+2026-02-22 04:46:54 [DEBUG] coder_eval.agents.codex_agent: [codex] Linked skill: uipath-governance
+2026-02-22 04:46:54 [DEBUG] coder_eval.agents.codex_agent: [codex] Linked skill: uipath-tasks
+2026-02-22 04:46:54 [DEBUG] coder_eval.agents.codex_agent: [codex] Linked skill: uipath-admin
+2026-02-22 04:46:54 [DEBUG] coder_eval.agents.codex_agent: [codex] Linked skill: uipath-rpa
+2026-02-22 04:46:54 [DEBUG] coder_eval.agents.codex_agent: [codex] Linked skill: uipath-agents
+2026-02-22 04:46:54 [DEBUG] coder_eval.agents.codex_agent: [codex] Linked skill: uipath-connector-builder
+2026-02-22 04:46:54 [DEBUG] coder_eval.agents.codex_agent: [codex] Linked skill: uipath-aops
+2026-02-22 04:46:54 [DEBUG] coder_eval.agents.codex_agent: [codex] Linked skill: uipath-automationhub
+2026-02-22 04:46:54 [DEBUG] coder_eval.agents.codex_agent: [codex] Linked skill: uipath-insights
+2026-02-22 04:46:54 [DEBUG] coder_eval.agents.codex_agent: [codex] Linked skill: uipath-maestro-bpmn
+2026-02-22 04:46:54 [DEBUG] coder_eval.agents.codex_agent: [codex] Linked skill: uipath-troubleshoot
+2026-02-22 04:46:54 [DEBUG] coder_eval.agents.codex_agent: [codex] Linked skill: uipath-review
+2026-02-22 04:46:54 [DEBUG] coder_eval.agents.codex_agent: [codex] Linked skill: uipath-ixp
+2026-02-22 04:46:54 [DEBUG] coder_eval.agents.codex_agent: [codex] Linked 27 skill(s) into /work/output/artifacts/skill-flow-datafabric-smoke-activation-positive/.agents/skills
+2026-02-22 04:46:54 [DEBUG] coder_eval.agents.codex_agent: [codex] Allowed tools: Skill, Bash, Read, Write, Edit, Glob, Grep
+2026-02-22 04:46:54 [DEBUG] coder_eval.agents.codex_agent: [codex] Permission mode: acceptEdits
+2026-02-22 04:46:54 [WARNING] coder_eval.agents.codex_agent: [codex] [SECURITY] Codex runs full-access on every permission_mode (configured: acceptEdits); permission_mode does not confine it. OS-level isolation of untrusted code is the docker driver's job — use it for adversarial or untrusted evals; the tempdir/host driver is not a confinement boundary.
+2026-02-22 04:46:54 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/usr/lib/node_modules/@uipath from `uip` at /usr/lib/node_modules/@uipath/cli/dist/index.js
+2026-02-22 04:46:54 [INFO] coder_eval.orchestrator: Running pre-run command: :; if [ "${MAESTRO_FLOW_SDK_SETUP:-0}" = "1" ]; then bash "$SKILLS_REPO_PATH/tests/scripts/stage-preview-sdk-workspace.sh"; fi
+2026-02-22 04:46:54 [DEBUG] coder_eval.orchestrator: Sending prompt: I need to create a record in my DataFabric entity from a UiPath Flow.
+The entity is called ProductCa...
+2026-02-22 04:46:54 [DEBUG] coder_eval.fs_permissions: set_permissions: /work/task_dir -> 0o0 (depth 1)
+2026-02-22 04:46:54 [DEBUG] coder_eval.agents.codex_agent: [codex] Codex model pinned to gpt-5.6-terra
+2026-02-22 04:46:54 [DEBUG] coder_eval.agents.codex_agent: [codex] Permission mode acceptEdits → sandbox=full_access, approval_mode=deny_all
+2026-02-22 04:46:54 [DEBUG] coder_eval.agents.codex_agent: [codex] Allowed tools (normalized): Skill, shell, shell, apply_patch, apply_patch, shell, shell
+2026-02-22 04:46:54 [DEBUG] coder_eval.agents.codex_agent: [codex] Codex routed via custom provider (host=example-eastus2-aif-resource.openai.azure.com, api_version=unset)
+2026-02-22 04:46:55 [DEBUG] coder_eval.agents.codex_agent: [codex] Starting Codex turn...
+2026-02-22 04:46:58 [INFO] coder_eval.orchestration.early_stop: [skill-flow-datafabric-smoke-activation-positive] early-stop fired: reason=criterion_passed deciding=skill_triggered sdk_turn=1 tool_call=1 elapsed=4.52s
+2026-02-22 04:46:58 [DEBUG] coder_eval.agents.codex_agent: [codex] Cooperative stop requested; ending notification pump at this boundary
+2026-02-22 04:46:58 [DEBUG] coder_eval.fs_permissions: set_permissions: /work/task_dir <- 0o755
+2026-02-22 04:46:58 [DEBUG] coder_eval.orchestrator: Agent response received (234 chars)
+2026-02-22 04:46:58 [DEBUG] coder_eval.orchestrator: Checking success criteria
+2026-02-22 04:46:58 [DEBUG] coder_eval.evaluation.checker: Criterion 'skill_triggered' score: 1.00
+2026-02-22 04:46:58 [INFO] coder_eval.orchestrator: Early-stopped run (criterion_passed): gating on 1 armed criteria (0 advisory, not gated).
+2026-02-22 04:46:58 [INFO] coder_eval.orchestrator: Success criteria: 1/1 passed, weighted score: 1.000
+2026-02-22 04:46:58 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/usr/lib/node_modules/@uipath from `uip` at /usr/lib/node_modules/@uipath/cli/dist/index.js
+2026-02-22 04:46:58 [INFO] coder_eval.orchestrator: Running post-run command: find . -maxdepth 5 -type d \( -name node_modules -o -name .npm-prefix -o -name .venv \) -prune -exec rm -rf {} +
+2026-02-22 04:46:59 [INFO] coder_eval.orchestrator: Sandbox preserved (in-place): /work/output/artifacts/skill-flow-datafabric-smoke-activation-positive
+2026-02-22 04:46:59 [INFO] coder_eval.orchestrator: Task finished: status=SUCCESS duration=22.6s score=1.000 iterations=1

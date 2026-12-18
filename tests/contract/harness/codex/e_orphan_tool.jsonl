@@ -1,0 +1,9 @@
+{"t": "2027-01-15T07:59:59.901000", "turn": 0, "attempt": 0, "src": "runner", "event": "stream_opened", "raw_kind": "sdk_message", "harness_kind": "codex", "harness_version": "0.156.1", "sdk_package": "openai-codex", "sdk_version": "0.156.1"}
+{"t": "2027-01-15T07:59:59.901000", "turn": 0, "attempt": 0, "src": "runner", "event": "phase_started", "phase": "turns"}
+{"t": "2027-01-15T07:59:59.901000", "turn": 1, "attempt": 1, "src": "runner", "event": "attempt_started"}
+{"t": "2027-01-15T08:00:00.001000", "turn": 1, "attempt": 1, "src": "stdout", "line": "{\"method\": \"item/started\", \"params\": {\"item\": {\"type\": \"commandExecution\", \"id\": \"cmd_orphan\", \"command\": \"echo hi\", \"exit_code\": 0, \"aggregated_output\": \"hi\\n\", \"duration_ms\": 12}, \"started_at_ms\": 1800000000000}}"}
+{"t": "2027-01-15T08:00:00.002000", "turn": 1, "attempt": 1, "src": "stdout", "line": "{\"method\": \"item/agentMessage/delta\", \"params\": {\"delta\": \"done\"}}"}
+{"t": "2027-01-15T08:00:00.003000", "turn": 1, "attempt": 1, "src": "stdout", "line": "{\"method\": \"turn/completed\", \"params\": {\"thread_id\": \"th_1\", \"turn\": {\"completed_at\": null, \"duration_ms\": 1500, \"error\": null, \"id\": \"turn_1\", \"items\": [], \"items_view\": \"full\", \"started_at\": null, \"status\": \"completed\"}}}"}
+{"t": "2027-01-15T08:00:00.103000", "turn": 1, "attempt": 1, "src": "runner", "event": "attempt_ended", "outcome": "COMPLETED", "tool_calls": null, "error": null}
+{"t": "2027-01-15T08:00:00.103000", "turn": 0, "attempt": 0, "src": "runner", "event": "phase_ended", "phase": "turns", "commands": []}
+{"t": "2027-01-15T08:00:00.103000", "turn": 0, "attempt": 0, "src": "runner", "event": "outcome", "outcome": "COMPLETED"}

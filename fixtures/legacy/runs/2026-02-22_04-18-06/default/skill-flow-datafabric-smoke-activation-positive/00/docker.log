@@ -1,0 +1,65 @@
+04:46:36 [DEBUG  ] coder_eval: Logging configured: level=DEBUG, file=None
+04:46:36 [DEBUG  ] utils: Resolved @uipath plugin-tools dir=/usr/lib/node_modules/@uipath from `uip` at /usr/lib/node_modules/@uipath/cli/dist/index.js
+04:46:39 [WARNING] [default/skill-flow-datafabric-smoke-activation-positive/00] orchestrator: [skill-flow-datafabric-smoke-activation-positive] run_limits.task_timeout (1200s) exceeds run_limits.turn_timeout (900s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+04:46:39 [DEBUG  ] [default/skill-flow-datafabric-smoke-activation-positive/00] criteria: Discovered 15 criterion checkers
+04:46:43 [DEBUG  ] [default/skill-flow-datafabric-smoke-activation-positive/00] utils: Resolved @uipath plugin-tools dir=/usr/lib/node_modules/@uipath from `uip` at /usr/lib/node_modules/@uipath/cli/dist/index.js
+04:46:43 [INFO   ] [default/skill-flow-datafabric-smoke-activation-positive/00] orchestrator: API routing: aws_bedrock
+04:46:43 [DEBUG  ] [default/skill-flow-datafabric-smoke-activation-positive/00] criteria: Criteria already discovered, skipping
+04:46:43 [DEBUG  ] [default/skill-flow-datafabric-smoke-activation-positive/00] criteria: Validated 15 criterion checkers
+04:46:44 [DEBUG  ] [default/skill-flow-datafabric-smoke-activation-positive/00] agents.codex_agent: [codex] CODEX_API_KEY configured
+04:46:54 [DEBUG  ] [default/skill-flow-datafabric-smoke-activation-positive/00] agents.codex_agent: [codex] Codex client initialized
+04:46:54 [DEBUG  ] [default/skill-flow-datafabric-smoke-activation-positive/00] agents.codex_agent: [codex] Found skills from plugin: /home/runner/azp/agent/C_work/1/s/skills
+04:46:54 [DEBUG  ] [default/skill-flow-datafabric-smoke-activation-positive/00] agents.codex_agent: [codex] Found skills from plugin_tools_dir: /usr/lib/node_modules/@uipath
+04:46:54 [DEBUG  ] [default/skill-flow-datafabric-smoke-activation-positive/00] agents.codex_agent: [codex] Linked skill: uipath-planner
+04:46:54 [DEBUG  ] [default/skill-flow-datafabric-smoke-activation-positive/00] agents.codex_agent: [codex] Linked skill: uipath-maestro-case
+04:46:54 [DEBUG  ] [default/skill-flow-datafabric-smoke-activation-positive/00] agents.codex_agent: [codex] Linked skill: uipath-solution
+04:46:54 [DEBUG  ] [default/skill-flow-datafabric-smoke-activation-positive/00] agents.codex_agent: [codex] Linked skill: uipath-automation-discovery
+04:46:54 [DEBUG  ] [default/skill-flow-datafabric-smoke-activation-positive/00] agents.codex_agent: [codex] Linked skill: uipath-mcp-servers
+04:46:54 [DEBUG  ] [default/skill-flow-datafabric-smoke-activation-positive/00] agents.codex_agent: [codex] Linked skill: uipath-coded-apps
+04:46:54 [DEBUG  ] [default/skill-flow-datafabric-smoke-activation-positive/00] agents.codex_agent: [codex] Linked skill: uipath-feedback
+04:46:54 [DEBUG  ] [default/skill-flow-datafabric-smoke-activation-positive/00] agents.codex_agent: [codex] Linked skill: uipath-process-mining
+04:46:54 [DEBUG  ] [default/skill-flow-datafabric-smoke-activation-positive/00] agents.codex_agent: [codex] Linked skill: uipath-maestro-flow
+04:46:54 [DEBUG  ] [default/skill-flow-datafabric-smoke-activation-positive/00] agents.codex_agent: [codex] Linked skill: uipath-api-workflow
+04:46:54 [DEBUG  ] [default/skill-flow-datafabric-smoke-activation-positive/00] agents.codex_agent: [codex] Linked skill: uipath-test
+04:46:54 [DEBUG  ] [default/skill-flow-datafabric-smoke-activation-positive/00] agents.codex_agent: [codex] Linked skill: uipath-functions
+04:46:54 [DEBUG  ] [default/skill-flow-datafabric-smoke-activation-positive/00] agents.codex_agent: [codex] Linked skill: uipath-human-in-the-loop
+04:46:54 [DEBUG  ] [default/skill-flow-datafabric-smoke-activation-positive/00] agents.codex_agent: [codex] Linked skill: uipath-platform
+04:46:54 [DEBUG  ] [default/skill-flow-datafabric-smoke-activation-positive/00] agents.codex_agent: [codex] Linked skill: uipath-governance
+04:46:54 [DEBUG  ] [default/skill-flow-datafabric-smoke-activation-positive/00] agents.codex_agent: [codex] Linked skill: uipath-tasks
+04:46:54 [DEBUG  ] [default/skill-flow-datafabric-smoke-activation-positive/00] agents.codex_agent: [codex] Linked skill: uipath-admin
+04:46:54 [DEBUG  ] [default/skill-flow-datafabric-smoke-activation-positive/00] agents.codex_agent: [codex] Linked skill: uipath-rpa
+04:46:54 [DEBUG  ] [default/skill-flow-datafabric-smoke-activation-positive/00] agents.codex_agent: [codex] Linked skill: uipath-agents
+04:46:54 [DEBUG  ] [default/skill-flow-datafabric-smoke-activation-positive/00] agents.codex_agent: [codex] Linked skill: uipath-connector-builder
+04:46:54 [DEBUG  ] [default/skill-flow-datafabric-smoke-activation-positive/00] agents.codex_agent: [codex] Linked skill: uipath-aops
+04:46:54 [DEBUG  ] [default/skill-flow-datafabric-smoke-activation-positive/00] agents.codex_agent: [codex] Linked skill: uipath-automationhub
+04:46:54 [DEBUG  ] [default/skill-flow-datafabric-smoke-activation-positive/00] agents.codex_agent: [codex] Linked skill: uipath-insights
+04:46:54 [DEBUG  ] [default/skill-flow-datafabric-smoke-activation-positive/00] agents.codex_agent: [codex] Linked skill: uipath-maestro-bpmn
+04:46:54 [DEBUG  ] [default/skill-flow-datafabric-smoke-activation-positive/00] agents.codex_agent: [codex] Linked skill: uipath-troubleshoot
+04:46:54 [DEBUG  ] [default/skill-flow-datafabric-smoke-activation-positive/00] agents.codex_agent: [codex] Linked skill: uipath-review
+04:46:54 [DEBUG  ] [default/skill-flow-datafabric-smoke-activation-positive/00] agents.codex_agent: [codex] Linked skill: uipath-ixp
+04:46:54 [DEBUG  ] [default/skill-flow-datafabric-smoke-activation-positive/00] agents.codex_agent: [codex] Linked 27 skill(s) into /work/output/artifacts/skill-flow-datafabric-smoke-activation-positive/.agents/skills
+04:46:54 [DEBUG  ] [default/skill-flow-datafabric-smoke-activation-positive/00] agents.codex_agent: [codex] Allowed tools: Skill, Bash, Read, Write, Edit, Glob, Grep
+04:46:54 [DEBUG  ] [default/skill-flow-datafabric-smoke-activation-positive/00] agents.codex_agent: [codex] Permission mode: acceptEdits
+04:46:54 [WARNING] [default/skill-flow-datafabric-smoke-activation-positive/00] agents.codex_agent: [codex] [SECURITY] Codex runs full-access on every permission_mode (configured: acceptEdits); permission_mode does not confine it. OS-level isolation of untrusted code is the docker driver's job — use it for adversarial or untrusted evals; the tempdir/host driver is not a confinement boundary.
+04:46:54 [DEBUG  ] [default/skill-flow-datafabric-smoke-activation-positive/00] utils: Resolved @uipath plugin-tools dir=/usr/lib/node_modules/@uipath from `uip` at /usr/lib/node_modules/@uipath/cli/dist/index.js
+04:46:54 [INFO   ] [default/skill-flow-datafabric-smoke-activation-positive/00] orchestrator: Running pre-run command: :; if [ "${MAESTRO_FLOW_SDK_SETUP:-0}" = "1" ]; then bash "$SKILLS_REPO_PATH/tests/scripts/stage-preview-sdk-workspace.sh"; fi
+04:46:54 [DEBUG  ] [default/skill-flow-datafabric-smoke-activation-positive/00] orchestrator: Sending prompt: I need to create a record in my DataFabric entity from a UiPath Flow.
+The entity is called ProductCa...
+04:46:54 [DEBUG  ] [default/skill-flow-datafabric-smoke-activation-positive/00] fs_permissions: set_permissions: /work/task_dir -> 0o0 (depth 1)
+04:46:54 [DEBUG  ] [default/skill-flow-datafabric-smoke-activation-positive/00] agents.codex_agent: [codex] Codex model pinned to gpt-5.6-terra
+04:46:54 [DEBUG  ] [default/skill-flow-datafabric-smoke-activation-positive/00] agents.codex_agent: [codex] Permission mode acceptEdits → sandbox=full_access, approval_mode=deny_all
+04:46:54 [DEBUG  ] [default/skill-flow-datafabric-smoke-activation-positive/00] agents.codex_agent: [codex] Allowed tools (normalized): Skill, shell, shell, apply_patch, apply_patch, shell, shell
+04:46:54 [DEBUG  ] [default/skill-flow-datafabric-smoke-activation-positive/00] agents.codex_agent: [codex] Codex routed via custom provider (host=example-eastus2-aif-resource.openai.azure.com, api_version=unset)
+04:46:55 [DEBUG  ] [default/skill-flow-datafabric-smoke-activation-positive/00] agents.codex_agent: [codex] Starting Codex turn...
+04:46:58 [INFO   ] [default/skill-flow-datafabric-smoke-activation-positive/00] orchestration.early_stop: [skill-flow-datafabric-smoke-activation-positive] early-stop fired: reason=criterion_passed deciding=skill_triggered sdk_turn=1 tool_call=1 elapsed=4.52s
+04:46:58 [DEBUG  ] [default/skill-flow-datafabric-smoke-activation-positive/00] agents.codex_agent: [codex] Cooperative stop requested; ending notification pump at this boundary
+04:46:58 [DEBUG  ] [default/skill-flow-datafabric-smoke-activation-positive/00] fs_permissions: set_permissions: /work/task_dir <- 0o755
+04:46:58 [DEBUG  ] [default/skill-flow-datafabric-smoke-activation-positive/00] orchestrator: Agent response received (234 chars)
+04:46:58 [DEBUG  ] [default/skill-flow-datafabric-smoke-activation-positive/00] orchestrator: Checking success criteria
+04:46:58 [DEBUG  ] [default/skill-flow-datafabric-smoke-activation-positive/00] evaluation.checker: Criterion 'skill_triggered' score: 1.00
+04:46:58 [INFO   ] [default/skill-flow-datafabric-smoke-activation-positive/00] orchestrator: Early-stopped run (criterion_passed): gating on 1 armed criteria (0 advisory, not gated).
+04:46:58 [INFO   ] [default/skill-flow-datafabric-smoke-activation-positive/00] orchestrator: Success criteria: 1/1 passed, weighted score: 1.000
+04:46:58 [DEBUG  ] [default/skill-flow-datafabric-smoke-activation-positive/00] utils: Resolved @uipath plugin-tools dir=/usr/lib/node_modules/@uipath from `uip` at /usr/lib/node_modules/@uipath/cli/dist/index.js
+04:46:58 [INFO   ] [default/skill-flow-datafabric-smoke-activation-positive/00] orchestrator: Running post-run command: find . -maxdepth 5 -type d \( -name node_modules -o -name .npm-prefix -o -name .venv \) -prune -exec rm -rf {} +
+04:46:59 [INFO   ] [default/skill-flow-datafabric-smoke-activation-positive/00] orchestrator: Sandbox preserved (in-place): /work/output/artifacts/skill-flow-datafabric-smoke-activation-positive
+04:46:59 [INFO   ] [default/skill-flow-datafabric-smoke-activation-positive/00] orchestrator: Task finished: status=SUCCESS duration=22.6s score=1.000 iterations=1

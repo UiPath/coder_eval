@@ -1,0 +1,297 @@
+{
+ "facts": [
+  {"line": 4, "facts": [{"fact": "HarnessApplied", "applied": {"tools_listed": ["run_terminal_command", "read_file", "search_replace", "list_dir", "grep", "kill_command_or_subagent", "todo_write", "get_command_or_subagent_output", "spawn_subagent", "scheduler_create", "scheduler_delete", "scheduler_list", "monitor", "search_tool", "use_tool", "workflow", "enter_plan_mode", "exit_plan_mode", "ask_user_question", "image_edit", "write"]}}]},
+  {"line": 6, "facts": [{"fact": "ModelTurnStarted", "turn_id": "gen_1"}, {"fact": "GenerationStarted"}, {"fact": "TextDelta", "text": "I'll"}]},
+  {"line": 7, "facts": [{"fact": "TextDelta", "text": " run"}]},
+  {"line": 8, "facts": [{"fact": "TextDelta", "text": " `"}]},
+  {"line": 9, "facts": [{"fact": "TextDelta", "text": "echo"}]},
+  {"line": 10, "facts": [{"fact": "TextDelta", "text": " hello"}]},
+  {"line": 11, "facts": [{"fact": "TextDelta", "text": "`"}]},
+  {"line": 12, "facts": [{"fact": "TextDelta", "text": " and"}]},
+  {"line": 13, "facts": [{"fact": "TextDelta", "text": " then"}]},
+  {"line": 14, "facts": [{"fact": "TextDelta", "text": " confirm"}]},
+  {"line": 15, "facts": [{"fact": "TextDelta", "text": "."}]},
+  {"line": 18, "facts": [{"fact": "ToolStarted", "call_id": "call-00000000-0000-4000-8000-000000000001-0", "canonical": "Bash", "native": "run_terminal_command", "args": {"command": "echo hello", "description": "Print hello"}}]},
+  {"line": 22, "facts": [{"fact": "ToolEnded", "call_id": "call-00000000-0000-4000-8000-000000000001-0", "status": "success", "output": "hello\n"}]},
+  {"line": 23, "facts": [{"fact": "GenerationEnded", "blocks": [{"block": {"kind": "text", "sequence": 0}, "text": "I'll run `echo hello` and then confirm."}, {"block": {"kind": "tool_use", "sequence": 1, "tool_use_id": "call-00000000-0000-4000-8000-000000000001-0"}}], "usage_delta": {"uncached_input": 616, "output": 48, "cache_creation": 0, "cache_read": 7990, "reasoning": 16}}, {"fact": "ModelTurnStarted", "turn_id": "gen_2"}, {"fact": "GenerationStarted"}, {"fact": "TextDelta", "text": "Done"}]},
+  {"line": 24, "facts": [{"fact": "TextDelta", "text": "."}]},
+  {"line": 27, "facts": [{"fact": "GenerationEnded", "blocks": [{"block": {"kind": "text", "sequence": 0}, "text": "Done."}], "usage_delta": {"uncached_input": 167, "output": 12, "cache_creation": 0, "cache_read": 8502, "reasoning": 10}}, {"fact": "SessionId", "id": "00000000-0000-4000-8000-000000000002"}, {"fact": "HarnessApplied", "applied": {"model": "grok-4.7"}}]},
+  {"finish": "COMPLETED", "facts": [{"fact": "TurnEnded", "stop_reason": "end_turn", "harness_reported_turns": 2, "assistant_turns": 2, "result_subtype": "completed", "is_error": false}]}
+ ],
+ "trajectory": {
+ "schema_version": "ATIF-v1.8",
+ "session_id": "00000000-0000-4000-8000-000000000002",
+ "trajectory_id": null,
+ "agent": {
+  "name": "grok-build",
+  "version": "1.0.112",
+  "model_name": null,
+  "tool_definitions": null,
+  "extra": null
+ },
+ "steps": [
+  {
+   "step_id": 1,
+   "timestamp": "2026-01-15T08:59:59.900000Z",
+   "source": "user",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": "go",
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": null,
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1
+    }
+   }
+  },
+  {
+   "step_id": 2,
+   "timestamp": "2026-01-15T09:00:00.200000Z",
+   "source": "agent",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": [
+    {
+     "type": "text",
+     "text": "I'll run `echo hello` and then confirm.",
+     "source": null
+    }
+   ],
+   "reasoning_content": null,
+   "tool_calls": [
+    {
+     "tool_call_id": "call-00000000-0000-4000-8000-000000000001-0",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "echo hello",
+      "description": "Print hello"
+     },
+     "extra": {
+      "coder_eval": {
+       "canonical_name": "Bash",
+       "assistant_turn_index": 0,
+       "native_name": "run_terminal_command",
+       "sequence": 0,
+       "issued_at": "2026-01-15T09:00:01.400000Z"
+      }
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "call-00000000-0000-4000-8000-000000000001-0",
+      "content": "hello\n",
+      "subagent_trajectory_ref": null,
+      "extra": {
+       "coder_eval": {
+        "status": "success",
+        "execution_started_at": "2026-01-15T09:00:01.400000Z",
+        "execution_completed_at": "2026-01-15T09:00:01.800000Z",
+        "duration_ms": 400.0
+       }
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 8606,
+    "completion_tokens": 48,
+    "cached_tokens": 7990,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 0,
+     "started_at": "2026-01-15T09:00:00.200000Z",
+     "completed_at": "2026-01-15T09:00:01.900000Z",
+     "generation_ms": 1300.0,
+     "usage": {
+      "uncached_input": 616,
+      "output": 48,
+      "cache_creation": 0,
+      "cache_read": 7990,
+      "reasoning": 16
+     },
+     "blocks": [
+      {
+       "kind": "text",
+       "sequence": 0
+      },
+      {
+       "kind": "tool_use",
+       "sequence": 1,
+       "tool_use_id": "call-00000000-0000-4000-8000-000000000001-0"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "step_id": 3,
+   "timestamp": "2026-01-15T09:00:01.900000Z",
+   "source": "agent",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": [
+    {
+     "type": "text",
+     "text": "Done.",
+     "source": null
+    }
+   ],
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": {
+    "prompt_tokens": 8669,
+    "completion_tokens": 12,
+    "cached_tokens": 8502,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 1,
+     "started_at": "2026-01-15T09:00:01.900000Z",
+     "completed_at": "2026-01-15T09:00:02.300000Z",
+     "generation_ms": 400.0,
+     "usage": {
+      "uncached_input": 167,
+      "output": 12,
+      "cache_creation": 0,
+      "cache_read": 8502,
+      "reasoning": 10
+     },
+     "blocks": [
+      {
+       "kind": "text",
+       "sequence": 0
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "notes": null,
+ "final_metrics": {
+  "total_prompt_tokens": 17275,
+  "total_completion_tokens": 60,
+  "total_cached_tokens": 16492,
+  "total_cost_usd": 0.010172,
+  "total_steps": 3,
+  "extra": null
+ },
+ "continued_trajectory_ref": null,
+ "extra": {
+  "coder_eval": {
+   "schema_version": "1",
+   "timing_basis": "turn_clock",
+   "harness": {
+    "kind": "grok-build",
+    "version": "1.0.112"
+   },
+   "requested": {},
+   "applied": {
+    "model": "grok-4.7",
+    "tools_listed": [
+     "run_terminal_command",
+     "read_file",
+     "search_replace",
+     "list_dir",
+     "grep",
+     "kill_command_or_subagent",
+     "todo_write",
+     "get_command_or_subagent_output",
+     "spawn_subagent",
+     "scheduler_create",
+     "scheduler_delete",
+     "scheduler_list",
+     "monitor",
+     "search_tool",
+     "use_tool",
+     "workflow",
+     "enter_plan_mode",
+     "exit_plan_mode",
+     "ask_user_question",
+     "image_edit",
+     "write"
+    ]
+   },
+   "usage": {
+    "uncached_input": 783,
+    "output": 60,
+    "cache_creation": 0,
+    "cache_read": 16492,
+    "reasoning": 26
+   },
+   "cost": {
+    "usd": 0.010172,
+    "source": "rate_card",
+    "complete": true
+   },
+   "turns": [
+    {
+     "turn": 1,
+     "attempt": 1,
+     "started_at": "2026-01-15T08:59:59.900000Z",
+     "ended_at": "2026-01-15T09:00:02.400000Z",
+     "outcome": "COMPLETED",
+     "stop_reason": "end_turn",
+     "hit_tool_call_cap": false,
+     "usage": {
+      "uncached_input": 783,
+      "output": 60,
+      "cache_creation": 0,
+      "cache_read": 16492,
+      "reasoning": 26
+     },
+     "cost": {
+      "usd": 0.010172,
+      "source": "rate_card",
+      "complete": true
+     },
+     "provider_calls": [],
+     "provider_retries": [],
+     "harness_reported_turns": 2,
+     "assistant_turns": 2,
+     "final_reply": "Done.",
+     "timing": {
+      "head_ms": 300.0,
+      "generation_ms": 1700.0,
+      "tool_ms": 400.0,
+      "tail_ms": 100.0
+     },
+     "model": "grok-4.7",
+     "duration_ms": 2500.0,
+     "result_subtype": "completed",
+     "is_error": false,
+     "agent_output": "I'll run `echo hello` and then confirm.Done."
+    }
+   ]
+  }
+ },
+ "subagent_trajectories": null
+}
+}

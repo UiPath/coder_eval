@@ -1,0 +1,68 @@
+04:24:31 [DEBUG  ] coder_eval: Logging configured: level=DEBUG, file=None
+04:24:31 [DEBUG  ] utils: Resolved @uipath plugin-tools dir=/usr/lib/node_modules/@uipath from `uip` at /usr/lib/node_modules/@uipath/cli/dist/index.js
+04:24:35 [WARNING] [default/skill-platform-is-testmanager-attachments/00] orchestrator: [skill-platform-is-testmanager-attachments] run_limits.task_timeout (1200s) exceeds run_limits.turn_timeout (900s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+04:24:36 [DEBUG  ] [default/skill-platform-is-testmanager-attachments/00] utils: Resolved @uipath plugin-tools dir=/usr/lib/node_modules/@uipath from `uip` at /usr/lib/node_modules/@uipath/cli/dist/index.js
+04:24:36 [INFO   ] [default/skill-platform-is-testmanager-attachments/00] orchestrator: API routing: aws_bedrock
+04:24:36 [DEBUG  ] [default/skill-platform-is-testmanager-attachments/00] criteria: Discovered 15 criterion checkers
+04:24:36 [DEBUG  ] [default/skill-platform-is-testmanager-attachments/00] criteria: Validated 15 criterion checkers
+04:24:37 [DEBUG  ] [default/skill-platform-is-testmanager-attachments/00] agents.codex_agent: [codex] CODEX_API_KEY configured
+04:24:41 [DEBUG  ] [default/skill-platform-is-testmanager-attachments/00] agents.codex_agent: [codex] Codex client initialized
+04:24:41 [DEBUG  ] [default/skill-platform-is-testmanager-attachments/00] agents.codex_agent: [codex] Found skills from plugin: /home/runner/azp/agent/C_work/1/s/skills
+04:24:41 [DEBUG  ] [default/skill-platform-is-testmanager-attachments/00] agents.codex_agent: [codex] Found skills from plugin_tools_dir: /usr/lib/node_modules/@uipath
+04:24:41 [DEBUG  ] [default/skill-platform-is-testmanager-attachments/00] agents.codex_agent: [codex] Linked skill: uipath-planner
+04:24:41 [DEBUG  ] [default/skill-platform-is-testmanager-attachments/00] agents.codex_agent: [codex] Linked skill: uipath-maestro-case
+04:24:41 [DEBUG  ] [default/skill-platform-is-testmanager-attachments/00] agents.codex_agent: [codex] Linked skill: uipath-solution
+04:24:41 [DEBUG  ] [default/skill-platform-is-testmanager-attachments/00] agents.codex_agent: [codex] Linked skill: uipath-automation-discovery
+04:24:41 [DEBUG  ] [default/skill-platform-is-testmanager-attachments/00] agents.codex_agent: [codex] Linked skill: uipath-mcp-servers
+04:24:41 [DEBUG  ] [default/skill-platform-is-testmanager-attachments/00] agents.codex_agent: [codex] Linked skill: uipath-coded-apps
+04:24:41 [DEBUG  ] [default/skill-platform-is-testmanager-attachments/00] agents.codex_agent: [codex] Linked skill: uipath-feedback
+04:24:41 [DEBUG  ] [default/skill-platform-is-testmanager-attachments/00] agents.codex_agent: [codex] Linked skill: uipath-process-mining
+04:24:41 [DEBUG  ] [default/skill-platform-is-testmanager-attachments/00] agents.codex_agent: [codex] Linked skill: uipath-maestro-flow
+04:24:41 [DEBUG  ] [default/skill-platform-is-testmanager-attachments/00] agents.codex_agent: [codex] Linked skill: uipath-api-workflow
+04:24:41 [DEBUG  ] [default/skill-platform-is-testmanager-attachments/00] agents.codex_agent: [codex] Linked skill: uipath-test
+04:24:41 [DEBUG  ] [default/skill-platform-is-testmanager-attachments/00] agents.codex_agent: [codex] Linked skill: uipath-functions
+04:24:41 [DEBUG  ] [default/skill-platform-is-testmanager-attachments/00] agents.codex_agent: [codex] Linked skill: uipath-human-in-the-loop
+04:24:41 [DEBUG  ] [default/skill-platform-is-testmanager-attachments/00] agents.codex_agent: [codex] Linked skill: uipath-platform
+04:24:41 [DEBUG  ] [default/skill-platform-is-testmanager-attachments/00] agents.codex_agent: [codex] Linked skill: uipath-governance
+04:24:41 [DEBUG  ] [default/skill-platform-is-testmanager-attachments/00] agents.codex_agent: [codex] Linked skill: uipath-tasks
+04:24:41 [DEBUG  ] [default/skill-platform-is-testmanager-attachments/00] agents.codex_agent: [codex] Linked skill: uipath-admin
+04:24:41 [DEBUG  ] [default/skill-platform-is-testmanager-attachments/00] agents.codex_agent: [codex] Linked skill: uipath-rpa
+04:24:41 [DEBUG  ] [default/skill-platform-is-testmanager-attachments/00] agents.codex_agent: [codex] Linked skill: uipath-agents
+04:24:41 [DEBUG  ] [default/skill-platform-is-testmanager-attachments/00] agents.codex_agent: [codex] Linked skill: uipath-connector-builder
+04:24:41 [DEBUG  ] [default/skill-platform-is-testmanager-attachments/00] agents.codex_agent: [codex] Linked skill: uipath-aops
+04:24:41 [DEBUG  ] [default/skill-platform-is-testmanager-attachments/00] agents.codex_agent: [codex] Linked skill: uipath-automationhub
+04:24:41 [DEBUG  ] [default/skill-platform-is-testmanager-attachments/00] agents.codex_agent: [codex] Linked skill: uipath-insights
+04:24:41 [DEBUG  ] [default/skill-platform-is-testmanager-attachments/00] agents.codex_agent: [codex] Linked skill: uipath-maestro-bpmn
+04:24:41 [DEBUG  ] [default/skill-platform-is-testmanager-attachments/00] agents.codex_agent: [codex] Linked skill: uipath-troubleshoot
+04:24:41 [DEBUG  ] [default/skill-platform-is-testmanager-attachments/00] agents.codex_agent: [codex] Linked skill: uipath-review
+04:24:41 [DEBUG  ] [default/skill-platform-is-testmanager-attachments/00] agents.codex_agent: [codex] Linked skill: uipath-ixp
+04:24:41 [DEBUG  ] [default/skill-platform-is-testmanager-attachments/00] agents.codex_agent: [codex] Linked 27 skill(s) into /work/output/artifacts/skill-platform-is-testmanager-attachments/.agents/skills
+04:24:41 [DEBUG  ] [default/skill-platform-is-testmanager-attachments/00] agents.codex_agent: [codex] Allowed tools: Skill, Bash, Read, Write, Edit, Glob, Grep
+04:24:41 [DEBUG  ] [default/skill-platform-is-testmanager-attachments/00] agents.codex_agent: [codex] Permission mode: acceptEdits
+04:24:41 [WARNING] [default/skill-platform-is-testmanager-attachments/00] agents.codex_agent: [codex] [SECURITY] Codex runs full-access on every permission_mode (configured: acceptEdits); permission_mode does not confine it. OS-level isolation of untrusted code is the docker driver's job — use it for adversarial or untrusted evals; the tempdir/host driver is not a confinement boundary.
+04:24:41 [DEBUG  ] [default/skill-platform-is-testmanager-attachments/00] utils: Resolved @uipath plugin-tools dir=/usr/lib/node_modules/@uipath from `uip` at /usr/lib/node_modules/@uipath/cli/dist/index.js
+04:24:41 [DEBUG  ] [default/skill-platform-is-testmanager-attachments/00] orchestrator: Sending prompt: Using the UiPath Test Manager Integration Service connector to exercise the full operation set — per...
+04:24:41 [DEBUG  ] [default/skill-platform-is-testmanager-attachments/00] fs_permissions: set_permissions: /work/task_dir -> 0o0 (depth 1)
+04:24:41 [DEBUG  ] [default/skill-platform-is-testmanager-attachments/00] agents.codex_agent: [codex] Codex model pinned to gpt-5.6-terra
+04:24:41 [DEBUG  ] [default/skill-platform-is-testmanager-attachments/00] agents.codex_agent: [codex] Permission mode acceptEdits → sandbox=full_access, approval_mode=deny_all
+04:24:41 [DEBUG  ] [default/skill-platform-is-testmanager-attachments/00] agents.codex_agent: [codex] Allowed tools (normalized): Skill, shell, shell, apply_patch, apply_patch, shell, shell
+04:24:41 [DEBUG  ] [default/skill-platform-is-testmanager-attachments/00] agents.codex_agent: [codex] Codex routed via custom provider (host=example-eastus2-aif-resource.openai.azure.com, api_version=unset)
+04:24:41 [DEBUG  ] [default/skill-platform-is-testmanager-attachments/00] agents.codex_agent: [codex] Starting Codex turn...
+04:28:09 [DEBUG  ] [default/skill-platform-is-testmanager-attachments/00] agents.codex_agent: [codex] max_turns (35 visible turns) reached; ending notification pump
+04:28:09 [DEBUG  ] [default/skill-platform-is-testmanager-attachments/00] fs_permissions: set_permissions: /work/task_dir <- 0o755
+04:28:09 [DEBUG  ] [default/skill-platform-is-testmanager-attachments/00] orchestrator: Agent response received (790 chars)
+04:28:09 [DEBUG  ] [default/skill-platform-is-testmanager-attachments/00] orchestrator: Checking success criteria
+04:28:09 [DEBUG  ] [default/skill-platform-is-testmanager-attachments/00] evaluation.checker: Criterion 'command_executed' score: 1.00
+04:28:09 [DEBUG  ] [default/skill-platform-is-testmanager-attachments/00] evaluation.checker: Criterion 'command_executed' score: 0.00
+04:28:09 [INFO   ] [default/skill-platform-is-testmanager-attachments/00] evaluation.checker: Criterion 'command_executed' FAILED (score=0.00, threshold=1.00): Matched 0/1 required commands (filters: tool_name=Bash, pattern=/uip\s+is\s+resources\s+run\s+\S+\s+["\x27]?uipath-uipath-testmanager["\x27]?\s+["\x27]?GetAttachments/)
+04:28:09 [DEBUG  ] [default/skill-platform-is-testmanager-attachments/00] evaluation.checker: Criterion 'command_executed' score: 0.00
+04:28:09 [INFO   ] [default/skill-platform-is-testmanager-attachments/00] evaluation.checker: Criterion 'command_executed' FAILED (score=0.00, threshold=1.00): Matched 0/1 required commands (filters: tool_name=Bash, pattern=/uip\s+is\s+resources\s+run\s+\S+\s+["\x27]?uipath-uipath-testmanager["\x27]?\s+["\x27]?DownloadAttachment/)
+04:28:09 [DEBUG  ] [default/skill-platform-is-testmanager-attachments/00] evaluation.checker: Criterion 'command_executed' score: 0.00
+04:28:09 [INFO   ] [default/skill-platform-is-testmanager-attachments/00] evaluation.checker: Criterion 'command_executed' FAILED (score=0.00, threshold=1.00): Matched 0/1 required commands (filters: tool_name=Bash, pattern=/uip\s+is\s+resources\s+run\s+\S+\s+["\x27]?uipath-uipath-testmanager["\x27]?\s+["\x27]?DeleteAttachment/)
+04:28:09 [INFO   ] [default/skill-platform-is-testmanager-attachments/00] orchestrator: Success criteria: 1/4 passed, weighted score: 0.333
+04:28:09 [WARNING] [default/skill-platform-is-testmanager-attachments/00] orchestrator: Agent exhausted max_turns (35) without passing criteria.
+04:28:09 [WARNING] [default/skill-platform-is-testmanager-attachments/00] orchestrator: Visible turns (35) exceeded expected_turns (20) at iteration 1 for task skill-platform-is-testmanager-attachments. Run continues — max_turns remains the hard cap.
+04:28:09 [DEBUG  ] [default/skill-platform-is-testmanager-attachments/00] utils: Resolved @uipath plugin-tools dir=/usr/lib/node_modules/@uipath from `uip` at /usr/lib/node_modules/@uipath/cli/dist/index.js
+04:28:09 [INFO   ] [default/skill-platform-is-testmanager-attachments/00] orchestrator: Running post-run command: find . -maxdepth 5 -type d \( -name node_modules -o -name .npm-prefix -o -name .venv \) -prune -exec rm -rf {} +
+04:28:09 [INFO   ] [default/skill-platform-is-testmanager-attachments/00] orchestrator: Sandbox preserved (in-place): /work/output/artifacts/skill-platform-is-testmanager-attachments
+04:28:09 [INFO   ] [default/skill-platform-is-testmanager-attachments/00] orchestrator: Task finished: status=MAX_TURNS_EXHAUSTED duration=218.2s score=0.333 iterations=1

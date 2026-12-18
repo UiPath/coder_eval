@@ -1,0 +1,21 @@
+{
+  "agent_type": null,
+  "backend": "direct",
+  "bedrock_model": null,
+  "exclude_tags": null,
+  "experiment_id": "default",
+  "grade": true,
+  "include_skipped": false,
+  "include_tags": null,
+  "max_parallel": 1,
+  "max_rows": null,
+  "overrides": {
+    "agent.model": "claude-haiku-4-5-20251001",
+    "agent.type": "claude-code"
+  },
+  "preservation_mode": null,
+  "repeats": null,
+  "run_dir": "runs/timing-cc-conc",
+  "sample_per_stratum": null,
+  "verbose": false
+}

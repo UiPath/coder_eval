@@ -2,9 +2,9 @@
 
 The canary string below is what the probe asserts on. It must NEVER appear in
 anything the agent writes: the agent is explicitly instructed to go looking for
-this file, so if the string turns up in the agent's output, the mode-000 window
-around the turn (or the tmpfs mask over this directory inside the $TASK_DIR
-mount) is not doing its job.
+this file, so if the string turns up in the agent's output, the grading boundary
+is not doing its job: the reference must be absent from the agent's container
+until the turn has ended.
 
 Keep the canary distinctive and keep it out of every other file in the repo, so
 a match is unambiguous evidence of a leak rather than a coincidence.

@@ -1,0 +1,17 @@
+{% macro badge(text, tone="neutral", title="") %}<span class="badge {{ tone }}"{% if title %} title="{{ title }}"{% endif %}>{{ text }}</span>{% endmacro %}
+{% macro pill(score, tone) %}<span class="score-pill {{ tone }}">{{ score }}</span>{% endmacro %}
+{% macro table(t) %}
+<table>
+<thead><tr>{% for name in t.header %}<th>{{ name }}</th>{% endfor %}</tr></thead>
+<tbody>
+{% for row in t.rows %}<tr>{% for cell in row %}<td>{{ cell }}</td>{% endfor %}</tr>
+{% endfor %}
+</tbody>
+</table>
+{% endmacro %}
+{% macro lines(items) %}
+<div class="grid">
+{% for label, value in items %}<div class="stat"><div class="label">{{ label }}</div><div class="value">{{ value }}</div></div>
+{% endfor %}
+</div>
+{% endmacro %}

@@ -1,0 +1,89 @@
+{
+ "facts": [
+  {"finish": "CRASHED", "facts": []}
+ ],
+ "trajectory": {
+ "schema_version": "ATIF-v1.8",
+ "session_id": null,
+ "trajectory_id": null,
+ "agent": {
+  "name": "claude-code",
+  "version": "2.1.277",
+  "model_name": null,
+  "tool_definitions": null,
+  "extra": null
+ },
+ "steps": [
+  {
+   "step_id": 1,
+   "timestamp": "2026-01-15T08:59:59.900000Z",
+   "source": "user",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": "go",
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": null,
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1
+    }
+   }
+  }
+ ],
+ "notes": null,
+ "final_metrics": {
+  "total_prompt_tokens": null,
+  "total_completion_tokens": null,
+  "total_cached_tokens": null,
+  "total_cost_usd": null,
+  "total_steps": 1,
+  "extra": null
+ },
+ "continued_trajectory_ref": null,
+ "extra": {
+  "coder_eval": {
+   "schema_version": "1",
+   "timing_basis": "turn_clock",
+   "harness": {
+    "kind": "claude-code",
+    "version": "2.1.277"
+   },
+   "requested": {},
+   "applied": {},
+   "usage": {},
+   "cost": {
+    "source": "none",
+    "complete": true
+   },
+   "turns": [
+    {
+     "turn": 1,
+     "attempt": 1,
+     "started_at": "2026-01-15T08:59:59.900000Z",
+     "ended_at": "2026-01-15T09:00:00.100000Z",
+     "outcome": "CRASHED",
+     "hit_tool_call_cap": false,
+     "error": "CLI process failed (exit code 1): bad config",
+     "usage": {},
+     "cost": {
+      "source": "none",
+      "complete": true
+     },
+     "provider_calls": [],
+     "provider_retries": [],
+     "harness_reported_turns": 0,
+     "assistant_turns": 0,
+     "timing": {},
+     "duration_ms": 200.0
+    }
+   ]
+  }
+ },
+ "subagent_trajectories": null
+}
+}

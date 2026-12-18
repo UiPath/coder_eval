@@ -75,6 +75,10 @@ uv tool install coder-eval    # preferred: isolated, on PATH, no venv to activat
 pip install coder-eval        # if uv is unavailable, or inside an active venv
 ```
 
+A task whose `agent.type` is `codex`, `antigravity`, `opencode`, `pi` or `grok-build` needs that
+extra: `uv tool install 'coder-eval[codex]'` (`coder-eval[all]` installs every harness).
+`coder-eval plan` names the extra when it is missing.
+
 Prefer `uv tool install` when `uv` is on PATH: it puts a single isolated binary on
 PATH, so the CLI keeps working regardless of which project virtualenv is active.
 Reach for `pip install` when `uv` is absent, or when the user wants the CLI inside a

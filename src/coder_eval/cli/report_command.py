@@ -1,47 +1,93 @@
-"""Report command - display or export evaluation results."""
+"""``coder-eval report``: render a run's report again, from its records.
 
+It composes the index with ``RunStore.index()`` and writes no ``run.json``, so it works on a
+read-only run; only the page it is asked to write touches the run directory.
+"""
+
+from __future__ import annotations
+
+from enum import StrEnum
 from pathlib import Path
+from typing import Annotated
 
 import typer
+from pydantic import ValidationError
+from rich.console import Console
 from rich.markdown import Markdown
-from rich.markup import escape
 
-from ..models import EvaluationResult
-from ..orchestration.run_summary_rebuild import find_run_root, rebuild_run_summary
-from ..path_utils import TASK_JSON_FILENAME
-from ..reports import ReportGenerator, write_task_html
-from .console import console
+from coder_eval.cli.console import session_of
+from coder_eval.cli.options import removed_option_callback
+from coder_eval.cli.summary import echo_failures
+from coder_eval.pipeline.run_layout import JUNIT_XML, RunStoreError
+from coder_eval.pipeline.run_store import RunStore
+from coder_eval.reports.extract import extracts
+from coder_eval.reports.publish import (
+    Published,
+    junit_text,
+    publish_pages,
+    publish_variants,
+    run_md_text,
+    variant_md_text,
+)
+from coder_eval.schema.records.index import RunIndex
+from coder_eval.schema.records.plan import Plan, variant_ids
 
 
-def report_command(
-    run_dir: Path = typer.Argument(  # noqa: B008
-        ...,
-        help="Path to a run directory (e.g., runs/latest or runs/2025-10-10_20-57-30)",
-        exists=True,
-    ),
-    output_file: Path | None = typer.Option(  # noqa: B008
-        None,
-        "--output",
-        "-o",
-        help="Output file (default: display markdown to stdout).",
-    ),
-    report_format: str | None = typer.Option(
-        None,
-        "--format",
-        "-f",
-        help=(
-            "Output format: 'md' (default markdown), 'html' (render task.json files as HTML), "
-            "'junit' (JUnit XML from run.json)."
-        ),
-    ),
-    rebuild: bool = typer.Option(
-        False,
+HINT = "Hint: use 'coder-eval run' to create a run, or 'coder-eval migrate' to convert a run of an older release."
+
+
+RebuildOption = Annotated[
+    bool,
+    typer.Option(
         "--rebuild",
-        help=(
-            "Rebuild the run-level run.json + run.md in place from the finalized task.json files under "
-            "RUN_DIR, which must be a run root. Cannot be combined with --format or --output."
-        ),
+        hidden=True,
+        callback=removed_option_callback("run `coder-eval aggregate <run_dir>` to rebuild run.json and the reports"),
     ),
+]
+
+
+class ReportFormat(StrEnum):
+    """``report --format``'s three pages."""
+
+    MD = "md"
+    HTML = "html"
+    JUNIT = "junit"
+
+
+def report(
+    ctx: typer.Context,
+    run_dir: Annotated[
+        Path,
+        typer.Argument(exists=True, help="Path to a run directory (e.g., runs/latest or runs/<run-id>)"),
+    ],
+    output: Annotated[
+        Path | None,
+        typer.Option("--output", "-o", help="Output file (default: display markdown to stdout)."),
+    ] = None,
+    report_format: Annotated[
+        ReportFormat,
+        typer.Option(
+            "--format",
+            "-f",
+            case_sensitive=False,
+            help=(
+                "Output format: 'md' (default markdown), 'html' (render the replicate records as HTML), "
+                "'junit' (JUnit XML from run.json)."
+            ),
+        ),
+    ] = ReportFormat.MD,
+    variants: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--variant",
+            metavar="ID",
+            help=(
+                "Render the page of this variant only; repeatable. With -f html, write <variant>/variant.html. "
+                "Not with -f junit."
+            ),
+        ),
+    ] = None,
+    rebuild: RebuildOption = False,  # noqa: ARG001 — typer needs the parameter; the callback refuses it
 ) -> None:
     """Display or export a run report.
 
@@ -53,137 +99,96 @@ def report_command(
         coder-eval report runs/latest
 
         # Export specific run to markdown file
-        coder-eval report runs/2025-10-10_20-57-30 -o summary.md
+        coder-eval report runs/<run-id> -o summary.md
 
-        # Re-generate HTML reports for every task.json under a run dir
+        # Write run.html, one task.html per executed replicate and one variant.html per variant
         coder-eval report runs/latest --format html
+
+        # Display the page of one variant
+        coder-eval report runs/latest --variant sonnet
+
+        # Write the variant.html of two variants
+        coder-eval report runs/latest --variant sonnet --variant opus -f html
 
         # Write a JUnit XML report (defaults to <run-dir>/junit.xml)
         coder-eval report runs/latest --format junit
-
-        # Rebuild a run's run.json + run.md in place from its task.json files
-        coder-eval report runs/2026-06-22_14-32-27 --rebuild
     """
-    if rebuild:
-        if report_format is not None or output_file is not None:
-            raise typer.BadParameter(
-                "--rebuild writes run.json and run.md in place; it cannot be combined with --format or --output."
-            )
-        _rebuild_run_summary(run_dir)
-        return
-
-    fmt = (report_format or "md").lower()
-    if fmt not in ("md", "html", "junit"):
-        console.print(f"[red]Error: unknown --format '{report_format}' (expected 'md', 'html', or 'junit')[/red]")
-        raise typer.Exit(1)
-
-    if fmt == "html":
-        _regenerate_html_reports(run_dir, output_file)
-        return
-
-    if fmt == "junit":
-        from ..reports import write_junit_xml
-
-        target = output_file if output_file is not None else run_dir / "junit.xml"
-        try:
-            written = write_junit_xml(run_dir, target)
-        except FileNotFoundError as e:
-            console.print(f"[red]Error: {e}[/red]")
-            raise typer.Exit(1) from e
-        console.print(f"[green][OK]JUnit report written to {written}[/green]")
-        return
-
-    try:
-        report_md, source_path = ReportGenerator.load_from_run_dir(run_dir)
-        console.print(f"[dim]Reading report from {source_path}[/dim]\n")
-
-    except FileNotFoundError as e:
-        console.print(f"[red]Error: {e}[/red]")
-        console.print("\n[dim]Hint: Use 'coder-eval run' to create evaluation runs.[/dim]")
-        raise typer.Exit(1) from e
-
-    # Output report
-    if output_file:
-        output_file.write_text(report_md, encoding="utf-8")
-        console.print(f"[green][OK]Report saved to {output_file}[/green]")
-    else:
-        console.print(Markdown(report_md))
-
-
-def _rebuild_run_summary(run_dir: Path) -> None:
-    """Rebuild ``run_dir``'s run.json + run.md and print the counts; exit 1 when there is nothing to aggregate."""
-    # A run.json written below the real root makes every later rebuild of that root drop these rows.
-    if (run_dir / TASK_JSON_FILENAME).is_file():
-        raise typer.BadParameter(f"{run_dir} is a task directory, not a run root; pass the run directory above it.")
-    enclosing = find_run_root(run_dir.resolve().parent)
-    if enclosing is not None:
-        raise typer.BadParameter(f"{run_dir} is inside the run at {enclosing}; rebuild that directory instead.")
-
-    try:
-        summary = rebuild_run_summary(run_dir)
-    except (OSError, ValueError) as e:
-        console.print(f"[red]Error: {escape(str(e))}[/red]")
-        raise typer.Exit(1) from e
-    if summary is None:
-        console.print(f"[red]Error: no finalized task.json files found under {escape(str(run_dir))}[/red]")
-        console.print("\n[dim]Hint: --rebuild aggregates a finished run — use 'coder-eval run' to create one.[/dim]")
-        raise typer.Exit(1)
-    counts = f"{summary.tasks_succeeded} ok / {summary.tasks_failed} fail / {summary.tasks_error} err"
-    if summary.tasks_not_graded:
-        counts += f" / {summary.tasks_not_graded} not graded"
-    run_json = escape(str(run_dir / "run.json"))
-    console.print(f"[green][OK][/green] Aggregated {summary.tasks_run} task(s) ({counts}) → {run_json}")
-    console.print(
-        "[dim]Note: run-level summary only — per-suite (suite.json/suite.md) and "
-        + "experiment (experiment.json/experiment.md) rollups are not rebuilt.[/dim]"
-    )
-
-
-def _regenerate_html_reports(run_dir: Path, output_file: Path | None) -> None:
-    """Regenerate task-level HTML reports from every task.json under run_dir.
-
-    If `output_file` is provided and exactly one task.json is found, the
-    report is written to that file. Otherwise each task.html is written
-    next to its task.json.
-    """
-    task_json_paths = sorted(run_dir.rglob(TASK_JSON_FILENAME))
-    if not task_json_paths:
-        console.print(f"[red]Error: no task.json files found under {run_dir}[/red]")
-        raise typer.Exit(1)
-
-    if output_file and len(task_json_paths) > 1:
-        msg = (
-            f"[red]Error: --output targets a single file but {len(task_json_paths)} task.json files "
-            + "were found. Omit --output to regenerate all reports in place.[/red]"
+    if report_format is ReportFormat.HTML and output is not None:
+        raise typer.BadParameter(
+            "cannot hold HTML reports: run.html links each task.html by a relative path, "
+            + "so -f html writes them into the run directory",
+            param_hint="--output",
         )
-        console.print(msg)
-        raise typer.Exit(1)
+    if variants and report_format is ReportFormat.JUNIT:
+        raise typer.BadParameter(
+            "-f junit has one testsuite per variant already; drop --variant", param_hint="--variant"
+        )
+    store = session_of(ctx).store(run_dir)
+    try:
+        chosen = _chosen_variants(store.read_plan(), variants) if variants else ()
+        if chosen and report_format is ReportFormat.HTML:
+            _echo_html(publish_variants(store, chosen, formats=frozenset({"html"})))
+        elif chosen:
+            _variant_markdown(store, chosen, output)
+        elif report_format is ReportFormat.JUNIT:
+            _junit(store, store.index(), output)
+        elif report_format is ReportFormat.HTML:
+            _html(store, store.index())
+        else:
+            _markdown(store, store.index(), output)
+    except (RunStoreError, ValidationError) as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        typer.echo(HINT, err=True)
+        raise typer.Exit(1) from exc
+    except OSError as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(1) from exc
 
-    from ..evaluation.judge_persistence import load_judge_transcripts
 
-    written: list[Path] = []
-    failed: list[Path] = []
-    for task_json in task_json_paths:
-        try:
-            result = EvaluationResult.model_validate_json(task_json.read_text(encoding="utf-8"))
-        except Exception as e:
-            console.print(f"[yellow]Skipping {task_json}: {e}[/yellow]")
-            failed.append(task_json)
-            continue
-        # Pull any spilled judge transcripts back onto the in-memory result so
-        # the HTML re-render shows the same disclosures the original run produced.
-        load_judge_transcripts(result, task_json.parent)
-        target = output_file if output_file else task_json.with_name("task.html")
-        written_path = write_task_html(result, target)
-        if written_path is None:
-            console.print(f"[red]Failed to write HTML for {task_json}[/red]")
-            failed.append(task_json)
-            continue
-        written.append(written_path)
+def _chosen_variants(plan: Plan, variants: list[str]) -> tuple[str, ...]:
+    """The named variants, each once, in the given order. An id the plan does not have is refused."""
+    known = variant_ids(plan)
+    for variant_id in variants:
+        if variant_id not in known:
+            raise typer.BadParameter(
+                f"no variant {variant_id!r} in this run; its variants: {', '.join(known)}", param_hint="--variant"
+            )
+    return tuple(dict.fromkeys(variants))
 
-    for p in written:
-        console.print(f"[green][OK]Wrote {p}[/green]")
-    console.print(f"[green]Generated {len(written)} HTML report(s)[/green]")
-    if failed:
-        console.print(f"[red]{len(failed)} task(s) failed[/red]")
+
+def _markdown(store: RunStore, index: RunIndex, output: Path | None) -> None:
+    _show(store, run_md_text(store, index, extracts(store, index)), output)
+
+
+def _variant_markdown(store: RunStore, chosen: tuple[str, ...], output: Path | None) -> None:
+    plan = store.read_plan()
+    index = store.index(where=lambda key: key.variant_id in chosen)
+    pulled = extracts(store, index)
+    _show(store, "\n\n".join(variant_md_text(store, plan, index, v, pulled) for v in chosen), output)
+
+
+def _show(store: RunStore, text: str, output: Path | None) -> None:
+    if output is None:
+        Console().print(Markdown(text))
+        return
+    typer.echo(f"[OK] Report saved to {store.export_file(output, text)}")
+
+
+def _junit(store: RunStore, index: RunIndex, output: Path | None) -> None:
+    text = junit_text(store, index, extracts(store, index))
+    written = store.export_file(output, text) if output is not None else store.write_report(JUNIT_XML, text)
+    typer.echo(f"[OK] JUnit report written to {written}")
+
+
+def _html(store: RunStore, index: RunIndex) -> None:
+    _echo_html(publish_pages(store, index, formats=frozenset({"html"})))
+
+
+def _echo_html(published: Published) -> None:
+    pages = [path for path in published.written if path.suffix == ".html"]
+    for path in pages:
+        typer.echo(f"[OK] Wrote {path}")
+    typer.echo(f"Generated {len(pages)} HTML report(s)")
+    echo_failures(published)
+    if published.failures:
         raise typer.Exit(1)

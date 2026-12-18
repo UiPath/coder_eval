@@ -149,8 +149,9 @@ explicitly rather than omitting it.
 
 ```
 tasks/registry_list.yaml — high
-  L34 [high] `command_executed` credits a failed invocation (require_success unset,
-       default false) — set require_success: true; the command succeeding is the subject
+  L34 [high] `command_executed` credits a failed invocation (require_success unset, which is
+       false on an unarmed criterion; it is true on an armed, pass-capable one, where an explicit
+       false is refused) — set require_success: true; the command succeeding is the subject
   L41 [low]  description says "and validates the schema"; no criterion does
 ```
 

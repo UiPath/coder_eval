@@ -1,0 +1,199 @@
+{
+ "facts": [
+  {"line": 4, "facts": [{"fact": "SessionId", "id": "coder-eval-00000000000000000000000000000000"}]},
+  {"line": 6, "facts": [{"fact": "ModelTurnStarted", "turn_id": "antigravity-1-msg-0"}, {"fact": "GenerationStarted"}, {"fact": "ToolStarted", "call_id": "bg1", "canonical": "Bash", "native": "run_command", "args": {"command": "sleep 999"}}]},
+  {"line": 7, "facts": [{"fact": "TextDelta", "text": "backgrounded"}]},
+  {"line": 8, "facts": [{"fact": "GenerationEnded", "message_id": "antigravity-1-msg-0", "blocks": [{"block": {"kind": "tool_use", "sequence": 0, "tool_use_id": "bg1"}}, {"block": {"kind": "text", "sequence": 1}, "text": "backgrounded"}], "usage_delta": {"uncached_input": 90, "output": 10, "cache_read": 0, "reasoning": 0}}]},
+  {"line": 9, "facts": [{"fact": "TurnEnded", "result_subtype": "completed", "is_error": false}]},
+  {"finish": "COMPLETED", "facts": []}
+ ],
+ "trajectory": {
+ "schema_version": "ATIF-v1.8",
+ "session_id": "coder-eval-00000000000000000000000000000000",
+ "trajectory_id": null,
+ "agent": {
+  "name": "antigravity",
+  "version": "0.1.24",
+  "model_name": null,
+  "tool_definitions": null,
+  "extra": null
+ },
+ "steps": [
+  {
+   "step_id": 1,
+   "timestamp": "2026-01-15T08:59:59.900000Z",
+   "source": "user",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": "go",
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": null,
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1
+    }
+   }
+  },
+  {
+   "step_id": 2,
+   "timestamp": "2026-01-15T09:00:00.100000Z",
+   "source": "agent",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": [
+    {
+     "type": "text",
+     "text": "backgrounded",
+     "source": null
+    }
+   ],
+   "reasoning_content": null,
+   "tool_calls": [
+    {
+     "tool_call_id": "bg1",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "sleep 999"
+     },
+     "extra": {
+      "coder_eval": {
+       "canonical_name": "Bash",
+       "assistant_turn_index": 0,
+       "native_name": "run_command",
+       "sequence": 0,
+       "issued_at": "2026-01-15T09:00:00.100000Z"
+      }
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "bg1",
+      "content": null,
+      "subagent_trajectory_ref": null,
+      "extra": {
+       "coder_eval": {
+        "status": "unknown",
+        "execution_started_at": "2026-01-15T09:00:00.100000Z"
+       }
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 90,
+    "completion_tokens": 10,
+    "cached_tokens": 0,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 0,
+     "started_at": "2026-01-15T09:00:00.100000Z",
+     "completed_at": "2026-01-15T09:00:00.200000Z",
+     "generation_ms": 100.0,
+     "usage": {
+      "uncached_input": 90,
+      "output": 10,
+      "cache_read": 0,
+      "reasoning": 0
+     },
+     "message_id": "antigravity-1-msg-0",
+     "blocks": [
+      {
+       "kind": "tool_use",
+       "sequence": 0,
+       "tool_use_id": "bg1"
+      },
+      {
+       "kind": "text",
+       "sequence": 1
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "notes": null,
+ "final_metrics": {
+  "total_prompt_tokens": 90,
+  "total_completion_tokens": 10,
+  "total_cached_tokens": 0,
+  "total_cost_usd": null,
+  "total_steps": 2,
+  "extra": null
+ },
+ "continued_trajectory_ref": null,
+ "extra": {
+  "coder_eval": {
+   "schema_version": "1",
+   "timing_basis": "turn_clock",
+   "harness": {
+    "kind": "antigravity",
+    "version": "0.1.24"
+   },
+   "requested": {},
+   "applied": {},
+   "usage": {
+    "uncached_input": 90,
+    "output": 10,
+    "cache_read": 0,
+    "reasoning": 0
+   },
+   "cost": {
+    "source": "none",
+    "complete": false
+   },
+   "turns": [
+    {
+     "turn": 1,
+     "attempt": 1,
+     "started_at": "2026-01-15T08:59:59.900000Z",
+     "ended_at": "2026-01-15T09:00:00.400000Z",
+     "outcome": "COMPLETED",
+     "hit_tool_call_cap": false,
+     "usage": {
+      "uncached_input": 90,
+      "output": 10,
+      "cache_read": 0,
+      "reasoning": 0
+     },
+     "cost": {
+      "source": "none",
+      "complete": false
+     },
+     "provider_calls": [],
+     "provider_retries": [],
+     "harness_reported_turns": 1,
+     "assistant_turns": 1,
+     "final_reply": "backgrounded",
+     "timing": {
+      "head_ms": 200.0,
+      "generation_ms": 100.0,
+      "tail_ms": 200.0
+     },
+     "duration_ms": 500.0,
+     "result_subtype": "completed",
+     "is_error": false,
+     "agent_output": "backgrounded"
+    }
+   ]
+  }
+ },
+ "subagent_trajectories": null
+}
+}

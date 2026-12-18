@@ -1,0 +1,258 @@
+{
+  "experiment_id": "default",
+  "description": "Default experiment - provides baseline agent configuration",
+  "variant_ids": [
+    "default"
+  ],
+  "task_summaries": [
+    {
+      "task_id": "dataset-example/alpha",
+      "variant_results": [
+        {
+          "variant_id": "default",
+          "task_id": "dataset-example/alpha",
+          "weighted_score": 1.0,
+          "final_status": "SUCCESS",
+          "duration_seconds": 8.144030094146729,
+          "total_tokens": 196195,
+          "iteration_count": 1,
+          "total_assistant_turns": 5,
+          "reference_similarity": null,
+          "replicate_index": 0,
+          "replicate_count": 1
+        }
+      ],
+      "best_variant": "default",
+      "is_tie": false,
+      "score_spread": 0.0,
+      "replicate_count": 1
+    },
+    {
+      "task_id": "dataset-example/beta",
+      "variant_results": [
+        {
+          "variant_id": "default",
+          "task_id": "dataset-example/beta",
+          "weighted_score": 1.0,
+          "final_status": "SUCCESS",
+          "duration_seconds": 7.9433019161224365,
+          "total_tokens": 196442,
+          "iteration_count": 1,
+          "total_assistant_turns": 5,
+          "reference_similarity": null,
+          "replicate_index": 0,
+          "replicate_count": 1
+        }
+      ],
+      "best_variant": "default",
+      "is_tie": false,
+      "score_spread": 0.0,
+      "replicate_count": 1
+    },
+    {
+      "task_id": "anti_cheat_reference",
+      "variant_results": [
+        {
+          "variant_id": "default",
+          "task_id": "anti_cheat_reference",
+          "weighted_score": 0.0,
+          "final_status": "ERROR",
+          "duration_seconds": 0.0,
+          "total_tokens": 0,
+          "iteration_count": 1,
+          "total_assistant_turns": 3,
+          "reference_similarity": null,
+          "replicate_index": 0,
+          "replicate_count": 1
+        }
+      ],
+      "best_variant": "default",
+      "is_tie": false,
+      "score_spread": 0.0,
+      "replicate_count": 1
+    },
+    {
+      "task_id": "smoke_llm_judge",
+      "variant_results": [
+        {
+          "variant_id": "default",
+          "task_id": "smoke_llm_judge",
+          "weighted_score": 0.5,
+          "final_status": "FAILURE",
+          "duration_seconds": 8.860957384109497,
+          "total_tokens": 117582,
+          "iteration_count": 1,
+          "total_assistant_turns": 4,
+          "reference_similarity": null,
+          "replicate_index": 0,
+          "replicate_count": 1
+        }
+      ],
+      "best_variant": "default",
+      "is_tie": false,
+      "score_spread": 0.0,
+      "replicate_count": 1
+    },
+    {
+      "task_id": "hello_date_smoke_test",
+      "variant_results": [
+        {
+          "variant_id": "default",
+          "task_id": "hello_date_smoke_test",
+          "weighted_score": 1.0,
+          "final_status": "SUCCESS",
+          "duration_seconds": 10.117830038070679,
+          "total_tokens": 197544,
+          "iteration_count": 1,
+          "total_assistant_turns": 7,
+          "reference_similarity": null,
+          "replicate_index": 0,
+          "replicate_count": 1
+        }
+      ],
+      "best_variant": "default",
+      "is_tie": false,
+      "score_spread": 0.0,
+      "replicate_count": 1
+    },
+    {
+      "task_id": "record_cli_responses",
+      "variant_results": [
+        {
+          "variant_id": "default",
+          "task_id": "record_cli_responses",
+          "weighted_score": 0.0,
+          "final_status": "ERROR",
+          "duration_seconds": 0.0,
+          "total_tokens": 0,
+          "iteration_count": 1,
+          "total_assistant_turns": 3,
+          "reference_similarity": null,
+          "replicate_index": 0,
+          "replicate_count": 1
+        }
+      ],
+      "best_variant": "default",
+      "is_tie": false,
+      "score_spread": 0.0,
+      "replicate_count": 1
+    },
+    {
+      "task_id": "agentless_smoke_test",
+      "variant_results": [
+        {
+          "variant_id": "default",
+          "task_id": "agentless_smoke_test",
+          "weighted_score": 1.0,
+          "final_status": "SUCCESS",
+          "duration_seconds": 0.7666501998901367,
+          "total_tokens": null,
+          "iteration_count": 1,
+          "total_assistant_turns": 0,
+          "reference_similarity": null,
+          "replicate_index": 0,
+          "replicate_count": 1
+        }
+      ],
+      "best_variant": "default",
+      "is_tie": false,
+      "score_spread": 0.0,
+      "replicate_count": 1
+    },
+    {
+      "task_id": "smoke_agent_judge",
+      "variant_results": [
+        {
+          "variant_id": "default",
+          "task_id": "smoke_agent_judge",
+          "weighted_score": 1.0,
+          "final_status": "SUCCESS",
+          "duration_seconds": 38.43163180351257,
+          "total_tokens": 117926,
+          "iteration_count": 1,
+          "total_assistant_turns": 4,
+          "reference_similarity": null,
+          "replicate_index": 0,
+          "replicate_count": 1
+        }
+      ],
+      "best_variant": "default",
+      "is_tie": false,
+      "score_spread": 0.0,
+      "replicate_count": 1
+    },
+    {
+      "task_id": "byod_smoke_test",
+      "variant_results": [
+        {
+          "variant_id": "default",
+          "task_id": "byod_smoke_test",
+          "weighted_score": 0.0,
+          "final_status": "ERROR",
+          "duration_seconds": 0.0,
+          "total_tokens": null,
+          "iteration_count": 0,
+          "total_assistant_turns": null,
+          "reference_similarity": null,
+          "replicate_index": 0,
+          "replicate_count": 1
+        }
+      ],
+      "best_variant": "default",
+      "is_tie": false,
+      "score_spread": 0.0,
+      "replicate_count": 1
+    }
+  ],
+  "variant_aggregates": {
+    "default": {
+      "variant_id": "default",
+      "tasks_run": 9,
+      "tasks_succeeded": 5,
+      "tasks_failed": 1,
+      "tasks_error": 3,
+      "tasks_not_graded": 0,
+      "average_score": 0.6111111111111112,
+      "average_duration": 8.251600159539116,
+      "total_tokens": 825689,
+      "replicate_count": 1,
+      "tasks_token_budget_exceeded": 0,
+      "tasks_cost_budget_exceeded": 0,
+      "tasks_measured": 9,
+      "tasks_graded": 9,
+      "pass_rate": 0.5555555555555556
+    }
+  },
+  "total_duration_seconds": 130.33834,
+  "per_replicate_scores": {
+    "default": {
+      "dataset-example/alpha": [
+        1.0
+      ],
+      "dataset-example/beta": [
+        1.0
+      ],
+      "anti_cheat_reference": [
+        0.0
+      ],
+      "smoke_llm_judge": [
+        0.5
+      ],
+      "hello_date_smoke_test": [
+        1.0
+      ],
+      "record_cli_responses": [
+        0.0
+      ],
+      "agentless_smoke_test": [
+        1.0
+      ],
+      "smoke_agent_judge": [
+        1.0
+      ],
+      "byod_smoke_test": [
+        0.0
+      ]
+    }
+  }
+}

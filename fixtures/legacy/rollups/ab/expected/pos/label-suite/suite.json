@@ -1,0 +1,137 @@
+{
+  "suite_id": "label-suite",
+  "variant_id": "pos",
+  "rows_total": 6,
+  "rows_passed": 4,
+  "rows_failed": 2,
+  "rows_error": 0,
+  "rows_not_graded": 0,
+  "pass_rate": 0.6666666666666666,
+  "average_weighted_score": 0.8333333333333334,
+  "criterion_stats": [
+    {
+      "criterion_type": "classification_match",
+      "rows_evaluated": 6,
+      "average_score": 0.6666666666666666,
+      "error_count": 0
+    },
+    {
+      "criterion_type": "file_exists",
+      "rows_evaluated": 6,
+      "average_score": 1.0,
+      "error_count": 0
+    }
+  ],
+  "failed_samples": [
+    {
+      "row_id": "r2",
+      "task_id": "label-suite/r2",
+      "final_status": "FAILURE",
+      "weighted_score": 0.5,
+      "failure_reasons": [
+        "observed='positive', expected='negative'"
+      ],
+      "error_message": null,
+      "task_json_relpath": "pos/label-suite/r2/00/task.json",
+      "replicate_index": 0
+    },
+    {
+      "row_id": "r2",
+      "task_id": "label-suite/r2",
+      "final_status": "FAILURE",
+      "weighted_score": 0.5,
+      "failure_reasons": [
+        "observed='positive', expected='negative'"
+      ],
+      "error_message": null,
+      "task_json_relpath": "pos/label-suite/r2/01/task.json",
+      "replicate_index": 1
+    }
+  ],
+  "criterion_aggregates": [
+    {
+      "criterion_type": "classification_match",
+      "description": "label matches",
+      "rows_total": 6,
+      "rows_excluded": 0,
+      "metrics": {
+        "count": 6.0,
+        "mean": 0.6666666666666666,
+        "median": 1.0,
+        "std": 0.4714045207910317,
+        "min": 0.0,
+        "max": 1.0,
+        "precision.negative": 0.0,
+        "recall.negative": 0.0,
+        "f1.negative": 0.0,
+        "precision.positive": 0.6666666666666666,
+        "recall.positive": 1.0,
+        "f1.positive": 0.8,
+        "accuracy": 0.6666666666666666,
+        "macro_f1": 0.4,
+        "weighted_f1": 0.5333333333333333,
+        "micro_f1": 0.6666666666666666,
+        "completion_rate": 1.0
+      },
+      "threshold_checks": [],
+      "passed": true,
+      "details": {
+        "labels": [
+          "negative",
+          "positive"
+        ],
+        "per_label": [
+          {
+            "label": "negative",
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 2
+          },
+          {
+            "label": "positive",
+            "precision": 0.6666666666666666,
+            "recall": 1.0,
+            "f1": 0.8,
+            "support": 4
+          }
+        ],
+        "confusion": [
+          {
+            "expected": "negative",
+            "observed": "positive",
+            "count": 2
+          },
+          {
+            "expected": "positive",
+            "observed": "positive",
+            "count": 4
+          }
+        ],
+        "total_pairs": 6
+      },
+      "error": null
+    },
+    {
+      "criterion_type": "file_exists",
+      "description": "label file exists",
+      "rows_total": 6,
+      "rows_excluded": 0,
+      "metrics": {
+        "count": 6.0,
+        "mean": 1.0,
+        "median": 1.0,
+        "std": 0.0,
+        "min": 1.0,
+        "max": 1.0,
+        "completion_rate": 1.0
+      },
+      "threshold_checks": [],
+      "passed": true,
+      "details": {},
+      "error": null
+    }
+  ],
+  "passed": true,
+  "rows_graded": 6
+}

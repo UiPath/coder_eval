@@ -41,23 +41,25 @@ pre_run:
     timeout: 30
 
 run_limits:
-  max_turns: 50
+  max_tool_calls: 50
   task_timeout: 1200
   turn_timeout: 300
 
+reference:
+  directory: reference
+
 success_criteria:
   # Run the skillsbench verifier (patched locally to fail on missing checkbox
-  # data or form fields, #234): copy it from the task dir into a writable
+  # data or form fields, UiPath/coder_eval#234): empty /verifier and
+  # /logs/verifier, copy the verifier from the reference into the writable
   # /verifier, run its test.sh (writes /logs/verifier/reward.txt), and emit
-  # that reward (0.0-1.0) as the criterion score.
-  # Grading still runs in the agent's container, so the pytest on PATH,
-  # auto-loaded pytest11 plugins, site-packages and the $TASK_DIR verifier
-  # copy remain tamperable; see the follow-up issue #238.
+  # that reward (0.0-1.0; 0 when test.sh wrote none) as the criterion score.
+  # The verifier still runs the pytest it finds on PATH (UiPath/coder_eval#238).
   - type: run_command
     command: |
       set -e
-      rm -rf /verifier && cp -r "$TASK_DIR/verifier" /verifier
-      mkdir -p /logs/verifier
+      find /verifier /logs/verifier -mindepth 1 -delete
+      cp -r "$REFERENCE_DIR/verifier/." /verifier/
       bash /verifier/test.sh > /logs/verifier/console.log 2>&1 || true
       cat /logs/verifier/reward.txt 2>/dev/null || echo 0
     score_from_stdout: true

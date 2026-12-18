@@ -1,0 +1,475 @@
+- id: a text turn lists the tools, closes its generation at end and reads back the session and the model
+  note: 'Azure chat completions: no signature, so the reasoning tokens add to the output (32 + 16).'
+  lines:
+  - {type: available_commands, tools: [read_file, write], commands: [compact]}
+  - {type: text, data: Hello}
+  - {type: usage, usage: {input_tokens: 616, output_tokens: 32, cache_read_input_tokens: 7990, cache_creation_input_tokens: 0, reasoning_tokens: 16}}
+  - {type: end, stopReason: end_turn, sessionId: s1, usage: {input_tokens: 616, cache_read_input_tokens: 7990, cache_creation_input_tokens: 0, output_tokens: 32, reasoning_tokens: 16, total_tokens: 8638}, num_turns: 1, modelUsage: {grok-4.7: {inputTokens: 616, outputTokens: 32}}}
+  finish: COMPLETED
+  facts:
+  - {fact: HarnessApplied, applied: {tools_listed: [read_file, write]}}
+  - {fact: ModelTurnStarted, line: 2, turn_id: gen_1}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: TextDelta, line: 2, text: Hello}
+  - {fact: GenerationEnded, line: 4, blocks: [{block: {kind: text, sequence: 0}, text: Hello}], usage_delta: {uncached_input: 616, output: 48, cache_creation: 0, cache_read: 7990, reasoning: 16}}
+  - {fact: SessionId, line: 4, id: s1}
+  - {fact: HarnessApplied, line: 4, applied: {model: grok-4.7}}
+  finished:
+  - {fact: TurnEnded, stop_reason: end_turn, harness_reported_turns: 1, assistant_turns: 1, result_subtype: completed, is_error: false}
+- id: the tool calls after a usage line join that generation, which the next text closes
+  note: 'Bedrock responses (spike t1.jsonl): with a signature, output_tokens already holds the reasoning.'
+  lines:
+  - {type: thought, data: I will create hello.txt.}
+  - {type: usage, usage: {input_tokens: 8650, output_tokens: 94, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, reasoning_tokens: 29}, signature: rsn_1}
+  - {type: tool_call, toolCallId: call_w, title: write, kind: write, status: pending, toolName: write, rawInput: {file_path: /work/hello.txt, content: "hi\n"}, content: [], locations: []}
+  - {type: tool_call_update, toolCallId: call_w, status: null, content: [{type: diff, path: /work/hello.txt, oldText: '', newText: "hi\n"}], rawOutput: null}
+  - {type: tool_call, toolCallId: call_b, title: run_terminal_command, kind: execute, status: pending, toolName: run_terminal_command, rawInput: {command: wc -c hello.txt, description: Count bytes}, content: [], locations: []}
+  - {type: tool_call_update, toolCallId: call_b, status: in_progress, content: [{type: content, content: {type: text, text: ''}}], rawOutput: {type: Bash, output: [], exit_code: 0}}
+  - {type: tool_call_update, toolCallId: call_w, status: completed, content: [{type: diff, path: /work/hello.txt, oldText: '', newText: "hi\n"}], rawOutput: {type: SearchReplace}}
+  - {type: tool_call_update, toolCallId: call_b, status: completed, content: [{type: content, content: {type: text, text: "       3 hello.txt\n"}}], rawOutput: {type: Bash, output: [32], exit_code: 0}}
+  - {type: text, data: '**'}
+  - {type: usage, usage: {input_tokens: 262, output_tokens: 50, cache_read_input_tokens: 8529, cache_creation_input_tokens: 0, reasoning_tokens: 13}, signature: rsn_2}
+  - {type: end, stopReason: end_turn, sessionId: s1, usage: {input_tokens: 8912, output_tokens: 144}, num_turns: 2, modelUsage: {us.xai.grok-4.7: {inputTokens: 8912}}}
+  finish: COMPLETED
+  facts:
+  - {fact: ModelTurnStarted, turn_id: gen_1}
+  - {fact: GenerationStarted}
+  - {fact: ToolStarted, line: 3, call_id: call_w, canonical: Write, native: write, args: {file_path: /work/hello.txt, content: "hi\n"}}
+  - {fact: ToolStarted, line: 5, call_id: call_b, canonical: Bash, native: run_terminal_command, args: {command: wc -c hello.txt, description: Count bytes}}
+  - {fact: ToolEnded, line: 7, call_id: call_w, status: success}
+  - {fact: ToolEnded, line: 8, call_id: call_b, status: success, output: "       3 hello.txt\n"}
+  - {fact: GenerationEnded, line: 9, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: call_w}}, {block: {kind: tool_use, sequence: 1, tool_use_id: call_b}}], usage_delta: {uncached_input: 8650, output: 94, cache_creation: 0, cache_read: 0, reasoning: 29}}
+  - {fact: ModelTurnStarted, line: 9, turn_id: gen_2}
+  - {fact: GenerationStarted, line: 9}
+  - {fact: TextDelta, line: 9, text: '**'}
+  - {fact: GenerationEnded, line: 11, blocks: [{block: {kind: text, sequence: 0}, text: '**'}], usage_delta: {uncached_input: 262, output: 50, cache_creation: 0, cache_read: 8529, reasoning: 13}}
+  - {fact: SessionId, line: 11, id: s1}
+  - {fact: HarnessApplied, line: 11, applied: {model: us.xai.grok-4.7}}
+  finished:
+  - {fact: TurnEnded, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 2, result_subtype: completed, is_error: false}
+- id: two usage lines in a row close the first at the second, and finish closes the held one
+  note: A usage line with no open generation opens one. With no end line, finish emits no TurnEnded.
+  lines:
+  - {type: usage, usage: {input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, reasoning_tokens: 3}, signature: rsn_1}
+  - {type: usage, usage: {input_tokens: 20, output_tokens: 6, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, reasoning_tokens: 4}}
+  finish: COMPLETED
+  facts:
+  - {fact: ModelTurnStarted, turn_id: gen_1}
+  - {fact: GenerationStarted}
+  - {fact: GenerationEnded, line: 2, usage_delta: {uncached_input: 10, output: 5, cache_creation: 0, cache_read: 0, reasoning: 3}}
+  - {fact: ModelTurnStarted, line: 2, turn_id: gen_2}
+  - {fact: GenerationStarted, line: 2}
+  finished:
+  - {fact: GenerationEnded, usage_delta: {uncached_input: 20, output: 10, cache_creation: 0, cache_read: 0, reasoning: 4}}
+- id: a bucket the usage line omits is unmeasured
+  lines:
+  - {type: usage, usage: {input_tokens: 10, output_tokens: 5, reasoning_tokens: 2}}
+  - {type: end, stopReason: end_turn}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: gen_1}
+  - {fact: GenerationStarted}
+  - {fact: GenerationEnded, line: 2, usage_delta: {uncached_input: 10, output: 7, reasoning: 2}}
+- id: no reasoning count adds nothing to the output and leaves reasoning unmeasured
+  lines:
+  - {type: usage, usage: {input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 0, cache_creation_input_tokens: 0}}
+  - {type: end, stopReason: end_turn}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: gen_1}
+  - {fact: GenerationStarted}
+  - {fact: GenerationEnded, line: 2, usage_delta: {uncached_input: 10, output: 5, cache_creation: 0, cache_read: 0}}
+- id: a call that the permission policy denied is permission_denied
+  lines:
+  - {type: usage, usage: {input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, reasoning_tokens: 0}}
+  - {type: tool_call, toolCallId: c1, status: pending, toolName: write, rawInput: {file_path: /work/a.txt, content: x}}
+  - {type: tool_call_update, toolCallId: c1, status: failed, content: [{type: content, content: {type: text, text: 'Tool `write` was not executed: Denied by permission policy: deny rule on edit'}}], rawOutput: null}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: gen_1}
+  - {fact: GenerationStarted}
+  - {fact: ToolStarted, line: 2, call_id: c1, canonical: Write, native: write, args: {file_path: /work/a.txt, content: x}}
+  - {fact: ToolEnded, line: 3, call_id: c1, status: permission_denied, output: 'Tool `write` was not executed: Denied by permission policy: deny rule on edit', error: 'Tool `write` was not executed: Denied by permission policy: deny rule on edit'}
+- id: a call that failed for another reason is an error
+  lines:
+  - {type: usage, usage: {input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, reasoning_tokens: 0}}
+  - {type: tool_call, toolCallId: c1, status: pending, toolName: read_file, rawInput: {target_file: /work/missing.txt}}
+  - {type: tool_call_update, toolCallId: c1, status: failed, content: [{type: content, content: {type: text, text: 'No such file'}}]}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: gen_1}
+  - {fact: GenerationStarted}
+  - {fact: ToolStarted, line: 2, call_id: c1, canonical: Read, native: read_file, args: {file_path: /work/missing.txt}}
+  - {fact: ToolEnded, line: 3, call_id: c1, status: error, output: No such file, error: No such file}
+- id: a failed call with no text is an error with the fallback words
+  lines:
+  - {type: usage, usage: {input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, reasoning_tokens: 0}}
+  - {type: tool_call, toolCallId: c1, status: pending, toolName: read_file, rawInput: {target_file: /work/a.txt}}
+  - {type: tool_call_update, toolCallId: c1, status: failed, content: []}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: gen_1}
+  - {fact: GenerationStarted}
+  - {fact: ToolStarted, line: 2, call_id: c1, canonical: Read, native: read_file, args: {file_path: /work/a.txt}}
+  - {fact: ToolEnded, line: 3, call_id: c1, status: error, error: tool failed}
+- id: a second terminal update for one call ends it only once
+  lines:
+  - {type: usage, usage: {input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, reasoning_tokens: 0}}
+  - {type: tool_call, toolCallId: c1, status: pending, toolName: read_file, rawInput: {target_file: /work/a.txt}}
+  - {type: tool_call_update, toolCallId: c1, status: completed, content: [{type: content, content: {type: text, text: ok}}]}
+  - {type: tool_call_update, toolCallId: c1, status: failed, content: [{type: content, content: {type: text, text: late}}]}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: gen_1}
+  - {fact: GenerationStarted}
+  - {fact: ToolStarted, line: 2, call_id: c1, canonical: Read, native: read_file, args: {file_path: /work/a.txt}}
+  - {fact: ToolEnded, line: 3, call_id: c1, status: success, output: ok}
+- id: a completed shell command with a non-zero exit code is an error
+  lines:
+  - {type: usage, usage: {input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, reasoning_tokens: 0}}
+  - {type: tool_call, toolCallId: c1, status: pending, toolName: run_terminal_command, rawInput: {command: 'false'}}
+  - {type: tool_call_update, toolCallId: c1, status: completed, content: [{type: content, content: {type: text, text: "boom\n"}}], rawOutput: {type: Bash, exit_code: 2}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: gen_1}
+  - {fact: GenerationStarted}
+  - {fact: ToolStarted, line: 2, call_id: c1, canonical: Bash, native: run_terminal_command, args: {command: 'false'}}
+  - {fact: ToolEnded, line: 3, call_id: c1, status: error, output: "boom\n", error: exit code 2}
+- id: a grep with no match stays completed and only a shell exit code fails a call
+  note: 'grep sends exit_code 1 for no match (spike deny_class.jsonl:50).'
+  lines:
+  - {type: usage, usage: {input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, reasoning_tokens: 0}}
+  - {type: tool_call, toolCallId: g1, status: pending, toolName: grep, rawInput: {pattern: needle}}
+  - {type: tool_call, toolCallId: b1, status: pending, toolName: run_terminal_command, rawInput: {command: grep needle .}}
+  - {type: tool_call_update, toolCallId: g1, status: completed, content: [{type: content, content: {type: text, text: found 0 matches}}], rawOutput: {type: GrepSearch, exit_code: 1}}
+  - {type: tool_call_update, toolCallId: b1, status: completed, content: [], rawOutput: {type: Bash, exit_code: 1}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: gen_1}
+  - {fact: GenerationStarted}
+  - {fact: ToolStarted, line: 2, call_id: g1, canonical: Grep, native: grep, args: {pattern: needle}}
+  - {fact: ToolStarted, line: 3, call_id: b1, canonical: Bash, native: run_terminal_command, args: {command: grep needle .}}
+  - {fact: ToolEnded, line: 4, call_id: g1, status: success, output: found 0 matches}
+  - {fact: ToolEnded, line: 5, call_id: b1, status: error, error: exit code 1}
+- id: read_file and list_dir name their paths with the canonical keys
+  lines:
+  - {type: usage, usage: {input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, reasoning_tokens: 0}}
+  - {type: tool_call, toolCallId: r1, status: pending, toolName: read_file, rawInput: {target_file: /work/a.py, offset: 1}}
+  - {type: tool_call, toolCallId: l1, status: pending, toolName: list_dir, rawInput: {target_directory: /work}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: gen_1}
+  - {fact: GenerationStarted}
+  - {fact: ToolStarted, line: 2, call_id: r1, canonical: Read, native: read_file, args: {file_path: /work/a.py, offset: 1}}
+  - {fact: ToolStarted, line: 3, call_id: l1, canonical: LS, native: list_dir, args: {path: /work}}
+- id: an update for a call that never started and a status that is not terminal say nothing
+  lines:
+  - {type: tool_call_update, toolCallId: nobody, status: completed, content: []}
+  - {type: tool_call_update, toolCallId: nobody, status: in_progress, content: []}
+  facts: []
+- id: a foreground sub-agent's generations book on the spawn's thread and main's close after it
+  note: 'The PR #280 sub-agent order: usage 8653 main, 5782 and 153 the sub-agent, 8566 main (sum 23154 = end.usage.input_tokens).'
+  lines:
+  - {type: usage, usage: {input_tokens: 8653, output_tokens: 40, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, reasoning_tokens: 0}}
+  - {type: tool_call, toolCallId: sp, status: pending, toolName: spawn_subagent, rawInput: {background: false, prompt: run echo}}
+  - {type: tool_call_update, toolCallId: sp, status: null, content: []}
+  - {type: usage, usage: {input_tokens: 5782, output_tokens: 20, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, reasoning_tokens: 0}}
+  - {type: tool_call, toolCallId: sh, status: pending, toolName: run_terminal_command, rawInput: {command: echo hi}}
+  - {type: tool_call_update, toolCallId: sh, status: completed, content: [{type: content, content: {type: text, text: "hi\n"}}], rawOutput: {type: Bash, exit_code: 0}}
+  - {type: text, data: done}
+  - {type: usage, usage: {input_tokens: 153, output_tokens: 2, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, reasoning_tokens: 0}}
+  - {type: tool_call_update, toolCallId: sp, status: completed, content: [{type: content, content: {type: text, text: sub result}}]}
+  - {type: text, data: ok}
+  - {type: usage, usage: {input_tokens: 8566, output_tokens: 3, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, reasoning_tokens: 0}}
+  - {type: end, stopReason: end_turn, sessionId: s1, usage: {input_tokens: 23154}}
+  finish: COMPLETED
+  facts:
+  - {fact: ModelTurnStarted, turn_id: gen_1}
+  - {fact: GenerationStarted}
+  - {fact: ToolStarted, line: 2, call_id: sp, canonical: Agent, native: spawn_subagent, args: {background: false, prompt: run echo}}
+  - {fact: SubagentStarted, line: 4, thread: sp, parent_call_id: sp}
+  - {fact: ModelTurnStarted, line: 4, turn_id: gen_2, thread: sp}
+  - {fact: GenerationStarted, line: 4, thread: sp}
+  - {fact: ToolStarted, line: 5, call_id: sh, canonical: Bash, native: run_terminal_command, args: {command: echo hi}, thread: sp}
+  - {fact: ToolEnded, line: 6, call_id: sh, status: success, output: "hi\n"}
+  - {fact: GenerationEnded, line: 7, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: sh}}], usage_delta: {uncached_input: 5782, output: 20, cache_creation: 0, cache_read: 0, reasoning: 0}, thread: sp}
+  - {fact: ModelTurnStarted, line: 7, turn_id: gen_3, thread: sp}
+  - {fact: GenerationStarted, line: 7, thread: sp}
+  - {fact: TextDelta, line: 7, text: done, thread: sp}
+  - {fact: ToolEnded, line: 9, call_id: sp, status: success, output: sub result}
+  - {fact: GenerationEnded, line: 9, blocks: [{block: {kind: text, sequence: 0}, text: done}], usage_delta: {uncached_input: 153, output: 2, cache_creation: 0, cache_read: 0, reasoning: 0}, thread: sp}
+  - {fact: GenerationEnded, line: 10, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: sp}}], usage_delta: {uncached_input: 8653, output: 40, cache_creation: 0, cache_read: 0, reasoning: 0}}
+  - {fact: ModelTurnStarted, line: 10, turn_id: gen_4}
+  - {fact: GenerationStarted, line: 10}
+  - {fact: TextDelta, line: 10, text: ok}
+  - {fact: GenerationEnded, line: 12, blocks: [{block: {kind: text, sequence: 0}, text: ok}], usage_delta: {uncached_input: 8566, output: 3, cache_creation: 0, cache_read: 0, reasoning: 0}}
+  - {fact: SessionId, line: 12, id: s1}
+  finished:
+  - {fact: TurnEnded, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 2, result_subtype: completed, is_error: false}
+- id: with two foreground spawns open the lines book on main, and with one left they book on it
+  note: No line names its sub-agent, so the decoder does not guess between two.
+  lines:
+  - {type: usage, usage: {input_tokens: 100, output_tokens: 5, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, reasoning_tokens: 0}}
+  - {type: tool_call, toolCallId: s1, status: pending, toolName: spawn_subagent, rawInput: {background: false}}
+  - {type: tool_call, toolCallId: s2, status: pending, toolName: spawn_subagent, rawInput: {background: false}}
+  - {type: usage, usage: {input_tokens: 50, output_tokens: 5, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, reasoning_tokens: 0}}
+  - {type: tool_call_update, toolCallId: s1, status: completed, content: []}
+  - {type: text, data: x}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: gen_1}
+  - {fact: GenerationStarted}
+  - {fact: ToolStarted, line: 2, call_id: s1, canonical: Agent, native: spawn_subagent, args: {background: false}}
+  - {fact: ToolStarted, line: 3, call_id: s2, canonical: Agent, native: spawn_subagent, args: {background: false}}
+  - {fact: GenerationEnded, line: 4, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: s1}}, {block: {kind: tool_use, sequence: 1, tool_use_id: s2}}], usage_delta: {uncached_input: 100, output: 5, cache_creation: 0, cache_read: 0, reasoning: 0}}
+  - {fact: ModelTurnStarted, line: 4, turn_id: gen_2}
+  - {fact: GenerationStarted, line: 4}
+  - {fact: ToolEnded, line: 5, call_id: s1, status: success}
+  - {fact: SubagentStarted, line: 6, thread: s2, parent_call_id: s2}
+  - {fact: ModelTurnStarted, line: 6, turn_id: gen_3, thread: s2}
+  - {fact: GenerationStarted, line: 6, thread: s2}
+  - {fact: TextDelta, line: 6, text: x, thread: s2}
+- id: a main sibling call after a spawn stays on main until the sub-agent writes
+  lines:
+  - {type: usage, usage: {input_tokens: 100, output_tokens: 5, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, reasoning_tokens: 0}}
+  - {type: tool_call, toolCallId: sp, status: pending, toolName: spawn_subagent, rawInput: {background: false}}
+  - {type: tool_call, toolCallId: sib, status: pending, toolName: run_terminal_command, rawInput: {command: ls}}
+  - {type: usage, usage: {input_tokens: 40, output_tokens: 5, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, reasoning_tokens: 0}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: gen_1}
+  - {fact: GenerationStarted}
+  - {fact: ToolStarted, line: 2, call_id: sp, canonical: Agent, native: spawn_subagent, args: {background: false}}
+  - {fact: ToolStarted, line: 3, call_id: sib, canonical: Bash, native: run_terminal_command, args: {command: ls}}
+  - {fact: SubagentStarted, line: 4, thread: sp, parent_call_id: sp}
+  - {fact: ModelTurnStarted, line: 4, turn_id: gen_2, thread: sp}
+  - {fact: GenerationStarted, line: 4, thread: sp}
+- id: a sub-agent that opens with a thought is registered before its first generation, and its text is its own
+  lines:
+  - {type: usage, usage: {input_tokens: 100, output_tokens: 5, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, reasoning_tokens: 0}}
+  - {type: tool_call, toolCallId: sp, status: pending, toolName: spawn_subagent, rawInput: {background: false}}
+  - {type: thought, data: thinking}
+  - {type: text, data: hi}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: gen_1}
+  - {fact: GenerationStarted}
+  - {fact: ToolStarted, line: 2, call_id: sp, canonical: Agent, native: spawn_subagent, args: {background: false}}
+  - {fact: SubagentStarted, line: 3, thread: sp, parent_call_id: sp}
+  - {fact: ModelTurnStarted, line: 3, turn_id: gen_2, thread: sp}
+  - {fact: GenerationStarted, line: 3, thread: sp}
+  - {fact: TextDelta, line: 4, text: hi, thread: sp}
+- id: a background spawn opens no thread and its lines book on main
+  note: 'The documented limitation: a background or absent `background` names no sub-agent on any line.'
+  lines:
+  - {type: usage, usage: {input_tokens: 100, output_tokens: 5, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, reasoning_tokens: 0}}
+  - {type: tool_call, toolCallId: bg, status: pending, toolName: spawn_subagent, rawInput: {background: true}}
+  - {type: text, data: x}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: gen_1}
+  - {fact: GenerationStarted}
+  - {fact: ToolStarted, line: 2, call_id: bg, canonical: Agent, native: spawn_subagent, args: {background: true}}
+  - {fact: GenerationEnded, line: 3, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: bg}}], usage_delta: {uncached_input: 100, output: 5, cache_creation: 0, cache_read: 0, reasoning: 0}}
+  - {fact: ModelTurnStarted, line: 3, turn_id: gen_2}
+  - {fact: GenerationStarted, line: 3}
+  - {fact: TextDelta, line: 3, text: x}
+- id: a spawn with no background key is a background spawn and its lines book on main
+  note: 'grok gives `run_in_background` a default of true, so an absent key is background.'
+  lines:
+  - {type: usage, usage: {input_tokens: 100, output_tokens: 5, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, reasoning_tokens: 0}}
+  - {type: tool_call, toolCallId: sp, status: pending, toolName: spawn_subagent, rawInput: {prompt: run echo}}
+  - {type: text, data: x}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: gen_1}
+  - {fact: GenerationStarted}
+  - {fact: ToolStarted, line: 2, call_id: sp, canonical: Agent, native: spawn_subagent, args: {prompt: run echo}}
+  - {fact: GenerationEnded, line: 3, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: sp}}], usage_delta: {uncached_input: 100, output: 5, cache_creation: 0, cache_read: 0, reasoning: 0}}
+  - {fact: ModelTurnStarted, line: 3, turn_id: gen_2}
+  - {fact: GenerationStarted, line: 3}
+  - {fact: TextDelta, line: 3, text: x}
+- id: a tool call after a foreground spawn ends books on main before any model-side line
+  note: 'The main generation that sent the spawn also sent the shell call; grok runs it when the spawn returns.'
+  lines:
+  - {type: usage, usage: {input_tokens: 100, output_tokens: 5, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, reasoning_tokens: 0}}
+  - {type: tool_call, toolCallId: sp, status: pending, toolName: spawn_subagent, rawInput: {background: false}}
+  - {type: text, data: sub}
+  - {type: usage, usage: {input_tokens: 40, output_tokens: 5, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, reasoning_tokens: 0}}
+  - {type: tool_call_update, toolCallId: sp, status: completed, content: []}
+  - {type: tool_call, toolCallId: sh, status: pending, toolName: run_terminal_command, rawInput: {command: ls}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: gen_1}
+  - {fact: GenerationStarted}
+  - {fact: ToolStarted, line: 2, call_id: sp, canonical: Agent, native: spawn_subagent, args: {background: false}}
+  - {fact: SubagentStarted, line: 3, thread: sp, parent_call_id: sp}
+  - {fact: ModelTurnStarted, line: 3, turn_id: gen_2, thread: sp}
+  - {fact: GenerationStarted, line: 3, thread: sp}
+  - {fact: TextDelta, line: 3, text: sub, thread: sp}
+  - {fact: ToolEnded, line: 5, call_id: sp, status: success}
+  - {fact: GenerationEnded, line: 5, blocks: [{block: {kind: text, sequence: 0}, text: sub}], usage_delta: {uncached_input: 40, output: 5, cache_creation: 0, cache_read: 0, reasoning: 0}, thread: sp}
+  - {fact: ToolStarted, line: 6, call_id: sh, canonical: Bash, native: run_terminal_command, args: {command: ls}}
+- id: an end with a held sub-agent generation and a held main generation closes the sub-agent's first
+  note: 'The az_stop tail (end cancelled, no usage object) while a foreground sub-agent runs: the sub-agent and main are both held.'
+  lines:
+  - {type: usage, usage: {input_tokens: 100, output_tokens: 5, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, reasoning_tokens: 0}}
+  - {type: tool_call, toolCallId: sp, status: pending, toolName: spawn_subagent, rawInput: {background: false}}
+  - {type: text, data: working}
+  - {type: usage, usage: {input_tokens: 40, output_tokens: 5, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, reasoning_tokens: 0}}
+  - {type: end, stopReason: cancelled, sessionId: s1, requestId: '', usage_is_incomplete: true}
+  finish: COMPLETED
+  facts:
+  - {fact: ModelTurnStarted, turn_id: gen_1}
+  - {fact: GenerationStarted}
+  - {fact: ToolStarted, line: 2, call_id: sp, canonical: Agent, native: spawn_subagent, args: {background: false}}
+  - {fact: SubagentStarted, line: 3, thread: sp, parent_call_id: sp}
+  - {fact: ModelTurnStarted, line: 3, turn_id: gen_2, thread: sp}
+  - {fact: GenerationStarted, line: 3, thread: sp}
+  - {fact: TextDelta, line: 3, text: working, thread: sp}
+  - {fact: GenerationEnded, line: 5, blocks: [{block: {kind: text, sequence: 0}, text: working}], usage_delta: {uncached_input: 40, output: 5, cache_creation: 0, cache_read: 0, reasoning: 0}, thread: sp}
+  - {fact: GenerationEnded, line: 5, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: sp}}], usage_delta: {uncached_input: 100, output: 5, cache_creation: 0, cache_read: 0, reasoning: 0}}
+  - {fact: SessionId, line: 5, id: s1}
+  finished:
+  - {fact: TurnEnded, stop_reason: cancelled, harness_reported_turns: 1, assistant_turns: 1}
+- id: a refusal is a Refusal and its turn is not labelled completed
+  lines:
+  - {type: text, data: 'no'}
+  - {type: usage, usage: {input_tokens: 10, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, reasoning_tokens: 0}}
+  - {type: end, stopReason: refusal, sessionId: s1}
+  finish: COMPLETED
+  facts:
+  - {fact: ModelTurnStarted, turn_id: gen_1}
+  - {fact: GenerationStarted}
+  - {fact: TextDelta, text: 'no'}
+  - {fact: GenerationEnded, line: 3, blocks: [{block: {kind: text, sequence: 0}, text: 'no'}], usage_delta: {uncached_input: 10, output: 1, cache_creation: 0, cache_read: 0, reasoning: 0}}
+  - {fact: SessionId, line: 3, id: s1}
+  - {fact: Refusal, line: 3, reason: refusal}
+  finished:
+  - {fact: TurnEnded, stop_reason: refusal, harness_reported_turns: 1, assistant_turns: 1}
+- id: a stop reason other than end_turn is not labelled completed
+  lines:
+  - {type: usage, usage: {input_tokens: 10, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, reasoning_tokens: 0}}
+  - {type: end, stopReason: max_tokens}
+  finish: COMPLETED
+  facts:
+  - {fact: ModelTurnStarted, turn_id: gen_1}
+  - {fact: GenerationStarted}
+  - {fact: GenerationEnded, line: 2, usage_delta: {uncached_input: 10, output: 1, cache_creation: 0, cache_read: 0, reasoning: 0}}
+  finished:
+  - {fact: TurnEnded, stop_reason: max_tokens, harness_reported_turns: 1, assistant_turns: 1}
+- id: a crashed attempt is never labelled completed
+  lines:
+  - {type: usage, usage: {input_tokens: 10, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, reasoning_tokens: 0}}
+  - {type: end, stopReason: end_turn}
+  finish: CRASHED
+  facts:
+  - {fact: ModelTurnStarted, turn_id: gen_1}
+  - {fact: GenerationStarted}
+  - {fact: GenerationEnded, line: 2, usage_delta: {uncached_input: 10, output: 1, cache_creation: 0, cache_read: 0, reasoning: 0}}
+  finished:
+  - {fact: TurnEnded, stop_reason: end_turn, harness_reported_turns: 1, assistant_turns: 1}
+- id: a cooperative stop closes the held generation at end and leaves the open call to the reducer
+  note: 'The SIGINT tail of spike az_stop: end is cancelled, usage_is_incomplete, no usage object.'
+  lines:
+  - {type: usage, usage: {input_tokens: 600, output_tokens: 20, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, reasoning_tokens: 5}}
+  - {type: tool_call, toolCallId: c1, status: pending, toolName: run_terminal_command, rawInput: {command: sleep 40}}
+  - {type: tool_call_update, toolCallId: c1, status: in_progress, content: [{type: content, content: {type: text, text: ''}}], rawOutput: {type: Bash, exit_code: 0}}
+  - {type: end, stopReason: cancelled, sessionId: s1, requestId: '', usage_is_incomplete: true}
+  finish: COMPLETED
+  facts:
+  - {fact: ModelTurnStarted, turn_id: gen_1}
+  - {fact: GenerationStarted}
+  - {fact: ToolStarted, line: 2, call_id: c1, canonical: Bash, native: run_terminal_command, args: {command: sleep 40}}
+  - {fact: GenerationEnded, line: 4, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: c1}}], usage_delta: {uncached_input: 600, output: 25, cache_creation: 0, cache_read: 0, reasoning: 5}}
+  - {fact: SessionId, line: 4, id: s1}
+  finished:
+  - {fact: TurnEnded, stop_reason: cancelled, harness_reported_turns: 1, assistant_turns: 1}
+- id: text deltas are read from data and joined into one block
+  lines:
+  - {type: text, data: "I'll"}
+  - {type: text, data: ' create'}
+  - {type: usage, usage: {input_tokens: 10, output_tokens: 2, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, reasoning_tokens: 0}}
+  - {type: end, stopReason: end_turn}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: gen_1}
+  - {fact: GenerationStarted}
+  - {fact: TextDelta, text: "I'll"}
+  - {fact: TextDelta, line: 2, text: ' create'}
+  - {fact: GenerationEnded, line: 4, blocks: [{block: {kind: text, sequence: 0}, text: "I'll create"}], usage_delta: {uncached_input: 10, output: 2, cache_creation: 0, cache_read: 0, reasoning: 0}}
+- id: a text generation with no usage stays open until finish closes it with an empty delta
+  note: An empty main-thread delta is refused while the stream runs and accepted at the close.
+  lines:
+  - {type: text, data: partial}
+  - {type: error, message: Not signed in.}
+  finish: CRASHED
+  facts:
+  - {fact: ModelTurnStarted, turn_id: gen_1}
+  - {fact: GenerationStarted}
+  - {fact: TextDelta, text: partial}
+  - {fact: HarnessError, line: 2, kind: agent_crash, message: Not signed in.}
+  finished:
+  - {fact: GenerationEnded, blocks: [{block: {kind: text, sequence: 0}, text: partial}]}
+- id: a run that fails before any model call records no generation
+  note: 'Spike e_badkey.jsonl: available_commands twice, then a 401 with the endpoint in its body.'
+  lines:
+  - {type: available_commands, tools: [read_file], commands: []}
+  - {type: available_commands, tools: [read_file], commands: []}
+  - '{"type":"error","message":"Internal error: {\n  \"message\": \"Unauthorized (401) from https://EXAMPLE-RESOURCE.openai.azure.com/openai/v1/chat/completions: Access denied\",\n  \"http_status\": 401\n}","cwd":"/work"}'
+  facts:
+  - {fact: HarnessApplied, applied: {tools_listed: [read_file]}}
+  - {fact: HarnessError, line: 3, kind: agent_auth_error, message: 'Unauthorized (401) from https://EXAMPLE-RESOURCE.openai.azure.com/openai/v1/chat/completions: Access denied'}
+- id: a tool list that is not a list is not read as no tools
+  lines:
+  - {type: available_commands, availableCommands: []}
+  facts:
+  - {fact: HarnessApplied, applied: {}}
+- id: an error closes the held generation before it is reported
+  lines:
+  - {type: usage, usage: {input_tokens: 10, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, reasoning_tokens: 0}}
+  - '{"type":"error","message":"Internal error: {\"message\": \"Payment required\", \"http_status\": 402}"}'
+  facts:
+  - {fact: ModelTurnStarted, turn_id: gen_1}
+  - {fact: GenerationStarted}
+  - {fact: GenerationEnded, line: 2, usage_delta: {uncached_input: 10, output: 1, cache_creation: 0, cache_read: 0, reasoning: 0}}
+  - {fact: HarnessError, line: 2, kind: agent_billing_error, message: Payment required}
+- id: a 429 body is a rate limit
+  lines:
+  - '{"type":"error","message":"Internal error: {\"message\": \"Too many requests\", \"http_status\": 429}"}'
+  facts:
+  - {fact: HarnessError, kind: agent_rate_limit, message: Too many requests}
+- id: a 404 body is a crash
+  lines:
+  - '{"type":"error","message":"Internal error: {\"message\": \"Not found\", \"http_status\": 404}"}'
+  facts:
+  - {fact: HarnessError, kind: agent_crash, message: Not found}
+- id: a 503 body is a crash
+  lines:
+  - '{"type":"error","message":"Internal error: {\"message\": \"Service unavailable\", \"http_status\": 503}"}'
+  facts:
+  - {fact: HarnessError, kind: agent_crash, message: Service unavailable}
+- id: a body with no status is a crash
+  lines:
+  - '{"type":"error","message":"Internal error: {\"message\": \"stream reset\"}"}'
+  facts:
+  - {fact: HarnessError, kind: agent_crash, message: stream reset}
+- id: a bad xAI key is a 400 and so a crash
+  note: 'Spike xai_default_badkey: xAI answers 400, not 401.'
+  lines:
+  - '{"type":"error","message":"Internal error: {\n  \"message\": \"API error (status 400 Bad Request): invalid-argument: Incorrect API key provided.\",\n  \"http_status\": 400\n}"}'
+  facts:
+  - {fact: HarnessError, kind: agent_crash, message: 'API error (status 400 Bad Request): invalid-argument: Incorrect API key provided.'}
+- id: an unstructured error is a crash with its own text, never a kind read from the words
+  note: The text names a login, and the kind is still not auth.
+  lines:
+  - {type: error, message: "Not signed in. To authenticate without a browser, run:\n  grok login --device-code"}
+  facts:
+  - {fact: HarnessError, kind: agent_crash, message: "Not signed in. To authenticate without a browser, run:\n  grok login --device-code"}
+- id: an error body that is not JSON keeps the whole text
+  lines:
+  - {type: error, message: 'Internal error: {bad'}
+  facts:
+  - {fact: HarnessError, kind: agent_crash, message: 'Internal error: {bad'}
+- id: an error line with no message is a crash with the fallback words
+  lines:
+  - {type: error}
+  facts:
+  - {fact: HarnessError, kind: agent_crash, message: grok reported an error with no message}
+- id: an error body with a status and no message keeps the whole text and takes its kind from the status
+  lines:
+  - '{"type":"error","message":"Internal error: {\"http_status\": 401}"}'
+  facts:
+  - {fact: HarnessError, kind: agent_auth_error, message: 'Internal error: {"http_status": 401}'}
+- id: an end with two models reads back none
+  lines:
+  - {type: end, stopReason: end_turn, modelUsage: {grok-4.7: {}, grok-4.7-mini: {}}}
+  facts: []
+- id: an unknown event type says nothing
+  lines:
+  - {type: max_turns_reached, turns: 3}
+  facts: []

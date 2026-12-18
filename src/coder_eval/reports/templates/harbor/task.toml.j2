@@ -1,0 +1,35 @@
+schema_version = {{ schema_version | toml }}
+
+[task]
+name = {{ name | toml }}
+description = {{ description | toml }}
+keywords = [{% for keyword in keywords %}{{ keyword | toml }}{% if not loop.last %}, {% endif %}{% endfor %}]
+
+[environment]
+{% if memory_mb is not none %}
+memory_mb = {{ memory_mb }}
+{% endif %}
+{% if cpus is not none %}
+cpus = {{ cpus }}
+{% endif %}
+network_mode = {{ network_mode | toml }}
+
+[environment.env]
+{% for name in env_names %}
+{{ name | toml }} = {{ ("${" ~ name ~ ":-}") | toml }}
+{% endfor %}
+
+[verifier]
+{% if timeout_sec is not none %}
+timeout_sec = {{ timeout_sec }}
+{% endif %}
+
+[verifier.env]
+{% for name in env_names %}
+{{ name | toml }} = {{ ("${" ~ name ~ ":-}") | toml }}
+{% endfor %}
+{% if timeout_sec is not none %}
+
+[agent]
+timeout_sec = {{ timeout_sec }}
+{% endif %}

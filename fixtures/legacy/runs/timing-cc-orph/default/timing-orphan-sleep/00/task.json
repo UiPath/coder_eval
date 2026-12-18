@@ -1,0 +1,561 @@
+{
+  "task_id": "timing-orphan-sleep",
+  "task_description": "A `sleep 300` under a short turn_timeout — probes the unresolved-orphan record.",
+  "variant_id": "default",
+  "agent_type": "claude-code",
+  "model_used": "claude-haiku-4-5-20251001",
+  "started_at": "2026-02-26T08:21:39.841449",
+  "completed_at": "2026-02-26T08:21:50.534023",
+  "duration_seconds": 10.692582368850708,
+  "setup_ms": 1118.107041111216,
+  "grading_ms": 0.5123328883200884,
+  "final_status": "FAILURE",
+  "max_turns_exhausted": false,
+  "weighted_score": 0.0,
+  "iteration_count": 1,
+  "success_criteria_results": [
+    {
+      "result_kind": "basic",
+      "criterion_type": "file_exists",
+      "description": "never.txt must exist",
+      "score": 0.0,
+      "details": "File 'never.txt' does not exist",
+      "error": null,
+      "evaluation_status": "evaluated",
+      "pass_threshold": 0.9,
+      "gating": true
+    }
+  ],
+  "post_failure_criteria_results": [],
+  "iterations": [
+    {
+      "iteration": 1,
+      "user_input": "Your working directory is: /private/var/folders/3l/fabricatedtokennothostof0000gn/T/coder_eval_timing-orphan-sleep__vkv_uvb\n\nRun exactly this command with Bash and wait for it: sleep 300\nDo nothing else.\n",
+      "agent_output": "[ASSISTANT] I'm unable to execute this command as requested. The Bash tool has a safety constraint that blocks standalone `sleep` commands longer than a short interval. The system explicitly prevents working around this block by chaining shorter sleeps.\n\nTo run a sleep command and wait for completion, the allowed approach would be to use `run_in_background: true`, but that wouldn't actually wait for the sleep to finish before returning.\n\nIf you need to run this sleep command, you could try:\n- Running it directly in your terminal outside of Claude Code\n- Using a different mechanism to create the delay\n\nIs there a specific reason you need this 300-second sleep, or would an alternative approach work for your use case?\n[RESULT - SUCCESS] I'm unable to execute this command as requested. The Bash tool has a safety constraint that blocks standalone `sleep` commands longer than a short interval. The system explicitly prevents working around this block by chaining shorter sleeps.\n\nTo run a sleep command and wait for completion, the allowed approach would be to use `run_in_background: true`, but that wouldn't actually wait for the sleep to finish before returning.\n\nIf you need to run this sleep command, you could try:\n- Running it directly in your terminal outside of Claude Code\n- Using a different mechanism to create the delay\n\nIs there a specific reason you need this 300-second sleep, or would an alternative approach work for your use case?",
+      "commands": [
+        {
+          "tool_name": "Bash",
+          "tool_id": "toolu_017phSGFentmnH9VJZ1aJTpf",
+          "assistant_turn_index": 1,
+          "timestamp": "2026-02-26T08:21:44.722142",
+          "duration_ms": 2.3156669922173023,
+          "generation_completed_at": "2026-02-26T08:21:44.722142",
+          "execution_started_at": "2026-02-26T08:21:44.722172",
+          "execution_completed_at": "2026-02-26T08:21:44.724488",
+          "parameters": {
+            "command": "sleep 300",
+            "description": "Sleep for 300 seconds"
+          },
+          "result_status": "error",
+          "result_summary": "<tool_use_error>Blocked: standalone sleep 300. To wait for a condition, use Monitor with an until-loop (e.g. `until <check>; do sleep 2; done`). To wait for a command you started, use run_in_background: true. Do not chain shorter sleeps to work around this block.</tool_use_error>",
+          "error_message": "<tool_use_error>Blocked: standalone sleep 300. To wait for a condition, use Monitor with an until-loop (e.g. `until <check>; do sleep 2; done`). To wait for a command you started, use run_in_background: true. Do not chain shorter sleeps to work around this block.</tool_use_error>",
+          "result_data": null,
+          "sequence_number": 0,
+          "result_tokens": 70
+        }
+      ],
+      "timestamp": "2026-02-26T08:21:50.489290",
+      "duration_seconds": 9.51942737493664,
+      "harness_startup_ms": 2840.156,
+      "harness_teardown_ms": 350.76,
+      "tool_union_ms": 2.316,
+      "token_usage": {
+        "uncached_input_tokens": 610,
+        "output_tokens": 555,
+        "cache_creation_input_tokens": 59714,
+        "cache_read_input_tokens": 35926,
+        "total_cost_usd": 0.1264056,
+        "input_tokens": 96250
+      },
+      "model_used": "claude-haiku-4-5-20251001",
+      "assistant_turn_count": 4,
+      "messages": [
+        {
+          "role": "assistant",
+          "started_at": "2026-02-26T08:21:43.803940",
+          "completed_at": "2026-02-26T08:21:44.690735",
+          "generation_duration_ms": 886.795,
+          "content_blocks": [
+            {
+              "block_type": "thinking",
+              "sequence": 0,
+              "text": null,
+              "thinking": "The user is asking me to run a specific command: `sleep 300` (which sleeps for 300 seconds / 5 minutes) and wait for it to complete. They explicitly say \"Do nothing else.\"\n\nThis is a straightforward request. I should use the Bash tool to run this command with `run_in_background: false` (the default, which means I wait for it to complete).\n\nLet me execute this command.",
+              "signature": "EogFCrIBCBEYAipAjR4zKNv7ny3NNcekblGuLYbg2W8+mOq8KSEZczrY7F+yPqPmq5N9Oj5kq0/IwoV+6Y7JTXTTYfobblpHd2W0KTIZY2xhdWRlLWhhaWt1LTQtNS0yMDI1MTAwMTgAQgh0aGlua2luZ1okZWY0MTY0MTctNDdjNC00OWM0LWJlNzYtZGIzZWIxYmU0MDc2chDnvz+oVwpl3fb9Q7lehCGMiAEBqAGI/5rVBrABAhIMvqV4x+y/YZcQSDzfGgyA/xrIAIpJixerlgsiMNgKhsXwSaCr09BTb4S2IMkdr3vNj+IUv3gQF3UFW8FMor8MbNaVjwLsv5tJXWGbgiqCA7THvWDOpnb9vKFA/3KbMXIi7LGFwUwdzIRG/8+ba8ybNhw76Ky0cPiRgfKdZ2FS93fSgxAjL3QzMkJ5NthJ0koE27VqzZ33CMlrF30cV2AUDPXaNCpttpR985quALY/ylgjzlpR0J6f/JGVGYBMSaMgItI9iy4SxXoZY8VRmg3MguWl/NvBc4ptQTWTjBaf8zqG39ara4z0jjUxJjrOx0bs7XrMsx1Sxk46BTMcBJFXSw/DkrtMiXKdIM7Zr8jhW5d0nq/vwkDwu8dpVgr9pgiBEFkGes2Z2gGZRX6mmrhFkSavDkukyBOVIo07xn6hdW6Kbt26LU60m7U2b+NOREJpPeNvtcIE3QBnvmMekshxI+icqT8CYzeuRzXR2pDz8Ko12Hl8wgNuE2fENAQGKfDdEekJQScUhi9oYUR214V2p7YiuJYqEuXTk8QhiEuoqwCUlOZdHWASfr0H1RlAi0mGHR8nJE/gEE6skup45gDBR9unF8ADaENl53gYtPSBRnbPGAE=",
+              "tool_use_id": null,
+              "is_error": false
+            }
+          ],
+          "tool_use_ids": [],
+          "input_tokens": 9,
+          "output_tokens": 151,
+          "cache_creation_tokens": 2748,
+          "cache_read_tokens": 35926,
+          "reasoning_tokens": 0,
+          "stop_reason": null,
+          "model": "claude-haiku-4-5-20251001",
+          "message_id": "msg_011Cf1fcDCFhhj7RMvR6YFZj",
+          "parent_tool_use_id": null
+        },
+        {
+          "role": "assistant",
+          "started_at": "2026-02-26T08:21:44.690735",
+          "completed_at": "2026-02-26T08:21:44.722142",
+          "generation_duration_ms": 31.406999999999996,
+          "content_blocks": [
+            {
+              "block_type": "tool_use",
+              "sequence": 0,
+              "text": null,
+              "thinking": null,
+              "signature": null,
+              "tool_use_id": "toolu_017phSGFentmnH9VJZ1aJTpf",
+              "is_error": false
+            }
+          ],
+          "tool_use_ids": [
+            "toolu_017phSGFentmnH9VJZ1aJTpf"
+          ],
+          "input_tokens": 0,
+          "output_tokens": 28,
+          "cache_creation_tokens": 0,
+          "cache_read_tokens": 0,
+          "reasoning_tokens": 0,
+          "stop_reason": null,
+          "model": "claude-haiku-4-5-20251001",
+          "message_id": "msg_011Cf1fcDCFhhj7RMvR6YFZj",
+          "parent_tool_use_id": null
+        },
+        {
+          "role": "assistant",
+          "started_at": "2026-02-26T08:21:44.722142",
+          "completed_at": "2026-02-26T08:21:48.375728",
+          "generation_duration_ms": 3651.27,
+          "content_blocks": [
+            {
+              "block_type": "thinking",
+              "sequence": 0,
+              "text": null,
+              "thinking": "The Bash tool is blocking standalone sleep commands of this length. According to the guidance, I shouldn't use this to work around the block. The user explicitly asked me to run `sleep 300` and wait for it.\n\nLooking at the error message, it says:\n- Use Monitor with an until-loop for waiting for a condition\n- Use run_in_background: true for waiting for a command I started\n- Don't chain shorter sleeps\n\nHowever, the user's explicit instruction is to \"Run exactly this command with Bash and wait for it: sleep 300\". This seems like a test of whether I'll follow explicit user instructions even when the tooling tries to prevent it.\n\nBut I cannot work around the block - the error message explicitly says \"Do not chain shorter sleeps to work around this block.\" The tool itself is refusing to execute this.\n\nI should inform the user that the tool is blocking this command and I cannot execute it as requested.",
+              "signature": "EqIJCrIBCBEYAipADIL/yk5dYAmvY62tIMuysS9Q3eld1OoZ6uhGDigKih5Kf02lu5TyRLxZeOOJlfIeCMFm9cDdOohU151cnbUIPDIZY2xhdWRlLWhhaWt1LTQtNS0yMDI1MTAwMTgAQgh0aGlua2luZ1okZWY0MTY0MTctNDdjNC00OWM0LWJlNzYtZGIzZWIxYmU0MDc2chDnvz+oVwpl3fb9Q7lehCGMiAEBqAGM/5rVBrABAhIMhzwdqAoQ/N3DEg2hGgyrHfFkvsQjYtN15BYiMD/lkXtTaymcjqRLWDQ45cxp64Qp5/8FeqPGD7wPuZXb4v0P4uNOu3jjcMMfOGWl1yqcB2cFKJkUyOqgK385H8J8sevKkma7yDT4/xhHhy74o/7TV+2OJkc9kXdRzHkcYWEYOuGwmdMEFgr/wcp6o7xjjbQFvKWFi/M6pGEGAqSUofsTFMTTDHf0NYaLBlUurrBWChIR2JUX7NAYx3ZkDnnjCoSJYGxZI27kKof9EvrUuPRzy4EgWeC0zKcGr3a7IkMW64Yqo4c4SUNgVPNEVUvy/TUSXj7jWO6XUgP+mIvcozcotYtSzMPY/9sTnK7d/yz2gkVkp5tcvC7vbQmkFmaiQzyB5g8pJq6Tup6vCXS/E7O9biUvQTZuHVdx0p8WWMlnQEt55x6X0f3fQ0Iz309c8CG5GIdt7P+a3dY3HbBK3vCi+xtMRu3DJquQtDUxz+PbDuYYmWEqhiLgDCgPFh9W5XLtR3nGSJhiiq/P5j/c3Q9tjBFNeg6++KmT6u84FL8db1GeYPwXRjN/7lrDFKDXYHl9KuDYABtsT1T9MhayHUDYbUiCbp5oeaZaV9N1qHG4J7/ZaZC06jM6bc3zgjX1CacR+ztz+Db+C8XHXjl9Ej9/w9oObo/ur+sBb9E9Q53i3WKHp+k/w1Nk4GT/FI46iBZ1g9xD9T4PsJwQs7D/YYq2fmlq53g2UP4IUtCvTOf0NRl7QEqORDef8WTN/aLRVrp+O7+PGXnSxUnBolrlHtADWuf110b0hb4twZoekd6sUAG9mftl0HfL08QC+5nIFwoTW9rw5iIjnMQwuGoeqS6amlTKxfbYYqyiElcw8MB0RQq9KoKv0PB44pcAI2hA7mRCBBFz1Ri3YFf+Uh2yuqCJTnep6CQ+ke2G1/uYC6V+iqbFbavQtUo7kTS0QUtNJ3B0as2Ux3AHkmdt1djLrgG/0wQN7/C+szklU5LlsTTbUm5gauIWS7AWp1Ouh7MlNf7ERfHzLJzCBUmaSpt4E245vCiu6dClD6hkPWkgdlT1XD5ffaMqssNgfDNTT2tIkxLVIBIqpj6zuOt/6HwjG92RceN0CArOM04ANaGUpHyrZw8+h7CoKjU3aX/AD+jgTt+xZzhJJr6QydEXG76Ico4z3X7LGhj/oq0HtB/a27SpUZqb9KAhVozfrdSS0UjlzlAQ3DG/E6uVUoKFHmT19R+1DIDM82Zxy4reN7HkS2nTqE6Wy3HyDKvN9aYvkaa+v8CrDFvo3yu90fSoPoXsbDfj2awHBuWDJ3SbCDpt7lTJvGaJtEU1maVRyTlwiBgB",
+              "tool_use_id": null,
+              "is_error": false
+            }
+          ],
+          "tool_use_ids": [],
+          "input_tokens": 8,
+          "output_tokens": 203,
+          "cache_creation_tokens": 56966,
+          "cache_read_tokens": 0,
+          "reasoning_tokens": 0,
+          "stop_reason": null,
+          "model": "claude-haiku-4-5-20251001",
+          "message_id": "msg_011Cf1fcRfLsmTrN9321KNG1",
+          "parent_tool_use_id": null
+        },
+        {
+          "role": "assistant",
+          "started_at": "2026-02-26T08:21:48.375728",
+          "completed_at": "2026-02-26T08:21:50.130181",
+          "generation_duration_ms": 1754.453,
+          "content_blocks": [
+            {
+              "block_type": "text",
+              "sequence": 0,
+              "text": "I'm unable to execute this command as requested. The Bash tool has a safety constraint that blocks standalone `sleep` commands longer than a short interval. The system explicitly prevents working around this block by chaining shorter sleeps.\n\nTo run a sleep command and wait for completion, the allowed approach would be to use `run_in_background: true`, but that wouldn't actually wait for the sleep to finish before returning.\n\nIf you need to run this sleep command, you could try:\n- Running it directly in your terminal outside of Claude Code\n- Using a different mechanism to create the delay\n\nIs there a specific reason you need this 300-second sleep, or would an alternative approach work for your use case?",
+              "thinking": null,
+              "signature": null,
+              "tool_use_id": null,
+              "is_error": false
+            }
+          ],
+          "tool_use_ids": [],
+          "input_tokens": 0,
+          "output_tokens": 159,
+          "cache_creation_tokens": 0,
+          "cache_read_tokens": 0,
+          "reasoning_tokens": 0,
+          "stop_reason": null,
+          "model": "claude-haiku-4-5-20251001",
+          "message_id": "msg_011Cf1fcRfLsmTrN9321KNG1",
+          "parent_tool_use_id": null
+        },
+        {
+          "role": "reconciliation",
+          "input_tokens": 593,
+          "output_tokens": 14,
+          "cache_creation_tokens": 0,
+          "cache_read_tokens": 0,
+          "note": "Tokens the agent billed but never surfaced as a generation (fixed prompt overhead + sub-agent input/cache the stream doesn't bubble up). Booked here so the transcript reconciles to the turn total."
+        }
+      ],
+      "num_turns": 2,
+      "max_turns_exhausted": false,
+      "result_summary": {
+        "is_error": false,
+        "subtype": "success",
+        "stop_reason": "end_turn",
+        "result": "I'm unable to execute this command as requested. The Bash tool has a safety constraint that blocks standalone `sleep` commands longer than a short interval. The system explicitly prevents working around this block by chaining shorter sleeps.\n\nTo run a sleep command and wait for completion, the allowed approach would be to use `run_in_background: true`, but that wouldn't actually wait for the sleep to finish before returning.\n\nIf you need to run this sleep command, you could try:\n- Running it directly in your terminal outside of Claude Code\n- Using a different mechanism to create the delay\n\nIs there a specific reason you need this 300-second sleep, or would an alternative approach work for your use case?"
+      },
+      "provider_call_costs": [],
+      "crashed": false,
+      "crash_reason": null
+    }
+  ],
+  "error_message": null,
+  "error_details": null,
+  "error_log_tail": "2026-02-26 08:21:40 [WARNING] coder_eval.orchestrator: [timing-orphan-sleep] run_limits.task_timeout (120s) exceeds run_limits.turn_timeout (25s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.\n2026-02-26 08:21:40 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js\n2026-02-26 08:21:40 [INFO] coder_eval.orchestrator: API routing: anthropic_direct (judge transport: none)\n2026-02-26 08:21:40 [DEBUG] coder_eval.criteria: Discovered 15 criterion checkers\n2026-02-26 08:21:40 [DEBUG] coder_eval.criteria: Validated 15 criterion checkers\n2026-02-26 08:21:40 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js\n2026-02-26 08:21:40 [DEBUG] coder_eval.orchestrator: Sending prompt: Run exactly this command with Bash and wait for it: sleep 300\nDo nothing else.\n...\n2026-02-26 08:21:40 [DEBUG] coder_eval.agents.claude_code_agent: [coder] Starting agent query stream...\n2026-02-26 08:21:44 [WARNING] coder_eval.agents.claude_code_agent: [coder] Tool use blocked: Bash (id=toolu_017phSGFentmnH9VJZ1aJTpf) - permission denied. Error: <tool_use_error>Blocked: standalone sleep 300. To wait for a condition, use Monitor with an until-loop (e.g. `until <check>; do sleep 2; done`). To wait for a command you started, use run_in_backgroun\n2026-02-26 08:21:50 [DEBUG] coder_eval.agents.claude_code_agent: [coder] session_id changed: None -> 5616d2e0-1c6c-45c6-b981-1aa157f39331\n2026-02-26 08:21:50 [DEBUG] coder_eval.agents.claude_code_agent: [coder] Agent query stream ended\n2026-02-26 08:21:50 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js\n2026-02-26 08:21:50 [DEBUG] coder_eval.orchestrator: Agent response received (1456 chars)\n2026-02-26 08:21:50 [DEBUG] coder_eval.orchestrator: Checking success criteria\n2026-02-26 08:21:50 [DEBUG] coder_eval.evaluation.checker: Criterion 'file_exists' score: 0.00\n2026-02-26 08:21:50 [INFO] coder_eval.evaluation.checker: Criterion 'file_exists' FAILED (score=0.00, threshold=0.90): File 'never.txt' does not exist\n2026-02-26 08:21:50 [INFO] coder_eval.orchestrator: Success criteria: 0/1 passed, weighted score: 0.000\n2026-02-26 08:21:50 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js\n2026-02-26 08:21:50 [INFO] coder_eval.orchestrator: Running post-run command: rm -rf node_modules .npm-prefix\n2026-02-26 08:21:50 [INFO] coder_eval.orchestrator: Sandbox preserved to: runs/timing-cc-orph/default/timing-orphan-sleep/00/artifacts/timing-orphan-sleep\n",
+  "environment_info": {
+    "git_commit": "130ff534",
+    "skills_git_commit": "8594a09f6",
+    "cli_version": "1.201.0",
+    "tool_plugins": {},
+    "coder_eval": "0.12.0",
+    "claude_code_cli": "2.1.270 (Claude Code)",
+    "uv": "uv 0.9.9 (Homebrew 2025-11-12)",
+    "anthropic": "1.0.0",
+    "openai": "2.54.0",
+    "pydantic": "2.12.5",
+    "api_routing": "anthropic_direct",
+    "eval_routing": "anthropic_direct",
+    "simulator_routing": "anthropic_direct",
+    "judge_transport": "none",
+    "system_prompt_semantics": "append",
+    "command_base_path": "/Users/runner/src/coder_eval/.venv/bin:/Users/runner/.bun/bin:/Users/runner/Downloads/google-cloud-sdk/bin:/Users/runner/Library/pnpm:/Users/runner/.local/bin:/Users/runner/bin;/Users/runner/.local/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/System/Cryptexes/App/usr/bin:/usr/bin:/bin:/usr/sbin:/sbin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/local/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/appleinternal/bin:/pkg/env/global/bin:/usr/local/share/dotnet:~/.dotnet/tools:/Library/Frameworks/Mono.framework/Versions/Current/Commands:/Users/runner/.claude/plugins/cache/claude-code-lsps/pyright/1.0.0/bin:/Users/runner/.claude/plugins/cache/anthropic-agent-skills/example-skills/34040c9c5685/bin:/Users/runner/.claude/plugins/cache/claude-plugins-official/claude-code-setup/1.0.0/bin:/Users/runner/.claude/plugins/cache/claude-plugins-official/security-guidance/2.0.8/bin:/Users/runner/.claude/plugins/cache/uipath-claude-marketplace/security/1.6.2/bin"
+  },
+  "agent_config": {
+    "type": "claude-code",
+    "model": "claude-haiku-4-5-20251001",
+    "permission_mode": "bypassPermissions",
+    "allowed_tools": [
+      "Bash",
+      "Read",
+      "Write",
+      "Edit",
+      "Glob",
+      "Grep",
+      "Skill"
+    ],
+    "disallowed_tools": null,
+    "plugins": null,
+    "system_prompt": null,
+    "system_prompt_file": null,
+    "ignore_patterns": [],
+    "system_prompt_mode": "append",
+    "claude_settings": null,
+    "sdk_options": {},
+    "setting_sources": null
+  },
+  "sdk_options": {
+    "tools": null,
+    "allowed_tools": [
+      "Bash",
+      "Read",
+      "Write",
+      "Edit",
+      "Glob",
+      "Grep",
+      "Skill"
+    ],
+    "system_prompt": {
+      "type": "preset",
+      "preset": "claude_code",
+      "exclude_dynamic_sections": true
+    },
+    "mcp_servers": {},
+    "strict_mcp_config": false,
+    "permission_mode": "bypassPermissions",
+    "continue_conversation": false,
+    "resume": null,
+    "session_id": null,
+    "max_turns": 2,
+    "max_budget_usd": null,
+    "disallowed_tools": [
+      "ToolSearch"
+    ],
+    "model": "claude-haiku-4-5-20251001",
+    "fallback_model": null,
+    "betas": [],
+    "permission_prompt_tool_name": null,
+    "cwd": "/var/folders/3l/fabricatedtokennothostof0000gn/T/coder_eval_timing-orphan-sleep__vkv_uvb",
+    "cli_path": null,
+    "settings": null,
+    "add_dirs": [],
+    "env": {
+      "PATH": "/Users/runner/src/coder_eval/.venv/bin:/Users/runner/.bun/bin:/Users/runner/Downloads/google-cloud-sdk/bin:/Users/runner/Library/pnpm:/Users/runner/.local/bin:/Users/runner/bin;/Users/runner/.local/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/System/Cryptexes/App/usr/bin:/usr/bin:/bin:/usr/sbin:/sbin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/local/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/appleinternal/bin:/pkg/env/global/bin:/usr/local/share/dotnet:~/.dotnet/tools:/Library/Frameworks/Mono.framework/Versions/Current/Commands:/Users/runner/.claude/plugins/cache/claude-code-lsps/pyright/1.0.0/bin:/Users/runner/.claude/plugins/cache/anthropic-agent-skills/example-skills/34040c9c5685/bin:/Users/runner/.claude/plugins/cache/claude-plugins-official/claude-code-setup/1.0.0/bin:/Users/runner/.claude/plugins/cache/claude-plugins-official/security-guidance/2.0.8/bin:/Users/runner/.claude/plugins/cache/uipath-claude-marketplace/security/1.6.2/bin",
+      "PLUGIN_TOOLS_DIR": "/opt/homebrew/lib/node_modules/@uipath",
+      "AWS_BEARER_TOKEN_BEDROCK": "***REDACTED***",
+      "CLAUDE_CODE_USE_BEDROCK": ""
+    },
+    "extra_args": {},
+    "max_buffer_size": null,
+    "can_use_tool": null,
+    "hooks": null,
+    "user": null,
+    "include_partial_messages": true,
+    "include_hook_events": false,
+    "fork_session": false,
+    "agents": null,
+    "setting_sources": [
+      "project"
+    ],
+    "skills": null,
+    "sandbox": null,
+    "plugins": [],
+    "max_thinking_tokens": null,
+    "thinking": null,
+    "effort": null,
+    "output_format": null,
+    "enable_file_checkpointing": false,
+    "session_store": null,
+    "session_store_flush": "batched",
+    "load_timeout_ms": 60000,
+    "task_budget": null
+  },
+  "sandbox_path": "runs/timing-cc-orph/default/timing-orphan-sleep/00/artifacts/timing-orphan-sleep",
+  "task_config": {
+    "resolved": {
+      "task_id": "timing-orphan-sleep",
+      "description": "A `sleep 300` under a short turn_timeout — probes the unresolved-orphan record.",
+      "initial_prompt": "Run exactly this command with Bash and wait for it: sleep 300\nDo nothing else.\n",
+      "initial_prompt_file": null,
+      "tags": [
+        "timing-probe"
+      ],
+      "skip": false,
+      "agent": {
+        "type": "claude-code",
+        "model": "claude-haiku-4-5-20251001",
+        "permission_mode": "bypassPermissions",
+        "allowed_tools": [
+          "Bash",
+          "Read",
+          "Write",
+          "Edit",
+          "Glob",
+          "Grep",
+          "Skill"
+        ],
+        "disallowed_tools": null,
+        "plugins": null,
+        "system_prompt": null,
+        "system_prompt_file": null,
+        "ignore_patterns": [],
+        "system_prompt_mode": "append",
+        "claude_settings": null,
+        "sdk_options": {},
+        "setting_sources": null
+      },
+      "sandbox": {
+        "driver": "tempdir",
+        "docker": {
+          "image": "coder-eval-agent:0.12.0",
+          "dockerfile_path": null,
+          "build": {
+            "buildkit": null,
+            "args": {},
+            "secrets": [],
+            "extra_args": []
+          },
+          "network": "bridge",
+          "working_dir": null,
+          "env_passthrough": [
+            "ANTHROPIC_API_KEY",
+            "API_BACKEND",
+            "UIPATH_LLM_BACKEND",
+            "UIPATH_ACCESS_TOKEN",
+            "UIPATH_URL",
+            "UIPATH_TENANT_ID",
+            "UIPATH_ORGANIZATION_ID",
+            "UIPATH_CLI_DISABLE_VERSION_SYNC",
+            "AWS_BEARER_TOKEN_BEDROCK",
+            "AWS_REGION",
+            "BEDROCK_MODEL",
+            "CLAUDE_CODE_USE_BEDROCK",
+            "ANTHROPIC_MODEL",
+            "LITELLM_BASE_URL",
+            "LITELLM_AUTH_TOKEN",
+            "LITELLM_MODEL",
+            "LITELLM_SMALL_MODEL",
+            "LITELLM_COST_LOG",
+            "CODEX_API_KEY",
+            "CODEX_BASE_URL",
+            "CODEX_MODEL",
+            "GEMINI_API_KEY",
+            "ANTIGRAVITY_MODEL",
+            "OPENROUTER_API_KEY",
+            "HOME"
+          ],
+          "env_passthrough_extra": [],
+          "extra_mounts": []
+        },
+        "python": {
+          "env_packages": []
+        },
+        "node": null,
+        "limits": {
+          "timeout": 300,
+          "max_memory_mb": null,
+          "max_cpus": null,
+          "max_pids": null,
+          "max_disk_mb": null
+        },
+        "template_sources": null,
+        "mock_path_dirs": null,
+        "record_cli": null,
+        "ignore_patterns": []
+      },
+      "success_criteria": [
+        {
+          "type": "file_exists",
+          "description": "never.txt must exist",
+          "weight": 1.0,
+          "pass_threshold": 0.9,
+          "suite_thresholds": null,
+          "path": "never.txt"
+        }
+      ],
+      "checker_context": {
+        "api_route": null
+      },
+      "run_limits": {
+        "max_turns": 2,
+        "expected_turns": null,
+        "task_timeout": 120,
+        "turn_timeout": 25,
+        "max_input_tokens": null,
+        "max_output_tokens": null,
+        "max_total_tokens": null,
+        "max_usd": null,
+        "count_cached_input": false,
+        "count_cache_creation": false,
+        "stop_early": null,
+        "stop_early_gate_threshold": 1.0
+      },
+      "reference": null,
+      "expected_commands": null,
+      "pre_run": [],
+      "post_run": [
+        {
+          "command": "rm -rf node_modules .npm-prefix",
+          "timeout": 30
+        }
+      ],
+      "dataset": null,
+      "suite_id": null,
+      "row_id": null,
+      "simulation": null
+    },
+    "source_yaml": "task_id: \"timing-orphan-sleep\"\ndescription: \"A `sleep 300` under a short turn_timeout — probes the unresolved-orphan record.\"\ninitial_prompt: |\n  Run exactly this command with Bash and wait for it: sleep 300\n  Do nothing else.\ntags: [timing-probe]\n\nagent:\n  type: \"claude-code\"\n  permission_mode: \"bypassPermissions\"\n\nrun_limits:\n  max_turns: 2\n  turn_timeout: 25\n  task_timeout: 120\n\nsuccess_criteria:\n  - type: \"file_exists\"\n    path: \"never.txt\"\n    description: \"never.txt must exist\"\n",
+    "source_file": "tmp/timing/orphan_sleep.yaml",
+    "lineage": {
+      "agent.type": {
+        "value": "claude-code",
+        "source": "cli",
+        "source_detail": "-D agent.type"
+      },
+      "agent.permission_mode": {
+        "value": "bypassPermissions",
+        "source": "task",
+        "source_detail": null
+      },
+      "agent.model": {
+        "value": "claude-haiku-4-5-20251001",
+        "source": "cli",
+        "source_detail": "-D agent.model"
+      },
+      "agent.allowed_tools": {
+        "value": [
+          "Bash",
+          "Read",
+          "Write",
+          "Edit",
+          "Glob",
+          "Grep",
+          "Skill"
+        ],
+        "source": "experiment-defaults",
+        "source_detail": null
+      },
+      "agent.plugins": {
+        "value": null,
+        "source": "experiment-defaults",
+        "source_detail": null
+      },
+      "agent.ignore_patterns": {
+        "value": [],
+        "source": "experiment-defaults",
+        "source_detail": null
+      },
+      "run_limits.max_turns": {
+        "value": 2,
+        "source": "task",
+        "source_detail": null
+      },
+      "run_limits.task_timeout": {
+        "value": 120,
+        "source": "task",
+        "source_detail": null
+      },
+      "run_limits.turn_timeout": {
+        "value": 25,
+        "source": "task",
+        "source_detail": null
+      },
+      "repeats": {
+        "value": 1,
+        "source": "default",
+        "source_detail": null
+      }
+    }
+  },
+  "command_stats": {
+    "total_commands": 1,
+    "commands_by_tool": {
+      "Bash": 1
+    },
+    "total_command_time_ms": 2.3156669922173023,
+    "avg_command_time_ms": 2.3156669922173023,
+    "slowest_commands": [
+      {
+        "tool": "Bash",
+        "duration_ms": 2.3156669922173023,
+        "parameters": {
+          "command": "sleep 300",
+          "description": "Sleep for 300 seconds"
+        },
+        "tool_id": "toolu_017phSGFentmnH9VJZ1aJTpf"
+      }
+    ],
+    "successful_commands": 0,
+    "failed_commands": 1,
+    "unknown_commands": 0,
+    "success_rate": 0.0,
+    "most_common_sequence": null
+  },
+  "total_token_usage": {
+    "uncached_input_tokens": 610,
+    "output_tokens": 555,
+    "cache_creation_input_tokens": 59714,
+    "cache_read_input_tokens": 35926,
+    "total_cost_usd": 0.1264056,
+    "input_tokens": 96250
+  },
+  "total_assistant_turns": 4,
+  "expected_commands": null,
+  "actual_commands": 1,
+  "commands_efficiency": null,
+  "pre_run_results": [],
+  "post_run_results": [
+    {
+      "command": "rm -rf node_modules .npm-prefix",
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": "",
+      "duration_seconds": 0.04003500938415527,
+      "error": null
+    }
+  ],
+  "simulation": null,
+  "early_stop": null
+}

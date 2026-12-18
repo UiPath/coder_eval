@@ -1,5 +1,5 @@
 ---
-description: Run a multi-model code review on uncommitted changes or a described set of files
+description: Review uncommitted changes or a described set of files — simple (one reviewer agent) or full (a lens workflow with evidence checks) — then fix every Medium+ finding
 ---
 
 ## Context
@@ -10,145 +10,161 @@ description: Run a multi-model code review on uncommitted changes or a described
 
 ## Your Task
 
-Run a thorough code review using multiple AI models in parallel, then fix all high-confidence medium-severity and above findings.
-
-**Cost note**: This command runs `make verify` + a multi-model review (`gemini-3` + `gpt-5` via MCP, plus an Opus sub-agent) + automatic fixes. Expensive in time and tokens. Use this for changes you're about to ship; for broad codebase audits use `/coder-eval-code-review-full`; for quick local checks, run targeted tools (`ruff`, `pyright`, `pytest`) directly.
+Review the change, then fix every 🟡 Medium and above finding.
 
 Input: $ARGUMENTS
 
-## Determining Scope
+**Mode** — the first word of the input, if it is `simple` or `full`; the rest of the input is
+the scope description. With no mode word, use `simple`.
 
-**If input was provided**: Interpret it as a description of what was changed. Use it to identify the relevant files — search the codebase, read recent commits, check git status — then read those files in full.
+- `simple` — one Opus reviewer agent covers all five lenses. Use it for most changes.
+- `full` — the workflow `.claude/workflows/coder-eval-code-review.js`: one agent that turns
+  recent fix commits into bug-class probes, one agent per lens, one merge agent, one evidence
+  check per Medium+ finding, and two planted canaries (known-false findings) that check the
+  verifier. Use it for a change that crosses a layer, touches the execute/grade boundary, the
+  process lifecycle, a record, or behaviour that 0.12 also has. It costs about twelve agents.
 
-**If no input was provided**: Review all locally modified files (unstaged + staged, not yet committed). Identify them from `git diff --name-only` and `git diff --name-only --cached`. If there are no uncommitted changes, review the files changed in the most recent commit (`git diff HEAD~1 --name-only`).
+The review contract — **Finding format**, **False positives** and the five **Lens** sections —
+is `.claude/shared/code-review.md`. The checklist and the scale are
+`.claude/shared/review-rubric.md` → **Review Principles**, **Review Criteria** (items 1–24) and
+**Severity rubric**. Reviewers read both files; do not paste them.
 
-Read all identified files in full before launching any review.
+## Step 0: Scope
 
-## Severity Standard
+**If a scope description was given**: use it to find the files — search the codebase, read
+recent commits, check git status.
 
-Tag every finding 🔴 Critical / 🟠 High / 🟡 Medium / 🔵 Low. Calibrate by
-**impact if shipped**, not by fix difficulty. When torn between two levels,
-pick the lower one. Use the anchors below to keep ratings reproducible across
-runs and across reviewers.
+**Else**: review the uncommitted changes (`git diff --name-only` and
+`git diff --name-only --cached`). If there are none, review the most recent commit
+(`git diff HEAD~1 --name-only`).
 
-| 🔴 Critical | 🟠 High | 🟡 Medium | 🔵 Low |
-|------------|--------|----------|-------|
-| Data loss; secrets/credentials leak; security hole reachable in production; crash on the golden path; silently-wrong `EvaluationResult` | Wrong behavior on a common path; race condition; resource leak (subprocess, tempdir, file handle); bare `except` swallowing a specific error class; logic fix landing without a regression test | Design issue (KISS/DRY/CLAUDE.md violation); Checklist hit outside a hot path; weak test that wouldn't catch the regression; missing `extra="forbid"` on a config model | Style or naming nit; missing internal docstring; redundant comment; example in `--help` is stale |
+Record the diff command that shows the change (`git diff`, `git diff HEAD`, `git diff HEAD~1`,
+or `git diff <sha>..HEAD`) and the absolute path of every changed file. Read every changed file
+in full.
 
-**Security findings additional requirement**: any finding whose `Trigger` is
-security-class (Checklist items 5, 7, 14, anything about secrets/auth/subprocess
-injection, or a `bandit` / `pip-audit` hit) MUST include a CVSS v3.1 vector
-string (e.g. `CVSS:3.1/AV:L/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H`). Map base score to
-severity: 9.0–10.0 → 🔴, 7.0–8.9 → 🟠, 4.0–6.9 → 🟡, 0.1–3.9 → 🔵.
-
-**Severity is NOT**:
-- a measure of fix difficulty — a one-line fix can still be 🔴.
-- a vote of confidence — use the `confirmed by N/3 reviewers` note instead.
-- inflated to make findings look important — when uncertain, go lower.
-
-**Fix threshold**: Step 4 fixes everything 🟡 and above. 🔵 is reported in the
-summary but not auto-fixed.
-
-## Step 1: Automated Verification
-
-Before reviewing, confirm the code is in a passing state:
+## Step 1: Automated verification
 
 ```bash
 make verify
 ```
 
-If `pyproject.toml` or `uv.lock` is in the diff, also run `uv run pip-audit` to surface new dependency CVEs.
+If `pyproject.toml` or `uv.lock` is in the diff, also run `make audit`.
 
-If it fails, report what's failing and stop — code review on broken code is premature. Ask the user whether to fix the failures first or proceed anyway.
+**Corpus plan** (about 20 s, no keys): if the skills checkout exists (`$SKILLS_REPO_PATH`, else
+`../skills`), plan its corpus the way the nightly run resolves it:
 
-## Step 2: Multi-Model Code Review
-
-Launch two reviews **in parallel**:
-
-**Review A — Multi-model (via `mcp__multi__codereview`)**: run it per the shared procedure in `.claude/shared/multi-model-review.md` — `models: ["gemini-3", "gpt-5"]`, `relevant_files` = absolute paths of all changed files, `content` = a review request citing the Severity Standard, Review Principles, and Checklist. **Heed the multi-step protocol described there** (the step-1 response is usually an `in_progress` checklist, not findings — you must make the `step_number: 2` follow-up call with the same `thread_id`). Falls back to two Opus sub-agents if the tool is unavailable.
-
-**Review B — Opus sub-agent**: Use the `Agent` tool with `model: "opus"`. Give it the list of changed files and the following specialized tasks to run in parallel internally:
-
-- **Bugs**: Read the changes and do a shallow scan for obvious bugs. Focus on large bugs; avoid nitpicks and likely false positives.
-- **CLAUDE.md compliance**: Check adherence to patterns in CLAUDE.md and codebase conventions.
-- **Historical context**: Read git blame (`git log -p --follow`) for the changed files to identify bugs in light of past decisions.
-- **Review Criteria**: Evaluate against the full checklist below.
-
-**Required return shape** (each reviewer, no prose preamble or trailing summary):
-
-```
-- [severity: 🔴 Critical | 🟠 High | 🟡 Medium | 🔵 Low] One-line description
-  - File: `path:line`
-  - Trigger: which Principle / Checklist item / Severity anchor matched
-  - Recommendation: what to do (or `open question`)
-  - (Security findings only) CVSS vector: `CVSS:3.1/...`
+```bash
+uv run coder-eval plan $(find "${SKILLS_REPO_PATH:-../skills}/tests/tasks" -name '*.yaml') > tmp/corpus-plan.txt 2>&1; echo "exit=$?"; tail -1 tmp/corpus-plan.txt
 ```
 
-Positives go in a separate list at the bottom of the response, not interleaved
-with findings. This shape lets Step 3 concatenate reviewer outputs with
-minimal reformatting.
+The corpus plans with `0 error(s)` and exit 0. A non-zero exit or an error count above 0 is
+not a gate failure: give it to the reviewers as a finding to explain (the **parity** lens). A
+refusal of one task file is an error row in the nightly run (exit 1). A `Duplicate task IDs
+found` refusal, or a corpus in which no file plans, still blocks the nightly run. If the checkout is absent, record "corpus plan: not
+run" in the summary's **Not checked**.
 
-## Step 3: Synthesize
+If it fails, report what fails and stop — a review of broken code is premature. Ask the user
+whether to fix the failures first or to continue. A red test follows
+`.claude/shared/review-rubric.md` → **Red tests**: do not re-run it to get a pass.
 
-Combine surviving findings across all reviewers:
+Write the **tool summary**: one line per check, `<command> → pass | FAIL (<n>, top 5 with
+file:line) | not run: <reason>`, at most 20 lines. The reviewers get it, so that they do not
+call unverified code verified. A check that did not run is "not run", never "clean".
 
-- Deduplicate — consolidate overlapping findings into one entry.
-- Note multi-reviewer agreement as `confirmed by N/3 reviewers` (genuine confirmation here: three reviewers independently looking at the same diff from the same lens).
-- On severity disagreement for the same finding, take the **highest** rating and note the disagreement.
-- List positives in a separate section below findings — never mixed in.
+## Step 2: Review
 
-## Step 4: Fix Medium+ Issues
+### simple
 
-Fix all critical, high, and medium severity findings that survived the confidence filter:
+Launch one `Agent` (`subagent_type: "general-purpose"`, `model: "opus"`). Its prompt gives:
+the scope, the diff command, the changed files, and these instructions:
 
-- **Logic/correctness bugs**: Write a unit test that fails first, fix the code, re-run the test. If not reproducible, mark as false positive.
-- **Structural issues** (naming, KISS/DRY violations): Fix directly — no test required.
-- **Regression lint**: For each logic/correctness bug fixed, ask: _is this pattern mechanically detectable by an AST rule?_ If yes, add a custom lint rule to `tests/lint/rules/` following the existing CE001–CExxx pattern and wire it in `tests/lint/runner.py`. Run `make lint` to confirm.
+> Report only: do not edit, stage or commit. Read `.claude/shared/code-review.md` in full and
+> `.claude/shared/review-rubric.md` → **Checker stance** (adopt it), **Review Principles**,
+> **Review Criteria**, **Severity rubric** and **Plan-defect classes**. Read every changed file
+> in full and the code it calls. Apply each of the five lenses in turn; for each lens, also say
+> what it asks for that you could not check (or "none"). Return the findings in the **Finding
+> format**, then `Out-of-scope observations`, then `Positives`.
 
-After all fixes, re-run `make verify`. Commit fixes if there are any (e.g., `fix: code review fixes`). Low-severity issues are noted but not fixed.
+Also paste into the prompt the tool summary (Step 1) and the **Probe safety** line of
+`.claude/shared/review-rubric.md` → **Composing a checker prompt**. Follow the other rules of
+that section: do not tell the reviewer what to expect or what not to flag.
+
+### full
+
+Call `Workflow` with `name: "coder-eval-code-review"` and `args`:
+
+```json
+{ "repoRoot": "<absolute repo root>", "scope": "<scope summary>", "diffCommand": "<diff command>", "files": ["<absolute path>", "..."], "toolSummary": "<Step 1 tool summary>" }
+```
+
+Add `"planPath"` when a plan drives the change. Invoking `Workflow` here is part of this
+command's instructions; do not ask the user to confirm it. The workflow returns `findings`
+(each with a `status`: `confirmed`, `corrected`, `unconfirmed`, or `not verified (low)`, and
+the `otherSites` its verifier saw), `refuted`, `outOfScope`, `positives`, `notChecked`,
+`missingLenses`, `probes`, `canaries` and `stats`.
+
+- A lens in `missingLenses` was not reviewed: say so, and do not report it as clean.
+- A verifier that says "refuted" without quoted refuting code gets `unconfirmed`: the finding
+  stays open.
+- **Canaries.** If `canaries.confirmed > 0`, the verifier confirmed a known-false finding: say
+  so first in the summary, and read every `confirmed` verdict of this run yourself before you
+  act on it. If `canaries.planted` is 0 while `canaries.requested > 0`, the verifier was not
+  checked: say so.
+
+## Step 3: Verdict ledger
+
+Give **every** finding that a reviewer raised exactly one verdict: `fix`, `false positive`
+(with the reason), `defer` (a backlog row), `low — left`, or `user decision` (a
+`plan-mandated` finding: the plan prescribed it, so the user rules on it). Do not drop a
+finding silently. In full mode, a `refuted` finding is `false positive` with the verifier's
+quoted code; an `unconfirmed` Medium+ finding needs your own read before its verdict. A `fix`
+covers the finding's `otherSites` too.
+
+## Step 4: Fix Medium and above
+
+Follow `.claude/shared/review-rubric.md` → **Fix Policy** and **Surgical changes**:
+
+- **Logic/correctness bug**: write a unit test that fails first, fix the code, re-run the test.
+  If you cannot reproduce it, the verdict is `false positive`.
+- **Structural issue** (naming, KISS/DRY, a doc that contradicts the code): fix directly.
+- **Harness loop**: for each bug you fixed, apply the rubric's **Harness loop** (a type, a
+  test, or an `Rxx` rule with its ADR 0020 decision; else a `docs/design/backlog.md` row).
+- **Out-of-scope observations**: a real one gets a backlog row; drop the rest.
+
+Low stays informational. After the fixes, re-run `make verify`. If you fixed anything, commit
+it (e.g. `fix: code review fixes for <change>`).
 
 ## Step 5: Summary
-
-Present a structured summary. The `Review Metadata` block makes runs comparable
-across sessions and provides forensic context if a fix later proves wrong:
 
 ```
 ## Code Review Complete
 
 ### Review Metadata
-- Timestamp: <ISO timestamp from `date -u +%Y-%m-%dT%H:%M:%SZ`>
+- Timestamp: <`date -u +%Y-%m-%dT%H:%M:%SZ`>
 - Git SHA: <`git rev-parse HEAD`>
 - Branch: <`git rev-parse --abbrev-ref HEAD`>
+- Mode: <simple | full>
 - Scope: <uncommitted | described "<input>" | last commit>
-- Reviewers: <e.g. gemini-3, gpt-5, opus-fallback-1, opus-fallback-2 — list actual reviewers used>
+- Not checked: <what a lens could not check, and the missing lenses — or "none">
+- (full) Canaries: <refuted>/<planted> refuted — or "verifier unchecked"; probes: <names | none>
 
 ### Scope
 - Files reviewed: (list)
 
 ### Automated Verification
 - make verify: passed / failed (details)
+- Corpus plan: <N replicates, M errors | not run>
 
 ### Findings
 - 🔴 Critical / 🟠 High fixed: (count + brief descriptions)
 - 🟡 Medium fixed: (count + brief descriptions)
-- 🔵 Low / informational: (count, left as findings)
-- Filtered as false positives: (count)
+- Deferred to the backlog: (count + rows)
+- 🔵 Low / informational: (count)
+- False positives: (count + one reason each)
+- User decisions (plan-mandated): (count + each finding, with your recommendation)
+- (full) Workflow stats: raised per lens / merged / confirmed / corrected / refuted / unconfirmed
 
 ### Suggested Next Steps
-- (any 🔵 findings worth revisiting)
-- (patterns flagged as candidates for new lint rules)
+- (🔵 findings worth revisiting)
+- (runs that the review could not replace: the Windows job, docker, a live case, a corpus plan)
 ```
-
-## False Positives — Do Not Flag These
-
-- Something that looks like a bug but is not actually a bug
-- Pedantic nitpicks a senior engineer wouldn't call out
-- Issues that ruff, pyright, or pytest would catch — these run in CI separately
-- General code quality concerns (test coverage, documentation) unless explicitly required in CLAUDE.md
-- Issues called out in CLAUDE.md but explicitly suppressed with a `# noqa` or `# type: ignore` comment
-- Changes in behavior that are clearly intentional given the broader context
-- Real issues on lines the change did not touch
-
-## Review Criteria
-
-**Defined in `.claude/shared/review-rubric.md`** — read both the **Review Principles** (KISS/DRY/simplicity/CLAUDE.md-adherence) and the 18-item **Review Criteria** checklist (correctness, type safety, ripple completeness, shell safety, allowlist-over-denylist, resource cleanup, public-API surface, regression-lint candidates, layer-merge coverage, Pydantic round-trip integrity, discriminated unions, cross-retry state hygiene, untrusted-prompt framing, NaN guards, registry-over-dispatch, SDK-mock shape, `extra="forbid"`). The Severity Standard, False-Positives list, and procedure above are specific to this command and stay here. Reviewers must read the shared sections rather than work from memory; the `Trigger` field of each finding cites the Principle or Checklist item it matched.

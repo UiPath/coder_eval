@@ -1,0 +1,77 @@
+2026-02-26 08:21:53 [WARNING] coder_eval.orchestrator: [timing-orphan-sleep] run_limits.task_timeout (120s) exceeds run_limits.turn_timeout (25s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+2026-02-26 08:21:53 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js
+2026-02-26 08:21:53 [INFO] coder_eval.orchestrator: API routing: anthropic_direct (judge transport: none)
+2026-02-26 08:21:53 [DEBUG] coder_eval.criteria: Discovered 15 criterion checkers
+2026-02-26 08:21:53 [DEBUG] coder_eval.criteria: Validated 15 criterion checkers
+2026-02-26 08:21:53 [WARNING] coder_eval.agents.antigravity_agent: [antigravity] 0 skills discovered under ['/opt/homebrew/lib/node_modules/@uipath']; check the plugin path points at a skills repo root
+2026-02-26 08:21:53 [DEBUG] coder_eval.agents.antigravity_agent: [antigravity] Antigravity local harness started (model=gemini-3.5-flash)
+2026-02-26 08:21:53 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js
+2026-02-26 08:21:54 [DEBUG] coder_eval.orchestrator: Sending prompt: Run exactly this command with Bash and wait for it: sleep 300
+Do nothing else.
+...
+2026-02-26 08:22:19 [DEBUG] coder_eval.orchestrator: [timing-orphan-sleep] Drained partial turn record (attempt 1, iteration 1): 1 commands
+2026-02-26 08:22:19 [ERROR] coder_eval.errors.executor: [timing-orphan-sleep] Agent communication failed (non-retryable): agent_timeout - Agent turn timed out after 25s (iteration 1)
+2026-02-26 08:22:19 [DEBUG] coder_eval.evaluation.checker: Criterion 'file_exists' score: 0.00
+2026-02-26 08:22:19 [INFO] coder_eval.evaluation.checker: Criterion 'file_exists' FAILED (score=0.00, threshold=0.90): File 'never.txt' does not exist
+2026-02-26 08:22:19 [ERROR] coder_eval.orchestrator: Evaluation failed: Agent turn timed out after 25s (iteration 1)
+Traceback (most recent call last):
+  File "/Users/runner/src/coder_eval/src/coder_eval/agents/antigravity_agent.py", line 633, in communicate
+    await self._drain(conversation, state, should_stop)
+  File "/Users/runner/src/coder_eval/src/coder_eval/agents/antigravity_agent.py", line 492, in _drain
+    async for step in steps:
+    ...<15 lines>...
+            break
+  File "/Users/runner/src/coder_eval/.venv/lib/python3.13/site-packages/google/antigravity/conversation/conversation.py", line 148, in receive_steps
+    async for step in self._connection.receive_steps():
+    ...<6 lines>...
+      yield step
+  File "/Users/runner/src/coder_eval/.venv/lib/python3.13/site-packages/google/antigravity/connections/local/local_connection.py", line 308, in receive_steps
+    step_obj = await self._processor.step_queue.get()
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.13/3.13.11/Frameworks/Python.framework/Versions/3.13/lib/python3.13/asyncio/queues.py", line 186, in get
+    await getter
+asyncio.exceptions.CancelledError
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/Users/runner/src/coder_eval/src/coder_eval/orchestrator.py", line 717, in run
+    success = await self._run_evaluation_with_failure_evidence(
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<3 lines>...
+    )
+    ^
+  File "/Users/runner/src/coder_eval/src/coder_eval/orchestrator.py", line 951, in _run_evaluation_with_failure_evidence
+    return await self._evaluation_loop()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/runner/src/coder_eval/src/coder_eval/orchestrator.py", line 2492, in _evaluation_loop
+    turn_record = await self._communicate_with_retry(
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<3 lines>...
+    )
+    ^
+  File "/Users/runner/src/coder_eval/src/coder_eval/orchestrator.py", line 2244, in _communicate_with_retry
+    turn_record = await execute_with_retry(
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<8 lines>...
+    )
+    ^
+  File "/Users/runner/src/coder_eval/src/coder_eval/errors/executor.py", line 71, in execute_with_retry
+    return await operation()
+           ^^^^^^^^^^^^^^^^^
+  File "/Users/runner/src/coder_eval/src/coder_eval/orchestrator.py", line 2201, in _communicate_attempt
+    return await asyncio.wait_for(coro, timeout=outer_timeout)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.13/3.13.11/Frameworks/Python.framework/Versions/3.13/lib/python3.13/asyncio/tasks.py", line 507, in wait_for
+    return await fut
+           ^^^^^^^^^
+  File "/Users/runner/src/coder_eval/src/coder_eval/agents/antigravity_agent.py", line 703, in communicate
+    self._finalize_and_raise_timeout(state.finalize, timeout or 0)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/runner/src/coder_eval/src/coder_eval/agent.py", line 147, in _finalize_and_raise_timeout
+    raise TurnTimeoutError(timeout, iteration=self._iteration)
+coder_eval.errors.timeout.TurnTimeoutError: Agent turn timed out after 25s (iteration 1)
+2026-02-26 08:22:19 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js
+2026-02-26 08:22:19 [INFO] coder_eval.orchestrator: Running post-run command: rm -rf node_modules .npm-prefix
+2026-02-26 08:22:19 [INFO] coder_eval.orchestrator: Sandbox preserved to: runs/timing-ag-orph/default/timing-orphan-sleep/00/artifacts/timing-orphan-sleep
+2026-02-26 08:22:19 [INFO] coder_eval.orchestrator: Task finished: status=ERROR duration=26.7s score=0.000 iterations=1

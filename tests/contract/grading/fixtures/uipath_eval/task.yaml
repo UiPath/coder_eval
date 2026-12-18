@@ -1,0 +1,35 @@
+task_id: "grading_uipath_eval"
+description: "Exit-gate fixture: no corpus task declares uipath_eval, and no runtime has uip; a uv shim writes the CLI JSON."
+tags: [fixture]
+
+agent:
+  type: "none"
+
+sandbox:
+  mock_path_dirs:
+    - "mocks"
+  template_sources:
+    - type: "starter_files"
+      files:
+        - path: "mocks/uv"
+          content: |
+            #!/bin/sh
+            # Stands in for `uv run uipath eval ...`: writes the JSON the checker reads.
+            out=""
+            while [ $# -gt 0 ]; do
+              if [ "$1" = "--output-file" ]; then out="$2"; fi
+              shift
+            done
+            printf '%s' '{"evaluationSetResults":[{"evaluationRunResults":[{"evaluatorId":"accuracy","result":{"score":1.0}},{"evaluatorId":"accuracy","result":{"score":0.8}}]}]}' > "$out"
+        - path: "eval_set.json"
+          content: |
+            {"evaluations": []}
+
+
+success_criteria:
+  - type: "uipath_eval"
+    agent_name: "demo-agent"
+    eval_set: "eval_set.json"
+    thresholds:
+      accuracy: 0.8
+    description: "The uip evaluation clears its declared thresholds."

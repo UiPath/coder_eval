@@ -1,92 +1,103 @@
-"""Command-line interface for coder_eval."""
+"""The ``coder-eval`` command line: `run`, `execute`, `plan`, `evaluate`, `report`, `aggregate`, `migrate`,
+`export` and `harbor`.
+"""
+
+import logging
+import os
+from typing import Annotated
 
 import typer
+from pydantic import ValidationError
 
-from coder_eval.telemetry import track_command
+from coder_eval import __version__
+from coder_eval.cli.aggregate_command import aggregate
+from coder_eval.cli.console import configure_logging, first_message, redact_output
+from coder_eval.cli.evaluate_command import evaluate
+from coder_eval.cli.export_command import export
+from coder_eval.cli.harbor_command import harbor_app
+from coder_eval.cli.migrate_command import migrate
+from coder_eval.cli.plan_command import plan
+from coder_eval.cli.report_command import report
+from coder_eval.cli.run_command import execute_tasks, run_tasks
+from coder_eval.cli.telemetry import flush_telemetry, init_telemetry, track_command
+from coder_eval.harness.registry import load_harnesses
+from coder_eval.kernel.entry_points import warn_legacy_plugin_group
+from coder_eval.pipeline.session import Session
+from coder_eval.schema.settings import Settings, environment_names
 
-from .console import console
-from .evaluate_command import evaluate_command
-from .execute_command import execute_command
-from .export_command import export_command
-from .harbor_command import harbor_app, reward_command
-from .plan_command import plan_command
-from .report_command import report_command
-from .run_command import run_command
-from .run_task_internal_command import run_task_internal_command
 
+app = typer.Typer(name="coder-eval", help="A framework for evaluating AI coding agents", add_completion=False)
 
-# Create the Typer app
-app = typer.Typer(
-    name="coder-eval",
-    help="A framework for evaluating AI coding agents",
-    add_completion=False,
+COMMANDS = (
+    ("run", run_tasks),
+    ("execute", execute_tasks),
+    ("plan", plan),
+    ("evaluate", evaluate),
+    ("report", report),
+    ("aggregate", aggregate),
+    ("migrate", migrate),
+    ("export", export),
 )
+"""Each top-level command and the name its usage event carries (``CoderEval.Cli.<name>``)."""
+
+for name, command in COMMANDS:
+    app.command(name)(track_command(name)(command))
+app.add_typer(harbor_app, name="harbor")
 
 
 def _version_callback(value: bool) -> None:
-    """Print the installed coder-eval version and exit (eager `--version`)."""
     if value:
-        from coder_eval import __version__
-
-        console.print(__version__)
-        raise typer.Exit(0)
+        typer.echo(f"coder-eval {__version__}")
+        raise typer.Exit
 
 
 @app.callback(invoke_without_command=True)
-def main(
+def root(
     ctx: typer.Context,
-    version: bool = typer.Option(
-        False,
-        "--version",
-        help="Show the installed coder-eval version and exit.",
-        callback=_version_callback,
-        is_eager=True,
-    ),
+    version: Annotated[  # noqa: ARG001 — typer needs the parameter; _version_callback does the work
+        bool,
+        typer.Option(
+            "--version",
+            help="Show the installed coder-eval version and exit.",
+            callback=_version_callback,
+            is_eager=True,
+        ),
+    ] = False,
 ) -> None:
-    """A framework for evaluating AI coding agents.
-
-    Run 'coder-eval COMMAND --help' for help on a specific command.
-
-    Available commands:
-    - run: Execute evaluation tasks and grade them
-    - execute: Execute evaluation tasks WITHOUT grading them
-    - plan: Validate task files (dry-run)
-    - evaluate: Grade a directory against a task, or re-grade a finished run
-    - report: Display or export evaluation reports
-    """
-    # Discover and register agents (built-in + third-party plugins) before any
-    # subcommand resolves a task or builds an agent.
-    from coder_eval.plugins import load_plugins
-
-    load_plugins()
-
-    # One-time telemetry init (no-op when disabled / no connection string).
-    # Runs before the no-subcommand early-exit so even `--help` inits harmlessly.
-    from coder_eval import __version__
-    from coder_eval.telemetry import init_telemetry
-
-    init_telemetry(version=__version__)
-
-    # If no subcommand was invoked, show help and exit
+    """A framework for evaluating AI coding agents"""
+    load_harnesses()
+    try:
+        session = Session.from_environ(os.environ)
+    except ValidationError as exc:
+        typer.echo(_setting_error(exc), err=True)
+        raise typer.Exit(2) from exc
+    except ValueError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(2) from exc
+    ctx.obj = session
+    redact_output(session.redactor)
+    configure_logging(session, verbose=0, log_file=None, floor=logging.WARNING)
+    warn_legacy_plugin_group()
+    init_telemetry(session.settings, version=__version__)
     if ctx.invoked_subcommand is None:
-        console.print(ctx.get_help())
-        raise typer.Exit(0)
+        typer.echo(ctx.get_help())
+        raise typer.Exit
 
 
-# Each public command is wrapped with track_command so it emits a
-# CoderEval.Cli.<name> event; functools.wraps preserves the signature so Typer
-# still parses each command's flags.
-app.command(name="run")(track_command("run")(run_command))
-app.command(name="execute")(track_command("execute")(execute_command))
-app.command(name="plan")(track_command("plan")(plan_command))
-app.command(name="evaluate")(track_command("evaluate")(evaluate_command))
-app.command(name="report")(track_command("report")(report_command))
-app.command(name="export")(track_command("export")(export_command))
-harbor_app.command(name="reward")(track_command("harbor-reward")(reward_command))
-app.add_typer(harbor_app, name="harbor")
-# Hidden internal command invoked inside the Docker container only — UNWRAPPED
-# (it runs inside the run-task subprocess and would double-count / pollute events).
-app.command(name="_run-task-internal", hidden=True)(run_task_internal_command)
+def _setting_error(error: ValidationError) -> str:
+    """``<VARIABLE>: <message>`` for the first refused setting; the message alone for a field `Settings` lacks."""
+    loc = error.errors()[0]["loc"]
+    field = str(loc[0]) if loc else ""
+    if field not in Settings.model_fields:
+        return first_message(error)
+    return f"{' or '.join(environment_names(field, Settings.model_fields[field]))}: {first_message(error)}"
 
 
-__all__ = ["app"]
+def main() -> None:
+    try:
+        app()
+    finally:
+        flush_telemetry()
+
+
+__all__ = ["app", "main"]

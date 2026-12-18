@@ -1,93 +1,64 @@
-"""Live integration test for the bring-your-own-agent (BYOA) plugin SPI.
+"""A third-party harness drives a real turn, found only through its installed entry point.
 
-Proves the *whole* BYOA scenario against a real model: a third-party package
-(``tests/fixtures/byoa_demo_plugin``) registers a ``byoa-demo`` agent kind purely
-through the ``coder_eval.plugins`` entry point, and that plugin-registered agent
-then drives a real Anthropic turn through coder-eval's factory + agent lifecycle —
-with zero edits to ``coder_eval``.
+Install the fixture, run without a sync, then sync it away again (``uv run`` keeps an extra
+package, and an installed ``byoa-demo`` breaks the registry's exact assertions in the unit suite)::
 
-Skipped by default; runs only with ``pytest -m live``. Requirements:
-  - ``ANTHROPIC_API_KEY`` in the environment.
-  - The fixture plugin importable. In CI it is ``pip install``-ed so genuine
-    entry-point discovery runs; locally the test falls back to putting the
-    fixture on ``sys.path`` and importing it, then registering through the same
-    ``register(registry)`` hook entry-point discovery would call.
+    uv pip install -e tests/fixtures/byoa_demo_plugin
+    uv run --no-sync pytest tests/test_byoa_plugin_live.py -m live -n 0
+    make sync
+
+The model is Claude Code's live model: Haiku, with the Bedrock id on ``API_BACKEND=bedrock``.
 """
 
+from __future__ import annotations
+
+import importlib.metadata
+import json
 import os
+import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
-import coder_eval.plugins as plugins
-from coder_eval.agents.registry import AgentRegistry, create_agent
-from coder_eval.models import parse_agent_config
+from coder_eval.harness.registry import HARNESS_GROUP
+from coder_eval.pipeline.run_layout import PLAN_JSON, RUN_JSON
+from tests.live.gates import skip_unmet
+from tests.live.harness.conftest import LIVE_KINDS, credential_present, live_model
 
 
-_live = pytest.mark.live
+pytestmark = pytest.mark.live
+
+REPO = Path(__file__).resolve().parents[1]
+KIND = "byoa-demo"
+CLAUDE = LIVE_KINDS["claude-code"]
 
 
-def _have_api_key() -> bool:
-    return bool(os.getenv("ANTHROPIC_API_KEY"))
+def _installed() -> bool:
+    return KIND in importlib.metadata.entry_points(group=HARNESS_GROUP).names
 
 
-pytestmark = [_live, pytest.mark.skipif(not _have_api_key(), reason="Live BYOA test needs ANTHROPIC_API_KEY")]
-
-_FIXTURE_DIR = Path(__file__).parent / "fixtures" / "byoa_demo_plugin"
-
-
-@pytest.fixture
-def demo_plugin_registered():
-    """Ensure the ``byoa-demo`` kind is registered the way a real install would.
-
-    First tries genuine entry-point discovery (CI installs the fixture package);
-    falls back to importing the fixture off ``sys.path`` and invoking its
-    ``register`` hook so the test is runnable locally without an install.
-    """
-    saved_registry = dict(AgentRegistry._registry)
-    saved_loaded = plugins._loaded
-    plugins.load_plugins()
-    if AgentRegistry.get("byoa-demo") is None:
-        sys.path.insert(0, str(_FIXTURE_DIR))
-        import byoa_demo
-
-        byoa_demo.register(AgentRegistry)
-    try:
-        yield
-    finally:
-        AgentRegistry._registry.clear()
-        AgentRegistry._registry.update(saved_registry)
-        plugins._loaded = saved_loaded
-        sys.modules.pop("byoa_demo", None)
-        if str(_FIXTURE_DIR) in sys.path:
-            sys.path.remove(str(_FIXTURE_DIR))
-
-
-@_live
-async def test_byoa_plugin_agent_runs_real_turn(demo_plugin_registered, tmp_path):
-    """A plugin-registered agent (byoa-demo) completes a real Anthropic turn."""
-    assert "byoa-demo" in AgentRegistry.list_kinds()
-
-    config = parse_agent_config(
-        type="byoa-demo",
-        permission_mode="bypassPermissions",
-        model=os.getenv("ANTHROPIC_MODEL"),  # None -> SDK default
-        demo_label="live",
+def test_byoa_plugin_harness_runs_a_real_turn(tmp_path: Path) -> None:
+    if not _installed():
+        skip_unmet("the fixture is not installed: uv pip install -e tests/fixtures/byoa_demo_plugin")
+    if not credential_present(CLAUDE.credentials):
+        skip_unmet("no credential for claude-code")
+    model = live_model(CLAUDE)
+    assert model is not None
+    run_dir = tmp_path / "run"
+    arguments = [str(Path(sys.executable).parent / "coder-eval"), "run", str(REPO / "tasks" / "hello_date.yaml")]
+    arguments += ["--type", KIND, "--model", model, "-D", "agent.demo_label=live", "--run-dir", str(run_dir)]
+    done = subprocess.run(
+        arguments,
+        stdin=subprocess.DEVNULL,
+        env={**os.environ, "TELEMETRY_ENABLED": "false"},
+        cwd=REPO,
+        timeout=600,
+        check=False,
     )
-    agent = create_agent("byoa-demo", config)
-    # The factory dispatched the plugin kind to the plugin's agent class.
-    assert type(agent).__name__ == "DemoAgent"
-
-    await agent.start(str(tmp_path))
-    try:
-        record = await agent.communicate(
-            "Reply with exactly the word PONG and nothing else.",
-            timeout=120,
-        )
-    finally:
-        await agent.stop()
-
-    assert record.crashed is False
-    assert record.agent_output.strip()
-    assert "pong" in record.agent_output.lower()
+    assert (run_dir / RUN_JSON).is_file(), f"no {RUN_JSON}; coder-eval exited {done.returncode}"
+    summary = json.loads((run_dir / RUN_JSON).read_text(encoding="utf-8"))
+    assert summary["tasks_succeeded"] == 1, summary
+    assert summary["task_results"][0]["harness_kind"] == KIND
+    plan = json.loads((run_dir / PLAN_JSON).read_text(encoding="utf-8"))
+    assert plan["tasks"][0]["task"]["agent"]["demo_label"] == "live"

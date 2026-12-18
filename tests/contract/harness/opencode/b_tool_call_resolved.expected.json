@@ -1,0 +1,254 @@
+{
+ "facts": [
+  {"line": 4, "facts": [{"fact": "SessionId", "id": "ses_test123"}, {"fact": "ModelTurnStarted", "turn_id": "step_1"}, {"fact": "GenerationStarted", "mark": "2026-02-09T23:16:58.202000"}]},
+  {"line": 5, "facts": [{"fact": "ToolStarted", "call_id": "call_1", "canonical": "Read", "native": "read", "args": {"file_path": "main.py"}, "started_at": "2026-02-09T23:16:58.214000"}, {"fact": "ToolEnded", "call_id": "call_1", "status": "success", "output": "print('hi')", "completed_at": "2026-02-09T23:16:58.231000", "started_at": "2026-02-09T23:16:58.214000", "args": {"file_path": "main.py"}}]},
+  {"line": 6, "facts": [{"fact": "GenerationEnded", "message_id": "msg_1", "blocks": [{"block": {"kind": "tool_use", "sequence": 0, "tool_use_id": "call_1"}}], "usage_delta": {"uncached_input": 85, "output": 20, "cache_creation": 5, "cache_read": 10, "reasoning": 0}, "stop_reason": "tool-calls", "completed_at": "2026-02-09T23:16:58.242000"}, {"fact": "CostReported", "usd": 0.001}]},
+  {"line": 7, "facts": [{"fact": "ModelTurnStarted", "turn_id": "step_2"}, {"fact": "GenerationStarted", "mark": "2026-02-09T23:16:58.252000"}]},
+  {"line": 8, "facts": [{"fact": "TextDelta", "text": "Created the file."}]},
+  {"line": 9, "facts": [{"fact": "GenerationEnded", "message_id": "msg_2", "blocks": [{"block": {"kind": "text", "sequence": 0}, "text": "Created the file."}], "usage_delta": {"uncached_input": 10, "output": 37, "cache_creation": 0, "cache_read": 40, "reasoning": 7}, "stop_reason": "stop", "completed_at": "2026-02-09T23:16:58.272000"}, {"fact": "CostReported", "usd": 0.003}]},
+  {"finish": "COMPLETED", "facts": [{"fact": "TurnEnded", "stop_reason": "stop", "harness_reported_turns": 2, "assistant_turns": 2, "result_subtype": "completed", "is_error": false}]}
+ ],
+ "trajectory": {
+ "schema_version": "ATIF-v1.8",
+ "session_id": "ses_test123",
+ "trajectory_id": null,
+ "agent": {
+  "name": "opencode",
+  "version": "1.18.30",
+  "model_name": null,
+  "tool_definitions": null,
+  "extra": null
+ },
+ "steps": [
+  {
+   "step_id": 1,
+   "timestamp": "2026-02-09T23:16:58.103000Z",
+   "source": "user",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": "go",
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": null,
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1
+    }
+   }
+  },
+  {
+   "step_id": 2,
+   "timestamp": "2026-02-09T23:16:58.202000Z",
+   "source": "agent",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": [],
+   "reasoning_content": null,
+   "tool_calls": [
+    {
+     "tool_call_id": "call_1",
+     "function_name": "Read",
+     "arguments": {
+      "file_path": "main.py"
+     },
+     "extra": {
+      "coder_eval": {
+       "canonical_name": "Read",
+       "assistant_turn_index": 0,
+       "native_name": "read",
+       "sequence": 0,
+       "issued_at": "2026-02-09T23:16:58.214000Z"
+      }
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "call_1",
+      "content": "print('hi')",
+      "subagent_trajectory_ref": null,
+      "extra": {
+       "coder_eval": {
+        "status": "success",
+        "execution_started_at": "2026-02-09T23:16:58.214000Z",
+        "execution_completed_at": "2026-02-09T23:16:58.231000Z",
+        "duration_ms": 17.0
+       }
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 100,
+    "completion_tokens": 20,
+    "cached_tokens": 10,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 0,
+     "started_at": "2026-02-09T23:16:58.202000Z",
+     "completed_at": "2026-02-09T23:16:58.242000Z",
+     "generation_ms": 23.0,
+     "usage": {
+      "uncached_input": 85,
+      "output": 20,
+      "cache_creation": 5,
+      "cache_read": 10,
+      "reasoning": 0
+     },
+     "message_id": "msg_1",
+     "stop_reason": "tool-calls",
+     "blocks": [
+      {
+       "kind": "tool_use",
+       "sequence": 0,
+       "tool_use_id": "call_1"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "step_id": 3,
+   "timestamp": "2026-02-09T23:16:58.242000Z",
+   "source": "agent",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": [
+    {
+     "type": "text",
+     "text": "Created the file.",
+     "source": null
+    }
+   ],
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": {
+    "prompt_tokens": 50,
+    "completion_tokens": 37,
+    "cached_tokens": 40,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 1,
+     "started_at": "2026-02-09T23:16:58.242000Z",
+     "completed_at": "2026-02-09T23:16:58.272000Z",
+     "generation_ms": 30.0,
+     "usage": {
+      "uncached_input": 10,
+      "output": 37,
+      "cache_creation": 0,
+      "cache_read": 40,
+      "reasoning": 7
+     },
+     "message_id": "msg_2",
+     "stop_reason": "stop",
+     "blocks": [
+      {
+       "kind": "text",
+       "sequence": 0
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "notes": null,
+ "final_metrics": {
+  "total_prompt_tokens": 150,
+  "total_completion_tokens": 57,
+  "total_cached_tokens": 50,
+  "total_cost_usd": 0.003,
+  "total_steps": 3,
+  "extra": null
+ },
+ "continued_trajectory_ref": null,
+ "extra": {
+  "coder_eval": {
+   "schema_version": "1",
+   "timing_basis": "cli_epoch_ms",
+   "harness": {
+    "kind": "opencode",
+    "version": "1.18.30"
+   },
+   "requested": {},
+   "applied": {},
+   "usage": {
+    "uncached_input": 95,
+    "output": 57,
+    "cache_creation": 5,
+    "cache_read": 50,
+    "reasoning": 7
+   },
+   "cost": {
+    "usd": 0.003,
+    "source": "native",
+    "complete": true
+   },
+   "turns": [
+    {
+     "turn": 1,
+     "attempt": 1,
+     "started_at": "2026-02-09T23:16:58.103000Z",
+     "ended_at": "2026-02-09T23:16:58.373000Z",
+     "outcome": "COMPLETED",
+     "stop_reason": "stop",
+     "hit_tool_call_cap": false,
+     "usage": {
+      "uncached_input": 95,
+      "output": 57,
+      "cache_creation": 5,
+      "cache_read": 50,
+      "reasoning": 7
+     },
+     "cost": {
+      "usd": 0.003,
+      "source": "native",
+      "complete": true
+     },
+     "provider_calls": [],
+     "provider_retries": [],
+     "harness_reported_turns": 2,
+     "assistant_turns": 2,
+     "final_reply": "Created the file.",
+     "timing": {
+      "head_ms": 99.0,
+      "generation_ms": 53.0,
+      "tool_ms": 17.0,
+      "tail_ms": 101.0
+     },
+     "duration_ms": 270.0,
+     "result_subtype": "completed",
+     "is_error": false,
+     "agent_output": "Created the file."
+    }
+   ]
+  }
+ },
+ "subagent_trajectories": null
+}
+}

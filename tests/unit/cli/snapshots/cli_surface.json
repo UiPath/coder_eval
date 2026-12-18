@@ -1,0 +1,189 @@
+{
+  "aggregate": {
+    "arguments": [
+      "run_dir"
+    ],
+    "options": [
+      "--output",
+      "--rederive",
+      "-o"
+    ]
+  },
+  "evaluate": {
+    "arguments": [
+      "task_or_run_dir",
+      "work_dir"
+    ],
+    "options": [
+      "--allow-host-grading",
+      "--allow-recorded-commands",
+      "--copy",
+      "--format",
+      "--in-place",
+      "--no-preserve",
+      "--preserve",
+      "--run-dir",
+      "--trajectory",
+      "--verbose",
+      "--workspace",
+      "-P",
+      "-p",
+      "-v"
+    ]
+  },
+  "execute": {
+    "arguments": [
+      "task_files"
+    ],
+    "options": [
+      "--artifacts-dir",
+      "--backend",
+      "--driver",
+      "--exclude-tags",
+      "--experiment",
+      "--format",
+      "--include-skipped",
+      "--log-file",
+      "--logging-dir",
+      "--max-parallel",
+      "--model",
+      "--preservation-mode",
+      "--repeats",
+      "--resume",
+      "--retry-errors",
+      "--run-dir",
+      "--sample",
+      "--sample-per-stratum",
+      "--set",
+      "--stream",
+      "--strict",
+      "--tags",
+      "--type",
+      "--verbose",
+      "--workspace-dir",
+      "-D",
+      "-T",
+      "-b",
+      "-e",
+      "-j",
+      "-m",
+      "-s",
+      "-t",
+      "-v"
+    ]
+  },
+  "export": {
+    "arguments": [
+      "task_files"
+    ],
+    "options": [
+      "--experiment",
+      "--format",
+      "--output",
+      "-e",
+      "-o"
+    ]
+  },
+  "harbor": {
+    "arguments": [],
+    "options": []
+  },
+  "harbor reward": {
+    "arguments": [
+      "run_dir"
+    ],
+    "options": [
+      "--out"
+    ]
+  },
+  "migrate": {
+    "arguments": [
+      "old_run_dir"
+    ],
+    "options": [
+      "--out"
+    ]
+  },
+  "plan": {
+    "arguments": [
+      "task_files"
+    ],
+    "options": [
+      "--backend",
+      "--driver",
+      "--experiment",
+      "--model",
+      "--repeats",
+      "--set",
+      "--strict",
+      "--type",
+      "-D",
+      "-T",
+      "-b",
+      "-e",
+      "-m"
+    ]
+  },
+  "report": {
+    "arguments": [
+      "run_dir"
+    ],
+    "options": [
+      "--format",
+      "--output",
+      "--rebuild",
+      "--variant",
+      "-f",
+      "-o"
+    ]
+  },
+  "root": {
+    "arguments": [],
+    "options": [
+      "--version"
+    ]
+  },
+  "run": {
+    "arguments": [
+      "task_files"
+    ],
+    "options": [
+      "--allow-host-grading",
+      "--artifacts-dir",
+      "--backend",
+      "--driver",
+      "--exclude-tags",
+      "--experiment",
+      "--format",
+      "--include-skipped",
+      "--junit-xml",
+      "--log-file",
+      "--logging-dir",
+      "--max-parallel",
+      "--model",
+      "--preservation-mode",
+      "--repeats",
+      "--resume",
+      "--retry-errors",
+      "--run-dir",
+      "--sample",
+      "--sample-per-stratum",
+      "--set",
+      "--stream",
+      "--strict",
+      "--tags",
+      "--type",
+      "--verbose",
+      "--workspace-dir",
+      "-D",
+      "-T",
+      "-b",
+      "-e",
+      "-j",
+      "-m",
+      "-s",
+      "-t",
+      "-v"
+    ]
+  }
+}

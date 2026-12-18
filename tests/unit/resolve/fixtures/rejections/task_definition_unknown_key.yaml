@@ -1,0 +1,14 @@
+# rejects: TaskDefinitionError
+task_id: task-definition-unknown-key
+description: a top-level key nobody declared is a definition the run cannot honour
+agnet:
+  type: claude-code
+agent:
+  type: claude-code
+initial_prompt: do it
+sandbox:
+  driver: tempdir
+success_criteria:
+  - type: file_exists
+    path: f.txt
+    description: the file exists

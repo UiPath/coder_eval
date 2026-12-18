@@ -1,0 +1,11 @@
+{"t": "2027-01-15T07:59:59.901000", "turn": 0, "attempt": 0, "src": "runner", "event": "stream_opened", "raw_kind": "sdk_message", "harness_kind": "codex", "harness_version": "0.156.1", "sdk_package": "openai-codex", "sdk_version": "0.156.1"}
+{"t": "2027-01-15T07:59:59.901000", "turn": 0, "attempt": 0, "src": "runner", "event": "phase_started", "phase": "turns"}
+{"t": "2027-01-15T07:59:59.901000", "turn": 1, "attempt": 1, "src": "runner", "event": "attempt_started"}
+{"t": "2027-01-15T08:00:00.001000", "turn": 1, "attempt": 1, "src": "stdout", "line": "{\"method\": \"item/agentMessage/delta\", \"params\": {\"delta\": \"partial\"}}"}
+{"t": "2027-01-15T08:00:00.002000", "turn": 1, "attempt": 1, "src": "stdout", "line": "{\"method\": \"item/started\", \"params\": {\"item\": {\"type\": \"agentMessage\", \"id\": \"m1\", \"text\": \"partial\"}, \"started_at_ms\": 1800000000000}}"}
+{"t": "2027-01-15T08:00:00.201000", "turn": 1, "attempt": 1, "src": "stdout", "line": "{\"method\": \"item/completed\", \"params\": {\"item\": {\"type\": \"agentMessage\", \"id\": \"m1\", \"text\": \"partial\"}, \"completed_at_ms\": 1800000000200}}"}
+{"t": "2027-01-15T08:00:00.202000", "turn": 1, "attempt": 1, "src": "stdout", "line": "{\"method\": \"thread/tokenUsage/updated\", \"params\": {\"token_usage\": {\"last\": {\"input_tokens\": 100, \"output_tokens\": 40, \"cached_input_tokens\": 8, \"reasoning_output_tokens\": 0}, \"total\": {\"input_tokens\": 100, \"output_tokens\": 40, \"cached_input_tokens\": 8}}}}"}
+{"t": "2027-01-15T08:00:00.302000", "turn": 1, "attempt": 1, "src": "runner", "event": "process_exited", "exit_code": null, "deliberate": false}
+{"t": "2027-01-15T08:00:00.302000", "turn": 1, "attempt": 1, "src": "runner", "event": "attempt_ended", "outcome": "CRASHED", "tool_calls": null, "error": "Codex turn failed: Turn did not complete (no turn/completed notification received)"}
+{"t": "2027-01-15T08:00:00.302000", "turn": 0, "attempt": 0, "src": "runner", "event": "phase_ended", "phase": "turns", "commands": []}
+{"t": "2027-01-15T08:00:00.302000", "turn": 0, "attempt": 0, "src": "runner", "event": "outcome", "outcome": "CRASHED"}

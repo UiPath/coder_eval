@@ -7,8 +7,8 @@ description: >-
 
 # Coder Eval User Guide
 
-The full command, configuration, and output reference. For a gentle introduction
-start with the [tutorials](tutorials/README.md); for the task-file schema see the
+This page is the reference for the commands, the configuration and the output. For an
+introduction, start with the [tutorials](tutorials/README.md). For the task file, read the
 [Task Definition Guide](TASK_DEFINITION_GUIDE.md).
 
 ## Table of Contents
@@ -25,7 +25,7 @@ start with the [tutorials](tutorials/README.md); for the task-file schema see th
 ### `coder-eval run` — execute evaluations
 
 ```bash
-coder-eval run                              # all tasks (discovers tasks/ recursively)
+coder-eval run                              # all tasks (discovers tasks/ recursively in a source checkout)
 coder-eval run tasks/hello_date.yaml        # a single task
 coder-eval run tasks/*.yaml --max-parallel 3  # multiple, 3 concurrent
 coder-eval run tasks/hello_date.yaml --stream full  # live LLM output
@@ -33,303 +33,370 @@ coder-eval run tasks/hello_date.yaml --stream full  # live LLM output
 
 | Flag | Description |
 | --- | --- |
-| `--max-parallel, -j` | Concurrent tasks (default: 1) |
-| `--preservation-mode` | Sandbox persistence: `NONE` / `MOVE_ON_WRITE` / `DIRECT_WRITE`. Default is driver-derived (docker → `DIRECT_WRITE`, else `MOVE_ON_WRITE`); explicit value always wins. |
-| `--run-dir` | Custom run directory (default: timestamped in `runs/`) |
-| `-D path=value` / `--set` | Override any resolved task-config field (`agent`/`run_limits`/`sandbox` roots), e.g. `-D run_limits.max_turns=30 -D agent.permission_mode=plan -D agent.sdk_options.effort=high`. Repeatable; schema-validated. This is the way to set permission mode, turn/timeout limits, token/USD budget caps, tools, plugins, and SDK options. |
-| `--model, -m` | Shorthand alias for `-D agent.model=…` (e.g., `claude-sonnet-5`) |
-| `--driver` | Shorthand alias for `-D sandbox.driver=…` (`tempdir` or `docker`) |
-| `--type, -T` | Override agent type for all tasks (`claude-code`, `codex`, `antigravity`, `opencode`, `pi`, `grok-build` (Grok Build), `delegate`, or a plugin kind). |
-| `--repeats` | Run each `(task, variant)` N times (≥1); overrides experiment/variant `repeats:`. See [Replicates](#replicates). |
-| `--resume` | Continue a run: reuse completed results, grade rows still owed a grade, and run unfinished tasks, folding results into `run.json`. Requires `--run-dir`. See [Resuming a run](#resuming-a-run). |
-| `--allow-host-grading` | `--resume` only. Grade an executed-but-ungraded `driver: docker` row on this host instead of in a container of the task's own image (the default); the row is stamped `graded_on_host`. Rejected without `--resume`, since a fresh `run` grades inside the driver the task asks for. |
-| `--sample N` | For dataset-backed tasks, run a fixed-seed random N-row sample (reproducible; cheap smoke test). See [Bring Your Own Dataset](DATASETS.md). |
-| `--sample-per-stratum N` | For dataset-backed tasks, keep up to N rows per stratum (`stratify_field`). Overridden by `--sample`. Nondeterministic unless `dataset.sample_seed` is set — see [Bring Your Own Dataset](DATASETS.md). |
-| `--include-skipped` | Also run tasks marked `skip: true` in their YAML (off by default so CI keeps excluding them). |
-| `--exclude-tags` | Skip tasks matching any of these tags (comma-separated) |
-| `--tags, -t` | Only run tasks matching any of these tags (comma-separated) |
-| `--experiment, -e` | Experiment definition YAML for multi-variant comparison (default: `experiments/default.yaml`) |
-| `--log-file` | Write logs to file |
-| `--backend, -b` | API backend: `direct` or `bedrock` (default: from `API_BACKEND` env var) |
-| `--stream, -s` | Stream LLM events to terminal: `full` or `minimal` (disables progress bar) |
-| `--verbose, -v` | DEBUG-level logging |
+| `--max-parallel, -j` | Concurrent tasks (default: 1). |
+| `--preservation-mode` | Sandbox persistence: `NONE` / `MOVE_ON_WRITE` / `DIRECT_WRITE`. The default comes from the driver (docker → `DIRECT_WRITE`, else `MOVE_ON_WRITE`). An explicit value always wins. |
+| `--run-dir` | Custom [run directory](GLOSSARY.md#run-directory) (default: a timestamped directory in `runs/`). |
+| `-D path=value` / `--set` | Override a resolved task-config field under `agent`, `run_limits` or `sandbox`, e.g. `-D run_limits.max_tool_calls=30 -D agent.permission_mode=plan -D agent.sdk_options.effort=high` (Claude Code). Repeatable. The value is validated against the schema. Use it to set the permission mode, the tool-call and timeout limits, the token and USD budgets, the tools, the plugins and the SDK options. |
+| `--model, -m` | Shorthand for `-D agent.model=…`. |
+| `--driver` | Shorthand for `-D sandbox.driver=…` (`tempdir` or `docker`). |
+| `--type, -T` | Override the agent type for all tasks (`claude-code`, `codex`, `antigravity`, `opencode`, `pi`, `grok-build`, `none`, or a plugin kind). |
+| `--repeats` | Run each `(task, variant)` N times (≥1). Overrides the experiment's and the [variant](GLOSSARY.md#variant)'s `repeats:`. Each run is one [replicate](GLOSSARY.md#replicate). See [Replicates](#replicates). |
+| `--resume` | Continue an interrupted run in `--run-dir`. See [Resuming a run](#resuming-a-run). |
+| `--retry-errors` | With `--resume` only. Execute again every row that the run reports as an error (an infrastructure error included). The old records move to `<NN>.retried-<n>/` beside the replicate. |
+| `--allow-host-grading` | With `--resume` only. Grade an executed `driver: docker` row on this host instead of in a container of the task's own image (the default). The grade records that it ran on the host. |
+| `--junit-xml` | Write a JUnit XML report of the task results to this path. |
+| `--sample N` | For dataset-backed tasks, run a fixed-seed random sample of N rows. See [Bring Your Own Dataset](DATASETS.md). |
+| `--sample-per-stratum N` | For dataset-backed tasks, keep up to N rows per stratum. `--sample` overrides it. Each new run draws again, and `--resume` keeps the run's draw, unless the task sets `dataset.sample_seed`. |
+| `--include-skipped` | Also run tasks marked `skip: true` in their YAML. |
+| `--strict` | Refuse the legacy task keys `max_iterations` and `llm_reviewer`, and an agent field or a run limit that the task's [harness](GLOSSARY.md#harness) cannot honour. Without it, the run ignores each of them with a warning and records it in `plan.json` (`tasks[].ignored`). With it, a task file that sets one of them is refused, and the run records it as an error row. `plan` takes it too. A later release removes this lenient default, and then the run refuses these inputs as `--strict` does. |
+| `--tags, -t` | Only run tasks that match any of these tags (comma-separated). The filter reads the tags in each task file before it validates the file, so a task file that the filter drops does not become an error row. A file whose tags cannot be read is not dropped by the filter: the plan refuses it, and it becomes an error row. |
+| `--exclude-tags` | Skip tasks that match any of these tags (comma-separated). |
+| `--experiment, -e` | Experiment definition YAML for a multi-variant comparison (default: the packaged default experiment). |
+| `--log-file` | Also write the log to this file. |
+| `--backend, -b` | API backend: `direct`, `bedrock` or `litellm` (default: the `API_BACKEND` variable). |
+| `--stream, -s` | Stream the agent events to the terminal: `full` or `minimal` (turn-level only). |
+| `--verbose, -v` | `-v`: DEBUG logging from coder-eval and its plugins. `-vv`: DEBUG from every library. |
+| `--format` | Only `harbor`: copy the single replicate's [ATIF](GLOSSARY.md#atif) [trajectory](GLOSSARY.md#trajectory) `trajectory.json` to the run directory's root. |
+| `--workspace-dir` | Run the single resolved task's agent in place at this absolute path. It is for a Harbor agent. It is refused for `driver: docker`. |
 
-**Run-time caps** — turns, wall-clock timeouts, and cumulative token / USD budgets — are not CLI
-flags of their own. They live under `run_limits:` in the task YAML, or on the command line as
-`-D run_limits.<field>=<value>` (e.g. `-D run_limits.max_usd=2.50`). The complete field reference is
-in the [Task Definition Guide](TASK_DEFINITION_GUIDE.md#run-limits).
+The 0.12.7 options `--logging-dir` and `--artifacts-dir` are refused (exit 2). Use `--run-dir` for
+the records or `--log-file` for the log, and `--workspace-dir` for the agent's workspace.
+
+A task file that the plan refuses does not stop the run. The run plans and runs every other
+file, and records the refused file as one `ERROR` row per variant (outcome `REFUSED`) with the
+refusal text; the end of the run counts them. The start of the run prints each refusal in full.
+Run `coder-eval plan <file>` with the run's `-e`, `--strict`, `-D`, `-T`, `-m`, `--driver`, `-b` and
+`--repeats` options to see them again; a refusal of a `skip: true` task that only `--include-skipped`
+plans shows only in the run. The run still stops when a
+task file, directory or glob that you name matches no task file, the experiment does not load, an
+option is wrong, two task files have the same id, or no other file plans (every file is refused,
+skipped or filtered out).
+
+**Run-time caps are not CLI flags.** The turns, the timeouts and the token and USD budgets
+are fields under `run_limits:` in the task YAML. On the command line, set them with
+`-D run_limits.<field>=<value>`, e.g. `-D run_limits.max_usd=2.50`. The fields are in the
+[`RunLimits` reference](TASK_REFERENCE.md#runlimits).
 
 ### `coder-eval execute` — run without grading
 
 ```bash
-coder-eval execute tasks/hello_date.yaml                    # run, capture, score nothing
-coder-eval execute tasks/*.yaml --run-dir ./my-run -j 3     # every `run` flag but two
+coder-eval execute tasks/hello_date.yaml                    # run, record, score nothing
+coder-eval execute tasks/*.yaml --run-dir ./my-run -j 3
 ```
 
-Identical to `coder-eval run` except that no success criterion is checked. Each task
-executes normally and its full trajectory lands in `task.json` as usual, but
-`weighted_score` stays `null` and the row finalizes as `NOT_GRADED` — a reporting
-category of its own, excluded from both sides of every pass rate. The two commands
-share one implementation, so they cannot drift apart.
+`execute` is `run` without the grade phase. The two commands share one implementation. Each
+task executes normally, and its records land in the replicate directory. No line is written
+to `grades.jsonl`, so the row is `NOT_GRADED`. `NOT_GRADED` is its own reporting category, and
+it is excluded from both sides of every pass rate.
 
-Use it when something *else* owns the verdict — an external harness that builds its own
-container and runs its own tests — or to separate one expensive agent run from grading
-you want to iterate on afterwards. Grade the results later with
-[`coder-eval evaluate`](#coder-eval-evaluate--grade-without-running-an-agent).
+Use it when a different tool owns the verdict, or to separate one expensive agent run from
+the grading that you want to change later. Grade the results later with
+[`coder-eval evaluate`](#coder-eval-evaluate--grade-without-running-an-agent) or
+`coder-eval run --resume`.
 
-**Only the verdict is withheld, never the facts of the run.** A crash, timeout, or
-budget breach still reports `ERROR` / `TIMEOUT` / `TOKEN_BUDGET_EXCEEDED` and still
-exits non-zero, exactly as under `run`.
+**Only the verdict is withheld, never the facts of the run.** A crash, a timeout or a budget
+breach is recorded as the execution outcome, and the command exits non-zero, as under `run`.
 
-Exhausting `max_turns` is the one fact that does *not* become a status here. Under
-`run` it decides the outcome only when the criteria fail — a max-turns trajectory
-whose criteria pass is `SUCCESS` — so it is not knowable without grading. `execute`
-records `max_turns_exhausted: true` on the row and finalizes `NOT_GRADED`; the later
-grade reads the flag and reaches exactly the status `run` would have. Rows like this
-are picked up by `run --resume`, which owes a grade to anything executed but never
-scored — including a row that also timed out or tripped a budget.
+`post_run` runs under `execute` too. No grade runs there, so it runs after the agent, before
+the workspace is preserved. Thus `artifacts/` and a later detached grade see the tree that
+`post_run` left. Under `run` it runs after the grade. The result of each command is in
+`execution.json` (`post_run`).
 
-Every `run` flag is available except three things, each refused rather than quietly
-degraded:
-
-| Not supported | Why |
-| --- | --- |
-| `--junit-xml` | A JUnit report reports verdicts, and there are none. |
-| `--allow-host-grading` | It decides how an executed-but-ungraded row is *graded*, and `execute` grades nothing. |
-| Simulation tasks with an LLM-simulated user | The dialog loop reads criteria results to decide whether to keep talking, so an ungraded dialog would silently change its own stopping behavior. Rejected by name at startup. A [scripted dialog](DIALOG_MODE.md#scripted-dialogs) (`simulation.turns`) reads none and is accepted. |
-
-`stop_early:` blocks are also inert here: early stop exists to cut a run once the
-criteria decide the outcome, and under `execute` the full trajectory is the deliverable.
-
-`--resume` **is** supported, and `run --resume` pairs with it (see below).
+`execute` has no `--junit-xml` and no `--allow-host-grading`. It refuses a simulated dialog
+task, because the dialog checks its criteria between turns. Run a dialog task with
+`coder-eval run`.
 
 ### Resuming a run
 
-`--resume` continues an interrupted run without re-paying for finished work. It
-requires `--run-dir` (an auto-generated directory is always fresh).
+`--resume` continues an interrupted run. It does not pay again for work that is done. It
+requires `--run-dir`.
 
-What it owes each task depends on what it finds in that task's `task.json`:
+The resume reads each replicate's records:
 
 | On disk | `run --resume` | `execute --resume` |
 | --- | --- | --- |
-| No `task.json`, unreadable, or no `final_status` | re-run | re-run |
-| `NOT_GRADED` | **grade in place** | already complete |
-| `ERROR` with `error_phase: grading`, even with a score or partial criteria | **retry grading in place** | already complete |
-| Any other executed row (`iteration_count > 0`) with no score or criteria vector | **grade in place** | already complete |
-| All other finalized rows, including scored `FAILURE` and execution-phase `ERROR` | already complete | already complete |
+| No `execution.json`, or a torn one | execute again | execute again |
+| `execution.json` and no grade | **grade a copy of `artifacts/`** | done |
+| `execution.json` and a grade | done | done |
+| A row in an error bucket, with `--retry-errors` | execute again | execute again |
 
-**"Finished" is relative to the resuming command.** A `NOT_GRADED` row owes
-`execute` nothing — it finished executing — but owes `run` a grade. A grading-phase
-`ERROR` also owes a new grading attempt, even if the failed grader left a score
-or partial criteria. For other rows, eligibility follows the row's **evidence**:
-an `execute` row that also tripped a run
-limit lands unscored with category `error`/`failed`, and it is owed a grade just
-the same. But evidence of "no verdict" is not enough on its own — a container
-that died before writing `task.json` also has none, and it never ran an agent
-phase to grade, so a row must ALSO show `iteration_count > 0` (or say
-`NOT_GRADED` outright) before `run --resume` will grade it. So
-`run --resume` runs the criteria against the trajectory and workspace already on
-disk instead of re-running the agent, which is the whole reason to split the two
+**Resume does not retry failures.** A replicate counts as done when it has an execution
+record, failed or not. `--retry-errors` executes again each row that the run reports as an
+error or an infrastructure error (a crash, a build failure). It moves the old replicate to
+`<NN>.retried-<n>/` first, so its records are kept. A row that failed its criteria, timed out or
+went over a budget is not an error, and is not run again. Every selected row is retired before
+the first one runs, so an interrupted `--retry-errors` run shows the rows it did not reach as not
+started; their old records are in `<NN>.retried-<n>/`, and the next `--resume` runs them.
+
+`run --resume` grades an executed row against the trajectory and the workspace that are
+already on disk. It does not run the agent again. That is the reason to split the two
 commands:
 
 ```bash
-coder-eval execute tasks/*.yaml --run-dir ./r    # expensive half
+coder-eval execute tasks/*.yaml --run-dir ./r            # the expensive half
 coder-eval run     tasks/*.yaml --run-dir ./r --resume   # grades what execute left
 ```
 
-**Resume does not replay finished agent execution.** A grading-phase `ERROR`
-retries grading only. Other rows with a verdict remain complete; delete a task's
-`task.json` to force an agent re-run. A task about to
-re-run has its stale `artifacts/<task_id>` cleared first, so leftover files from
-a killed container cannot satisfy a file-based criterion.
+A row that failed its build (`BUILD_FAILED`) is not graded.
 
-A run-config mismatch is **warned, not refused**: resumed tasks keep their
-original-config results, so the run genuinely mixes configs. The `grade` flag is
-exempt from that warning, because `execute` → `run --resume` is a supported flow
-rather than a config mistake.
+A row of a refused task file stays an error on resume. After you fix the file, start a new run,
+because the plan changed.
 
-**A dataset task must pin its sample to be resumable.** Stratified sampling
-(`--sample-per-stratum` / `dataset.sample_per_stratum`) re-draws on every
-invocation, and each row is its own task (`<task_id>/<row_id>`) with its own run
-directory. A resume therefore draws a *different* row set, finds no `task.json`
-for it, and pays for the agent a second time while the executed rows sit
-orphaned in the run dir. Set `dataset.sample_seed`, or use `--sample N` (which is
-seeded), before splitting a dataset run across `execute` and `run --resume`.
+**The plan must not change.** The resume compiles the plan again and compares it with the
+stored `plan.json`. A run directory compiled from a different plan is refused, and the refusal
+names the fields that differ. The plan records each task file by its real directory and its
+own name, so another spelling of the same file (relative, absolute, from another directory,
+through a directory link) is not a change. A link to the task file itself keeps its own name,
+so its relative references resolve from the link's directory. To grade an
+old run with an edited task file, use `coder-eval evaluate <task.yaml> <run_dir>`.
 
-### `coder-eval plan` — validate tasks
+**A stratified sample is resumable.** When the task does not set `dataset.sample_seed`, the run
+id seeds a stratified sample (`--sample-per-stratum` or `dataset.sample_per_stratum`), so
+`run --resume` draws the same rows as the run it continues. A new run has a new run id, so it draws again,
+unless its `--run-dir` name has the run-id shape: that name is then the run id, so the run draws the same rows.
+`coder-eval evaluate` compiles with a new run id, so set `dataset.sample_seed`, or use
+`--sample N` (which has a fixed seed), before you re-grade a stratified run with it.
+
+<a id="coder-eval-plan--validate-tasks"></a>
+
+### `coder-eval plan` — resolve tasks without running them
 
 ```bash
-coder-eval plan                # validate all tasks
-coder-eval plan tasks/*.yaml   # validate specific tasks
+coder-eval plan                # all tasks under tasks/ in a source checkout
+coder-eval plan tasks/*.yaml   # specific tasks
 ```
 
-Checks task syntax, required CLI tools, API keys, and schema validity without executing.
+`plan` resolves the task files and runs nothing. For each replicate, it shows the resolved
+agent config and the layer that set each field, the harness contract check, the routes, the
+pricing, the offered skills and the warnings. It exits non-zero when a task asks for
+something the run cannot honour, for example an agent field that the chosen harness does not
+support (see [Run-Limit Parity](agents/HARNESS_PARITY.md)).
 
 | Flag | Description |
 | --- | --- |
-| `--experiment, -e` | Experiment definition YAML to resolve variants against (default: `experiments/default.yaml`). |
+| `--experiment, -e` | Experiment definition YAML to resolve the variants against (default: the packaged default experiment). |
+| `--strict` | Refuse the legacy task keys and the agent fields and run limits that the harness cannot honour, instead of a warning. |
+| `-D`, `--model, -m`, `--driver`, `--type, -T`, `--backend, -b`, `--repeats` | As for `run`: the plan shows what `run` with the same options resolves. |
+
+<a id="coder-eval-evaluate--test-criteria-without-an-agent"></a>
 
 ### `coder-eval evaluate` — grade without running an agent
 
-Two shapes, told apart by whether the target holds a `task.json`:
+There are three shapes:
 
 ```bash
-# 1. Grade a directory against a task
+# 1. Grade a directory against a task (no agent runs)
 coder-eval evaluate tasks/hello_date.yaml ./my_solution
 
-# 2. Re-grade a finished run — including one left NOT_GRADED by `execute`
+# 2. Re-grade one finished replicate — including one that `execute` left ungraded
 coder-eval execute  tasks/hello_date.yaml --run-dir ./r
-coder-eval evaluate ./r/default/hello_date/00   # grades the row and refreshes ./r/run.json
+coder-eval evaluate ./r/default/hello_date/00
+
+# 3. Re-grade every executed replicate of a run
+coder-eval evaluate ./r
 ```
 
-**Run-directory mode** rebuilds the task from the run's own recorded
-`task_config.resolved`, not by re-reading the YAML. That is what makes the grade
-describe the run that happened: variant overrides, `-D` flags and dataset row
-expansion are already baked into `resolved`, so re-loading the source would
-silently grade a *different* task. The run's trajectory is restored too, so
-criteria that read the agent's tool calls (`command_executed`, `skill_triggered`,
-judges with trajectory) score exactly as they would have during the run.
+**Run-directory mode** reads the task from the run's own `plan.json`, not from the YAML.
+Thus the grade describes the run that happened: the variant overrides, the `-D` flags and
+the dataset rows are already in the plan. The stored trajectory is used too, so criteria
+that read the agent's tool calls (`command_executed`, `skill_triggered`, judges with the
+trajectory) score as they did during the run.
 
-It writes the verdict back into the run's `task.json` and keeps the pre-grade
-record beside it as `task.execute.json`. It then rebuilds the run's
-`run.json` from the rows on disk, so `run.json` reports the verdict with no second command
-and no second copy of the results. A row that is not inside a run directory gets no
-`run.json`, a symlinked `run.json` is refused, and a failed refresh only warns — the exit
-code is always the verdict's. If grading itself crashes, recovery keeps the
-immediate prior record and appends the incident to `error_history`, preserving
-the prior verdict. `run --resume` can retry an existing grading-phase `ERROR`
-without replaying the agent.
+A re-grade appends one line to the replicate's `grades.jsonl`. The earlier lines stay as
+history, and the last line is the current verdict. Then `evaluate` rebuilds `run.json` and
+the reports, so you do not need to run `aggregate`.
 
-**A run directory is untrusted input.** It is a shareable artifact — the whole
-point of the detached flow is that one machine executes and another grades — and
-rebuilding the task from it means the run dir decides what runs on your host,
-with your environment. So the recorded config is refused rather than assumed:
+`evaluate` grades one replicate at a time, prints each replicate's criteria table, then the
+same ending as `run`, over the replicates it graded: the tally, the totals, the error groups,
+`report: <run>/run.md` and the run directory as the last line. It exits `0` when every
+replicate it graded passed; `1` when one failed or errored, a grade did not finish or was refused
+(even when the stored row still shows an older pass), or it graded
+nothing (for example a task file that plans none of the run's tasks). When it grades a run
+directory, it exits `2` when you press Ctrl-C, after it saves what it has and rebuilds the reports;
+`evaluate TASK DIR` stops with Python's interrupt.
 
-- A recorded config that carries shell (`run_command` criteria, `agent_judge`,
-  `uipath_eval`, an authored `post_run`, and on the `--copy` path `pre_run`) needs
-  `--allow-recorded-commands`. The message names every command first. Passing the
-  task file explicitly bypasses this — that config came from you.
+A detached grade does not run `pre_run` or `post_run` again. The workspace is what the
+execute phase left in `artifacts/`. When that workspace lost a tree that the task's
+`env_packages` declare (`.venv` for `sandbox.python`, `node_modules` for `sandbox.node`), the
+grade installs those packages again, in its copy of `artifacts/` only, so each detached grade
+of such a row installs them again. `evaluate TASK DIR` does the same, with `--copy` and with
+`--in-place`. A run that recorded its grade keeps the declared root trees in `artifacts/`, so
+its detached grade normally installs nothing.
 
-  `post_run` is scanned on **both** paths, because it now runs on both — but a
-  command your own `experiments/default.yaml` contributes to every task is
-  exempt. The record did not choose it, running it is exactly what your own
-  config does on every run, and prompting on it would fire for 100% of run
-  directories — a refusal that always fires stops being read.
-- A run made with `driver: docker` is graded **in a container of the task's own
-  image**, so its criteria address the same paths and toolchain they did during
-  the run. Starting that container is itself a capability the record chose — it
-  names the image, and the default credential allowlist is forwarded into it —
-  so it is listed by the same gate and needs the same `--allow-recorded-commands`
-  (or an explicit task file). Grading this way needs a working docker daemon, and
-  may pull or build an image.
+**A detached grade reads a copy of `artifacts/`.** `evaluate RUN_DIR` and `run --resume`
+grade an unfiltered copy of `artifacts/` and remove it afterwards, so no
+criterion writes into `artifacts/` through the workspace, and every detached grade after the
+first recorded grade reads the same tree.
 
-  `--allow-host-grading` is the escape hatch: no docker here, or criteria you
-  know are host-portable. It grades on this machine instead, and stamps the row
-  `graded_on_host` so it is never silently compared with a container-graded one.
+**A recorded grade prunes `artifacts/`.** When `evaluate RUN_DIR` or `run --resume` records a
+grade, it removes from `artifacts/` each dependency and cache tree (`node_modules`, `.venv`,
+`__pycache__`, `.npm-prefix` and the others) that the task does not declare, as the run does.
+When you pass a task file, the trees that the stored task or your task declares stay. Thus
+an undeclared tree that the agent made is not there for a later re-grade. A grade that is
+refused or not recorded prunes nothing, and `--workspace DIR` never prunes `DIR`.
 
-  Two limits are worth knowing before you rely on **container grading**. The
-  grading container is a **second, fresh** container: only the workspace crosses
-  from the one that ran the agent, and `pre_run` is **not** re-run — so a
-  criterion that depends on state `pre_run` put outside the workspace (a symlink
-  in `/root`, an installed package, a started service) will not see it. And for a
-  `dockerfile_path` task the grading phase re-runs `docker build`, so a
-  Dockerfile or base image that changed between the two phases yields a different
-  grading image; nothing records the image identity, so that one cannot be
-  detected after the fact.
+**A run directory is untrusted input.** A run directory is a shareable artifact: one machine
+can execute and a different machine can grade. So the stored plan does not decide what runs
+on your host:
 
-  Both are warned about at dispatch **and** stamped onto the row, so a consumer
-  can filter them out rather than take the console's word for it:
-  `environment_info.graded_without_pre_run` carries the number of `pre_run`
-  commands that did not re-run, and `environment_info.graded_with_rebuilt_image`
-  names the Dockerfile that was rebuilt. For either, a single `coder-eval run` is
-  exact.
+- Before any environment starts, `evaluate` lists what the stored plan would do on this host:
+  each [criterion](GLOSSARY.md#criterion) that is not a read-only check (a `run_command` by its command, a judge by
+  what it spends on your credentials), each `env_packages` install that the grade will run
+  again (`install env_packages <packages> into <tree> (the graded workspace <dir> has none)`),
+  each piece of host material, and, for a container grade, the `docker run`. When the task
+  puts a `mock_path_dirs` entry on the PATH, each registered workspace step (for example the
+  `[uipath]` extra's `PluginToolsStep`) is listed too, because it runs with that PATH and can
+  run a `uip` that the stored `artifacts/` holds. When the list
+  is not empty, the grade is refused unless you pass `--allow-recorded-commands`. The
+  message names `plan.json`, its digest and every line.
+  When you pass a task file, the criteria are yours and this gate does not apply.
+- A replicate that ran with `driver: docker` is graded **in a container of the recorded
+  image**, over a copy of the stored `artifacts/`. Thus its criteria see the same paths and toolchain
+  as during the run. This needs a docker daemon. A different image digest is refused.
+  `--allow-host-grading` grades on this host instead. Use it on a machine with no docker, or
+  for criteria that you know are portable. The grade records `where: host`, so it is never
+  silently compared with a container grade. On the host, a workspace `.venv` whose `python`
+  is only in the image is not used.
+- A row that was not graded in the run (`coder-eval execute`, or a grade that failed) keeps
+  its whole workspace in `artifacts/`, so `evaluate` and `run --resume` see every tree. A row
+  that the run graded keeps no dependency or cache trees, except the root `.venv` when the
+  task declares `sandbox.python` (the default) and the root `node_modules` when the task
+  declares node packages (`sandbox.node.env_packages`). A re-grade of that row does not find a
+  tree that the agent installed.
 
-`run --resume` is not affected by the gate at all: it re-resolves the task from
-your own YAML rather than from the record.
-
-Why it is not merely nicer: `tasks/byod_smoke_test.yaml` asserts
-`test -f /opt/byod_marker`, a file baked into its image. The identical row scores
-`SUCCESS 1.000` graded in a container and `FAILURE 0.000` graded on your host —
-because the host is answering "is that marker on THIS machine", which nobody
-asked. A container-graded row carries no `graded_on_host` stamp, exactly like a
-row `coder-eval run` produced.
-
-Grading in a container needs a task file to resolve the image from. When the run
-records none, `evaluate` says so and points at the two ways forward — pass the
-task file explicitly, or `--allow-host-grading`.
-
-Passing a task file **over** a run directory re-grades it with different
-criteria, reusing the trajectory and workspace of a run you already paid for:
+Pass a task file **over** a run directory to re-grade it with different criteria. The
+trajectory and the workspace of the run that you already paid for are used again:
 
 ```bash
 coder-eval evaluate tasks/hello_date.edited.yaml ./r/default/hello_date/00
 ```
 
-**In-place vs. copy.** The two-argument form copies your directory into a fresh
-sandbox (criteria can mutate the target, and it is your own tree). Run-directory
-mode grades **in place**, because copying filters build output — `node_modules`,
-`dist`, `build`, `.venv`, `.git` are all on the default ignore list, so a
-criterion like `test -f dist/bundle.js` would fail as a *copying artifact*
-rather than as a verdict. Override either default with `--in-place` / `--copy`.
-Grading in place can still need network and install time: if the workspace is
-missing `.venv`/`node_modules` (the ignore list above stripped them, or the run
-was captured across a container boundary) and the task declares
-`sandbox.python`/`sandbox.node` `env_packages`, grading re-provisions them before
-the criteria run, and can fail the grade outright if that install fails.
+A dataset suite's verdict uses the criteria and the `suite_thresholds` that its rows were graded
+with. When the rows of a gated suite (one that declares `suite_thresholds`) were graded with
+different criteria, the suite is `not evaluated`: `evaluate` prints this, and a later grading run
+fails on it. Re-grade every row of the suite with one task file.
+
+**In place or copy.** The two-argument form over a plain directory copies the directory into
+a fresh sandbox, because criteria can change the target. The copy filters build output
+(`node_modules`, `dist`, `build`, `.venv`). The grade installs a declared `env_packages`
+tree into the copy again, but a criterion that reads other filtered output needs
+`--in-place`. A run directory's `artifacts/` is always graded on an unfiltered copy, so no
+criterion writes into it.
+
+A plain directory has no trajectory and no stream. Without `--trajectory`, a gating
+`command_executed`, `commands_efficiency` or `skill_triggered` criterion cannot run, so it
+fails and the row fails. A `cli_called` criterion always fails on a plain directory. The
+command logs a warning that names these criteria. Pass `--format harbor --trajectory FILE`, or
+grade a stored run, which has its trajectory.
 
 | Flag | Description |
 | --- | --- |
-| `--workspace` | Grade this directory instead of the run's own artifacts (run-directory mode only). |
-| `--in-place / --copy` | Grade where the files are, or copy first. Default: in-place for a run directory, copy for a plain work directory. |
-| `--preserve / --no-preserve` | Preserve sandbox after evaluation (default: preserve). Ignored when grading in place — an adopted directory is never moved or deleted. |
-| `--run-dir` | Where the graded `task.json` lands (default: auto-generated timestamped dir in `runs/`). |
-| `--allow-recorded-commands` | Accept a rebuilt config that would run shell (`run_command` criteria, judges, `pre_run`/`post_run`) or install packages on this host. Refused by default — a run directory is a shareable artifact, so its recorded config is untrusted input. |
-| `--allow-host-grading` | Grade a `driver: docker` task on this host instead of in a container of the task's own image (the default). The row is stamped `graded_on_host` so it is never silently compared with a container-graded one. |
-| `--verbose, -v` | DEBUG-level logging |
-
-A re-grade refuses to run if the task's `reference:` directory changed since the
-run (digest mismatch) — grading then would score the agent's old work against a
-new answer key.
+| `--workspace` | Grade this directory instead of the run's own artifacts. One replicate's run directory only. |
+| `--in-place / --copy` | Grade where the files are, or copy them first. For a plain directory only (default: copy). A run directory's `artifacts/` is graded on an unfiltered copy; both flags are refused for a run directory. |
+| `--preserve / --no-preserve` | Move the sandbox artifacts to the run directory (default: preserve). Ignored for a run directory, whose graded copy is always removed, and when grading a plain directory in place. |
+| `--run-dir` | Where the graded records land for a plain directory (default: a timestamped directory in `runs/`). A run directory keeps its grade in its own run. |
+| `--allow-recorded-commands` | Accept what the run directory's own `plan.json` would do on this host. |
+| `--allow-host-grading` | Grade a `driver: docker` run on this host instead of in a container of the task's own image. |
+| `--format harbor` / `--trajectory` | Grade a plain directory with an ATIF `trajectory.json` from an agent phase that ran elsewhere. Needs the two-argument form. |
+| `--verbose, -v` | `-v`: DEBUG logging from coder-eval and its plugins. `-vv`: DEBUG from every library. |
 
 ### `coder-eval report` — view results
 
 ```bash
-coder-eval report runs/latest                 # view latest run (markdown to stdout)
-coder-eval report runs/latest -o summary.md    # export markdown to a file
-coder-eval report runs/latest --format html    # (re)render every task.json as task.html
-coder-eval report runs/2026-06-22_14-32-27 --rebuild   # rebuild run.json + run.md in place
+coder-eval report runs/latest                 # view the latest run (markdown to stdout)
+coder-eval report runs/latest -o summary.md   # export the markdown to a file
+coder-eval report runs/latest --format html   # write run.html, the task pages and one variant.html per variant
+coder-eval report runs/latest --format junit  # write <run-dir>/junit.xml
+coder-eval report runs/latest --variant sonnet                         # view the page of one variant
+coder-eval report runs/latest --variant sonnet --variant opus -f html  # write sonnet/variant.html and opus/variant.html
 ```
 
-The `run` command already writes reports during execution; `report` re-displays or
-re-exports them later. For the on-disk layout and field-level schema of the JSON it
-reads, see [Output Structure](#output-structure) and the
-[Report Schema](REPORT_SCHEMA.md).
+`run` already writes the reports. `report` shows or exports them later. It composes the index
+from `rows.jsonl` and does not write `run.json`, so it works on a read-only run directory; use
+`aggregate` to rebuild `run.json`. For the fields of the records it reads, see
+[Output Structure](#output-structure) and the [record format](RECORD_FORMAT.md).
 
 | Flag | Description |
 | --- | --- |
-| `--output, -o` | Write to a file instead of stdout (markdown). |
-| `--format, -f` | `md` (default), `html` or `junit`. `html` re-renders each `task.json` under the run dir to a `task.html` beside it (or to `-o` when exactly one task is found); `junit` writes JUnit XML from `run.json`. |
-| `--rebuild` | Rebuild the run-level `run.json` + `run.md` in place from the finalized `task.json` files under the run dir. Cannot be combined with `--format` or `--output`. |
+| `--output, -o` | Write to a file instead of stdout. |
+| `--format, -f` | `md` (default), `html` or `junit`. |
+| `--variant ID` | Show the page of this variant only. Repeatable: each variant gets its own page, in the given order. With `-f html`, write `<variant>/variant.html` only. Not with `-f junit`. An unknown id exits 2. |
 
-**Rebuilding `run.json`.** `--rebuild` re-derives the run-level `run.json` + `run.md`
-from the finalized `task.json` files already on disk, using the same builder a live run
-uses. Use it when a run dir's top-level summary is missing or stale — e.g. after
-recovering an interrupted run or combining several run directories. Point it at the run
-root (the directory that holds `run.json`); a task directory, or any directory inside a
-run, is refused. It writes in place: to summarize a combined directory, gather the task
-directories into it first, then rebuild that directory. Copy the task directories, not
-whole run directories — a copied run keeps its own `run.json`, so its rows belong to it and
-are left out. It rebuilds the **run-level summary only**; per-suite rollups
-(`suite.json`/`suite.md`) and experiment reports (`experiment.json`/`experiment.md`) are
-*not* rebuilt, because the per-row suite/variant grouping they need is not recoverable
-from `task.json` alone. It exits 1 when no finalized `task.json` is found. A rebuild —
-including the one `coder-eval evaluate <run_dir>` runs — records the rebuilding host's
-coder-eval version and environment in `run.json`.
+The 0.12.7 option `--rebuild` is refused (exit 2); `coder-eval aggregate <run dir>` rebuilds
+`run.json` and the reports.
+
+<a id="coder-eval-aggregate--rebuild-runjson-from-task-results"></a>
+
+### `coder-eval aggregate` — rebuild `run.json`
+
+```bash
+coder-eval aggregate runs/<run-id>              # rebuild every row and the index in place
+coder-eval aggregate runs/<run-id> --rederive   # replay every stream first
+```
+
+`aggregate` rebuilds each row from its replicate's records, then `run.json` and `run.md`. Use it
+when the top-level summary is missing or old, or after you repaired a replicate's records. The
+suite verdicts and the experiment statistics are part of `run.json` (in its tallies), so
+`aggregate` rebuilds them too. It appends each row it rebuilt differently to `rows.jsonl`, so do
+not run it while a `run` or `evaluate` writes the same directory; `coder-eval report` gives a
+view of a run in progress.
+
+| Flag | Description |
+| --- | --- |
+| `--output, -o` | Also write `run.json` and `run.md` into this directory. |
+| `--rederive` | First replay each replicate's `stream.jsonl` into `trajectory.json` and `execution.json`. Use it after a decoder fix. Every row is rebuilt from the records with or without it. |
+
+### `coder-eval migrate` — read an old run
+
+```bash
+coder-eval migrate runs/<run-id>            # writes runs/<run-id>-vnext
+```
+
+Older releases, such as coder-eval 0.12, wrote one `task.json` per replicate as its only
+per-replicate record, beside the run-level files. `migrate` converts such a run directory into the current records: each `task.json` becomes an `execution.json`, a `trajectory.json`
+and a `grades.jsonl` line, and the run gets one `plan.json` and one `run.json`. A replicate
+that cannot be read is kept as a quarantined row, and the command exits 1. A replicate whose
+task holds a setting that the current task model cannot hold is quarantined too; the reason names the key when
+`migrate` knows it. A 0.12 key that the current task model does not have is dropped when it holds its default value,
+and a retired key that no current field holds, such as `working_directory_prefix`, is dropped
+whatever its value.
+A migrated dataset row keeps its row id and its suite id, so its suite gets a verdict. A script that
+still reads the old `task.json` shape can use `coder_eval.pipeline.legacy.compat.task_json_view`,
+which projects it from the new records. A current run also writes this `task.json` beside the
+records of each executed replicate, for evalboard and older readers. A migrated run can hold a credential if the old run
+recorded one, so treat it as you treat the old run.
+
+| Flag | Description |
+| --- | --- |
+| `--out` | Where to write the migrated run (default: `<OLD_RUN_DIR>-vnext` beside it). |
+
+### `coder-eval export` and `coder-eval harbor`
+
+`export` writes a task, or each task × variant of an experiment, as a Harbor task directory:
+
+```bash
+coder-eval export tasks/my_task.yaml -o dist/harbor/my_task
+coder-eval export tasks/my_task.yaml -e experiments/model-comparison.yaml -o dist/harbor/my_experiment
+```
+
+Tasks with `llm_judge`, `agent_judge` or `uipath_eval` export as they are: provide model access
+inside the verifier yourself. Trajectory criteria (`command_executed`, `commands_efficiency`,
+`skill_triggered`) grade from `/logs/agent/trajectory.json`, which the agent phase writes. When
+that file is missing, such a criterion fails with `status: error`, and a gating one
+fails the row. The Harbor reward still reads `weighted_score`. The export refuses a task with a `cli_called`
+criterion. `coder-eval harbor reward` writes Harbor's reward file from a graded run.
+
+The verifier grades the agent's directory in place, and installs each declared `env_packages`
+tree that the agent phase lost. For example, a node task whose `post_run` deleted
+`node_modules` gets `bun add` (or `npm install`) in the verifier. That install rewrites
+`package.json` and the lockfile, needs the network, and counts against
+`verifier.timeout_sec`. With `network: none` the install fails, `evaluate` exits 1, and the
+trial is masked.
 
 ### Claude Code slash commands
 
-Authoring and analysis commands ship in the [Claude Code plugin](PLUGIN.md), so they work
-in **any** repository rather than only this one:
+Authoring and analysis commands ship in the [Claude Code plugin](PLUGIN.md), so they work in
+**any** repository:
 
 ```
 /plugin marketplace add UiPath/coder_eval
@@ -338,129 +405,159 @@ in **any** repository rather than only this one:
 | Command | Description |
 | --- | --- |
 | `/coder-eval:task` | Create evaluation task YAML files from a natural language description. |
-| `/coder-eval:analyze <path>` | Analyze evaluation runs and suggest improvements to tasks, config, and prompts. Works at task, variant, or run scope. |
+| `/coder-eval:analyze <path>` | Analyze evaluation runs and suggest improvements to tasks, config and prompts. |
 
-See [Claude Code Plugin](PLUGIN.md) for the full set of six skills. The
-`.claude/commands/` directory in this repository holds contributor-only tooling
-(code review, planning) that is deliberately not shipped.
-
-<a id="api-routing--benchmarking"></a>
+The plugin has six skills. See [Claude Code Plugin](PLUGIN.md).
 
 ## API Routing & Benchmarking
 
-`coder-eval` supports two API routing modes, selected via `--backend` or the
-`API_BACKEND` env var:
+`--backend` or the `API_BACKEND` variable selects the route of the agent's model calls for each
+harness whose contract sets `honours_route`: Claude Code and Grok Build (see the `honours_route`
+column in [Run-Limit Parity](agents/HARNESS_PARITY.md#how-each-harness-reports)). The judge and
+simulator routes are resolved from it (see below). Other harnesses use their own provider settings.
+The backends:
 
-- **Direct API** (`--backend direct`, default) — calls the Anthropic API directly
-  using your `ANTHROPIC_API_KEY`. Accurate token/cost reporting from the SDK.
-- **AWS Bedrock** (`--backend bedrock`) — routes through AWS Bedrock with bearer
-  token auth. Useful for cross-region model access and org-managed AWS deployments.
+- **Direct API** (`--backend direct`, the default). Claude Code calls the Anthropic API directly
+  with `ANTHROPIC_API_KEY`. Grok Build calls the endpoint in `GROK_BASE_URL` with `GROK_API_KEY`
+  (see [Grok Build](agents/GROK_BUILD.md)).
+- **AWS Bedrock** (`--backend bedrock`) routes through AWS Bedrock with bearer-token auth. Set
+  `AWS_BEARER_TOKEN_BEDROCK` and `AWS_REGION`.
+- **LiteLLM** (`--backend litellm`) routes through a LiteLLM proxy. Set `LITELLM_BASE_URL`,
+  `LITELLM_AUTH_TOKEN` and `LITELLM_MODEL`. Claude Code speaks Anthropic Messages to the proxy and
+  Grok Build speaks Chat Completions. `plan` refuses a `LITELLM_BASE_URL` that is not an http(s)
+  URL with a host, or that has a malformed host or port (port 0 included). Grok Build saves the
+  URL in its `config.toml`, so for Grok Build `plan` also refuses a `LITELLM_BASE_URL` that
+  carries a user name, a password, a query or a fragment. Claude Code accepts such a URL.
 
 ```bash
 coder-eval run tasks/hello_date.yaml                    # direct (default)
-coder-eval run tasks/hello_date.yaml --backend bedrock  # via Bedrock (set BEDROCK_* in .env)
+coder-eval run tasks/hello_date.yaml --backend bedrock  # via Bedrock
 ```
 
-> **For official benchmarking, use the direct API (`--backend direct`)** for accurate token/cost reporting.
+The judges and the dialog simulator resolve their own route. On the LiteLLM backend, they
+use Bedrock when its credentials are set, else the direct API. `checker_context.api_route`
+can select the judge's backend (see
+[Checker Context](TASK_DEFINITION_GUIDE.md#checker-context)).
+
+> **For official benchmarking, use the direct API (`--backend direct`).**
 
 ## Output Structure
 
 ```
 runs/
-├── 2026-02-26_14-30-00/               # Timestamped run directory
-│   ├── run.json                       # Run-level summary (tasks, durations, tokens)
-│   ├── run.md                         # Run-level markdown report
-│   ├── experiment.md / .json / .log   # Cross-variant comparison + aggregated log
-│   ├── <variant_id>/                  # Per-variant directory
-│   │   ├── variant.md / variant.json  # Variant aggregate report + data
-│   │   └── <task_id>/
-│   │       └── 00/                    # Replicate index — one dir per replicate
-│   │           ├── task.json          # Evaluation result
-│   │           ├── task.log           # Execution log
-│   │           └── artifacts/         # Preserved sandbox (unless --preservation-mode NONE)
+├── <run-id>/                          # one run directory, YYYY-MM-DD_HH-MM-SS
+│   ├── plan.json                      # the resolved plan, frozen
+│   ├── rows.jsonl                     # one row summary per line, appended
+│   ├── run.json                       # the index: typed rows and tallies
+│   ├── run.md / run.html              # the run reports
+│   ├── experiment.json                # the 0.12.7 roll-up, for evalboard and older readers
+│   ├── <variant_id>/                  # "default" without an experiment
+│   │   ├── variant.md / variant.html  # the run report over this variant's rows
+│   │   ├── variant.json               # the 0.12.7 roll-up of this variant
+│   │   ├── <suite_id>/suite.json      # the 0.12.7 roll-up of a dataset-backed suite
+│   │   └── <task_id>/                 # a dataset row adds /<row_id>
+│   │       └── 00/                    # replicate index, one directory per replicate
+│   │           ├── stream.jsonl       # raw harness lines and runner events
+│   │           ├── trajectory.json    # ATIF trajectory
+│   │           ├── execution.json     # how the agent phase ended
+│   │           ├── grades.jsonl       # one grade per line, the last is current
+│   │           ├── task.json          # the replicate in the old one-file shape, for evalboard and older readers
+│   │           ├── task.log / grade.log
+│   │           ├── task.html
+│   │           ├── judge/             # judge transcripts
+│   │           └── artifacts/         # the preserved workspace; a graded row drops dependency and cache trees (not with --preservation-mode NONE)
 │   └── ...
-└── latest -> 2026-02-26_14-30-00/     # Symlink to most recent run
+└── latest -> <run-id>/                # symlink to the most recent run
 ```
+
+The status of a replicate is not stored. It is derived from `execution.json` and the last
+line of `grades.jsonl`, and `run.json` carries it on each row. The
+[record format](RECORD_FORMAT.md) has the fields of every file.
 
 ### Replicates
 
-Run the same (task, variant) N times via `repeats:` in an experiment YAML or
-`--repeats N` on the CLI. Per-replicate results live in separate `NN/` directories;
-reports aggregate them with bootstrap confidence intervals and (for 2-variant
-experiments) a paired mean-difference test. Defaults to 1 (no repetition).
-
-For a field-level reference to `run.json`, `variant.json`, `task.json`, and the
-suite/experiment rollups, see the [Report Schema](REPORT_SCHEMA.md).
-
-<a id="suite-thresholds--classification-metrics"></a>
+Run the same (task, variant) N times with `repeats:` in an experiment YAML, or with
+`--repeats N` on the CLI. Each replicate has its own `NN/` directory. `run.json` has one
+tally per task across its replicates. With two or more variants, it also has the experiment
+statistics: per task, the best variant, a tie flag, the spread and every replicate's score.
+With exactly two variants that each scored at least two tasks, it has a Welch t-test
+p-value, unless a variant's rows include ungraded ones and none is measured. The default is 1 (no repetition).
 
 ## Suite Thresholds & Classification Metrics
 
-Any criterion on a **dataset-backed** task (see [Bring Your Own Dataset](DATASETS.md))
-can gate the whole suite, not just individual rows. Each criterion's `aggregate()`
-emits `count / mean / median / std / min / max`, and classification-style criteria
-(`classification_match`, `skill_triggered`) additionally emit accuracy, per-label
-precision/recall/F1, and a confusion matrix. Add `suite_thresholds` to require a
-minimum for any of those metrics — the run exits non-zero if any gate fails:
+Any criterion on a **dataset-backed** task (see [Bring Your Own Dataset](DATASETS.md)) can
+gate the whole suite, not only single rows. Each criterion's aggregate has
+`count / mean / median / std / min / max`. The classification criteria
+(`classification_match`, `skill_triggered`) also give the accuracy, the per-label precision,
+recall and F1, and a confusion matrix. Add `suite_thresholds` to require a minimum for any of
+those metrics. The run exits non-zero if a gate fails:
 
 ```yaml
 success_criteria:
   - type: skill_triggered
+    description: "uipath-agents activation"
     skill_name: uipath-agents
-    expected_skill: "${row.expected_skill}"   # "" for rows where it shouldn't fire
+    expected_skill: "${row.expected_skill}"   # "" for rows where it must not fire
     suite_thresholds:
       recall.yes: 0.70      # fired on ≥70% of rows that needed it
       precision.yes: 0.80   # ≤20% false activations
 ```
 
-Available metric keys: `accuracy`, `macro_f1`, `weighted_f1`, `micro_f1`, and
-per-label `precision.<label>` / `recall.<label>` / `f1.<label>`. This makes
-Coder Eval usable as a SkillsBench-style activation harness. Full details and the
-suite-rollup outputs live in [A/B Experiments](AB_EXPERIMENTS.md#measuring-the-difference)
-and the [Task Definition Guide](TASK_DEFINITION_GUIDE.md).
+The metric keys are `accuracy`, `macro_f1`, `weighted_f1`, `micro_f1`, and per label
+`precision.<label>`, `recall.<label>` and `f1.<label>`. The verdict is in `run.json`, on the
+tally of each (variant, suite) pair. See also
+[A/B Experiments](AB_EXPERIMENTS.md#measuring-the-difference).
 
 ## Environment Variables
 
-Set these in `.env` (copy from `.env.example`).
+Set these in `.env` (copy it from `.env.example`). A value in `.env` wins over the shell.
 
 | Variable | Required | Description |
 | --- | --- | --- |
-| `ANTHROPIC_API_KEY` | Yes (for Claude Code) | Anthropic API key |
-| `API_BACKEND` | No | API backend: `direct` or `bedrock` (default: `direct`). Overridden by `--backend`. |
-| `AWS_BEARER_TOKEN_BEDROCK` | For Bedrock | AWS Bedrock bearer token for authentication |
-| `AWS_REGION` | For Bedrock | AWS region for Bedrock endpoint (e.g., `eu-north-1`) |
-| `BEDROCK_MODEL` | No | Cross-region Bedrock model ID (e.g., `eu.anthropic.claude-sonnet-5`) |
-| `BEDROCK_SMALL_MODEL` | No | Cross-region Bedrock small/fast model ID |
-| `CODEX_API_KEY` / `CODEX_BASE_URL` / `CODEX_MODEL` / `CODEX_API_VERSION` | For Codex | Codex agent auth & endpoint routing — see [Codex Agent Guide](agents/CODEX.md#endpoint-routing). |
-| `XAI_API_KEY` | For Grok Build | Grok Build key on xAI's own endpoint. A custom endpoint such as Azure Foundry names its key variable in `agent.api_key_env` — see [Grok Build Agent Guide](agents/GROK_BUILD.md#setup). |
-| `GEMINI_API_KEY` / `ANTIGRAVITY_MODEL` | For Antigravity | Antigravity (Gemini) agent auth & model — see [Antigravity Agent Guide](agents/ANTIGRAVITY.md#setup). |
-| `DELEGATE_ENV` / `DELEGATE_BACKEND_URL` / `DELEGATE_AUTH_TOKEN` / `DELEGATE_TENANT_ID` / `DELEGATE_ORG_ID` / `DELEGATE_ORG_SLUG` / `DELEGATE_TENANT_SLUG` | For Delegate | Delegate agent backend routing & auth — see [Delegate Agent Guide](agents/DELEGATE.md#setup). |
-| `UIPATH_PLUGIN_MARKETPLACE_DIR` | No | Conventional base directory for local plugins. Not special-cased by the framework: **any** `$VAR` / `${VAR}` referenced in a plugin `path` is expanded from the environment, so a plugin path like `$UIPATH_PLUGIN_MARKETPLACE_DIR/my-plugin` resolves against this variable. (An undefined variable in a plugin path logs a warning.) |
-| `PLUGIN_TOOLS_DIR` | No | A *separate* mechanism from the above: the canonical `node_modules/@uipath` directory used to pin UiPath CLI plugin discovery (not path substitution). When unset, the sandbox auto-derives it from the resolved `uip` binary. |
-| `CODER_EVAL_REMEDIATE_HOME_PLUGINS` | No | **DESTRUCTIVE.** Truthy deletes `$HOME/node_modules/@uipath` at sandbox setup to clear sibling-task pollution on dedicated eval hosts. Off by default; do **not** enable on developer workstations. |
-| `LOG_LEVEL` | No | Logging level (default: INFO) |
-| `LOG_TO_FILE` | No | Enable file logging (default: false) |
-| `TELEMETRY_ENABLED` | No | Anonymous usage telemetry, **on by default**. Set `false` to disable entirely — see [Usage Telemetry](#usage-telemetry). |
-| `TELEMETRY_CONNECTION_STRING` | No | Route telemetry to your own App Insights resource instead of the shared default (aliases: `APPLICATIONINSIGHTS_CONNECTION_STRING`, `UIPATH_AI_CONNECTION_STRING`) |
-| `TELEMETRY_SOURCE` | No | Origin stamp emitted as the `Source` dimension (default: `coder-eval`) |
+| `ANTHROPIC_API_KEY` | For Claude Code and the direct judge | Anthropic API key. |
+| `CLAUDE_CODE_OAUTH_TOKEN` | No | A Claude Code login token. When it and `ANTHROPIC_API_KEY` are both set, the agent uses this token; see [Claude Code](agents/CLAUDE_CODE.md). |
+| `API_BACKEND` | No | `direct`, `bedrock` or `litellm` (default: `direct`): the route of the model calls of each harness whose contract sets `honours_route` (Claude Code and Grok Build); the judge and simulator routes are resolved from it. `--backend` overrides it. |
+| `AWS_BEARER_TOKEN_BEDROCK` | For Bedrock | AWS Bedrock bearer token. |
+| `AWS_REGION` | For Bedrock | AWS region of the Bedrock endpoint (e.g. `eu-north-1`). |
+| `BEDROCK_MODEL` | No | Cross-region Bedrock model ID. |
+| `BEDROCK_SMALL_MODEL` | No | Cross-region Bedrock small model ID. |
+| `LITELLM_BASE_URL` / `LITELLM_AUTH_TOKEN` | For LiteLLM | The proxy URL and its token. |
+| `LITELLM_MODEL` / `LITELLM_SMALL_MODEL` | For LiteLLM | The models to request from the proxy. |
+| `LITELLM_COST_LOG` | No | The file the proxy writes its cost log to. Unset means static pricing. |
+| `IS_SANDBOX` | On a root host | `1` states that the host is a disposable sandbox, so Claude Code may run `bypassPermissions` as root. See [Claude Code](agents/CLAUDE_CODE.md#setup). |
+| `CLAUDE_CODE_BUBBLEWRAP` | No | `1`, `true`, `yes` or `on` states that the turn runs in a bubblewrap sandbox, which Claude Code also accepts for `bypassPermissions` as root. See [Claude Code](agents/CLAUDE_CODE.md#setup). |
+| `CODEX_API_KEY` / `CODEX_BASE_URL` / `CODEX_MODEL` / `CODEX_API_VERSION` | For Codex | Codex auth and endpoint routing. See the [Codex agent guide](agents/CODEX.md). |
+| `GEMINI_API_KEY` / `ANTIGRAVITY_MODEL` | For Antigravity | Antigravity auth and model. See the [Antigravity agent guide](agents/ANTIGRAVITY.md). |
+| `GROK_API_KEY` / `GROK_BASE_URL` | For Grok Build | The key and the OpenAI-compatible endpoint of the direct route (default: `https://api.x.ai/v1`). The Bedrock route uses `AWS_BEARER_TOKEN_BEDROCK`, and the LiteLLM route uses `LITELLM_AUTH_TOKEN`. See the [Grok Build agent guide](agents/GROK_BUILD.md). |
+| `RUNS_DIR` | No | Parent directory of new run directories (default: `runs`). |
+| `LOG_LEVEL` | No | Logging level (default: `INFO`), in any case: `info` is accepted. `DEBUG` shows every library, as `-vv` does. An unknown name stops the command with exit 2. |
+| `LOG_TO_FILE` | No | Enable file logging (default: `false`). |
+| `TELEMETRY_ENABLED` | No | Anonymous usage telemetry, **on by default**. Set `false` to disable it. See [Usage Telemetry](#usage-telemetry). |
+| `TELEMETRY_CONNECTION_STRING` | No | Send the telemetry to your own Application Insights resource (aliases: `APPLICATIONINSIGHTS_CONNECTION_STRING`, `UIPATH_AI_CONNECTION_STRING`). |
+| `TELEMETRY_SOURCE` | No | The `Source` dimension (default: `coder-eval`). |
+
+A `$VAR` or `${VAR}` in a plugin `path` expands from the environment. A variable that is not
+set makes `plan` fail. The 0.12.7 variables `DEFAULT_AGENT_MODEL`, `DEFAULT_PERMISSION_MODE` and
+`DEFAULT_MAX_TURNS` stop the command with a message that names their replacement:
+to change a default, pass your own experiment with `-e` or override a value with `-D`.
 
 ### Usage Telemetry
 
-`coder-eval` collects **anonymous usage telemetry** (command names, outcomes, counts,
-durations, an anonymous per-install id, and platform info) to help improve the tool.
-It **never** captures prompts, file contents, or repo paths. Telemetry is **on by
-default** and the first run prints a one-time notice to stderr disclosing this.
+`coder-eval` collects **anonymous usage telemetry**: one event when a run starts, one when each
+task ends, and one per command, with the command name, the outcome, the counts, the durations,
+the model and agent names, an anonymous install id and platform information. It **never**
+captures a prompt, a file content or a path, and it sends a task or variant id only as a one-way
+hash. Telemetry is **on by default**, and the first run prints a one-time notice to stderr.
 
-- **Disable it entirely:** set `TELEMETRY_ENABLED=false` (in `.env` or the environment).
-- **Send it to your own resource:** set `TELEMETRY_CONNECTION_STRING` to your Azure
+- **To disable it:** set `TELEMETRY_ENABLED=false` in `.env` or in the environment.
+- **To send it to your own resource:** set `TELEMETRY_CONNECTION_STRING` to your Azure
   Application Insights connection string.
 
 ## Troubleshooting
 
 | Problem | Solution |
 | --- | --- |
-| `ANTHROPIC_API_KEY is required` | Create `.env` from `.env.example` and add your key |
-| `claude command not found` | `brew install claude` |
-| `uv command not found` | `brew install uv` or `pip install uv` |
-| Tests failing | `source .venv/bin/activate && uv pip install -e ".[dev]"` |
-| Pre-commit hooks failing | `pre-commit autoupdate && pre-commit run --all-files` |
+| `plan` says a credential is missing | Create `.env` from `.env.example` and add your key. |
+| `claude command not found` | Install the Claude Code CLI and put `claude` on `PATH`. |
+| `uv command not found` | `brew install uv` or `pip install uv`. |
+| Tests fail in a checkout | Run `make sync`, then `make verify`. |

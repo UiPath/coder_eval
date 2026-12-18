@@ -1,0 +1,195 @@
+{
+ "facts": [
+  {"line": 4, "facts": [{"fact": "HarnessApplied", "applied": {"tools_listed": ["run_terminal_command", "read_file", "search_replace", "list_dir", "grep", "kill_command_or_subagent", "todo_write", "get_command_or_subagent_output", "spawn_subagent", "scheduler_create", "scheduler_delete", "scheduler_list", "monitor", "search_tool", "use_tool", "workflow", "enter_plan_mode", "exit_plan_mode", "ask_user_question", "image_edit", "write"]}}]},
+  {"line": 6, "facts": [{"fact": "ModelTurnStarted", "turn_id": "gen_1"}, {"fact": "GenerationStarted"}, {"fact": "TextDelta", "text": "K"}]},
+  {"line": 7, "facts": [{"fact": "TextDelta", "text": "UM"}]},
+  {"line": 8, "facts": [{"fact": "TextDelta", "text": "QU"}]},
+  {"line": 9, "facts": [{"fact": "TextDelta", "text": "AT"}]},
+  {"line": 12, "facts": [{"fact": "GenerationEnded", "blocks": [{"block": {"kind": "text", "sequence": 0}, "text": "KUMQUAT"}], "usage_delta": {"uncached_input": 131, "output": 23, "cache_creation": 0, "cache_read": 10806, "reasoning": 19}}, {"fact": "SessionId", "id": "00000000-0000-4000-8000-000000000001"}, {"fact": "HarnessApplied", "applied": {"model": "grok-4.7"}}]},
+  {"finish": "COMPLETED", "facts": [{"fact": "TurnEnded", "stop_reason": "end_turn", "harness_reported_turns": 1, "assistant_turns": 1, "result_subtype": "completed", "is_error": false}]}
+ ],
+ "trajectory": {
+ "schema_version": "ATIF-v1.8",
+ "session_id": "00000000-0000-4000-8000-000000000001",
+ "trajectory_id": null,
+ "agent": {
+  "name": "grok-build",
+  "version": "1.0.112",
+  "model_name": null,
+  "tool_definitions": null,
+  "extra": null
+ },
+ "steps": [
+  {
+   "step_id": 1,
+   "timestamp": "2026-01-15T08:59:59.900000Z",
+   "source": "user",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": "go",
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": null,
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1
+    }
+   }
+  },
+  {
+   "step_id": 2,
+   "timestamp": "2026-01-15T09:00:00.200000Z",
+   "source": "agent",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": [
+    {
+     "type": "text",
+     "text": "KUMQUAT",
+     "source": null
+    }
+   ],
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": {
+    "prompt_tokens": 10937,
+    "completion_tokens": 23,
+    "cached_tokens": 10806,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 0,
+     "started_at": "2026-01-15T09:00:00.200000Z",
+     "completed_at": "2026-01-15T09:00:00.800000Z",
+     "generation_ms": 600.0,
+     "usage": {
+      "uncached_input": 131,
+      "output": 23,
+      "cache_creation": 0,
+      "cache_read": 10806,
+      "reasoning": 19
+     },
+     "blocks": [
+      {
+       "kind": "text",
+       "sequence": 0
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "notes": null,
+ "final_metrics": {
+  "total_prompt_tokens": 10937,
+  "total_completion_tokens": 23,
+  "total_cached_tokens": 10806,
+  "total_cost_usd": 0.005803,
+  "total_steps": 2,
+  "extra": null
+ },
+ "continued_trajectory_ref": null,
+ "extra": {
+  "coder_eval": {
+   "schema_version": "1",
+   "timing_basis": "turn_clock",
+   "harness": {
+    "kind": "grok-build",
+    "version": "1.0.112"
+   },
+   "requested": {},
+   "applied": {
+    "model": "grok-4.7",
+    "tools_listed": [
+     "run_terminal_command",
+     "read_file",
+     "search_replace",
+     "list_dir",
+     "grep",
+     "kill_command_or_subagent",
+     "todo_write",
+     "get_command_or_subagent_output",
+     "spawn_subagent",
+     "scheduler_create",
+     "scheduler_delete",
+     "scheduler_list",
+     "monitor",
+     "search_tool",
+     "use_tool",
+     "workflow",
+     "enter_plan_mode",
+     "exit_plan_mode",
+     "ask_user_question",
+     "image_edit",
+     "write"
+    ]
+   },
+   "usage": {
+    "uncached_input": 131,
+    "output": 23,
+    "cache_creation": 0,
+    "cache_read": 10806,
+    "reasoning": 19
+   },
+   "cost": {
+    "usd": 0.005803,
+    "source": "rate_card",
+    "complete": true
+   },
+   "turns": [
+    {
+     "turn": 1,
+     "attempt": 1,
+     "started_at": "2026-01-15T08:59:59.900000Z",
+     "ended_at": "2026-01-15T09:00:00.900000Z",
+     "outcome": "COMPLETED",
+     "stop_reason": "end_turn",
+     "hit_tool_call_cap": false,
+     "usage": {
+      "uncached_input": 131,
+      "output": 23,
+      "cache_creation": 0,
+      "cache_read": 10806,
+      "reasoning": 19
+     },
+     "cost": {
+      "usd": 0.005803,
+      "source": "rate_card",
+      "complete": true
+     },
+     "provider_calls": [],
+     "provider_retries": [],
+     "harness_reported_turns": 1,
+     "assistant_turns": 1,
+     "final_reply": "KUMQUAT",
+     "timing": {
+      "head_ms": 300.0,
+      "generation_ms": 600.0,
+      "tail_ms": 100.0
+     },
+     "model": "grok-4.7",
+     "duration_ms": 1000.0,
+     "result_subtype": "completed",
+     "is_error": false,
+     "agent_output": "KUMQUAT"
+    }
+   ]
+  }
+ },
+ "subagent_trajectories": null
+}
+}
