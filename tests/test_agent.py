@@ -4,13 +4,14 @@ import logging
 import tempfile
 import time
 from pathlib import Path
+from typing import ClassVar
 from unittest.mock import MagicMock, patch
 
 import pytest
 from claude_agent_sdk import ClaudeAgentOptions, ProcessError
 
 from coder_eval.agent import AgentState
-from coder_eval.agents.claude_code_agent import ClaudeCodeAgent
+from coder_eval.agents.claude_code_agent import MAX_INLINE_SYSTEM_PROMPT_BYTES, ClaudeCodeAgent
 from coder_eval.errors import AgentCrashError, TurnTimeoutError
 from coder_eval.models import (
     AgentJudgeCriterion,
@@ -584,6 +585,101 @@ def test_system_prompt_mode_replace_requires_a_non_blank_prompt(blank: str):
 
     with pytest.raises(pydantic.ValidationError, match="system_prompt_mode='replace' requires"):
         parse_agent_config(type=AgentKind.CLAUDE_CODE, system_prompt=blank, system_prompt_mode="replace")
+
+
+class TestSystemPromptOverTheArgvLimit:
+    """Linux refuses one argv string over 131072 bytes, so a prompt past
+    MAX_INLINE_SYSTEM_PROMPT_BYTES must reach the CLI through a file."""
+
+    @staticmethod
+    async def _turn_argv(agent: ClaudeCodeAgent) -> tuple[list[str], dict[str, str]]:
+        """Run one mocked turn; return the CLI argv and every prompt file's text, read at spawn time."""
+        argv: list[str] = []
+        files: dict[str, str] = {}
+
+        class ResultMessage:
+            session_id, num_turns, is_error, result, total_cost_usd = "s-1", 1, False, "Done", 0.0
+            usage: ClassVar[dict[str, int]] = {"input_tokens": 1, "output_tokens": 1}
+
+        async def mock_query(prompt, options, transport=None):
+            argv.extend(_transport_command(options))
+            for flag in ("--system-prompt-file", "--append-system-prompt-file"):
+                if flag in argv:
+                    path = argv[argv.index(flag) + 1]
+                    files[flag] = Path(path).read_bytes().decode("utf-8")
+            yield ResultMessage()
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            await agent.start(tmpdir)
+            with patch("coder_eval.agents.claude_code_agent.query", mock_query):
+                await agent.communicate("hello")
+        return argv, files
+
+    @staticmethod
+    def _agent(prompt: str, mode: str) -> ClaudeCodeAgent:
+        return ClaudeCodeAgent(
+            parse_agent_config(type=AgentKind.CLAUDE_CODE, system_prompt=prompt, system_prompt_mode=mode)
+        )
+
+    @pytest.mark.asyncio
+    async def test_a_large_replace_prompt_goes_by_system_prompt_file(self):
+        prompt = "persona line\n" * (MAX_INLINE_SYSTEM_PROMPT_BYTES // 10)
+        agent = self._agent(prompt, "replace")
+
+        argv, files = await self._turn_argv(agent)
+
+        assert all(prompt not in arg for arg in argv)
+        assert "--system-prompt" not in argv
+        assert files == {"--system-prompt-file": prompt}
+        sent = agent.get_sdk_options()
+        assert sent is not None and sent["system_prompt"]["type"] == "file"
+        assert not Path(sent["system_prompt"]["path"]).exists(), "the file outlives its turn"
+        assert agent.get_environment_info() == {
+            "system_prompt_semantics": "replace",
+            "system_prompt_delivery": "file",
+        }
+
+    @pytest.mark.asyncio
+    async def test_a_large_append_prompt_goes_by_append_system_prompt_file(self):
+        prompt = "rule\n" * (MAX_INLINE_SYSTEM_PROMPT_BYTES // 4)
+        agent = self._agent(prompt, "append")
+
+        argv, files = await self._turn_argv(agent)
+
+        assert all(prompt not in arg for arg in argv)
+        assert "--append-system-prompt" not in argv
+        assert "--system-prompt-file" not in argv
+        assert files == {"--append-system-prompt-file": prompt}
+        sent = agent.get_sdk_options()
+        assert sent is not None
+        assert sent["system_prompt"] == {"type": "preset", "preset": "claude_code", "exclude_dynamic_sections": True}
+        assert not Path(sent["extra_args"]["append-system-prompt-file"]).exists(), "the file outlives its turn"
+        assert agent.get_environment_info() == {
+            "system_prompt_semantics": "append",
+            "system_prompt_delivery": "file",
+        }
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("mode", ["replace", "append"])
+    async def test_a_prompt_at_the_limit_stays_inline(self, mode: str):
+        prompt = "x" * MAX_INLINE_SYSTEM_PROMPT_BYTES
+        agent = self._agent(prompt, mode)
+
+        argv, files = await self._turn_argv(agent)
+
+        assert prompt in argv
+        assert files == {}
+        assert agent.get_environment_info() == {"system_prompt_semantics": mode}
+
+    @pytest.mark.asyncio
+    async def test_the_limit_counts_utf8_bytes_not_characters(self):
+        prompt = "é" * (MAX_INLINE_SYSTEM_PROMPT_BYTES // 2 + 1)
+        assert len(prompt) < MAX_INLINE_SYSTEM_PROMPT_BYTES
+
+        argv, files = await self._turn_argv(self._agent(prompt, "replace"))
+
+        assert prompt not in argv
+        assert files == {"--system-prompt-file": prompt}
 
 
 @pytest.mark.asyncio

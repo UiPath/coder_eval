@@ -192,6 +192,13 @@ those two the boundary is a reporting change, not a behavioral one.
 (`{type: "preset", preset: "claude_code", exclude_dynamic_sections: true, append?: str}`)
 on append-mode Claude Code runs and a plain string only in replace mode — it is
 no longer `str | null`, so consumers must not string-handle it unconditionally.
+A Claude Code prompt over 100 000 UTF-8 bytes is too large for one Linux
+command-line argument, so it goes to the CLI by a temporary file and
+`environment_info.system_prompt_delivery` is `"file"` (absent otherwise). Then
+`sdk_options.system_prompt` is `{type: "file", path}` in replace mode, or the
+preset without `append` plus `sdk_options.extra_args["append-system-prompt-file"]`
+in append mode. The file is deleted after the turn; the prompt text is in
+`agent_config.system_prompt`.
 `environment_info.egress_denied_in_grading` (a comma-separated `host:port` string) names the
 hosts the egress proxy refused during grading under `network: llm_only`; it is absent when none
 were refused, a re-grade replaces it, and it never changes `final_status`.

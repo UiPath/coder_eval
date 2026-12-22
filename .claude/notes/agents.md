@@ -894,6 +894,31 @@ claude-code's is the only one derived per config rather than fixed, so it is com
 from the resolved prompt value and never recomputed independently — the persisted regime
 cannot disagree with what was sent.
 
+## A system prompt too large for argv
+
+The SDK sends `system_prompt` to the CLI as ONE argv string (`--system-prompt` or
+`--append-system-prompt`). Linux refuses any single argv string over `MAX_ARG_STRLEN`
+(32 pages, 131072 bytes) with `OSError: [Errno 7] Argument list too long`, so a task whose
+simulator persona or judge prompt passed that size could not start on a Linux runner.
+macOS has no per-string cap, so the same task ran locally. Seen on a 453 KB and a 172 KB
+simulator persona.
+
+Over `MAX_INLINE_SYSTEM_PROMPT_BYTES` (100 000 UTF-8 bytes, well under the cap) the
+prompt goes by file instead, through paths the pinned SDK and CLI support: replace mode
+sends the SDK's own `SystemPromptFile` (`--system-prompt-file`); append mode keeps the
+`claude_code` preset WITHOUT `append` (so `exclude_dynamic_sections` still reaches the
+initialize request) and passes `--append-system-prompt-file` through `extra_args`, which
+the SDK has no typed field for. `extra_args` is framework-owned, so no `sdk_options`
+value can collide with it.
+
+The file lives in a `mkdtemp` dir outside the workspace and the run dir, and is removed in
+`communicate`'s `finally`, so it exists only while its own turn runs. A per-agent lifetime
+would leave a simulator persona on disk while the coding agent's turn runs in dialog mode.
+A 0700 dir is also less exposed than argv, which `ps` shows to every local user. Below the
+threshold nothing changes. The run records the delivery as
+`environment_info.system_prompt_delivery: "file"`, and `sdk_options` holds the file
+shape, not the text, so the report's System Prompt preview row is absent for such runs.
+
 ## Skills, per harness
 
 A `plugins:` entry is a Claude-plugin root, and only the SKILLS half of it is honored

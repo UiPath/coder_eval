@@ -5,6 +5,8 @@ import json
 import logging
 import os
 import re
+import shutil
+import tempfile
 import time
 from collections.abc import Callable, Sequence
 from contextlib import suppress
@@ -30,7 +32,7 @@ from claude_agent_sdk._internal.transport.subprocess_cli import SubprocessCLITra
 
 # SystemPromptPreset is not re-exported from the SDK root, so claude_agent_sdk.types
 # is the only import route (same treatment as evaluation/verdict_tool.py).
-from claude_agent_sdk.types import SystemPromptPreset
+from claude_agent_sdk.types import SystemPromptFile, SystemPromptPreset
 
 from coder_eval.agent import Agent, AgentState
 from coder_eval.agents._logging import PrefixedAdapter, log_raw_sdk_event
@@ -257,6 +259,19 @@ def _turn_usage_slice(
 _JSON_START_SEARCH_LIMIT = 200
 
 AUTO_COMPACT_WINDOW_ENV = "CLAUDE_CODE_AUTO_COMPACT_WINDOW"
+
+# Linux refuses any one argv string over MAX_ARG_STRLEN (32 pages = 131072 bytes)
+# with E2BIG, so a system prompt larger than this goes to the CLI by file.
+MAX_INLINE_SYSTEM_PROMPT_BYTES = 100_000
+_APPEND_SYSTEM_PROMPT_FILE_FLAG = "append-system-prompt-file"
+
+
+def _system_prompt_text(system_prompt: str | SystemPromptPreset) -> str | None:
+    return system_prompt if isinstance(system_prompt, str) else system_prompt.get("append")
+
+
+def _exceeds_argv_limit(text: str | None) -> bool:
+    return text is not None and len(text.encode("utf-8")) > MAX_INLINE_SYSTEM_PROMPT_BYTES
 
 
 class _ClaudeTurnState:
@@ -860,6 +875,8 @@ class ClaudeCodeAgent(Agent[ClaudeCodeAgentConfig]):
         self._active_transport: SubprocessCLITransport | None = None
         self._env_path_prepend: list[str] = []
         self._plugin_tools_dir: str | None = None
+        # Holds this turn's system-prompt file when the prompt is too large for argv.
+        self._system_prompt_dir: str | None = None
         self._log = PrefixedAdapter(logger, {"prefix": instance_name})
         # Dedupe "unhandled SDK message type" warnings: _format_messages runs
         # many times per task and the types are stable for a session.
@@ -1204,7 +1221,7 @@ class ClaudeCodeAgent(Agent[ClaudeCodeAgentConfig]):
                     state.finalize(AgentEndStatus.STOPPED_EARLY, crashed=False, crash_reason=None)
                 else:
                     state.finalize(AgentEndStatus.COMPLETED, crashed=False, crash_reason=None)
-            self._active_transport = None
+            self._release_turn_resources()
 
         # Only the flag here, never the wall clock: a drift during post-loop
         # cleanup would misclassify a successful turn as a timeout.
@@ -1336,7 +1353,7 @@ class ClaudeCodeAgent(Agent[ClaudeCodeAgentConfig]):
         # per-run tempdir path would otherwise be baked in, breaking prompt caching
         # and comparability — and the SDK re-injects the stripped sections into the
         # first user message. `system_prompt_mode="replace"` opts out.
-        system_prompt = self._resolve_system_prompt()
+        system_prompt, extra_args = self._system_prompt_off_argv(self._resolve_system_prompt())
 
         # as_posix(), not str(): bash on Windows strips backslashes from unquoted
         # paths, so `> D:\foo\bar` writes to "Dfoobar".
@@ -1363,6 +1380,7 @@ class ClaudeCodeAgent(Agent[ClaudeCodeAgentConfig]):
             if isinstance(self.config.claude_settings, dict)
             else self.config.claude_settings,
             mcp_servers=self._extra_mcp_servers,
+            extra_args=extra_args,
             **self.config.sdk_options,
         )
 
@@ -1379,8 +1397,44 @@ class ClaudeCodeAgent(Agent[ClaudeCodeAgentConfig]):
 
         return options, transport, effective_model
 
+    def _system_prompt_off_argv(
+        self, system_prompt: str | SystemPromptPreset
+    ) -> tuple[str | SystemPromptPreset | SystemPromptFile, dict[str, str | None]]:
+        """The ``system_prompt`` and ``extra_args`` options that send ``system_prompt`` to the CLI.
+
+        A prompt over ``MAX_INLINE_SYSTEM_PROMPT_BYTES`` is written to a file in a
+        per-turn temp dir, which ``communicate`` removes when the turn ends. A
+        replace prompt then goes by ``--system-prompt-file``; an append prompt
+        keeps the preset and goes by ``--append-system-prompt-file``. A smaller
+        prompt is returned unchanged with no extra args.
+
+        Rationale: .claude/notes/agents.md § A system prompt too large for argv
+        """
+        text = _system_prompt_text(system_prompt)
+        if text is None or not _exceeds_argv_limit(text):
+            return system_prompt, {}
+        self._remove_system_prompt_dir()
+        self._system_prompt_dir = tempfile.mkdtemp(prefix="coder-eval-system-prompt-")
+        path = Path(self._system_prompt_dir) / "system_prompt.md"
+        # Bytes, not text mode: Windows text mode would rewrite every newline.
+        path.write_bytes(text.encode("utf-8"))
+        if isinstance(system_prompt, str):
+            return SystemPromptFile(type="file", path=str(path)), {}
+        preset = system_prompt.copy()
+        del preset["append"]
+        return preset, {_APPEND_SYSTEM_PROMPT_FILE_FLAG: str(path)}
+
+    def _release_turn_resources(self) -> None:
+        self._active_transport = None
+        self._remove_system_prompt_dir()
+
+    def _remove_system_prompt_dir(self) -> None:
+        if self._system_prompt_dir is not None:
+            shutil.rmtree(self._system_prompt_dir, ignore_errors=True)
+            self._system_prompt_dir = None
+
     def _resolve_system_prompt(self) -> str | SystemPromptPreset:
-        """The system-prompt VALUE that actually goes on the wire.
+        """The system-prompt VALUE the CLI receives, by argv or by file.
 
         Single source of truth for the options builder AND the
         ``system_prompt_semantics`` run marker, which is derived from this value
@@ -1412,12 +1466,17 @@ class ClaudeCodeAgent(Agent[ClaudeCodeAgentConfig]):
         ``append`` = the claude_code preset with the configured prompt appended;
         ``replace`` = the configured prompt IS the entire system prompt (judge
         sub-agents). Unlike the other agents this is per-config, not fixed, so it
-        overrides the base ClassVar with the resolved value.
+        overrides the base ClassVar with the resolved value. A prompt too large
+        for argv adds ``system_prompt_delivery: "file"``.
 
         Rationale: .claude/notes/agents.md § The system_prompt_semantics marker
         """
-        semantics: SystemPromptSemantics = "replace" if isinstance(self._resolve_system_prompt(), str) else "append"
-        return {**super().get_environment_info(), "system_prompt_semantics": semantics}
+        system_prompt = self._resolve_system_prompt()
+        semantics: SystemPromptSemantics = "replace" if isinstance(system_prompt, str) else "append"
+        info = {**super().get_environment_info(), "system_prompt_semantics": semantics}
+        if _exceeds_argv_limit(_system_prompt_text(system_prompt)):
+            info["system_prompt_delivery"] = "file"
+        return info
 
     async def stop(self) -> None:
         """Stop the agent and clean up resources."""
