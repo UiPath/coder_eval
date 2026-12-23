@@ -6,7 +6,7 @@ name = "coder-eval-litellm-proxy"
 version = "0.0.0"
 requires-python = "==3.13.*"
 dependencies = [
-    "litellm[proxy]>=1.111.0,<2.0.0",
+    "litellm[proxy]>=1.114.2,<2.0.0",
     # The CVE-2026-144333 to CVE-2026-144405 fix floor.
     "filelock>=4.3.0",
 ]
