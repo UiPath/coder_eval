@@ -152,9 +152,13 @@ jobs:
           #   disk). GITHUB_TOKEN would be persisted to .git/config by checkout,
           #   but the checkout step above sets persist-credentials: false, so it
           #   is not written to the filesystem either.
+          # `--permission-mode acceptEdits` denies a call that is not in the list,
+          # other than a file edit in the workspace. In the action's default auto
+          # mode, a safety review can pass such a call.
           # Residual: readable repo content could be echoed into the PR comment.
           claude_args: >-
             --model ${{ vars.CLAUDE_REVIEWER_MODEL }}
+            --permission-mode acceptEdits
             --allowedTools "Read,Grep,Glob,Bash(git diff:*),mcp__github_comment__update_claude_comment"
           prompt: |
             Review this PR following the guidelines in .github/code_review.md.
