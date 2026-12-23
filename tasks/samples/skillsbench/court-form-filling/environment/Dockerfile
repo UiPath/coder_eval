@@ -20,5 +20,8 @@ RUN apt-get update \
         pytest==8.4.1 \
         pytest-json-ctrf==0.3.5
 
+# The verifier dirs, writable by the agent uid (1000).
+RUN mkdir -p /verifier /logs/verifier && chown 1000:1000 /verifier /logs/verifier
+
 # The blank SC-100 form, baked at the absolute path the prompt references.
 COPY sc100-blank.pdf /root/sc100-blank.pdf

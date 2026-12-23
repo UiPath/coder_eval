@@ -1,0 +1,311 @@
+{
+  "experiment_id": "legacy-rollups-ab",
+  "description": "Spike: two agentless variants that write different labels.",
+  "variant_ids": [
+    "pos",
+    "neg"
+  ],
+  "task_summaries": [
+    {
+      "task_id": "broken",
+      "variant_results": [
+        {
+          "variant_id": "pos",
+          "task_id": "broken",
+          "weighted_score": 0.0,
+          "final_status": "BUILD_FAILED",
+          "duration_seconds": 0.0,
+          "total_tokens": null,
+          "iteration_count": 0,
+          "total_assistant_turns": null,
+          "reference_similarity": null,
+          "replicate_index": 0,
+          "replicate_count": 2
+        },
+        {
+          "variant_id": "neg",
+          "task_id": "broken",
+          "weighted_score": 0.0,
+          "final_status": "BUILD_FAILED",
+          "duration_seconds": 0.0,
+          "total_tokens": null,
+          "iteration_count": 0,
+          "total_assistant_turns": null,
+          "reference_similarity": null,
+          "replicate_index": 0,
+          "replicate_count": 2
+        }
+      ],
+      "best_variant": "pos",
+      "is_tie": true,
+      "score_spread": 0.0,
+      "replicate_count": 2
+    },
+    {
+      "task_id": "label-suite/r1",
+      "variant_results": [
+        {
+          "variant_id": "pos",
+          "task_id": "label-suite/r1",
+          "weighted_score": 1.0,
+          "final_status": "SUCCESS",
+          "duration_seconds": 0.178502,
+          "total_tokens": null,
+          "iteration_count": 1,
+          "total_assistant_turns": 0,
+          "reference_similarity": null,
+          "replicate_index": 0,
+          "replicate_count": 2
+        },
+        {
+          "variant_id": "neg",
+          "task_id": "label-suite/r1",
+          "weighted_score": 0.5,
+          "final_status": "FAILURE",
+          "duration_seconds": 0.205564,
+          "total_tokens": null,
+          "iteration_count": 1,
+          "total_assistant_turns": 0,
+          "reference_similarity": null,
+          "replicate_index": 0,
+          "replicate_count": 2
+        }
+      ],
+      "best_variant": "pos",
+      "is_tie": false,
+      "score_spread": 0.5,
+      "replicate_count": 2
+    },
+    {
+      "task_id": "label-suite/r2",
+      "variant_results": [
+        {
+          "variant_id": "pos",
+          "task_id": "label-suite/r2",
+          "weighted_score": 0.5,
+          "final_status": "FAILURE",
+          "duration_seconds": 0.16312,
+          "total_tokens": null,
+          "iteration_count": 1,
+          "total_assistant_turns": 0,
+          "reference_similarity": null,
+          "replicate_index": 0,
+          "replicate_count": 2
+        },
+        {
+          "variant_id": "neg",
+          "task_id": "label-suite/r2",
+          "weighted_score": 1.0,
+          "final_status": "SUCCESS",
+          "duration_seconds": 0.300883,
+          "total_tokens": null,
+          "iteration_count": 1,
+          "total_assistant_turns": 0,
+          "reference_similarity": null,
+          "replicate_index": 0,
+          "replicate_count": 2
+        }
+      ],
+      "best_variant": "neg",
+      "is_tie": false,
+      "score_spread": 0.5,
+      "replicate_count": 2
+    },
+    {
+      "task_id": "label-suite/r3",
+      "variant_results": [
+        {
+          "variant_id": "pos",
+          "task_id": "label-suite/r3",
+          "weighted_score": 1.0,
+          "final_status": "SUCCESS",
+          "duration_seconds": 0.127054,
+          "total_tokens": null,
+          "iteration_count": 1,
+          "total_assistant_turns": 0,
+          "reference_similarity": null,
+          "replicate_index": 0,
+          "replicate_count": 2
+        },
+        {
+          "variant_id": "neg",
+          "task_id": "label-suite/r3",
+          "weighted_score": 0.5,
+          "final_status": "FAILURE",
+          "duration_seconds": 0.29654,
+          "total_tokens": null,
+          "iteration_count": 1,
+          "total_assistant_turns": 0,
+          "reference_similarity": null,
+          "replicate_index": 0,
+          "replicate_count": 2
+        }
+      ],
+      "best_variant": "pos",
+      "is_tie": false,
+      "score_spread": 0.5,
+      "replicate_count": 2
+    },
+    {
+      "task_id": "tie",
+      "variant_results": [
+        {
+          "variant_id": "pos",
+          "task_id": "tie",
+          "weighted_score": 1.0,
+          "final_status": "SUCCESS",
+          "duration_seconds": 0.289914,
+          "total_tokens": null,
+          "iteration_count": 1,
+          "total_assistant_turns": 0,
+          "reference_similarity": null,
+          "replicate_index": 0,
+          "replicate_count": 2
+        },
+        {
+          "variant_id": "neg",
+          "task_id": "tie",
+          "weighted_score": 1.0,
+          "final_status": "SUCCESS",
+          "duration_seconds": 0.334652,
+          "total_tokens": null,
+          "iteration_count": 1,
+          "total_assistant_turns": 0,
+          "reference_similarity": null,
+          "replicate_index": 0,
+          "replicate_count": 2
+        }
+      ],
+      "best_variant": "pos",
+      "is_tie": true,
+      "score_spread": 0.0,
+      "replicate_count": 2
+    },
+    {
+      "task_id": "win",
+      "variant_results": [
+        {
+          "variant_id": "pos",
+          "task_id": "win",
+          "weighted_score": 1.0,
+          "final_status": "SUCCESS",
+          "duration_seconds": 0.288823,
+          "total_tokens": null,
+          "iteration_count": 1,
+          "total_assistant_turns": 0,
+          "reference_similarity": null,
+          "replicate_index": 0,
+          "replicate_count": 2
+        },
+        {
+          "variant_id": "neg",
+          "task_id": "win",
+          "weighted_score": 0.0,
+          "final_status": "FAILURE",
+          "duration_seconds": 0.23486,
+          "total_tokens": null,
+          "iteration_count": 1,
+          "total_assistant_turns": 0,
+          "reference_similarity": null,
+          "replicate_index": 0,
+          "replicate_count": 2
+        }
+      ],
+      "best_variant": "pos",
+      "is_tie": false,
+      "score_spread": 1.0,
+      "replicate_count": 2
+    }
+  ],
+  "variant_aggregates": {
+    "pos": {
+      "variant_id": "pos",
+      "tasks_run": 6,
+      "tasks_succeeded": 4,
+      "tasks_failed": 1,
+      "tasks_error": 1,
+      "tasks_not_graded": 0,
+      "average_score": 0.75,
+      "average_duration": 0.08728441666666666,
+      "total_tokens": null,
+      "replicate_count": 2,
+      "tasks_token_budget_exceeded": 0,
+      "tasks_cost_budget_exceeded": 0,
+      "tasks_measured": 6,
+      "tasks_graded": 6,
+      "pass_rate": 0.6666666666666666
+    },
+    "neg": {
+      "variant_id": "neg",
+      "tasks_run": 6,
+      "tasks_succeeded": 2,
+      "tasks_failed": 3,
+      "tasks_error": 1,
+      "tasks_not_graded": 0,
+      "average_score": 0.5,
+      "average_duration": 0.11437491666666667,
+      "total_tokens": null,
+      "replicate_count": 2,
+      "tasks_token_budget_exceeded": 0,
+      "tasks_cost_budget_exceeded": 0,
+      "tasks_measured": 6,
+      "tasks_graded": 6,
+      "pass_rate": 0.3333333333333333
+    }
+  },
+  "total_duration_seconds": 1.004327,
+  "per_replicate_scores": {
+    "pos": {
+      "broken": [
+        0.0,
+        0.0
+      ],
+      "label-suite/r1": [
+        1.0,
+        1.0
+      ],
+      "label-suite/r2": [
+        0.5,
+        0.5
+      ],
+      "label-suite/r3": [
+        1.0,
+        1.0
+      ],
+      "tie": [
+        1.0,
+        1.0
+      ],
+      "win": [
+        1.0,
+        1.0
+      ]
+    },
+    "neg": {
+      "broken": [
+        0.0,
+        0.0
+      ],
+      "label-suite/r1": [
+        0.5,
+        0.5
+      ],
+      "label-suite/r2": [
+        1.0,
+        1.0
+      ],
+      "label-suite/r3": [
+        0.5,
+        0.5
+      ],
+      "tie": [
+        1.0,
+        1.0
+      ],
+      "win": [
+        0.0,
+        0.0
+      ]
+    }
+  }
+}

@@ -8,6 +8,9 @@ WORKDIR /root
 # Bake the verifier's test-runner deps so scoring needs no network at run time.
 RUN pip install --no-cache-dir pytest==8.4.1 pytest-json-ctrf==0.3.5
 
-# Task inputs, baked at the absolute paths the prompt and verifier reference.
+# The verifier dirs, writable by the agent uid (1000).
+RUN mkdir -p /verifier /logs/verifier && chown 1000:1000 /verifier /logs/verifier
+
+# Task inputs, baked at the absolute paths the prompt references.
 COPY scan_data.stl /root/scan_data.stl
 COPY material_density_table.md /root/material_density_table.md

@@ -1,0 +1,9 @@
+{"t": "2026-02-09T23:16:56.703000", "turn": 0, "attempt": 0, "src": "runner", "event": "stream_opened", "raw_kind": "cli_line", "harness_kind": "opencode", "harness_version": "1.18.30"}
+{"t": "2026-02-09T23:16:56.703000", "turn": 0, "attempt": 0, "src": "runner", "event": "phase_started", "phase": "turns"}
+{"t": "2026-02-09T23:16:56.703000", "turn": 1, "attempt": 1, "src": "runner", "event": "attempt_started"}
+{"t": "2026-02-09T23:16:56.803000", "turn": 1, "attempt": 1, "src": "stdout", "line": "{\"type\": \"step_start\", \"timestamp\": 1770679016802, \"sessionID\": \"ses_test123\", \"part\": {\"sessionID\": \"ses_test123\", \"id\": \"prt_1\", \"messageID\": \"msg_1\"}}"}
+{"t": "2026-02-09T23:16:56.804000", "turn": 1, "attempt": 1, "src": "stdout", "line": "{\"type\": \"text\", \"timestamp\": 1770679016803, \"sessionID\": \"ses_test123\", \"part\": {\"sessionID\": \"ses_test123\", \"id\": \"prt_2\", \"messageID\": \"msg_1\", \"text\": \"All done.\"}}"}
+{"t": "2026-02-09T23:16:56.806000", "turn": 1, "attempt": 1, "src": "stdout", "line": "{\"type\": \"step_finish\", \"timestamp\": 1770679016805, \"sessionID\": \"ses_test123\", \"part\": {\"sessionID\": \"ses_test123\", \"id\": \"prt_3\", \"messageID\": \"msg_1\", \"reason\": \"stop\", \"cost\": 0.001, \"tokens\": {\"total\": 120, \"input\": 100, \"output\": 20, \"reasoning\": 0, \"cache\": {\"write\": 0, \"read\": 0}}}}"}
+{"t": "2026-02-09T23:16:56.906000", "turn": 1, "attempt": 1, "src": "runner", "event": "attempt_ended", "outcome": "COMPLETED", "tool_calls": null, "error": null}
+{"t": "2026-02-09T23:16:56.906000", "turn": 0, "attempt": 0, "src": "runner", "event": "phase_ended", "phase": "turns", "commands": []}
+{"t": "2026-02-09T23:16:56.906000", "turn": 0, "attempt": 0, "src": "runner", "event": "outcome", "outcome": "COMPLETED"}

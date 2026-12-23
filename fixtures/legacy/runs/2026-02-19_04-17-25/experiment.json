@@ -1,0 +1,330 @@
+{
+  "experiment_id": "skill-tests-nightly",
+  "description": "Nightly cron config — docker, full lifecycle, staging tenant connectivity",
+  "variant_ids": [
+    "default"
+  ],
+  "task_summaries": [
+    {
+      "task_id": "skill-rpa-execution-map-greenfield",
+      "variant_results": [
+        {
+          "variant_id": "default",
+          "task_id": "skill-rpa-execution-map-greenfield",
+          "weighted_score": 1.0,
+          "final_status": "SUCCESS",
+          "duration_seconds": 276.120730638504,
+          "total_tokens": 740630,
+          "iteration_count": 1,
+          "total_assistant_turns": 1,
+          "reference_similarity": null,
+          "replicate_index": 0,
+          "replicate_count": 1
+        }
+      ],
+      "best_variant": "default",
+      "is_tie": false,
+      "score_spread": 0.0,
+      "replicate_count": 1
+    },
+    {
+      "task_id": "skill-rpa-uia-google-search",
+      "variant_results": [
+        {
+          "variant_id": "default",
+          "task_id": "skill-rpa-uia-google-search",
+          "weighted_score": 1.0,
+          "final_status": "SUCCESS",
+          "duration_seconds": 425.88618063926697,
+          "total_tokens": 1317030,
+          "iteration_count": 1,
+          "total_assistant_turns": 1,
+          "reference_similarity": null,
+          "replicate_index": 0,
+          "replicate_count": 1
+        }
+      ],
+      "best_variant": "default",
+      "is_tie": false,
+      "score_spread": 0.0,
+      "replicate_count": 1
+    },
+    {
+      "task_id": "skill-rpa-legacy-edit-existing-xaml",
+      "variant_results": [
+        {
+          "variant_id": "default",
+          "task_id": "skill-rpa-legacy-edit-existing-xaml",
+          "weighted_score": 1.0,
+          "final_status": "SUCCESS",
+          "duration_seconds": 154.60813808441162,
+          "total_tokens": 785299,
+          "iteration_count": 1,
+          "total_assistant_turns": 1,
+          "reference_similarity": null,
+          "replicate_index": 0,
+          "replicate_count": 1
+        }
+      ],
+      "best_variant": "default",
+      "is_tie": false,
+      "score_spread": 0.0,
+      "replicate_count": 1
+    },
+    {
+      "task_id": "skill-rpa-legacy-create-and-validate",
+      "variant_results": [
+        {
+          "variant_id": "default",
+          "task_id": "skill-rpa-legacy-create-and-validate",
+          "weighted_score": 1.0,
+          "final_status": "SUCCESS",
+          "duration_seconds": 69.35472512245178,
+          "total_tokens": 459927,
+          "iteration_count": 1,
+          "total_assistant_turns": 1,
+          "reference_similarity": null,
+          "replicate_index": 0,
+          "replicate_count": 1
+        }
+      ],
+      "best_variant": "default",
+      "is_tie": false,
+      "score_spread": 0.0,
+      "replicate_count": 1
+    },
+    {
+      "task_id": "skill-rpa-legacy-refactor-with-retry-scope-e2e",
+      "variant_results": [
+        {
+          "variant_id": "default",
+          "task_id": "skill-rpa-legacy-refactor-with-retry-scope-e2e",
+          "weighted_score": 1.0,
+          "final_status": "SUCCESS",
+          "duration_seconds": 206.80903148651123,
+          "total_tokens": 1097164,
+          "iteration_count": 1,
+          "total_assistant_turns": 1,
+          "reference_similarity": null,
+          "replicate_index": 0,
+          "replicate_count": 1
+        }
+      ],
+      "best_variant": "default",
+      "is_tie": false,
+      "score_spread": 0.0,
+      "replicate_count": 1
+    },
+    {
+      "task_id": "skill-rpa-template-aware-create",
+      "variant_results": [
+        {
+          "variant_id": "default",
+          "task_id": "skill-rpa-template-aware-create",
+          "weighted_score": 1.0,
+          "final_status": "SUCCESS",
+          "duration_seconds": 503.32580304145813,
+          "total_tokens": 285113,
+          "iteration_count": 1,
+          "total_assistant_turns": 1,
+          "reference_similarity": null,
+          "replicate_index": 0,
+          "replicate_count": 1
+        }
+      ],
+      "best_variant": "default",
+      "is_tie": false,
+      "score_spread": 0.0,
+      "replicate_count": 1
+    },
+    {
+      "task_id": "skill-rpa-diagnose-missing-scoped-asset",
+      "variant_results": [
+        {
+          "variant_id": "default",
+          "task_id": "skill-rpa-diagnose-missing-scoped-asset",
+          "weighted_score": 1.0,
+          "final_status": "SUCCESS",
+          "duration_seconds": 69.45444178581238,
+          "total_tokens": 324691,
+          "iteration_count": 1,
+          "total_assistant_turns": 1,
+          "reference_similarity": null,
+          "replicate_index": 0,
+          "replicate_count": 1
+        }
+      ],
+      "best_variant": "default",
+      "is_tie": false,
+      "score_spread": 0.0,
+      "replicate_count": 1
+    },
+    {
+      "task_id": "skill-rpa-xaml-test-case",
+      "variant_results": [
+        {
+          "variant_id": "default",
+          "task_id": "skill-rpa-xaml-test-case",
+          "weighted_score": 1.0,
+          "final_status": "SUCCESS",
+          "duration_seconds": 180.25399827957153,
+          "total_tokens": 996791,
+          "iteration_count": 1,
+          "total_assistant_turns": 1,
+          "reference_similarity": null,
+          "replicate_index": 0,
+          "replicate_count": 1
+        }
+      ],
+      "best_variant": "default",
+      "is_tie": false,
+      "score_spread": 0.0,
+      "replicate_count": 1
+    },
+    {
+      "task_id": "skill-rpa-fix-broken-xaml-validate-loop",
+      "variant_results": [
+        {
+          "variant_id": "default",
+          "task_id": "skill-rpa-fix-broken-xaml-validate-loop",
+          "weighted_score": 1.0,
+          "final_status": "SUCCESS",
+          "duration_seconds": 103.11589455604553,
+          "total_tokens": 672041,
+          "iteration_count": 1,
+          "total_assistant_turns": 1,
+          "reference_similarity": null,
+          "replicate_index": 0,
+          "replicate_count": 1
+        }
+      ],
+      "best_variant": "default",
+      "is_tie": false,
+      "score_spread": 0.0,
+      "replicate_count": 1
+    },
+    {
+      "task_id": "skill-rpa-coded-test-case",
+      "variant_results": [
+        {
+          "variant_id": "default",
+          "task_id": "skill-rpa-coded-test-case",
+          "weighted_score": 1.0,
+          "final_status": "SUCCESS",
+          "duration_seconds": 347.4482674598694,
+          "total_tokens": 2014280,
+          "iteration_count": 1,
+          "total_assistant_turns": 1,
+          "reference_similarity": null,
+          "replicate_index": 0,
+          "replicate_count": 1
+        }
+      ],
+      "best_variant": "default",
+      "is_tie": false,
+      "score_spread": 0.0,
+      "replicate_count": 1
+    },
+    {
+      "task_id": "skill-rpa-deploy-pack-to-orchestrator",
+      "variant_results": [
+        {
+          "variant_id": "default",
+          "task_id": "skill-rpa-deploy-pack-to-orchestrator",
+          "weighted_score": 1.0,
+          "final_status": "SUCCESS",
+          "duration_seconds": 236.56182146072388,
+          "total_tokens": 1679571,
+          "iteration_count": 1,
+          "total_assistant_turns": 1,
+          "reference_similarity": null,
+          "replicate_index": 0,
+          "replicate_count": 1
+        }
+      ],
+      "best_variant": "default",
+      "is_tie": false,
+      "score_spread": 0.0,
+      "replicate_count": 1
+    },
+    {
+      "task_id": "skill-rpa-diagnose-faulting-activity-log",
+      "variant_results": [
+        {
+          "variant_id": "default",
+          "task_id": "skill-rpa-diagnose-faulting-activity-log",
+          "weighted_score": 1.0,
+          "final_status": "SUCCESS",
+          "duration_seconds": 41.54775905609131,
+          "total_tokens": 219331,
+          "iteration_count": 1,
+          "total_assistant_turns": 1,
+          "reference_similarity": null,
+          "replicate_index": 0,
+          "replicate_count": 1
+        }
+      ],
+      "best_variant": "default",
+      "is_tie": false,
+      "score_spread": 0.0,
+      "replicate_count": 1
+    }
+  ],
+  "variant_aggregates": {
+    "default": {
+      "variant_id": "default",
+      "tasks_run": 12,
+      "tasks_succeeded": 12,
+      "tasks_failed": 0,
+      "tasks_error": 0,
+      "average_score": 1.0,
+      "average_duration": 217.87389930089316,
+      "total_tokens": 10591868,
+      "replicate_count": 1,
+      "tasks_token_budget_exceeded": 0,
+      "tasks_cost_budget_exceeded": 0,
+      "pass_rate": 1.0
+    }
+  },
+  "total_duration_seconds": 2614.690119,
+  "per_replicate_scores": {
+    "default": {
+      "skill-rpa-execution-map-greenfield": [
+        1.0
+      ],
+      "skill-rpa-uia-google-search": [
+        1.0
+      ],
+      "skill-rpa-legacy-edit-existing-xaml": [
+        1.0
+      ],
+      "skill-rpa-legacy-create-and-validate": [
+        1.0
+      ],
+      "skill-rpa-legacy-refactor-with-retry-scope-e2e": [
+        1.0
+      ],
+      "skill-rpa-template-aware-create": [
+        1.0
+      ],
+      "skill-rpa-diagnose-missing-scoped-asset": [
+        1.0
+      ],
+      "skill-rpa-xaml-test-case": [
+        1.0
+      ],
+      "skill-rpa-fix-broken-xaml-validate-loop": [
+        1.0
+      ],
+      "skill-rpa-coded-test-case": [
+        1.0
+      ],
+      "skill-rpa-deploy-pack-to-orchestrator": [
+        1.0
+      ],
+      "skill-rpa-diagnose-faulting-activity-log": [
+        1.0
+      ]
+    }
+  }
+}

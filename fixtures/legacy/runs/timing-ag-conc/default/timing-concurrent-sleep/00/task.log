@@ -1,0 +1,19 @@
+2026-02-26 08:19:43 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js
+2026-02-26 08:19:43 [INFO] coder_eval.orchestrator: API routing: anthropic_direct (judge transport: none)
+2026-02-26 08:19:43 [DEBUG] coder_eval.criteria: Discovered 15 criterion checkers
+2026-02-26 08:19:43 [DEBUG] coder_eval.criteria: Validated 15 criterion checkers
+2026-02-26 08:19:43 [WARNING] coder_eval.agents.antigravity_agent: [antigravity] 0 skills discovered under ['/opt/homebrew/lib/node_modules/@uipath']; check the plugin path points at a skills repo root
+2026-02-26 08:19:44 [DEBUG] coder_eval.agents.antigravity_agent: [antigravity] Antigravity local harness started (model=gemini-3.5-flash)
+2026-02-26 08:19:44 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js
+2026-02-26 08:19:44 [DEBUG] coder_eval.orchestrator: Sending prompt: Run these three commands, ALL THREE IN PARALLEL in a single message (issue three
+separate Bash tool ...
+2026-02-26 08:20:03 [DEBUG] coder_eval.orchestrator: Agent response received (422 chars)
+2026-02-26 08:20:03 [DEBUG] coder_eval.orchestrator: Checking success criteria
+2026-02-26 08:20:03 [DEBUG] coder_eval.evaluation.checker: Criterion 'file_exists' score: 1.00
+2026-02-26 08:20:03 [DEBUG] coder_eval.evaluation.checker: Criterion 'file_exists' score: 1.00
+2026-02-26 08:20:03 [DEBUG] coder_eval.evaluation.checker: Criterion 'file_exists' score: 1.00
+2026-02-26 08:20:03 [INFO] coder_eval.orchestrator: Success criteria: 3/3 passed, weighted score: 1.000
+2026-02-26 08:20:03 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js
+2026-02-26 08:20:03 [INFO] coder_eval.orchestrator: Running post-run command: rm -rf node_modules .npm-prefix
+2026-02-26 08:20:03 [INFO] coder_eval.orchestrator: Sandbox preserved to: runs/timing-ag-conc/default/timing-concurrent-sleep/00/artifacts/timing-concurrent-sleep
+2026-02-26 08:20:03 [INFO] coder_eval.orchestrator: Task finished: status=SUCCESS duration=21.2s score=1.000 iterations=1

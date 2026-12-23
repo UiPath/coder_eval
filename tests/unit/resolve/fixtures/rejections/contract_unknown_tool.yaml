@@ -1,0 +1,11 @@
+# rejects: HarnessContractError
+task_id: contract-unknown-tool
+description: a tool name outside the canonical vocabulary
+initial_prompt: do it
+agent:
+  type: claude-code
+  allowed_tools: [Read, Bassh]
+success_criteria:
+  - type: file_exists
+    path: out.txt
+    description: the file exists

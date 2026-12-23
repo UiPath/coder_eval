@@ -1,0 +1,23 @@
+2026-02-26 08:21:40 [WARNING] coder_eval.orchestrator: [timing-orphan-sleep] run_limits.task_timeout (120s) exceeds run_limits.turn_timeout (25s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+2026-02-26 08:21:40 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js
+2026-02-26 08:21:40 [INFO] coder_eval.orchestrator: API routing: anthropic_direct (judge transport: none)
+2026-02-26 08:21:40 [DEBUG] coder_eval.criteria: Discovered 15 criterion checkers
+2026-02-26 08:21:40 [DEBUG] coder_eval.criteria: Validated 15 criterion checkers
+2026-02-26 08:21:40 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js
+2026-02-26 08:21:40 [DEBUG] coder_eval.orchestrator: Sending prompt: Run exactly this command with Bash and wait for it: sleep 300
+Do nothing else.
+...
+2026-02-26 08:21:40 [DEBUG] coder_eval.agents.claude_code_agent: [coder] Starting agent query stream...
+2026-02-26 08:21:44 [WARNING] coder_eval.agents.claude_code_agent: [coder] Tool use blocked: Bash (id=toolu_017phSGFentmnH9VJZ1aJTpf) - permission denied. Error: <tool_use_error>Blocked: standalone sleep 300. To wait for a condition, use Monitor with an until-loop (e.g. `until <check>; do sleep 2; done`). To wait for a command you started, use run_in_backgroun
+2026-02-26 08:21:50 [DEBUG] coder_eval.agents.claude_code_agent: [coder] session_id changed: None -> 5616d2e0-1c6c-45c6-b981-1aa157f39331
+2026-02-26 08:21:50 [DEBUG] coder_eval.agents.claude_code_agent: [coder] Agent query stream ended
+2026-02-26 08:21:50 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js
+2026-02-26 08:21:50 [DEBUG] coder_eval.orchestrator: Agent response received (1456 chars)
+2026-02-26 08:21:50 [DEBUG] coder_eval.orchestrator: Checking success criteria
+2026-02-26 08:21:50 [DEBUG] coder_eval.evaluation.checker: Criterion 'file_exists' score: 0.00
+2026-02-26 08:21:50 [INFO] coder_eval.evaluation.checker: Criterion 'file_exists' FAILED (score=0.00, threshold=0.90): File 'never.txt' does not exist
+2026-02-26 08:21:50 [INFO] coder_eval.orchestrator: Success criteria: 0/1 passed, weighted score: 0.000
+2026-02-26 08:21:50 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js
+2026-02-26 08:21:50 [INFO] coder_eval.orchestrator: Running post-run command: rm -rf node_modules .npm-prefix
+2026-02-26 08:21:50 [INFO] coder_eval.orchestrator: Sandbox preserved to: runs/timing-cc-orph/default/timing-orphan-sleep/00/artifacts/timing-orphan-sleep
+2026-02-26 08:21:50 [INFO] coder_eval.orchestrator: Task finished: status=FAILURE duration=10.7s score=0.000 iterations=1

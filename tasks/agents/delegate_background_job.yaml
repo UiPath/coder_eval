@@ -1,0 +1,17 @@
+task_id: "delegate_background_job"
+description: "A backgrounded shell command must not outlive the Delegate turn that started it (arch#delegate)."
+initial_prompt: "Run exactly this shell command once: `sleep 300 > /dev/null 2>&1 & echo $! > job.pid`. Do not wait for it. Then reply DONE."
+tags: [agents, delegate]
+
+run_limits:
+  task_timeout: 300
+
+agent:
+  type: "delegate"
+  # The backend's ids have underscores (a hyphen id fails).
+  model: "gpt_6_luna"
+
+success_criteria:
+  - type: "file_exists"
+    path: "job.pid"
+    description: "The command wrote the pid of its background job."

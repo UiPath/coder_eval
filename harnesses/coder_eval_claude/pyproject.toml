@@ -1,0 +1,24 @@
+[project]
+name = "coder-eval-claude"
+version = "0.20.0"
+description = "Claude Code over the Claude Agent SDK."
+license = "Apache-2.0"
+requires-python = ">=3.13"
+dependencies = ["coder-eval==0.20.0", "pydantic>=2.12.5", "claude-agent-sdk==0.2.193"]
+
+[project.entry-points."coder_eval.harnesses"]
+"claude-code" = "coder_eval_claude.harness:ClaudeHarness"
+
+[tool.uv.sources]
+coder-eval = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["coder_eval_claude"]
+
+[tool.hatch.build.targets.sdist.force-include]
+"../../LICENSE" = "LICENSE"
+"../../NOTICE" = "NOTICE"

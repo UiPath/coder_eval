@@ -1,0 +1,32 @@
+task_id: golden_export_example
+description: A canonical task exercising every C2 mapping row at once (golden fixture
+  — do not edit casually).
+initial_prompt: Write 'hello world' to greeting.txt, matching reference/greeting.txt.
+tags:
+- golden
+- harbor-export
+agent:
+  type: claude-code
+  model: claude-sonnet-5-5
+  plugins: null
+sandbox:
+  driver: tempdir
+  limits:
+    max_memory_mb: 1024
+    max_cpus: 1.5
+success_criteria:
+- type: file_exists
+  description: greeting.txt exists
+  path: greeting.txt
+- type: reference_comparison
+  description: matches the reference greeting
+  agent_file: greeting.txt
+  reference_file: greeting.txt
+checker_context: {}
+run_limits:
+  max_tool_calls: 1000
+  task_timeout: 300
+  turn_timeout: 300
+simulation: null
+reference:
+  directory: reference

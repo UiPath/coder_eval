@@ -2,29 +2,19 @@
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import struct
 from pathlib import Path
-from types import ModuleType
 from typing import IO, Any
 
 import pytest
 
+from tests.corpus import SKILLSBENCH, load_verifier
 
-_TASK_DIR = Path(__file__).resolve().parents[1] / "tasks" / "samples" / "skillsbench" / "3d-scan-calc"
+
+_TASK_DIR = SKILLSBENCH / "3d-scan-calc"
 _SHIPPED_STL_PATH = _TASK_DIR / "environment" / "scan_data.stl"
-
-
-def _load_verifier() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("scan_calc_verifier", _TASK_DIR / "verifier" / "test_outputs.py")
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-_VERIFIER = _load_verifier()
+_VERIFIER = load_verifier("3d-scan-calc")
 _CORRECT_MASS: float = _VERIFIER.EXPECTED_MASS
 _CORRECT_ID: int = _VERIFIER.EXPECTED_ID
 _CORRECT = {"main_part_mass": _CORRECT_MASS, "material_id": _CORRECT_ID}
@@ -39,13 +29,13 @@ def _grade(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, report: dict[str, fl
     ``tmp_path`` stands in for the container's ``/root``: it holds the agent's
     ``mass_report.json`` (*report*) and, if *stl* is given, an agent-written ``scan_data.stl``.
     """
-    module = _load_verifier()
+    module = load_verifier("3d-scan-calc")
     if stl is not None:
         (tmp_path / "scan_data.stl").write_bytes(stl)
     (tmp_path / "mass_report.json").write_text(json.dumps(report))
 
     def _open(path: str, *args: Any, **kwargs: Any) -> IO[Any]:
-        return open(str(path).replace("/root/", f"{tmp_path}/"), *args, **kwargs)
+        return Path(str(path).replace("/root/", f"{tmp_path}/")).open(*args, **kwargs)
 
     monkeypatch.setattr(module, "open", _open, raising=False)
     module.TestOutputs().test_values_correct()
@@ -78,6 +68,6 @@ def test_overwritten_stl_does_not_change_the_expected_values(tmp_path: Path, mon
 
 
 def test_expected_values_match_the_shipped_stl() -> None:
-    module = _load_verifier()
+    module = load_verifier("3d-scan-calc")
     derived = module.TestOutputs()._get_ground_truth(str(_SHIPPED_STL_PATH))
     assert derived == (module.EXPECTED_MASS, module.EXPECTED_VOL, module.EXPECTED_ID)

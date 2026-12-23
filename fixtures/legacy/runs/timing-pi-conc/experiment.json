@@ -1,0 +1,58 @@
+{
+  "experiment_id": "default",
+  "description": "Default experiment - provides baseline agent configuration",
+  "variant_ids": [
+    "default"
+  ],
+  "task_summaries": [
+    {
+      "task_id": "timing-concurrent-sleep",
+      "variant_results": [
+        {
+          "variant_id": "default",
+          "task_id": "timing-concurrent-sleep",
+          "weighted_score": 1.0,
+          "final_status": "SUCCESS",
+          "duration_seconds": 9.055402994155884,
+          "total_tokens": 17824,
+          "iteration_count": 1,
+          "total_assistant_turns": 2,
+          "reference_similarity": null,
+          "replicate_index": 0,
+          "replicate_count": 1
+        }
+      ],
+      "best_variant": "default",
+      "is_tie": false,
+      "score_spread": 0.0,
+      "replicate_count": 1
+    }
+  ],
+  "variant_aggregates": {
+    "default": {
+      "variant_id": "default",
+      "tasks_run": 1,
+      "tasks_succeeded": 1,
+      "tasks_failed": 0,
+      "tasks_error": 0,
+      "tasks_not_graded": 0,
+      "average_score": 1.0,
+      "average_duration": 9.055402994155884,
+      "total_tokens": 17824,
+      "replicate_count": 1,
+      "tasks_token_budget_exceeded": 0,
+      "tasks_cost_budget_exceeded": 0,
+      "tasks_measured": 1,
+      "tasks_graded": 1,
+      "pass_rate": 1.0
+    }
+  },
+  "total_duration_seconds": 9.063678,
+  "per_replicate_scores": {
+    "default": {
+      "timing-concurrent-sleep": [
+        1.0
+      ]
+    }
+  }
+}

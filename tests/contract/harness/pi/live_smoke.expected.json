@@ -1,0 +1,374 @@
+{
+ "facts": [
+  {"line": 5, "facts": [{"fact": "SessionId", "id": "coder-eval-b5b2cc6add77"}]},
+  {"line": 7, "facts": [{"fact": "ModelTurnStarted", "turn_id": "turn_1"}, {"fact": "GenerationStarted"}]},
+  {"line": 10, "facts": [{"fact": "HarnessApplied", "applied": {"model": "azure/gpt-5.6-luna"}}]},
+  {"line": 137, "facts": [{"fact": "ToolStarted", "call_id": "call_scrubbed000000000000|fc_scrubbed000000000001", "canonical": "Write", "native": "write", "args": {"file_path": "app.py", "content": "from datetime import date\n\nprint(\"Hello, Pi!\")\nprint(date.today().strftime(\"%Y-%m-%d\"))\n"}}]},
+  {"line": 138, "facts": [{"fact": "ToolEnded", "call_id": "call_scrubbed000000000000|fc_scrubbed000000000001", "status": "success", "output": "Successfully wrote to app.py"}]},
+  {"line": 141, "facts": [{"fact": "GenerationEnded", "message_id": "resp_scrubbed000000000002", "blocks": [{"block": {"kind": "tool_use", "sequence": 0, "tool_use_id": "call_scrubbed000000000000|fc_scrubbed000000000001"}}], "usage_delta": {"uncached_input": 3, "output": 74, "cache_creation": 1133, "cache_read": 0, "reasoning": 20}, "stop_reason": "toolUse"}, {"fact": "CostReported", "usd": 0.0}]},
+  {"line": 142, "facts": [{"fact": "ModelTurnStarted", "turn_id": "turn_2"}, {"fact": "GenerationStarted"}]},
+  {"line": 143, "facts": [{"fact": "HarnessApplied", "applied": {"model": "azure/gpt-5.6-luna"}}]},
+  {"line": 158, "facts": [{"fact": "ToolStarted", "call_id": "call_scrubbed000000000003|fc_scrubbed000000000004", "canonical": "Bash", "native": "bash", "args": {"command": "python app.py", "timeout": 10}}]},
+  {"line": 161, "facts": [{"fact": "ToolEnded", "call_id": "call_scrubbed000000000003|fc_scrubbed000000000004", "status": "success", "output": "Hello, Pi!\n2026-01-15\n"}]},
+  {"line": 164, "facts": [{"fact": "GenerationEnded", "message_id": "resp_scrubbed000000000005", "blocks": [{"block": {"kind": "tool_use", "sequence": 0, "tool_use_id": "call_scrubbed000000000003|fc_scrubbed000000000004"}}], "usage_delta": {"uncached_input": 3, "output": 24, "cache_creation": 89, "cache_read": 1133, "reasoning": 0}, "stop_reason": "toolUse"}, {"fact": "CostReported", "usd": 0.0}]},
+  {"line": 165, "facts": [{"fact": "ModelTurnStarted", "turn_id": "turn_3"}, {"fact": "GenerationStarted"}]},
+  {"line": 166, "facts": [{"fact": "HarnessApplied", "applied": {"model": "azure/gpt-5.6-luna"}}]},
+  {"line": 168, "facts": [{"fact": "TextDelta", "text": "Created"}]},
+  {"line": 169, "facts": [{"fact": "TextDelta", "text": " `"}]},
+  {"line": 170, "facts": [{"fact": "TextDelta", "text": "app"}]},
+  {"line": 171, "facts": [{"fact": "TextDelta", "text": ".py"}]},
+  {"line": 172, "facts": [{"fact": "TextDelta", "text": "`"}]},
+  {"line": 173, "facts": [{"fact": "TextDelta", "text": " and"}]},
+  {"line": 174, "facts": [{"fact": "TextDelta", "text": " ran"}]},
+  {"line": 175, "facts": [{"fact": "TextDelta", "text": " it"}]},
+  {"line": 176, "facts": [{"fact": "TextDelta", "text": " successfully"}]},
+  {"line": 177, "facts": [{"fact": "TextDelta", "text": ":\n\n"}]},
+  {"line": 178, "facts": [{"fact": "TextDelta", "text": "```"}]},
+  {"line": 179, "facts": [{"fact": "TextDelta", "text": "text"}]},
+  {"line": 180, "facts": [{"fact": "TextDelta", "text": "\n"}]},
+  {"line": 181, "facts": [{"fact": "TextDelta", "text": "Hello"}]},
+  {"line": 182, "facts": [{"fact": "TextDelta", "text": ","}]},
+  {"line": 183, "facts": [{"fact": "TextDelta", "text": " Pi"}]},
+  {"line": 184, "facts": [{"fact": "TextDelta", "text": "!\n"}]},
+  {"line": 185, "facts": [{"fact": "TextDelta", "text": "202"}]},
+  {"line": 186, "facts": [{"fact": "TextDelta", "text": "6"}]},
+  {"line": 187, "facts": [{"fact": "TextDelta", "text": "-"}]},
+  {"line": 188, "facts": [{"fact": "TextDelta", "text": "01"}]},
+  {"line": 189, "facts": [{"fact": "TextDelta", "text": "-"}]},
+  {"line": 190, "facts": [{"fact": "TextDelta", "text": "15"}]},
+  {"line": 191, "facts": [{"fact": "TextDelta", "text": "\n"}]},
+  {"line": 192, "facts": [{"fact": "TextDelta", "text": "```"}]},
+  {"line": 195, "facts": [{"fact": "GenerationEnded", "message_id": "resp_scrubbed000000000006", "blocks": [{"block": {"kind": "text", "sequence": 0}, "text": "Created `app.py` and ran it successfully:\n\n```text\nHello, Pi!\n2026-01-15\n```"}], "usage_delta": {"uncached_input": 3, "output": 29, "cache_creation": 46, "cache_read": 1222, "reasoning": 0}, "stop_reason": "stop"}, {"fact": "CostReported", "usd": 0.0}]},
+  {"finish": "COMPLETED", "facts": [{"fact": "TurnEnded", "stop_reason": "stop", "harness_reported_turns": 3, "assistant_turns": 3, "result_subtype": "completed", "is_error": false}]}
+ ],
+ "trajectory": {
+ "schema_version": "ATIF-v1.8",
+ "session_id": "coder-eval-b5b2cc6add77",
+ "trajectory_id": null,
+ "agent": {
+  "name": "pi",
+  "version": "0.85.1",
+  "model_name": null,
+  "tool_definitions": null,
+  "extra": null
+ },
+ "steps": [
+  {
+   "step_id": 1,
+   "timestamp": "2026-01-15T09:00:00.100000Z",
+   "source": "user",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": "go",
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": null,
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1
+    }
+   }
+  },
+  {
+   "step_id": 2,
+   "timestamp": "2026-01-15T09:00:00.600000Z",
+   "source": "agent",
+   "model_name": "azure/gpt-5.6-luna",
+   "reasoning_effort": null,
+   "message": [],
+   "reasoning_content": null,
+   "tool_calls": [
+    {
+     "tool_call_id": "call_scrubbed000000000000|fc_scrubbed000000000001",
+     "function_name": "Write",
+     "arguments": {
+      "file_path": "app.py",
+      "content": "from datetime import date\n\nprint(\"Hello, Pi!\")\nprint(date.today().strftime(\"%Y-%m-%d\"))\n"
+     },
+     "extra": {
+      "coder_eval": {
+       "canonical_name": "Write",
+       "assistant_turn_index": 0,
+       "native_name": "write",
+       "sequence": 0,
+       "issued_at": "2026-01-15T09:00:13.600000Z"
+      }
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "call_scrubbed000000000000|fc_scrubbed000000000001",
+      "content": "Successfully wrote to app.py",
+      "subagent_trajectory_ref": null,
+      "extra": {
+       "coder_eval": {
+        "status": "success",
+        "execution_started_at": "2026-01-15T09:00:13.600000Z",
+        "execution_completed_at": "2026-01-15T09:00:13.700000Z",
+        "duration_ms": 100.0
+       }
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 1136,
+    "completion_tokens": 74,
+    "cached_tokens": 0,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 0,
+     "started_at": "2026-01-15T09:00:00.600000Z",
+     "completed_at": "2026-01-15T09:00:14Z",
+     "generation_ms": 13300.0,
+     "usage": {
+      "uncached_input": 3,
+      "output": 74,
+      "cache_creation": 1133,
+      "cache_read": 0,
+      "reasoning": 20
+     },
+     "message_id": "resp_scrubbed000000000002",
+     "stop_reason": "toolUse",
+     "blocks": [
+      {
+       "kind": "tool_use",
+       "sequence": 0,
+       "tool_use_id": "call_scrubbed000000000000|fc_scrubbed000000000001"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "step_id": 3,
+   "timestamp": "2026-01-15T09:00:14Z",
+   "source": "agent",
+   "model_name": "azure/gpt-5.6-luna",
+   "reasoning_effort": null,
+   "message": [],
+   "reasoning_content": null,
+   "tool_calls": [
+    {
+     "tool_call_id": "call_scrubbed000000000003|fc_scrubbed000000000004",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "python app.py",
+      "timeout": 10
+     },
+     "extra": {
+      "coder_eval": {
+       "canonical_name": "Bash",
+       "assistant_turn_index": 1,
+       "native_name": "bash",
+       "sequence": 1,
+       "issued_at": "2026-01-15T09:00:15.700000Z"
+      }
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "call_scrubbed000000000003|fc_scrubbed000000000004",
+      "content": "Hello, Pi!\n2026-01-15\n",
+      "subagent_trajectory_ref": null,
+      "extra": {
+       "coder_eval": {
+        "status": "success",
+        "execution_started_at": "2026-01-15T09:00:15.700000Z",
+        "execution_completed_at": "2026-01-15T09:00:16Z",
+        "duration_ms": 300.0
+       }
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 1225,
+    "completion_tokens": 24,
+    "cached_tokens": 1133,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 1,
+     "started_at": "2026-01-15T09:00:14Z",
+     "completed_at": "2026-01-15T09:00:16.300000Z",
+     "generation_ms": 2000.0,
+     "usage": {
+      "uncached_input": 3,
+      "output": 24,
+      "cache_creation": 89,
+      "cache_read": 1133,
+      "reasoning": 0
+     },
+     "message_id": "resp_scrubbed000000000005",
+     "stop_reason": "toolUse",
+     "blocks": [
+      {
+       "kind": "tool_use",
+       "sequence": 0,
+       "tool_use_id": "call_scrubbed000000000003|fc_scrubbed000000000004"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "step_id": 4,
+   "timestamp": "2026-01-15T09:00:16.300000Z",
+   "source": "agent",
+   "model_name": "azure/gpt-5.6-luna",
+   "reasoning_effort": null,
+   "message": [
+    {
+     "type": "text",
+     "text": "Created `app.py` and ran it successfully:\n\n```text\nHello, Pi!\n2026-01-15\n```",
+     "source": null
+    }
+   ],
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": {
+    "prompt_tokens": 1271,
+    "completion_tokens": 29,
+    "cached_tokens": 1222,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 2,
+     "started_at": "2026-01-15T09:00:16.300000Z",
+     "completed_at": "2026-01-15T09:00:19.400000Z",
+     "generation_ms": 3100.0,
+     "usage": {
+      "uncached_input": 3,
+      "output": 29,
+      "cache_creation": 46,
+      "cache_read": 1222,
+      "reasoning": 0
+     },
+     "message_id": "resp_scrubbed000000000006",
+     "stop_reason": "stop",
+     "blocks": [
+      {
+       "kind": "text",
+       "sequence": 0
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "notes": null,
+ "final_metrics": {
+  "total_prompt_tokens": 3632,
+  "total_completion_tokens": 127,
+  "total_cached_tokens": 2355,
+  "total_cost_usd": 0.0005183000000000001,
+  "total_steps": 4,
+  "extra": null
+ },
+ "continued_trajectory_ref": null,
+ "extra": {
+  "coder_eval": {
+   "schema_version": "1",
+   "timing_basis": "turn_clock",
+   "harness": {
+    "kind": "pi",
+    "version": "0.85.1"
+   },
+   "requested": {},
+   "applied": {
+    "model": "azure/gpt-5.6-luna"
+   },
+   "usage": {
+    "uncached_input": 9,
+    "output": 127,
+    "cache_creation": 1268,
+    "cache_read": 2355,
+    "reasoning": 20
+   },
+   "cost": {
+    "usd": 0.0005183000000000001,
+    "source": "rate_card",
+    "complete": true
+   },
+   "turns": [
+    {
+     "turn": 1,
+     "attempt": 1,
+     "started_at": "2026-01-15T09:00:00.100000Z",
+     "ended_at": "2026-01-15T09:00:19.800000Z",
+     "outcome": "COMPLETED",
+     "stop_reason": "stop",
+     "hit_tool_call_cap": false,
+     "usage": {
+      "uncached_input": 9,
+      "output": 127,
+      "cache_creation": 1268,
+      "cache_read": 2355,
+      "reasoning": 20
+     },
+     "cost": {
+      "usd": 0.0005183000000000001,
+      "source": "rate_card",
+      "complete": true
+     },
+     "provider_calls": [],
+     "provider_retries": [],
+     "harness_reported_turns": 3,
+     "assistant_turns": 3,
+     "final_reply": "Created `app.py` and ran it successfully:\n\n```text\nHello, Pi!\n2026-01-15\n```",
+     "timing": {
+      "head_ms": 500.0,
+      "generation_ms": 18400.0,
+      "tool_ms": 400.0,
+      "tail_ms": 400.0
+     },
+     "model": "azure/gpt-5.6-luna",
+     "duration_ms": 19700.0,
+     "result_subtype": "completed",
+     "is_error": false,
+     "agent_output": "Created `app.py` and ran it successfully:\n\n```text\nHello, Pi!\n2026-01-15\n```"
+    }
+   ]
+  }
+ },
+ "subagent_trajectories": null
+}
+}

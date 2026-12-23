@@ -1,0 +1,160 @@
+{
+ "facts": [
+  {"line": 4, "facts": [{"fact": "GenerationStarted"}, {"fact": "ModelTurnStarted", "turn_id": "msg_keep", "model": "mock-model"}, {"fact": "TextDelta", "text": "first turn, before the deadline"}]},
+  {"finish": "TIMEOUT", "facts": [{"fact": "GenerationEnded", "message_id": "msg_keep", "blocks": [{"block": {"kind": "text", "sequence": 0}, "text": "first turn, before the deadline"}], "usage_delta": {"uncached_input": 0, "output": 0, "cache_creation": 0, "cache_read": 0}, "stop_reason": "end_turn", "model": "mock-model"}]}
+ ],
+ "trajectory": {
+ "schema_version": "ATIF-v1.8",
+ "session_id": null,
+ "trajectory_id": null,
+ "agent": {
+  "name": "claude-code",
+  "version": "2.1.277",
+  "model_name": null,
+  "tool_definitions": null,
+  "extra": null
+ },
+ "steps": [
+  {
+   "step_id": 1,
+   "timestamp": "2026-01-15T08:59:59.900000Z",
+   "source": "user",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": "go",
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": null,
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1
+    }
+   }
+  },
+  {
+   "step_id": 2,
+   "timestamp": "2026-01-15T09:00:00Z",
+   "source": "agent",
+   "model_name": "mock-model",
+   "reasoning_effort": null,
+   "message": [
+    {
+     "type": "text",
+     "text": "first turn, before the deadline",
+     "source": null
+    }
+   ],
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": {
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "cached_tokens": 0,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 0,
+     "started_at": "2026-01-15T09:00:00Z",
+     "completed_at": "2026-01-15T09:00:00.100000Z",
+     "generation_ms": 100.0,
+     "usage": {
+      "uncached_input": 0,
+      "output": 0,
+      "cache_creation": 0,
+      "cache_read": 0
+     },
+     "message_id": "msg_keep",
+     "stop_reason": "end_turn",
+     "blocks": [
+      {
+       "kind": "text",
+       "sequence": 0
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "notes": null,
+ "final_metrics": {
+  "total_prompt_tokens": 0,
+  "total_completion_tokens": 0,
+  "total_cached_tokens": 0,
+  "total_cost_usd": null,
+  "total_steps": 2,
+  "extra": null
+ },
+ "continued_trajectory_ref": null,
+ "extra": {
+  "coder_eval": {
+   "schema_version": "1",
+   "timing_basis": "turn_clock",
+   "harness": {
+    "kind": "claude-code",
+    "version": "2.1.277"
+   },
+   "requested": {},
+   "applied": {},
+   "usage": {
+    "uncached_input": 0,
+    "output": 0,
+    "cache_creation": 0,
+    "cache_read": 0
+   },
+   "cost": {
+    "source": "none",
+    "complete": true
+   },
+   "turns": [
+    {
+     "turn": 1,
+     "attempt": 1,
+     "started_at": "2026-01-15T08:59:59.900000Z",
+     "ended_at": "2026-01-15T09:00:00.100000Z",
+     "outcome": "TIMEOUT",
+     "hit_tool_call_cap": false,
+     "error": "Agent turn timed out after 100s",
+     "usage": {
+      "uncached_input": 0,
+      "output": 0,
+      "cache_creation": 0,
+      "cache_read": 0
+     },
+     "cost": {
+      "source": "none",
+      "complete": true
+     },
+     "provider_calls": [],
+     "provider_retries": [],
+     "harness_reported_turns": 1,
+     "assistant_turns": 1,
+     "final_reply": "first turn, before the deadline",
+     "timing": {
+      "head_ms": 100.0,
+      "generation_ms": 100.0,
+      "tail_ms": 0.0
+     },
+     "model": "mock-model",
+     "duration_ms": 200.0,
+     "agent_output": "first turn, before the deadline"
+    }
+   ]
+  }
+ },
+ "subagent_trajectories": null
+}
+}

@@ -1,0 +1,448 @@
+{
+  "task_id": "opencode_smoke_test",
+  "task_description": "Smoke-test the OpenCode agent harness: create and run a small Python script.",
+  "variant_id": "default",
+  "agent_type": "opencode",
+  "model_used": "openrouter/deepseek/deepseek-v4-pro",
+  "started_at": "2026-02-25T08:44:52.115049",
+  "completed_at": "2026-02-25T08:45:16.599694",
+  "duration_seconds": 24.484652042388916,
+  "final_status": "ERROR",
+  "max_turns_exhausted": false,
+  "weighted_score": 0.0,
+  "iteration_count": 1,
+  "success_criteria_results": [],
+  "post_failure_criteria_results": [
+    {
+      "result_kind": "basic",
+      "criterion_type": "file_exists",
+      "description": "The file app.py must be created.",
+      "score": 0.0,
+      "details": "File 'app.py' does not exist",
+      "error": null,
+      "evaluation_status": "evaluated",
+      "pass_threshold": 0.9,
+      "gating": true
+    },
+    {
+      "result_kind": "basic",
+      "criterion_type": "file_contains",
+      "description": "The script must contain the required string and import.",
+      "score": 0.0,
+      "details": null,
+      "error": "File 'app.py' does not exist",
+      "evaluation_status": "evaluated",
+      "pass_threshold": 0.9,
+      "gating": true
+    },
+    {
+      "result_kind": "basic",
+      "criterion_type": "run_command",
+      "description": "The script must execute successfully.",
+      "score": 0.0,
+      "details": "Not evaluated after terminal agent failure: the criterion is not a deterministic, read-only artifact check.",
+      "error": null,
+      "evaluation_status": "not_evaluated",
+      "pass_threshold": 0.9,
+      "gating": true
+    }
+  ],
+  "iterations": [
+    {
+      "iteration": 1,
+      "user_input": "Your working directory is: /private/var/folders/3l/fabricatedtokennothostof0000gn/T/coder_eval_opencode_smoke_test_k24j3ogg\n\nCreate a Python file named app.py in the current working directory that prints 'Hello, OpenCode!' on one line, and today's date in YYYY-MM-DD format on the next line. Use the datetime module. Then run the script with: python app.py",
+      "agent_output": "",
+      "commands": [],
+      "timestamp": "2026-02-25T08:44:54.975446",
+      "duration_seconds": 1.6853280828800052,
+      "harness_startup_ms": null,
+      "harness_teardown_ms": null,
+      "token_usage": null,
+      "model_used": "openrouter/deepseek/deepseek-v4-pro",
+      "assistant_turn_count": 0,
+      "messages": [],
+      "num_turns": 0,
+      "max_turns_exhausted": false,
+      "result_summary": {
+        "is_error": true,
+        "subtype": "crashed",
+        "stop_reason": null,
+        "result": "OpenCode error: No allowed providers are available for the selected model. Providers serving deepseek/deepseek-v4-pro-20260423: baidu, streamlake, digitalocean, gmicloud, fireworks, deepinfra, alibaba…"
+      },
+      "provider_call_costs": [],
+      "crashed": true,
+      "crash_reason": "OpenCode error: No allowed providers are available for the selected model. Providers serving deepseek/deepseek-v4-pro-20260423: baidu, streamlake, digitalocean, gmicloud, fireworks, deepinfra, alibaba…"
+    },
+    {
+      "iteration": 1,
+      "user_input": "Your working directory is: /private/var/folders/3l/fabricatedtokennothostof0000gn/T/coder_eval_opencode_smoke_test_k24j3ogg\n\nCreate a Python file named app.py in the current working directory that prints 'Hello, OpenCode!' on one line, and today's date in YYYY-MM-DD format on the next line. Use the datetime module. Then run the script with: python app.py",
+      "agent_output": "",
+      "commands": [],
+      "timestamp": "2026-02-25T08:45:02.584434",
+      "duration_seconds": 1.5891707078553736,
+      "harness_startup_ms": null,
+      "harness_teardown_ms": null,
+      "token_usage": null,
+      "model_used": "openrouter/deepseek/deepseek-v4-pro",
+      "assistant_turn_count": 0,
+      "messages": [],
+      "num_turns": 0,
+      "max_turns_exhausted": false,
+      "result_summary": {
+        "is_error": true,
+        "subtype": "crashed",
+        "stop_reason": null,
+        "result": "OpenCode error: No allowed providers are available for the selected model. Providers serving deepseek/deepseek-v4-pro-20260423: baidu, streamlake, digitalocean, gmicloud, fireworks, deepinfra, alibaba…"
+      },
+      "provider_call_costs": [],
+      "crashed": true,
+      "crash_reason": "OpenCode error: No allowed providers are available for the selected model. Providers serving deepseek/deepseek-v4-pro-20260423: baidu, streamlake, digitalocean, gmicloud, fireworks, deepinfra, alibaba…"
+    },
+    {
+      "iteration": 1,
+      "user_input": "Your working directory is: /private/var/folders/3l/fabricatedtokennothostof0000gn/T/coder_eval_opencode_smoke_test_k24j3ogg\n\nCreate a Python file named app.py in the current working directory that prints 'Hello, OpenCode!' on one line, and today's date in YYYY-MM-DD format on the next line. Use the datetime module. Then run the script with: python app.py",
+      "agent_output": "",
+      "commands": [],
+      "timestamp": "2026-02-25T08:45:16.563959",
+      "duration_seconds": 1.5105686250608414,
+      "harness_startup_ms": null,
+      "harness_teardown_ms": null,
+      "token_usage": null,
+      "model_used": "openrouter/deepseek/deepseek-v4-pro",
+      "assistant_turn_count": 0,
+      "messages": [],
+      "num_turns": 0,
+      "max_turns_exhausted": false,
+      "result_summary": {
+        "is_error": true,
+        "subtype": "crashed",
+        "stop_reason": null,
+        "result": "OpenCode error: No allowed providers are available for the selected model. Providers serving deepseek/deepseek-v4-pro-20260423: baidu, streamlake, digitalocean, gmicloud, fireworks, deepinfra, alibaba…"
+      },
+      "provider_call_costs": [],
+      "crashed": true,
+      "crash_reason": "OpenCode error: No allowed providers are available for the selected model. Providers serving deepseek/deepseek-v4-pro-20260423: baidu, streamlake, digitalocean, gmicloud, fireworks, deepinfra, alibaba…"
+    }
+  ],
+  "error_message": "OpenCode error: No allowed providers are available for the selected model. Providers serving deepseek/deepseek-v4-pro-20260423: baidu, streamlake, digitalocean, gmicloud, fireworks, deepinfra, alibaba, siliconflow, novita, venice, atlas-cloud, baseten, parasail, azure, nextbit, but your account's allowed-providers setting permits only: anthropic. To change your allowed providers, visit: https://openrouter.ai/settings/privacy.",
+  "error_details": {
+    "error_category": "agent_crash",
+    "error_message": "OpenCode error: No allowed providers are available for the selected model. Providers serving deepseek/deepseek-v4-pro-20260423: baidu, streamlake, digitalocean, gmicloud, fireworks, deepinfra, alibaba, siliconflow, novita, venice, atlas-cloud, baseten, parasail, azure, nextbit, but your account's allowed-providers setting permits only: anthropic. To change your allowed providers, visit: https://openrouter.ai/settings/privacy.",
+    "stack_trace": "Traceback (most recent call last):\n  File \"/Users/runner/src/coder_eval/src/coder_eval/orchestrator.py\", line 681, in run\n    success = await self._run_evaluation_with_failure_evidence(\n              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n    ...<3 lines>...\n    )\n    ^\n  File \"/Users/runner/src/coder_eval/src/coder_eval/orchestrator.py\", line 907, in _run_evaluation_with_failure_evidence\n    return await self._evaluation_loop()\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Users/runner/src/coder_eval/src/coder_eval/orchestrator.py\", line 2442, in _evaluation_loop\n    turn_record = await self._communicate_with_retry(\n                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n    ...<3 lines>...\n    )\n    ^\n  File \"/Users/runner/src/coder_eval/src/coder_eval/orchestrator.py\", line 2194, in _communicate_with_retry\n    turn_record = await execute_with_retry(\n                  ^^^^^^^^^^^^^^^^^^^^^^^^^\n    ...<8 lines>...\n    )\n    ^\n  File \"/Users/runner/src/coder_eval/src/coder_eval/errors/executor.py\", line 71, in execute_with_retry\n    return await operation()\n           ^^^^^^^^^^^^^^^^^\n  File \"/Users/runner/src/coder_eval/src/coder_eval/orchestrator.py\", line 2151, in _communicate_attempt\n    return await asyncio.wait_for(coro, timeout=outer_timeout)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/opt/homebrew/Cellar/python@3.13/3.13.11/Frameworks/Python.framework/Versions/3.13/lib/python3.13/asyncio/tasks.py\", line 507, in wait_for\n    return await fut\n           ^^^^^^^^^\n  File \"/Users/runner/src/coder_eval/src/coder_eval/agents/opencode_agent.py\", line 1215, in communicate\n    status = await self._settle_turn(\n             ^^^^^^^^^^^^^^^^^^^^^^^^\n    ...<7 lines>...\n    )\n    ^\n  File \"/Users/runner/src/coder_eval/src/coder_eval/agents/opencode_agent.py\", line 1336, in _settle_turn\n    self._crash_turn(state, collector, f\"OpenCode error: {state.error_message}\")\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Users/runner/src/coder_eval/src/coder_eval/agents/opencode_agent.py\", line 1413, in _crash_turn\n    self._finalize_and_raise_crash(state.finalize, message, cause=cause)\n    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Users/runner/src/coder_eval/src/coder_eval/agent.py\", line 165, in _finalize_and_raise_crash\n    raise AgentCrashError(message)\ncoder_eval.errors.agent.AgentCrashError: OpenCode error: No allowed providers are available for the selected model. Providers serving deepseek/deepseek-v4-pro-20260423: baidu, streamlake, digitalocean, gmicloud, fireworks, deepinfra, alibaba, siliconflow, novita, venice, atlas-cloud, baseten, parasail, azure, nextbit, but your account's allowed-providers setting permits only: anthropic. To change your allowed providers, visit: https://openrouter.ai/settings/privacy.\n",
+    "task_id": "opencode_smoke_test",
+    "component": "orchestrator.iteration_1",
+    "agent_name": "opencode",
+    "attempt_number": 1,
+    "is_retryable": true,
+    "retry_delay_seconds": 5.815813936623836,
+    "disk_usage_gb": null,
+    "memory_usage_gb": null,
+    "agent_stdout": null,
+    "agent_stderr": null,
+    "timestamp": "2026-02-25T08:45:16.566995",
+    "error_tip": "Claude CLI process exited unexpectedly. Common causes: insufficient API credits, invalid API key, or network issues. Run 'claude --version' to verify the CLI works, then try running your prompt directly with 'claude' to see the actual error."
+  },
+  "error_log_tail": "2026-02-25 08:44:52 [WARNING] coder_eval.orchestrator: [opencode_smoke_test] run_limits.task_timeout (600s) exceeds run_limits.turn_timeout (300s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.\n2026-02-25 08:44:53 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js\n2026-02-25 08:44:53 [INFO] coder_eval.orchestrator: API routing: anthropic_direct (judge transport: none)\n2026-02-25 08:44:53 [DEBUG] coder_eval.criteria: Discovered 15 criterion checkers\n2026-02-25 08:44:53 [DEBUG] coder_eval.criteria: Validated 15 criterion checkers\n2026-02-25 08:44:53 [WARNING] coder_eval.agents.opencode_agent: opencode: allowed_tools set but NOT enforced — the CLI has no equivalent knob, so the run is unconstrained by them; do not rely on them as a boundary (see docs/agents/OPENCODE.md).\n2026-02-25 08:44:53 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js\n2026-02-25 08:44:53 [DEBUG] coder_eval.orchestrator: Sending prompt: Create a Python file named app.py in the current working directory that prints 'Hello, OpenCode!' on...\n2026-02-25 08:44:54 [DEBUG] coder_eval.orchestrator: [opencode_smoke_test] Drained partial turn record (attempt 1, iteration 1): 0 commands\n2026-02-25 08:44:54 [WARNING] coder_eval.errors.executor: [opencode_smoke_test] Agent communication failed (attempt 1/3): agent_crash - OpenCode error: No allowed providers are available for the selected model. Providers serving deepseek/deepseek-v4-pro-20260423: baidu, streamlake, digitalocean, gmicloud, fireworks, deepinfra, alibaba, siliconflow, novita, venice, atlas-cloud, baseten, parasail, azure, nextbit, but your account's allowed-providers setting permits only: anthropic. To change your allowed providers, visit: https://openrouter.ai/settings/privacy.. Retrying in 6.0s...\n  💡 Tip: Claude CLI process exited unexpectedly. Common causes: insufficient API credits, invalid API key, or network issues. Run 'claude --version' to verify the CLI works, then try running your prompt directly with 'claude' to see the actual error.\n2026-02-25 08:45:02 [DEBUG] coder_eval.orchestrator: [opencode_smoke_test] Drained partial turn record (attempt 2, iteration 1): 0 commands\n2026-02-25 08:45:02 [WARNING] coder_eval.errors.executor: [opencode_smoke_test] Agent communication failed (attempt 2/3): agent_crash - OpenCode error: No allowed providers are available for the selected model. Providers serving deepseek/deepseek-v4-pro-20260423: baidu, streamlake, digitalocean, gmicloud, fireworks, deepinfra, alibaba, siliconflow, novita, venice, atlas-cloud, baseten, parasail, azure, nextbit, but your account's allowed-providers setting permits only: anthropic. To change your allowed providers, visit: https://openrouter.ai/settings/privacy.. Retrying in 12.5s...\n  💡 Tip: Claude CLI process exited unexpectedly. Common causes: insufficient API credits, invalid API key, or network issues. Run 'claude --version' to verify the CLI works, then try running your prompt directly with 'claude' to see the actual error.\n2026-02-25 08:45:16 [DEBUG] coder_eval.orchestrator: [opencode_smoke_test] Drained partial turn record (attempt 3, iteration 1): 0 commands\n2026-02-25 08:45:16 [ERROR] coder_eval.errors.executor: [opencode_smoke_test] Agent communication failed after 3 attempts: agent_crash - OpenCode error: No allowed providers are available for the selected model. Providers serving deepseek/deepseek-v4-pro-20260423: baidu, streamlake, digitalocean, gmicloud, fireworks, deepinfra, alibaba, siliconflow, novita, venice, atlas-cloud, baseten, parasail, azure, nextbit, but your account's allowed-providers setting permits only: anthropic. To change your allowed providers, visit: https://openrouter.ai/settings/privacy.\n2026-02-25 08:45:16 [DEBUG] coder_eval.evaluation.checker: Criterion 'file_exists' score: 0.00\n2026-02-25 08:45:16 [INFO] coder_eval.evaluation.checker: Criterion 'file_exists' FAILED (score=0.00, threshold=0.90): File 'app.py' does not exist\n2026-02-25 08:45:16 [DEBUG] coder_eval.evaluation.checker: Criterion 'file_contains' score: 0.00\n2026-02-25 08:45:16 [INFO] coder_eval.evaluation.checker: Criterion 'file_contains' FAILED (score=0.00, threshold=0.90): File 'app.py' does not exist\n2026-02-25 08:45:16 [ERROR] coder_eval.orchestrator: Evaluation failed: OpenCode error: No allowed providers are available for the selected model. Providers serving deepseek/deepseek-v4-pro-20260423: baidu, streamlake, digitalocean, gmicloud, fireworks, deepinfra, alibaba, siliconflow, novita, venice, atlas-cloud, baseten, parasail, azure, nextbit, but your account's allowed-providers setting permits only: anthropic. To change your allowed providers, visit: https://openrouter.ai/settings/privacy.\nTraceback (most recent call last):\n  File \"/Users/runner/src/coder_eval/src/coder_eval/orchestrator.py\", line 681, in run\n    success = await self._run_evaluation_with_failure_evidence(\n              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n    ...<3 lines>...\n    )\n    ^\n  File \"/Users/runner/src/coder_eval/src/coder_eval/orchestrator.py\", line 907, in _run_evaluation_with_failure_evidence\n    return await self._evaluation_loop()\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Users/runner/src/coder_eval/src/coder_eval/orchestrator.py\", line 2442, in _evaluation_loop\n    turn_record = await self._communicate_with_retry(\n                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n    ...<3 lines>...\n    )\n    ^\n  File \"/Users/runner/src/coder_eval/src/coder_eval/orchestrator.py\", line 2194, in _communicate_with_retry\n    turn_record = await execute_with_retry(\n                  ^^^^^^^^^^^^^^^^^^^^^^^^^\n    ...<8 lines>...\n    )\n    ^\n  File \"/Users/runner/src/coder_eval/src/coder_eval/errors/executor.py\", line 71, in execute_with_retry\n    return await operation()\n           ^^^^^^^^^^^^^^^^^\n  File \"/Users/runner/src/coder_eval/src/coder_eval/orchestrator.py\", line 2151, in _communicate_attempt\n    return await asyncio.wait_for(coro, timeout=outer_timeout)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/opt/homebrew/Cellar/python@3.13/3.13.11/Frameworks/Python.framework/Versions/3.13/lib/python3.13/asyncio/tasks.py\", line 507, in wait_for\n    return await fut\n           ^^^^^^^^^\n  File \"/Users/runner/src/coder_eval/src/coder_eval/agents/opencode_agent.py\", line 1215, in communicate\n    status = await self._settle_turn(\n             ^^^^^^^^^^^^^^^^^^^^^^^^\n    ...<7 lines>...\n    )\n    ^\n  File \"/Users/runner/src/coder_eval/src/coder_eval/agents/opencode_agent.py\", line 1336, in _settle_turn\n    self._crash_turn(state, collector, f\"OpenCode error: {state.error_message}\")\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Users/runner/src/coder_eval/src/coder_eval/agents/opencode_agent.py\", line 1413, in _crash_turn\n    self._finalize_and_raise_crash(state.finalize, message, cause=cause)\n    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Users/runner/src/coder_eval/src/coder_eval/agent.py\", line 165, in _finalize_and_raise_crash\n    raise AgentCrashError(message)\ncoder_eval.errors.agent.AgentCrashError: OpenCode error: No allowed providers are available for the selected model. Providers serving deepseek/deepseek-v4-pro-20260423: baidu, streamlake, digitalocean, gmicloud, fireworks, deepinfra, alibaba, siliconflow, novita, venice, atlas-cloud, baseten, parasail, azure, nextbit, but your account's allowed-providers setting permits only: anthropic. To change your allowed providers, visit: https://openrouter.ai/settings/privacy.\n2026-02-25 08:45:16 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js\n2026-02-25 08:45:16 [INFO] coder_eval.orchestrator: Running post-run command: rm -rf node_modules .npm-prefix\n2026-02-25 08:45:16 [INFO] coder_eval.orchestrator: Sandbox preserved to: runs/live-opencode2/default/opencode_smoke_test/00/artifacts/opencode_smoke_test\n",
+  "environment_info": {
+    "git_commit": "da1229da",
+    "skills_git_commit": "8594a09f6",
+    "cli_version": "1.201.0",
+    "tool_plugins": {},
+    "coder_eval": "0.12.0",
+    "claude_code_cli": "2.1.269 (Claude Code)",
+    "uv": "uv 0.9.9 (Homebrew 2025-11-12)",
+    "anthropic": "1.0.0",
+    "openai": "2.54.0",
+    "pydantic": "2.12.5",
+    "api_routing": "anthropic_direct",
+    "eval_routing": "anthropic_direct",
+    "simulator_routing": "anthropic_direct",
+    "judge_transport": "none",
+    "system_prompt_semantics": "unknown",
+    "opencode_model": "openrouter/deepseek/deepseek-v4-pro",
+    "opencode_pure": true
+  },
+  "agent_config": {
+    "type": "opencode",
+    "model": "openrouter/deepseek/deepseek-v4-pro",
+    "permission_mode": "acceptEdits",
+    "allowed_tools": [
+      "Bash",
+      "Read",
+      "Write",
+      "Edit",
+      "Glob",
+      "Grep",
+      "Skill"
+    ],
+    "disallowed_tools": null,
+    "plugins": null,
+    "system_prompt": null,
+    "system_prompt_file": null,
+    "ignore_patterns": [],
+    "variant": null,
+    "pure": true,
+    "require_token_telemetry": true
+  },
+  "sdk_options": null,
+  "sandbox_path": "runs/live-opencode2/default/opencode_smoke_test/00/artifacts/opencode_smoke_test",
+  "task_config": {
+    "resolved": {
+      "task_id": "opencode_smoke_test",
+      "description": "Smoke-test the OpenCode agent harness: create and run a small Python script.",
+      "initial_prompt": "Create a Python file named app.py in the current working directory that prints 'Hello, OpenCode!' on one line, and today's date in YYYY-MM-DD format on the next line. Use the datetime module. Then run the script with: python app.py",
+      "initial_prompt_file": null,
+      "tags": [
+        "smoke",
+        "basic",
+        "pure-python",
+        "opencode"
+      ],
+      "skip": false,
+      "agent": {
+        "type": "opencode",
+        "model": "openrouter/deepseek/deepseek-v4-pro",
+        "permission_mode": "acceptEdits",
+        "allowed_tools": [
+          "Bash",
+          "Read",
+          "Write",
+          "Edit",
+          "Glob",
+          "Grep",
+          "Skill"
+        ],
+        "disallowed_tools": null,
+        "plugins": null,
+        "system_prompt": null,
+        "system_prompt_file": null,
+        "ignore_patterns": [],
+        "variant": null,
+        "pure": true,
+        "require_token_telemetry": true
+      },
+      "sandbox": {
+        "driver": "tempdir",
+        "docker": {
+          "image": "coder-eval-agent:0.12.0",
+          "dockerfile_path": null,
+          "build": {
+            "buildkit": null,
+            "args": {},
+            "secrets": [],
+            "extra_args": []
+          },
+          "network": "bridge",
+          "working_dir": null,
+          "env_passthrough": [
+            "ANTHROPIC_API_KEY",
+            "API_BACKEND",
+            "UIPATH_LLM_BACKEND",
+            "UIPATH_ACCESS_TOKEN",
+            "UIPATH_URL",
+            "UIPATH_TENANT_ID",
+            "UIPATH_ORGANIZATION_ID",
+            "UIPATH_CLI_DISABLE_VERSION_SYNC",
+            "AWS_BEARER_TOKEN_BEDROCK",
+            "AWS_REGION",
+            "BEDROCK_MODEL",
+            "CLAUDE_CODE_USE_BEDROCK",
+            "ANTHROPIC_MODEL",
+            "LITELLM_BASE_URL",
+            "LITELLM_AUTH_TOKEN",
+            "LITELLM_MODEL",
+            "LITELLM_SMALL_MODEL",
+            "LITELLM_COST_LOG",
+            "CODEX_API_KEY",
+            "CODEX_BASE_URL",
+            "CODEX_MODEL",
+            "GEMINI_API_KEY",
+            "ANTIGRAVITY_MODEL",
+            "OPENROUTER_API_KEY",
+            "HOME"
+          ],
+          "env_passthrough_extra": [],
+          "extra_mounts": []
+        },
+        "python": {
+          "env_packages": []
+        },
+        "node": null,
+        "limits": {
+          "timeout": 300,
+          "max_memory_mb": null,
+          "max_cpus": null,
+          "max_pids": null,
+          "max_disk_mb": null
+        },
+        "template_sources": null,
+        "mock_path_dirs": null,
+        "record_cli": null,
+        "ignore_patterns": []
+      },
+      "success_criteria": [
+        {
+          "type": "file_exists",
+          "description": "The file app.py must be created.",
+          "weight": 1.0,
+          "pass_threshold": 0.9,
+          "suite_thresholds": null,
+          "path": "app.py"
+        },
+        {
+          "type": "file_contains",
+          "description": "The script must contain the required string and import.",
+          "weight": 1.0,
+          "pass_threshold": 0.9,
+          "suite_thresholds": null,
+          "path": "app.py",
+          "includes": [
+            "Hello, OpenCode!",
+            "datetime"
+          ],
+          "excludes": null
+        },
+        {
+          "type": "run_command",
+          "description": "The script must execute successfully.",
+          "weight": 1.0,
+          "pass_threshold": 0.9,
+          "suite_thresholds": null,
+          "command": "python app.py",
+          "timeout": 10,
+          "expected_exit_code": 0,
+          "expected_stdout": null,
+          "stdout_match": "exact",
+          "score_from_stdout": false
+        }
+      ],
+      "checker_context": {
+        "api_route": null
+      },
+      "run_limits": {
+        "max_turns": 100,
+        "expected_turns": 5,
+        "task_timeout": 600,
+        "turn_timeout": 300,
+        "max_input_tokens": null,
+        "max_output_tokens": null,
+        "max_total_tokens": null,
+        "max_usd": null,
+        "count_cached_input": false,
+        "count_cache_creation": false,
+        "stop_early": null,
+        "stop_early_gate_threshold": 1.0
+      },
+      "reference": null,
+      "expected_commands": null,
+      "pre_run": [],
+      "post_run": [
+        {
+          "command": "rm -rf node_modules .npm-prefix",
+          "timeout": 30
+        }
+      ],
+      "dataset": null,
+      "suite_id": null,
+      "row_id": null,
+      "simulation": null
+    },
+    "source_yaml": "task_id: \"opencode_smoke_test\"\ndescription: \"Smoke-test the OpenCode agent harness: create and run a small Python script.\"\ninitial_prompt: \"Create a Python file named app.py in the current working directory that prints 'Hello, OpenCode!' on one line, and today's date in YYYY-MM-DD format on the next line. Use the datetime module. Then run the script with: python app.py\"\n# No `smoke-pass`: that tag routes a task into the CI E2E bucket, which runs on\n# Bedrock runners with no `opencode` CLI and no OpenRouter credentials. Run this\n# task locally (or in a job that installs both) instead.\ntags: [smoke, basic, pure-python, opencode]\n\nrun_limits:\n  expected_turns: 5\n  # The CLI drives a full agent loop per invocation; give it room but keep the\n  # smoke bounded so a hung provider fails fast instead of stalling a suite.\n  task_timeout: 600\n\nagent:\n  type: \"opencode\"\n  # OpenCode addresses models as provider/model and speaks OpenRouter natively\n  # (authenticated by OPENROUTER_API_KEY), so it does NOT need the LiteLLM proxy —\n  # that shim exists to translate Anthropic <-> OpenAI for the Claude Code SDK.\n  # Real per-call cost still lands on the turn: OpenCode reports `cost` on every\n  # step_finish event and the harness folds it into token_usage.total_cost_usd\n  # (falling back to the rate card when the stream omits or zeroes it).\n  model: \"openrouter/deepseek/deepseek-v4-pro\"\n  permission_mode: \"acceptEdits\"\n\nsuccess_criteria:\n  - type: \"file_exists\"\n    path: \"app.py\"\n    description: \"The file app.py must be created.\"\n  - type: \"file_contains\"\n    path: \"app.py\"\n    includes: [\"Hello, OpenCode!\", \"datetime\"]\n    description: \"The script must contain the required string and import.\"\n  - type: \"run_command\"\n    command: \"python app.py\"\n    timeout: 10\n    description: \"The script must execute successfully.\"\n",
+    "source_file": "tasks/opencode_smoke_test.yaml",
+    "lineage": {
+      "agent.type": {
+        "value": "opencode",
+        "source": "task",
+        "source_detail": null
+      },
+      "agent.permission_mode": {
+        "value": "acceptEdits",
+        "source": "task",
+        "source_detail": null
+      },
+      "agent.model": {
+        "value": "openrouter/deepseek/deepseek-v4-pro",
+        "source": "task",
+        "source_detail": null
+      },
+      "agent.allowed_tools": {
+        "value": [
+          "Bash",
+          "Read",
+          "Write",
+          "Edit",
+          "Glob",
+          "Grep",
+          "Skill"
+        ],
+        "source": "experiment-defaults",
+        "source_detail": null
+      },
+      "agent.plugins": {
+        "value": null,
+        "source": "experiment-defaults",
+        "source_detail": null
+      },
+      "agent.ignore_patterns": {
+        "value": [],
+        "source": "experiment-defaults",
+        "source_detail": null
+      },
+      "run_limits.max_turns": {
+        "value": 100,
+        "source": "experiment-defaults",
+        "source_detail": null
+      },
+      "run_limits.task_timeout": {
+        "value": 600,
+        "source": "task",
+        "source_detail": null
+      },
+      "run_limits.turn_timeout": {
+        "value": 300,
+        "source": "experiment-defaults",
+        "source_detail": null
+      },
+      "run_limits.expected_turns": {
+        "value": 5,
+        "source": "task",
+        "source_detail": null
+      },
+      "repeats": {
+        "value": 1,
+        "source": "default",
+        "source_detail": null
+      }
+    }
+  },
+  "command_stats": {
+    "total_commands": 0,
+    "commands_by_tool": {},
+    "total_command_time_ms": 0.0,
+    "avg_command_time_ms": null,
+    "slowest_commands": [],
+    "successful_commands": 0,
+    "failed_commands": 0,
+    "unknown_commands": 0,
+    "success_rate": 0.0,
+    "most_common_sequence": null
+  },
+  "total_token_usage": null,
+  "total_assistant_turns": 0,
+  "expected_commands": null,
+  "actual_commands": 0,
+  "commands_efficiency": null,
+  "pre_run_results": [],
+  "post_run_results": [
+    {
+      "command": "rm -rf node_modules .npm-prefix",
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": "",
+      "duration_seconds": 0.030157089233398438,
+      "error": null
+    }
+  ],
+  "simulation": null,
+  "early_stop": null
+}

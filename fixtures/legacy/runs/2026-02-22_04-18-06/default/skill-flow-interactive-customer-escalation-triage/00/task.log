@@ -1,0 +1,96 @@
+2026-02-22 05:01:28 [WARNING] coder_eval.orchestrator: [skill-flow-interactive-customer-escalation-triage] run_limits.task_timeout (2400s) exceeds run_limits.turn_timeout (1200s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+2026-02-22 05:01:28 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/usr/lib/node_modules/@uipath from `uip` at /usr/lib/node_modules/@uipath/cli/dist/index.js
+2026-02-22 05:01:28 [INFO] coder_eval.orchestrator: API routing: aws_bedrock
+2026-02-22 05:01:28 [DEBUG] coder_eval.criteria: Discovered 15 criterion checkers
+2026-02-22 05:01:28 [DEBUG] coder_eval.criteria: Validated 15 criterion checkers
+2026-02-22 05:01:29 [DEBUG] coder_eval.agents.codex_agent: [codex] CODEX_API_KEY configured
+2026-02-22 05:01:32 [DEBUG] coder_eval.agents.codex_agent: [codex] Codex client initialized
+2026-02-22 05:01:32 [DEBUG] coder_eval.agents.codex_agent: [codex] Found skills from plugin: /home/runner/azp/agent/C_work/1/s/skills
+2026-02-22 05:01:32 [DEBUG] coder_eval.agents.codex_agent: [codex] Found skills from plugin_tools_dir: /usr/lib/node_modules/@uipath
+2026-02-22 05:01:32 [DEBUG] coder_eval.agents.codex_agent: [codex] Linked skill: uipath-planner
+2026-02-22 05:01:32 [DEBUG] coder_eval.agents.codex_agent: [codex] Linked skill: uipath-maestro-case
+2026-02-22 05:01:32 [DEBUG] coder_eval.agents.codex_agent: [codex] Linked skill: uipath-solution
+2026-02-22 05:01:32 [DEBUG] coder_eval.agents.codex_agent: [codex] Linked skill: uipath-automation-discovery
+2026-02-22 05:01:32 [DEBUG] coder_eval.agents.codex_agent: [codex] Linked skill: uipath-mcp-servers
+2026-02-22 05:01:32 [DEBUG] coder_eval.agents.codex_agent: [codex] Linked skill: uipath-coded-apps
+2026-02-22 05:01:32 [DEBUG] coder_eval.agents.codex_agent: [codex] Linked skill: uipath-feedback
+2026-02-22 05:01:32 [DEBUG] coder_eval.agents.codex_agent: [codex] Linked skill: uipath-process-mining
+2026-02-22 05:01:32 [DEBUG] coder_eval.agents.codex_agent: [codex] Linked skill: uipath-maestro-flow
+2026-02-22 05:01:32 [DEBUG] coder_eval.agents.codex_agent: [codex] Linked skill: uipath-api-workflow
+2026-02-22 05:01:32 [DEBUG] coder_eval.agents.codex_agent: [codex] Linked skill: uipath-test
+2026-02-22 05:01:32 [DEBUG] coder_eval.agents.codex_agent: [codex] Linked skill: uipath-functions
+2026-02-22 05:01:32 [DEBUG] coder_eval.agents.codex_agent: [codex] Linked skill: uipath-human-in-the-loop
+2026-02-22 05:01:32 [DEBUG] coder_eval.agents.codex_agent: [codex] Linked skill: uipath-platform
+2026-02-22 05:01:32 [DEBUG] coder_eval.agents.codex_agent: [codex] Linked skill: uipath-governance
+2026-02-22 05:01:32 [DEBUG] coder_eval.agents.codex_agent: [codex] Linked skill: uipath-tasks
+2026-02-22 05:01:32 [DEBUG] coder_eval.agents.codex_agent: [codex] Linked skill: uipath-admin
+2026-02-22 05:01:32 [DEBUG] coder_eval.agents.codex_agent: [codex] Linked skill: uipath-rpa
+2026-02-22 05:01:32 [DEBUG] coder_eval.agents.codex_agent: [codex] Linked skill: uipath-agents
+2026-02-22 05:01:32 [DEBUG] coder_eval.agents.codex_agent: [codex] Linked skill: uipath-connector-builder
+2026-02-22 05:01:32 [DEBUG] coder_eval.agents.codex_agent: [codex] Linked skill: uipath-aops
+2026-02-22 05:01:32 [DEBUG] coder_eval.agents.codex_agent: [codex] Linked skill: uipath-automationhub
+2026-02-22 05:01:32 [DEBUG] coder_eval.agents.codex_agent: [codex] Linked skill: uipath-insights
+2026-02-22 05:01:32 [DEBUG] coder_eval.agents.codex_agent: [codex] Linked skill: uipath-maestro-bpmn
+2026-02-22 05:01:32 [DEBUG] coder_eval.agents.codex_agent: [codex] Linked skill: uipath-troubleshoot
+2026-02-22 05:01:32 [DEBUG] coder_eval.agents.codex_agent: [codex] Linked skill: uipath-review
+2026-02-22 05:01:32 [DEBUG] coder_eval.agents.codex_agent: [codex] Linked skill: uipath-ixp
+2026-02-22 05:01:32 [DEBUG] coder_eval.agents.codex_agent: [codex] Linked 27 skill(s) into /work/output/artifacts/skill-flow-interactive-customer-escalation-triage/.agents/skills
+2026-02-22 05:01:32 [DEBUG] coder_eval.agents.codex_agent: [codex] Allowed tools: Skill, Bash, Read, Write, Edit, Glob, Grep, AskUserQuestion
+2026-02-22 05:01:32 [DEBUG] coder_eval.agents.codex_agent: [codex] Permission mode: acceptEdits
+2026-02-22 05:01:32 [WARNING] coder_eval.agents.codex_agent: [codex] [SECURITY] Codex runs full-access on every permission_mode (configured: acceptEdits); permission_mode does not confine it. OS-level isolation of untrusted code is the docker driver's job — use it for adversarial or untrusted evals; the tempdir/host driver is not a confinement boundary.
+2026-02-22 05:01:32 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/usr/lib/node_modules/@uipath from `uip` at /usr/lib/node_modules/@uipath/cli/dist/index.js
+2026-02-22 05:01:32 [INFO] coder_eval.orchestrator: Running pre-run command: :; if [ "${MAESTRO_FLOW_SDK_SETUP:-0}" = "1" ]; then bash "$SKILLS_REPO_PATH/tests/scripts/stage-preview-sdk-workspace.sh"; fi
+2026-02-22 05:01:32 [INFO] coder_eval.orchestrator: Running pre-run command: python3 $SKILLS_REPO_PATH/tests/tasks/uipath-maestro-flow/interactive/customer_escalation_triage/seed.py
+2026-02-22 05:01:32 [INFO] coder_eval.orchestrator: [pre_run stdout] seeded seed.json
+2026-02-22 05:01:32 [INFO] coder_eval.simulation.user_simulator: User simulator: Claude Code agent backend (route=BedrockRoute, model=eu.anthropic.claude-sonnet-4-6)
+2026-02-22 05:01:32 [DEBUG] coder_eval.agents.claude_code_agent: [simulator] Starting agent query stream...
+2026-02-22 05:01:44 [DEBUG] coder_eval.agents.claude_code_agent: [simulator] session_id changed: None -> ab96818c-bfdf-4f4d-ad62-ab577442cffd
+2026-02-22 05:01:44 [DEBUG] coder_eval.agents.claude_code_agent: [simulator] Agent query stream ended
+2026-02-22 05:01:44 [INFO] coder_eval.orchestrator: Simulation turn 1/8
+2026-02-22 05:01:44 [DEBUG] coder_eval.fs_permissions: set_permissions: /work/task_dir -> 0o0 (depth 1)
+2026-02-22 05:01:44 [DEBUG] coder_eval.agents.codex_agent: [codex] Codex model pinned to gpt-5.6-terra
+2026-02-22 05:01:44 [DEBUG] coder_eval.agents.codex_agent: [codex] Permission mode acceptEdits → sandbox=full_access, approval_mode=deny_all
+2026-02-22 05:01:44 [DEBUG] coder_eval.agents.codex_agent: [codex] Allowed tools (normalized): Skill, shell, shell, apply_patch, apply_patch, shell, shell, AskUserQuestion
+2026-02-22 05:01:44 [DEBUG] coder_eval.agents.codex_agent: [codex] Codex routed via custom provider (host=example-eastus2-aif-resource.openai.azure.com, api_version=unset)
+2026-02-22 05:01:45 [DEBUG] coder_eval.agents.codex_agent: [codex] Starting Codex turn...
+2026-02-22 05:04:31 [DEBUG] coder_eval.fs_permissions: set_permissions: /work/task_dir <- 0o755
+2026-02-22 05:04:31 [DEBUG] coder_eval.agents.claude_code_agent: [simulator] Starting agent query stream...
+2026-02-22 05:04:36 [DEBUG] coder_eval.agents.claude_code_agent: [simulator] Agent query stream ended
+2026-02-22 05:04:36 [DEBUG] coder_eval.evaluation.checker: Criterion 'skill_triggered' score: 1.00
+2026-02-22 05:04:36 [DEBUG] coder_eval.evaluation.checker: Criterion 'command_executed' score: 0.00
+2026-02-22 05:04:36 [DEBUG] coder_eval.evaluation.checker: Criterion 'command_executed' score: 1.00
+2026-02-22 05:04:36 [DEBUG] coder_eval.criteria.run_command: Running command for criterion 'Generated customer-escalation Flow validates without errors': python3 $SKILLS_REPO_PATH/tests/tasks/uipath-maestro-flow/_shared/validate_flow.py
+2026-02-22 05:04:41 [DEBUG] coder_eval.sandbox: Command 'python3 $SKILLS_REPO_PATH/tests/tasks/uipath-maestro-flow/_shared/validate_flow.py' exited with code 0
+2026-02-22 05:04:41 [DEBUG] coder_eval.sandbox: STDOUT:
+---
+Validating CustomerEscalationTriage/CustomerEscalationTriage/CustomerEscalationTriage.flow
+{
+  "Result": "Success",
+  "Code": "FlowValidate",
+  "Data": {
+    "File": "/work/output/artifacts/skill-flow-interactive-customer-escalation-triage/CustomerEscalationTriage/CustomerEscalationTriage/CustomerEscalationTriage.flow",
+    "Status": "Valid"
+  }
+}
+---
+2026-02-22 05:04:41 [DEBUG] coder_eval.sandbox: STDERR:
+---
+[ManifestClient] fetchDynamicNodes ok: total=4257 connector nodes=3806 agent context nodes=2 external agent nodes=7 orchestrator nodes=398 IXP nodes=44
+---
+2026-02-22 05:04:41 [DEBUG] coder_eval.evaluation.checker: Criterion 'run_command' score: 1.00
+2026-02-22 05:04:41 [DEBUG] coder_eval.criteria.run_command: Running command for criterion 'Seeded Sev1 and Sev3 runs produce the elicited severity, engineering, draft-response, and correlation outcomes': python3 $SKILLS_REPO_PATH/tests/tasks/uipath-maestro-flow/interactive/customer_escalation_triage/check_customer_escalation_triage.py
+2026-02-22 05:05:43 [DEBUG] coder_eval.sandbox: Command 'python3 $SKILLS_REPO_PATH/tests/tasks/uipath-maestro-flow/interactive/customer_escalation_triage/check_customer_escalation_triage.py' exited with code 1
+2026-02-22 05:05:43 [DEBUG] coder_eval.sandbox: STDERR:
+---
+FAIL: output 'severity': expected 'Sev1', got 'Critical'
+---
+2026-02-22 05:05:43 [DEBUG] coder_eval.evaluation.checker: Criterion 'run_command' score: 0.00
+2026-02-22 05:05:43 [INFO] coder_eval.evaluation.checker: Criterion 'run_command' FAILED (score=0.00, threshold=1.00): Command: python3 $SKILLS_REPO_PATH/tests/tasks/uipath-maestro-flow/interactive/customer_escalation_triage/check_customer_escalation_triage.py
+2026-02-22 05:05:43 [INFO] coder_eval.orchestrator: Simulation dialog ended: stop_reason=stop_token turns=1 criteria_passed=False
+2026-02-22 05:05:43 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/usr/lib/node_modules/@uipath from `uip` at /usr/lib/node_modules/@uipath/cli/dist/index.js
+2026-02-22 05:05:43 [INFO] coder_eval.orchestrator: Running post-run command: python3 $SKILLS_REPO_PATH/tests/tasks/uipath-maestro-flow/_shared/cleanup_solutions.py
+2026-02-22 05:05:44 [WARNING] coder_eval.orchestrator: [post_run stderr] cleanup_solutions: deleted 472bada5-206b-419e-5485-08df0dc2aaba (from CustomerEscalationTriage/CustomerEscalationTriage.uipx)
+2026-02-22 05:05:44 [WARNING] coder_eval.orchestrator: [post_run stderr] cleanup_solutions: summary policy=always deleted=1 preserved=0 skipped=0 not_uploaded=0 failed=0
+2026-02-22 05:05:44 [INFO] coder_eval.orchestrator: Running post-run command: find . -maxdepth 5 -type d \( -name node_modules -o -name .npm-prefix -o -name .venv \) -prune -exec rm -rf {} +
+2026-02-22 05:05:44 [INFO] coder_eval.orchestrator: Sandbox preserved (in-place): /work/output/artifacts/skill-flow-interactive-customer-escalation-triage
+2026-02-22 05:05:44 [INFO] coder_eval.orchestrator: Task finished: status=FAILURE duration=259.6s score=0.379 iterations=1

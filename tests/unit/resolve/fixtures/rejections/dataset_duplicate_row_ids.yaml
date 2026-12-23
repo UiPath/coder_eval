@@ -1,0 +1,14 @@
+# rejects: ValueError — the dataset cannot be expanded, so the file is refused before its variants
+task_id: dataset-duplicate-row-ids
+description: two rows share an id, which fails at expansion and refuses the file
+initial_prompt: "handle ${row.prompt}"
+agent:
+  type: claude-code
+dataset:
+  rows:
+    - {id: same, prompt: one}
+    - {id: same, prompt: two}
+success_criteria:
+  - type: file_exists
+    path: out.txt
+    description: the file exists

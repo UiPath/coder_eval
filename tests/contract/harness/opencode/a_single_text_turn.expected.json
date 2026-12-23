@@ -1,0 +1,168 @@
+{
+ "facts": [
+  {"line": 4, "facts": [{"fact": "SessionId", "id": "ses_test123"}, {"fact": "ModelTurnStarted", "turn_id": "step_1"}, {"fact": "GenerationStarted", "mark": "2026-02-09T23:16:56.802000"}]},
+  {"line": 5, "facts": [{"fact": "TextDelta", "text": "All done."}]},
+  {"line": 6, "facts": [{"fact": "GenerationEnded", "message_id": "msg_1", "blocks": [{"block": {"kind": "text", "sequence": 0}, "text": "All done."}], "usage_delta": {"uncached_input": 100, "output": 20, "cache_creation": 0, "cache_read": 0, "reasoning": 0}, "stop_reason": "stop", "completed_at": "2026-02-09T23:16:56.805000"}, {"fact": "CostReported", "usd": 0.001}]},
+  {"finish": "COMPLETED", "facts": [{"fact": "TurnEnded", "stop_reason": "stop", "harness_reported_turns": 1, "assistant_turns": 1, "result_subtype": "completed", "is_error": false}]}
+ ],
+ "trajectory": {
+ "schema_version": "ATIF-v1.8",
+ "session_id": "ses_test123",
+ "trajectory_id": null,
+ "agent": {
+  "name": "opencode",
+  "version": "1.18.30",
+  "model_name": null,
+  "tool_definitions": null,
+  "extra": null
+ },
+ "steps": [
+  {
+   "step_id": 1,
+   "timestamp": "2026-02-09T23:16:56.703000Z",
+   "source": "user",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": "go",
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": null,
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1
+    }
+   }
+  },
+  {
+   "step_id": 2,
+   "timestamp": "2026-02-09T23:16:56.802000Z",
+   "source": "agent",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": [
+    {
+     "type": "text",
+     "text": "All done.",
+     "source": null
+    }
+   ],
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": {
+    "prompt_tokens": 100,
+    "completion_tokens": 20,
+    "cached_tokens": 0,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 0,
+     "started_at": "2026-02-09T23:16:56.802000Z",
+     "completed_at": "2026-02-09T23:16:56.805000Z",
+     "generation_ms": 3.0,
+     "usage": {
+      "uncached_input": 100,
+      "output": 20,
+      "cache_creation": 0,
+      "cache_read": 0,
+      "reasoning": 0
+     },
+     "message_id": "msg_1",
+     "stop_reason": "stop",
+     "blocks": [
+      {
+       "kind": "text",
+       "sequence": 0
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "notes": null,
+ "final_metrics": {
+  "total_prompt_tokens": 100,
+  "total_completion_tokens": 20,
+  "total_cached_tokens": 0,
+  "total_cost_usd": 0.001,
+  "total_steps": 2,
+  "extra": null
+ },
+ "continued_trajectory_ref": null,
+ "extra": {
+  "coder_eval": {
+   "schema_version": "1",
+   "timing_basis": "cli_epoch_ms",
+   "harness": {
+    "kind": "opencode",
+    "version": "1.18.30"
+   },
+   "requested": {},
+   "applied": {},
+   "usage": {
+    "uncached_input": 100,
+    "output": 20,
+    "cache_creation": 0,
+    "cache_read": 0,
+    "reasoning": 0
+   },
+   "cost": {
+    "usd": 0.001,
+    "source": "native",
+    "complete": true
+   },
+   "turns": [
+    {
+     "turn": 1,
+     "attempt": 1,
+     "started_at": "2026-02-09T23:16:56.703000Z",
+     "ended_at": "2026-02-09T23:16:56.906000Z",
+     "outcome": "COMPLETED",
+     "stop_reason": "stop",
+     "hit_tool_call_cap": false,
+     "usage": {
+      "uncached_input": 100,
+      "output": 20,
+      "cache_creation": 0,
+      "cache_read": 0,
+      "reasoning": 0
+     },
+     "cost": {
+      "usd": 0.001,
+      "source": "native",
+      "complete": true
+     },
+     "provider_calls": [],
+     "provider_retries": [],
+     "harness_reported_turns": 1,
+     "assistant_turns": 1,
+     "final_reply": "All done.",
+     "timing": {
+      "head_ms": 99.0,
+      "generation_ms": 3.0,
+      "tail_ms": 101.0
+     },
+     "duration_ms": 203.0,
+     "result_subtype": "completed",
+     "is_error": false,
+     "agent_output": "All done."
+    }
+   ]
+  }
+ },
+ "subagent_trajectories": null
+}
+}

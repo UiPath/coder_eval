@@ -16,7 +16,7 @@ This mirrors how the [UiPath skills repo](https://github.com/UiPath/skills)
 drives its task tree under
 [`tests/tasks/`](https://github.com/UiPath/skills/tree/main/tests/tasks) — a task
 directory checked into the repo, a pinned `coder-eval` version, and a
-`task.json`-based verdict — distilled to the parts that transfer to any project.
+verdict read from the run's records — distilled to the parts that transfer to any project.
 
 ## The shape of a Coder Eval CI job
 
@@ -25,7 +25,7 @@ Every CI setup, however elaborate, is the same five steps:
 1. **Install** a pinned `coder-eval` and set up Python/uv.
 2. **Provide credentials** via repository secrets (never hard-code keys).
 3. **Run** `coder-eval` over a glob of task files into a known run directory.
-4. **Gate** — parse the per-task `task.json` files into a pass/fail exit code.
+4. **Gate** — turn the run's `run.json` into a pass/fail exit code and a summary.
 5. **Upload** the run directory as an artifact for later inspection.
 
 ## 1. Lay out your tasks
@@ -102,31 +102,24 @@ jobs:
           PARALLELISM: ${{ inputs.parallelism }}
         run: |
           # TASK_GLOBS is intentionally unquoted so the shell expands the globs.
-          coder-eval run $TASK_GLOBS -j "${PARALLELISM:-4}" -v
+          coder-eval run $TASK_GLOBS -j "${PARALLELISM:-4}" --run-dir runs/ci -v
 
       - name: Verdict (fail the job if any task didn't pass)
         if: always()
         run: |
           set -uo pipefail
-          run_dir=$(ls -td runs/*/ 2>/dev/null | head -n 1 || true)
-          if [ -z "$run_dir" ]; then
-            echo "FAIL — no run directory produced" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ ! -f runs/ci/run.json ]; then
+            echo "FAIL — no run.json produced" | tee -a "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
-          python - "$run_dir" <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          python - runs/ci/run.json <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
           import json, pathlib, sys
-          rows = [json.loads(p.read_text(encoding="utf-8"))
-                  for p in sorted(pathlib.Path(sys.argv[1]).rglob("task.json"))]
+          rows = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))["rows"]
           for r in rows:
-              print(f"- {r.get('task_id','?')}: {r.get('final_status','?')}")
-          # NOT_GRADED is a fourth category, not a failure: `coder-eval execute`
-          # runs the agent and deliberately scores nothing. Counting such a row
-          # as a miss fails a pipeline that has not measured anything yet.
-          graded = [r for r in rows if r.get("final_status") != "NOT_GRADED"]
-          ok = sum(1 for r in graded if r.get("final_status") == "SUCCESS")
-          print(f"\n**{ok}/{len(graded)} PASS**"
-                + (f" ({len(rows) - len(graded)} not graded)" if len(graded) != len(rows) else ""))
-          sys.exit(0 if graded and ok == len(graded) else 1)
+              print(f"- {r['task_id']} [{r['variant_id']}]: {r['status']}")
+          ok = sum(1 for r in rows if r["category"] == "succeeded")
+          print(f"\n**{ok}/{len(rows)} PASS**")
+          sys.exit(0 if rows and ok == len(rows) else 1)
           PY
 
       - name: Upload run reports
@@ -134,13 +127,14 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: coder-eval-${{ github.run_id }}
-          # `**` matches the replicate-index segment coder_eval adds
-          # (runs/<ts>/<variant>/<task>/<NN>/).
+          # `**` matches the replicate directories (runs/ci/<variant>/<task>/<NN>/).
           path: |
-            runs/*/run.json
-            runs/*/run.md
-            runs/**/task.json
-            runs/**/task.log
+            runs/ci/plan.json
+            runs/ci/run.json
+            runs/ci/run.md
+            runs/ci/**/execution.json
+            runs/ci/**/grades.jsonl
+            runs/ci/**/task.log
           if-no-files-found: warn
           retention-days: 14
 ```
@@ -153,26 +147,31 @@ jobs:
   reproducible; bump it deliberately. A single source of truth (a
   `tests/.coder-eval-version` file read in a resolve step) scales better than
   hard-coding it in the YAML.
-- **Run directory.** Omitting `--run-dir` lets the harness create `runs/<ts>/` (and a
-  `runs/latest` symlink); the verdict step finds the newest via `ls -td runs/*/` and the
-  upload globs match `runs/*/run.json`. The per-task result is
-  `runs/<ts>/<variant>/<task>/<NN>/task.json` — see [Output Structure](../USER_GUIDE.md#output-structure).
-- **The verdict is just `task.json` parsing.** `final_status == "SUCCESS"` is the
-  pass condition. `sys.exit(1)` on any non-pass fails the job; writing to
+- **Run directory.** `--run-dir runs/ci` gives the run a fixed path, so the verdict
+  and upload steps need no search. Without it, `coder-eval` creates `runs/<ts>/` and a
+  `runs/latest` symlink. The per-replicate records are in
+  `runs/ci/<variant>/<task>/<NN>/` — see [Output Structure](../USER_GUIDE.md#output-structure)
+  and the [record format](../RECORD_FORMAT.md).
+- **The verdict reads `run.json`.** Each row carries its derived `status` and its
+  `category`; `succeeded` is the pass condition. An `ungraded` row (from
+  `coder-eval execute`) counts as a miss here, as it does in the exit code of
+  `coder-eval run`. `sys.exit(1)` on any non-pass fails the job; writing to
   `$GITHUB_STEP_SUMMARY` puts the table on the run's summary page.
+- **The exit code alone is also a gate.** `coder-eval run` exits `0` only when every
+  row and every suite gate passed (see [Exit code](../CI_GATE.md#exit-code)). The
+  verdict step adds the summary table.
 - **`if: always()`** on the verdict and upload steps means you still get results
   even when a task fails.
 
 ## Shortcut: the packaged action
 
 The five steps above spell out the mechanics, but Coder Eval also ships a
-composite action — on the Marketplace as
-[**coder_eval**](https://github.com/marketplace/actions/coder_eval) — that
-bundles install + run + JUnit report + fail-on-failure into one step:
+composite action, `action.yml` at the repository root, that bundles install +
+run + JUnit report + fail-on-failure into one step:
 
 ```yaml
       - uses: actions/setup-node@v4      # the claude-code agent needs the Claude CLI…
-        with: { node-version: '20' }
+        with: { node-version: '22' }
       - run: npm install -g @anthropic-ai/claude-code
 
       - uses: UiPath/coder_eval@v0       # …then run the gate (pin @vX.Y.Z in production)
@@ -180,7 +179,7 @@ bundles install + run + JUnit report + fail-on-failure into one step:
           args: |
             tests/tasks/**/*.yaml
             --model
-            claude-sonnet-5
+            claude-haiku-5-5
           env: |
             ANTHROPIC_API_KEY=${{ secrets.ANTHROPIC_API_KEY }}
 ```
@@ -194,7 +193,7 @@ finer control than the action's inputs expose.
 
 ## Publishing test results (JUnit)
 
-The verdict step above parses `task.json` by hand. If your CI already ingests
+The verdict step above parses `run.json` by hand. If your CI already ingests
 JUnit XML — for the per-test annotations, history, and flake tracking most CI
 systems render from it — let `coder-eval` emit it directly instead. Add
 `--junit-xml` to the run:
@@ -213,9 +212,10 @@ coder-eval report runs/latest -f junit            # writes runs/latest/junit.xml
 coder-eval report runs/latest -f junit -o out.xml # custom path
 ```
 
-The mapping: one `<testcase>` per task row (grouped into a `<testsuite>` per
+The mapping: one `<testcase>` per replicate (grouped into a `<testsuite>` per
 variant), failed/errored rows carry a `<failure>`/`<error>` with the per-criterion
-breakdown, skipped tasks and failing suite gates get their own synthetic suites.
+breakdown, skipped tasks and suite gates get their own synthetic suites. See
+[JUnit XML output](../CI_GATE.md#junit-xml-output).
 
 Feed the file to whatever your platform uses to render test results. On GitHub
 Actions, [`mikepenz/action-junit-report`](https://github.com/mikepenz/action-junit-report):

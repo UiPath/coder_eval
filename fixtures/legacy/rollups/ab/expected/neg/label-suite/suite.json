@@ -1,0 +1,161 @@
+{
+  "suite_id": "label-suite",
+  "variant_id": "neg",
+  "rows_total": 6,
+  "rows_passed": 2,
+  "rows_failed": 4,
+  "rows_error": 0,
+  "rows_not_graded": 0,
+  "pass_rate": 0.3333333333333333,
+  "average_weighted_score": 0.6666666666666666,
+  "criterion_stats": [
+    {
+      "criterion_type": "classification_match",
+      "rows_evaluated": 6,
+      "average_score": 0.3333333333333333,
+      "error_count": 0
+    },
+    {
+      "criterion_type": "file_exists",
+      "rows_evaluated": 6,
+      "average_score": 1.0,
+      "error_count": 0
+    }
+  ],
+  "failed_samples": [
+    {
+      "row_id": "r1",
+      "task_id": "label-suite/r1",
+      "final_status": "FAILURE",
+      "weighted_score": 0.5,
+      "failure_reasons": [
+        "observed='negative', expected='positive'"
+      ],
+      "error_message": null,
+      "task_json_relpath": "neg/label-suite/r1/00/task.json",
+      "replicate_index": 0
+    },
+    {
+      "row_id": "r3",
+      "task_id": "label-suite/r3",
+      "final_status": "FAILURE",
+      "weighted_score": 0.5,
+      "failure_reasons": [
+        "observed='negative', expected='positive'"
+      ],
+      "error_message": null,
+      "task_json_relpath": "neg/label-suite/r3/00/task.json",
+      "replicate_index": 0
+    },
+    {
+      "row_id": "r1",
+      "task_id": "label-suite/r1",
+      "final_status": "FAILURE",
+      "weighted_score": 0.5,
+      "failure_reasons": [
+        "observed='negative', expected='positive'"
+      ],
+      "error_message": null,
+      "task_json_relpath": "neg/label-suite/r1/01/task.json",
+      "replicate_index": 1
+    },
+    {
+      "row_id": "r3",
+      "task_id": "label-suite/r3",
+      "final_status": "FAILURE",
+      "weighted_score": 0.5,
+      "failure_reasons": [
+        "observed='negative', expected='positive'"
+      ],
+      "error_message": null,
+      "task_json_relpath": "neg/label-suite/r3/01/task.json",
+      "replicate_index": 1
+    }
+  ],
+  "criterion_aggregates": [
+    {
+      "criterion_type": "classification_match",
+      "description": "label matches",
+      "rows_total": 6,
+      "rows_excluded": 0,
+      "metrics": {
+        "count": 6.0,
+        "mean": 0.3333333333333333,
+        "median": 0.0,
+        "std": 0.4714045207910317,
+        "min": 0.0,
+        "max": 1.0,
+        "precision.negative": 0.3333333333333333,
+        "recall.negative": 1.0,
+        "f1.negative": 0.5,
+        "precision.positive": 0.0,
+        "recall.positive": 0.0,
+        "f1.positive": 0.0,
+        "accuracy": 0.3333333333333333,
+        "macro_f1": 0.25,
+        "weighted_f1": 0.16666666666666666,
+        "micro_f1": 0.3333333333333333,
+        "completion_rate": 1.0
+      },
+      "threshold_checks": [],
+      "passed": true,
+      "details": {
+        "labels": [
+          "negative",
+          "positive"
+        ],
+        "per_label": [
+          {
+            "label": "negative",
+            "precision": 0.3333333333333333,
+            "recall": 1.0,
+            "f1": 0.5,
+            "support": 2
+          },
+          {
+            "label": "positive",
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 4
+          }
+        ],
+        "confusion": [
+          {
+            "expected": "negative",
+            "observed": "negative",
+            "count": 2
+          },
+          {
+            "expected": "positive",
+            "observed": "negative",
+            "count": 4
+          }
+        ],
+        "total_pairs": 6
+      },
+      "error": null
+    },
+    {
+      "criterion_type": "file_exists",
+      "description": "label file exists",
+      "rows_total": 6,
+      "rows_excluded": 0,
+      "metrics": {
+        "count": 6.0,
+        "mean": 1.0,
+        "median": 1.0,
+        "std": 0.0,
+        "min": 1.0,
+        "max": 1.0,
+        "completion_rate": 1.0
+      },
+      "threshold_checks": [],
+      "passed": true,
+      "details": {},
+      "error": null
+    }
+  ],
+  "passed": true,
+  "rows_graded": 6
+}

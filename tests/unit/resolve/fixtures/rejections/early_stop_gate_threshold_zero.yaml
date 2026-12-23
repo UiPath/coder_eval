@@ -1,0 +1,15 @@
+# rejects: EarlyStopConfigError
+task_id: early-stop-gate-threshold-zero
+description: a zero threshold trivially passes the armed gate
+initial_prompt: do it
+agent:
+  type: claude-code
+run_limits:
+  stop_early_gate_threshold: 0.0
+success_criteria:
+  - type: skill_triggered
+    description: the skill fires
+    skill_name: alpha
+    expected_skill: alpha
+    stop_early:
+      on_pass: stop

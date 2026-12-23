@@ -1,0 +1,966 @@
+{
+  "$defs": {
+    "ErrorCategory": {
+      "description": "The persisted error taxonomy, a pinned cross-repo contract.\n\nThese strings land in a record and are read by the evalboard, so adding, renaming or\nremoving a member is a deliberate act that needs a label downstream.",
+      "enum": [
+        "agent_timeout",
+        "agent_api_error",
+        "agent_rate_limit",
+        "agent_auth_error",
+        "agent_billing_error",
+        "agent_crash",
+        "agent_invalid_output",
+        "agent_config_error",
+        "agent_context_limit",
+        "sandbox_setup_error",
+        "venv_creation_error",
+        "package_install_error",
+        "template_copy_error",
+        "git_clone_error",
+        "criterion_check_error",
+        "task_not_found",
+        "task_invalid",
+        "disk_full",
+        "out_of_memory",
+        "budget_exceeded",
+        "unknown"
+      ],
+      "title": "ErrorCategory",
+      "type": "string"
+    },
+    "FailureBoundary": {
+      "description": "Whose fault a failure was. Only provider, sandbox and framework are infrastructure.",
+      "enum": [
+        "provider",
+        "harness",
+        "sandbox",
+        "task",
+        "framework",
+        "agent"
+      ],
+      "title": "FailureBoundary",
+      "type": "string"
+    },
+    "FinalStatus": {
+      "description": "What a replicate is reported as (the 0.12.7 ``final_status``). The closed set every surface reads.",
+      "enum": [
+        "SUCCESS",
+        "FAILURE",
+        "ERROR",
+        "BUILD_FAILED",
+        "TIMEOUT",
+        "TOOL_CALLS_EXHAUSTED",
+        "MODEL_TURNS_EXHAUSTED",
+        "TOKEN_BUDGET_EXCEEDED",
+        "COST_BUDGET_EXCEEDED",
+        "NOT_GRADED"
+      ],
+      "title": "FinalStatus",
+      "type": "string"
+    },
+    "IterationDigest": {
+      "additionalProperties": false,
+      "description": "The six per-turn numbers a row carries, so no renderer reopens the trajectory.",
+      "properties": {
+        "assistant_turn_count": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Agent messages the harness counted; None when it counted none.",
+          "title": "Assistant Turn Count"
+        },
+        "command_count": {
+          "description": "Tool calls issued in this attempt.",
+          "title": "Command Count",
+          "type": "integer"
+        },
+        "crash_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Why it crashed or timed out; None when it did not.",
+          "title": "Crash Reason"
+        },
+        "crashed": {
+          "description": "Whether the attempt crashed or timed out.",
+          "title": "Crashed",
+          "type": "boolean"
+        },
+        "duration_seconds": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The turn's wall clock, in seconds.",
+          "title": "Duration Seconds"
+        },
+        "iteration": {
+          "description": "The turn number.",
+          "title": "Iteration",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "iteration",
+        "command_count",
+        "crashed"
+      ],
+      "title": "IterationDigest",
+      "type": "object"
+    },
+    "Measured": {
+      "additionalProperties": false,
+      "description": "A score somebody computed.",
+      "properties": {
+        "kind": {
+          "const": "measured",
+          "default": "measured",
+          "title": "Kind",
+          "type": "string"
+        },
+        "value": {
+          "description": "The score, from 0.0 to 1.0.",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Value",
+          "type": "number"
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "title": "Measured",
+      "type": "object"
+    },
+    "Outcome": {
+      "description": "How the agent phase ended. An execution fact; grading cannot change it.",
+      "enum": [
+        "COMPLETED",
+        "TIMEOUT",
+        "CRASHED",
+        "BUILD_FAILED",
+        "TOKEN_BUDGET",
+        "COST_BUDGET",
+        "TOOL_CALL_CAP",
+        "MODEL_TURN_CAP",
+        "STOPPED_EARLY",
+        "ENDED_BEFORE_FIRST_TURN",
+        "REFUSED"
+      ],
+      "title": "Outcome",
+      "type": "string"
+    },
+    "ReplicateKey": {
+      "additionalProperties": false,
+      "description": "Which replicate a record belongs to. The store's key and the plan's key are this.",
+      "properties": {
+        "replicate": {
+          "description": "Zero-based replicate index within (variant, task).",
+          "minimum": 0,
+          "title": "Replicate",
+          "type": "integer"
+        },
+        "task_id": {
+          "description": "The task id.",
+          "title": "Task Id",
+          "type": "string"
+        },
+        "variant_id": {
+          "description": "The experiment variant, or 'default'.",
+          "title": "Variant Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "variant_id",
+        "task_id",
+        "replicate"
+      ],
+      "title": "ReplicateKey",
+      "type": "object"
+    },
+    "Unmeasured": {
+      "additionalProperties": false,
+      "description": "No score exists. Distinct from a score of ``0.0``, which is a measurement.",
+      "properties": {
+        "kind": {
+          "const": "unmeasured",
+          "default": "unmeasured",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "title": "Unmeasured",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "One planned replicate, as ``run.json`` and ``rows.jsonl`` carry it.\n\nEvery name outside the first block is the older ``run.json`` row's own name, so a\nmigrated run is compared field for field with no mapping table; ``ended_at`` alone is new.",
+  "properties": {
+    "actual_commands": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Tool calls the agent issued.",
+      "title": "Actual Commands"
+    },
+    "agent_config": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The resolved agent config, dumped.",
+      "title": "Agent Config"
+    },
+    "agent_cost_usd": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Subject-agent spend alone.",
+      "title": "Agent Cost Usd"
+    },
+    "agent_wall_ms": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Sum of the turns' wall clocks: the agent's own time, without setup or grading.",
+      "title": "Agent Wall Ms"
+    },
+    "cache_creation_input_tokens": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Prompt tokens written to the cache.",
+      "title": "Cache Creation Input Tokens"
+    },
+    "cache_read_input_tokens": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Prompt tokens served from the cache.",
+      "title": "Cache Read Input Tokens"
+    },
+    "category": {
+      "description": "Which reporting bucket the status and the error boundary put the row in.",
+      "enum": [
+        "succeeded",
+        "failed",
+        "error",
+        "infra_error",
+        "ungraded"
+      ],
+      "title": "Category",
+      "type": "string"
+    },
+    "commands_efficiency": {
+      "description": "expected / max(actual, expected).",
+      "discriminator": {
+        "mapping": {
+          "measured": "#/$defs/Measured",
+          "unmeasured": "#/$defs/Unmeasured"
+        },
+        "propertyName": "kind"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/Measured"
+        },
+        {
+          "$ref": "#/$defs/Unmeasured"
+        }
+      ],
+      "title": "Commands Efficiency"
+    },
+    "cost_complete": {
+      "default": true,
+      "description": "False when any part of total_cost_usd is a floor: the agent's, a judge's or the simulator's spend.",
+      "title": "Cost Complete",
+      "type": "boolean"
+    },
+    "duration": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The execute phase's wall clock, in seconds.",
+      "title": "Duration"
+    },
+    "early_stop_reason": {
+      "anyOf": [
+        {
+          "enum": [
+            "criterion_passed",
+            "criterion_failed",
+            "decision_budget_exceeded"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Which early-stop condition fired.",
+      "title": "Early Stop Reason"
+    },
+    "ended_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "When the execute phase ended.",
+      "title": "Ended At"
+    },
+    "error_boundary": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/FailureBoundary"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Whose fault the failure was."
+    },
+    "error_category": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ErrorCategory"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The persisted taxonomy value."
+    },
+    "error_message": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The failure text, capped for the index.",
+      "title": "Error Message"
+    },
+    "expected_commands": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The task's expected_commands target.",
+      "title": "Expected Commands"
+    },
+    "expected_tool_calls": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The run_limits.expected_tool_calls target.",
+      "title": "Expected Tool Calls"
+    },
+    "expected_tool_calls_overage": {
+      "anyOf": [
+        {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "[visible_turns, expected] when the target was exceeded.",
+      "title": "Expected Tool Calls Overage"
+    },
+    "expected_turns": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The run_limits.expected_turns target.",
+      "title": "Expected Turns"
+    },
+    "expected_turns_overage": {
+      "anyOf": [
+        {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "[model_turns, expected] when the target was exceeded.",
+      "title": "Expected Turns Overage"
+    },
+    "gate_threshold": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The weighted-gate threshold at the stop.",
+      "title": "Gate Threshold"
+    },
+    "generation_ms": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Sum of the turns' generation buckets.",
+      "title": "Generation Ms"
+    },
+    "grading_ms": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "How long the last grade took.",
+      "title": "Grading Ms"
+    },
+    "harness_kind": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The harness that ran the replicate.",
+      "title": "Harness Kind"
+    },
+    "harness_version": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The harness CLI version.",
+      "title": "Harness Version"
+    },
+    "has_final_reply": {
+      "default": false,
+      "description": "Whether any turn produced a final reply.",
+      "title": "Has Final Reply",
+      "type": "boolean"
+    },
+    "has_grade": {
+      "default": false,
+      "description": "Whether the replicate has a grade, a diagnostic one after an execution fact included.",
+      "title": "Has Grade",
+      "type": "boolean"
+    },
+    "input_tokens": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Uncached prompt tokens, not the full prompt.",
+      "title": "Input Tokens"
+    },
+    "installed_tools": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Packages the build installed.",
+      "title": "Installed Tools"
+    },
+    "iteration_count": {
+      "default": 0,
+      "description": "Turns the replicate ran.",
+      "title": "Iteration Count",
+      "type": "integer"
+    },
+    "iterations": {
+      "description": "One digest per turn.",
+      "items": {
+        "$ref": "#/$defs/IterationDigest"
+      },
+      "title": "Iterations",
+      "type": "array"
+    },
+    "judge_cost_usd": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Judge spend across the criteria.",
+      "title": "Judge Cost Usd"
+    },
+    "key": {
+      "$ref": "#/$defs/ReplicateKey",
+      "description": "The replicate this row summarises."
+    },
+    "max_turns_exhausted": {
+      "default": false,
+      "description": "Whether the model-turn cap ended the run.",
+      "title": "Max Turns Exhausted",
+      "type": "boolean"
+    },
+    "model_turns": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Main-thread model turns the monitor counted.",
+      "title": "Model Turns"
+    },
+    "model_used": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The model the harness reported, else the model requested.",
+      "title": "Model Used"
+    },
+    "outcome": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Outcome"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "How the agent phase ended; None when it never ran."
+    },
+    "output_tokens": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Completion tokens.",
+      "title": "Output Tokens"
+    },
+    "quarantine": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Why a record could not be read. A torn record is a field, never a renamed file.",
+      "title": "Quarantine"
+    },
+    "reference_similarity": {
+      "description": "The reference_comparison score.",
+      "discriminator": {
+        "mapping": {
+          "measured": "#/$defs/Measured",
+          "unmeasured": "#/$defs/Unmeasured"
+        },
+        "propertyName": "kind"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/Measured"
+        },
+        {
+          "$ref": "#/$defs/Unmeasured"
+        }
+      ],
+      "title": "Reference Similarity"
+    },
+    "replicate_index": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Zero-based replicate index.",
+      "title": "Replicate Index"
+    },
+    "row_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The dataset row that was run.",
+      "title": "Row Id"
+    },
+    "sdk_options": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The vendor options the launch built.",
+      "title": "Sdk Options"
+    },
+    "setup_ms": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Workspace build and pre-run of the execute phase.",
+      "title": "Setup Ms"
+    },
+    "simulator_cost_usd": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Simulator spend, in dialog mode.",
+      "title": "Simulator Cost Usd"
+    },
+    "startup_ms": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Sum of the turns' head buckets.",
+      "title": "Startup Ms"
+    },
+    "status": {
+      "$ref": "#/$defs/FinalStatus",
+      "description": "The derived status."
+    },
+    "stopped_early": {
+      "default": false,
+      "description": "Whether an armed criterion cut the run short.",
+      "title": "Stopped Early",
+      "type": "boolean"
+    },
+    "suite_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The suite the task belongs to.",
+      "title": "Suite Id"
+    },
+    "tags": {
+      "description": "The task's tags.",
+      "items": {
+        "type": "string"
+      },
+      "title": "Tags",
+      "type": "array"
+    },
+    "task_id": {
+      "description": "The task id.",
+      "title": "Task Id",
+      "type": "string"
+    },
+    "task_path": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The task file's path, its directory made real (absolute, links resolved).",
+      "title": "Task Path"
+    },
+    "teardown_ms": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Sum of the turns' tail buckets.",
+      "title": "Teardown Ms"
+    },
+    "tool_calls_exhausted": {
+      "default": false,
+      "description": "Whether the tool-call cap ended the run or one of its attempts.",
+      "title": "Tool Calls Exhausted",
+      "type": "boolean"
+    },
+    "tool_calls_remaining_at_stop": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Cap headroom left at the stop.",
+      "title": "Tool Calls Remaining At Stop"
+    },
+    "tool_ms": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Sum of the turns' tool buckets.",
+      "title": "Tool Ms"
+    },
+    "total_cost_usd": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Agent plus judge plus simulator spend.",
+      "title": "Total Cost Usd"
+    },
+    "total_tokens": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Full prompt plus completion.",
+      "title": "Total Tokens"
+    },
+    "total_turns": {
+      "default": 0,
+      "description": "The harness's own inner-loop turn counts, summed.",
+      "title": "Total Turns",
+      "type": "integer"
+    },
+    "variant_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The experiment variant.",
+      "title": "Variant Id"
+    },
+    "visible_turns": {
+      "default": 0,
+      "description": "Tool calls plus a final reply: what the timeline renders.",
+      "title": "Visible Turns",
+      "type": "integer"
+    },
+    "weighted_score": {
+      "description": "The last grade's weighted score.",
+      "discriminator": {
+        "mapping": {
+          "measured": "#/$defs/Measured",
+          "unmeasured": "#/$defs/Unmeasured"
+        },
+        "propertyName": "kind"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/Measured"
+        },
+        {
+          "$ref": "#/$defs/Unmeasured"
+        }
+      ],
+      "title": "Weighted Score"
+    }
+  },
+  "required": [
+    "key",
+    "category",
+    "task_id",
+    "status",
+    "weighted_score"
+  ],
+  "title": "RowSummary",
+  "type": "object"
+}

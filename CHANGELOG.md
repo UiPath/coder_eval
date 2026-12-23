@@ -1,6 +1,238 @@
-# CHANGELOG
+# Changelog
 
-<!-- version list -->
+All notable changes to coder-eval. The release workflow (`.github/workflows/release.yml`) cuts a
+GitHub release from the section of the tag's version.
+
+## 0.20.0 — Unreleased
+
+0.20.0 is a full rewrite of coder-eval. The framework has new layers, new records and a plugin
+SPI, and each harness is a package of its own. `docs/design/architecture.md` describes the design,
+and `docs/adr/` records each decision.
+
+The task YAML, the experiment YAML and the command line of 0.12.7 stay, with a small number of
+breaking changes. `coder-eval plan` refuses a task that 0.20 cannot run, and its message tells you
+what to change. The changes that most often break a task: the agent cannot read the task directory
+while it runs, and no environment sets `$TASK_DIR` (put the file under `reference:` and read it
+through `$REFERENCE_DIR`); under docker the agent runs as uid 1000 (see "Migrating a task image that
+needs root" in `docs/DOCKER_ISOLATION.md`); a Claude Code task that sets no `permission_mode` runs
+`bypassPermissions`, and its `allowed_tools` now limits the tools that the CLI offers; and a
+`run_command` criterion with a `timeout` below 1 is refused at load (0.12.7 timed the command out
+at once, so the criterion could never pass). A Claude Code `allowed_tools` list of only `mcp__`
+tools offers no built-in tool. A task or an experiment that uses a key or a criterion
+type that 0.20 removed is refused at load, and where a replacement exists, the message names it:
+the `system_one_judge` criterion type (use `llm_judge` or `agent_judge`), the `log` key of
+`cli_called`, `similarity_threshold` on `reference_comparison` (use `pass_threshold`; 0.12 always
+replaced `pass_threshold` with `similarity_threshold`, default 0.8, and 0.20 passes the criterion at
+its own `pass_threshold`, default 0.8), `initial_prompt_file` on a task or a variant,
+`environment_notes` and `working_directory_prefix` on a task, `system_prompt_file` and
+`context_window` on the agent, `sdk_options` on a Codex, OpenCode, Antigravity or Delegate agent,
+`tool_output_token_limit` on a Codex agent, `require_token_telemetry` on an OpenCode agent,
+`session_id` on a Delegate agent, `egress_allowlist`, `grading_network` and
+`grading_egress_allowlist` under `sandbox.docker`, and `driver` on a variant or on the experiment
+defaults (use `sandbox.driver`). An experiment layer and `-D` give the same message, with one
+exception for a key that an agent kind removed. An `agent.by_type.<kind>` entry gets the message of
+that kind. In `-D` and in each other `agent` dict of an experiment, the key gets the message of the
+kind only when another kind has it as a field, such as `sdk_options` (in the `agent` dict of an
+experiment, a `null` value of such a key is dropped); a key that no kind has (for
+example `tool_output_token_limit`) gets an "unknown field" message, because the check there does
+not know the kind.
+
+More changes from 0.12 (0.12.7 to 0.12.20). A clause that names a later release says when 0.12
+added the key or the behaviour; every other clause is also a change from 0.12.7. `sandbox.docker.network: llm_only` and the keys `egress_allowlist`,
+`grading_network` and `grading_egress_allowlist` (0.12.17) are refused, because 0.20 has no egress
+proxy: use `none` (no network) or `bridge` (full network). `agent.context_window` (0.12.13, Claude
+Code and Codex) is refused: no task field sets the compact window. Codex pins
+`tool_output_token_limit` at 10000, the 0.12.19 default, and a task cannot set it. Only Claude Code
+has `sdk_options`: for a reasoning effort, set `agent.effort` on Codex and Delegate, `agent.variant`
+on OpenCode and `agent.thinking_level` on Antigravity. In 0.12, `sdk_options.effort` was the only
+effort setting of Codex (0.12.19 and 0.12.20) and of Delegate (from 0.12.12; 0.12.7 to 0.12.11 had
+`agent.effort`), and 0.12.19 added it on OpenCode and Antigravity beside `variant` and
+`thinking_level`. Claude Code refuses `user` and `max_buffer_size` in `sdk_options` at load (0.12
+sent them to the SDK): only the SDK's own transport reads them, and coder-eval replaces that
+transport. `coder-eval migrate` quarantines a 0.12 replicate whose task set one of them. A Codex
+skill is a copy in `.agents/skills`, made again before each turn, as from 0.12.14 (0.12.7 made a
+link); 0.20 also replaces a folder of that name that is already there. 0.12
+ignored an unknown top-level task key with a warning, and 0.20 refuses it; `environment_notes` gets
+a hint (put the text in `initial_prompt`). 0.20 sends each prompt as written: 0.12 put
+`Your working directory is: <path>` before it (from 0.12.17, `working_directory_prefix: false` stops
+it). `experiments/default.yaml` sets no `allowed_tools` and no `permission_mode` (0.12 set the list
+`Bash`, `Read`, `Write`, `Edit`, `Glob`, `Grep`, `Skill` and `acceptEdits` for every kind), so
+Claude Code offers all its tools, WebFetch included. The default model is `claude-sonnet-5-5`, for
+Claude Code only (0.12 set `claude-sonnet-4-6` for every kind). The default run limit is
+`max_tool_calls: 1000`. It, and a `max_turns` that a task sets, count for the task across its
+retries and dialog turns (0.12 set `max_turns: 100`, main-thread model calls for each iteration, and
+each retry and each dialog exchange started a new count), so a dialog task that set `max_turns` for
+one exchange needs a larger value. `expected_turns` counts main-thread model turns, like `max_turns`
+(0.12 counted the visible tool calls and the final reply over the whole task): that target is
+`expected_tool_calls`, so rename the key in a task written for 0.12; `plan` drops `expected_turns` on
+a harness with no per-response turn boundary. A gating criterion with `pass_threshold: 0` fails
+when its checker cannot measure a result (0.12 passed it at a score of 0); `plan` warns for each
+such criterion: set `weight: 0` for an informational criterion. A row whose criterion could not run
+lowers that criterion's `completion_rate` (0.12 counted it as completed; see `docs/USER_GUIDE.md`).
+In the experiment table, the duration of a task is the mean over the replicates that are not
+errors, and a task whose timed replicates are all errors has no duration, so `Avg Duration (s)`
+leaves it out and is `N/A` when no task of the variant has one (0.12 divided the sum of the other
+replicates by every replicate). Under docker, `plan` refuses an `extra_mounts` source that overlaps
+the grading material, so a mount of a whole tasks repository is refused for each of its tasks:
+mount only the directory that the agent needs (see `extra_mounts` in `docs/TASK_REFERENCE.md`). A
+dialog that checks its criteria between turns (`check_criteria: every_turn` or `both`) gets no
+grading material between turns, so `plan` refuses a `run_command` whose command uses
+`$REFERENCE_DIR` and a `uipath_eval` whose eval set is a file of the reference (0.12 set
+`REFERENCE_DIR` for each check); see "A check between turns gets no grading material" in
+`docs/DIALOG_MODE.md`. `sandbox.limits.timeout` has no default (0.12 used 300 seconds for a
+sandbox command): it bounds nothing, and `plan` warns when a task sets it. The default `post_run`,
+which removed `node_modules` and `.npm-prefix`, is gone. An armed `command_executed` that can pass
+live counts only a successful command: `require_success` is true when the task does not set it, and
+`false` is refused (0.12 counted a failed command). A provider 5xx is an agent crash, tried 3 times
+in all and retried only before the first tool call (0.12 tried it 4 times as `AGENT_API_ERROR`).
+A decoder names `agent_api_error` only for a field that says a delivery to the vendor's backend
+failed; it has the `provider` boundary, so the row leaves the rates, and it is retried as a crash is.
+A context-window stop that Codex or OpenCode reports is `agent_context_limit`, and the runner does
+not retry it. An OpenCode `APIError` takes its kind from the HTTP status in `error.data.statusCode`
+through the shared table: 429 is `agent_rate_limit`, which the runner retries, 401 and 403 are
+`agent_auth_error`, and 402 is `agent_billing_error`. A Claude Code tool result or a Codex command
+output that nests deeper than the JSON parser can read is kept as text, and the decode does not
+stop. With `match_on: simple_commands`, the body after a `function NAME` header or after
+`coproc NAME` before a compound command (`{`, `while`, `until`, `if`, `for`, `select`, `case`,
+`[[`) and the command after `coproc` are simple commands, and a `>|` or `<&` redirection is removed
+with its target, so the target is not a command.
+A judge call through LiteLLM records the cache write of its prompt as `cache_creation` (0.12 booked
+it as fresh input), and a fresh input that the cache counts exceed is unmeasured, not `0`. Under
+docker the default `env_passthrough` has no `CODEX_API_KEY`, `GEMINI_API_KEY` or `TYPESAFE_API_KEY`:
+each of the first two reaches only the agent of its own harness, and the third went with
+`system_one_judge`. Under docker, a link that the grader layer's `readlink -f` cannot resolve (a
+chain past its depth) is outside the workspace, so a criterion does not read through it, and a
+workspace root that does not resolve is an environment error. A wrapped command (the agent, a grade
+command, a framework command) that the daemon starts after its handshake gave up exits 124 and runs
+nothing. A Delegate task on tempdir with two or more plugin sources, or with one source that is a
+skill, offers the skills of each source: the host copies them into one folder for each replicate
+(0.12.7 offered only the `skills` folder of the first plugin and warned about the others). A run
+starts its tasks in an order that its run id seeds, and `--resume` keeps it; the tasks of one skill
+or one dataset file no longer start together.
+
+The simulated user is one model call with the dialog in the request, not a Claude Code agent. It
+thinks before it answers, as the 0.12 agent did: each call asks for a fixed thinking budget
+(`thinking` of type `enabled` with `budget_tokens`). The default `simulation.model` (Claude Sonnet
+4.6) and Claude Haiku 4.5 take it. A model that takes only adaptive thinking (Claude Opus 4.7 and
+later, Sonnet 5 and later, Haiku 5 and later, Fable, Mythos) refuses the call, so `plan` refuses such
+a `simulation.model`.
+
+Three 0.12.7 options are refused, and the message names the replacement: `report --rebuild` (use
+`coder-eval aggregate <run dir>`), and `--logging-dir` (use `--run-dir` for the records or
+`--log-file` for the log) and `--artifacts-dir` (use `--workspace-dir`) of `run` and `execute`. The
+internal `_run-task-internal` command is gone. `plan` takes `-T`, `-m`, `-D`, `--driver`, `-b` and
+`--repeats`, as `run` does. A bad setting in the environment stops a command with exit 2 and one line
+that names the variable. `LOG_LEVEL` must be the name of a logging level: an unknown name stops every
+command with exit 2 (0.12.7 used `INFO`). `[uipath]` reads `CODER_EVAL_REMEDIATE_HOME_PLUGINS` as a
+boolean in any case (`1`, `true`, `yes`, `on`, `t` or `y` is on; `0`, `false`, `no`, `off`, `f`, `n`,
+empty or unset is off), and under docker any other value fails the workspace build of each replicate
+(0.12.7 read `1`, `true` or `yes` as on and any other value as off). Under docker the flag cleans only
+the run's copied HOME. On tempdir the flag is ignored with a warning (0.12.7 deleted
+`$HOME/node_modules/@uipath` of the HOME it ran under, on a local run the host's).
+`tools/litellm_proxy/start-litellm.sh` has no fixed fallback key: with no `LITELLM_AUTH_TOKEN` in
+`.env` and no exported `LITELLM_MASTER_KEY`, it generates a random key and prints it (0.12.7 used
+`sk-spike-local`). The LiteLLM cost logger (`tools/litellm_proxy/cost_logger.py`) logs a failed
+write of a cost record as an error with its traceback, and the proxy still answers the call
+(0.12.7 dropped the failure with no log). `make test-smoke` requires the smoke-fail bucket to exit 1
+with every row in the `failed` category (`tools/check_smoke_fail.py` reads `run.json`), so a crash
+or a dead credential fails the target.
+
+The run directory and its records are new (`docs/RECORD_FORMAT.md`). A run also writes the 0.12.7
+roll-ups that Evalboard reads. In `task_results`, `task.json` and `suite.json`, a row that is not
+ungraded and has no measured weighted score (a crash, a timeout, a budget stop, a build failure, a
+refusal) has `weighted_score` 0.0, as 0.12.7 wrote; an ungraded row and a migrated `null` stay
+null; the typed row in `rows` keeps the score unmeasured. In `error_details`, `is_retryable`
+(`ExecutionError.retryable`) is true when the error's kind has a retry in the retry table, also when
+the retry option or the tool-call guard stopped the retry. For an error of the same kind on the
+first dialog iteration, this is the value that 0.12 wrote; 0.12 read the kind's retries at the
+dialog iteration of the error, so on a later iteration it could write false.
+`retry_delay_seconds` has a new meaning: the wait that occurred before the attempt that ended the
+phase, null on a first attempt. 0.12 wrote a jittered backoff that it computed for a next retry,
+also after the retries of the turn ran, and 0.0 when `is_retryable` was false. `coder-eval
+migrate <old run dir>` converts a run that 0.11.5 to
+0.12.20 wrote (`docs/USER_GUIDE.md`): it drops a 0.12 key that holds its default, so a Delegate
+run migrates when its `session_id` is unset and its `sdk_options` (0.12.12 and later) is empty, and it
+keeps a dataset row's suite. A header value of the old `run.json` or `experiment.json` that the plan
+refuses (a `max_parallel` that is not a JSON integer of 1 or more, `true` included, a
+`start_time` that is not a time, a `run_id` that is not a string) takes its fallback with a
+warning, and the migration goes on. `reference_comparison` scores without difflib's autojunk up to
+5000 AST nodes or tokens (0.12.7 applied it from 200), so a file of more than a few dozen lines
+scores differently from 0.12.7; and a replicate that ends in an execution fact (crash, timeout,
+token or cost budget) has no reference similarity (0.12.7 also had none for a crash or a timeout,
+but scored a budget stop). A tool call whose result is `permission_denied` does not
+engage a `skill_triggered` skill (0.12 counted every call that was made); a call that failed
+(`error`) engages. Both judges give a
+finding only for a point that lowers the score, so a perfect verdict can have no findings (0.12
+gave a finding for every point). A judge with `include_agent_output` reads every message of the
+latest turn, as in 0.12.7, and also gets the turn's last message in an `AGENT FINAL REPLY` block.
+An `llm_judge` on a Claude model that refuses a forced tool call
+(Opus and Sonnet 5.5 and later, Fable and Mythos 5.1 and later) gets its verdict tool on
+`tool_choice: auto` with a strict schema (0.12.7 forced the tool on every model, and such a model
+refused the call with HTTP 400). A judge on a Claude model that takes only adaptive thinking sends
+no temperature, and on the Anthropic and Bedrock routes `plan` refuses an enabled `llm_judge` whose
+`temperature` is not 0.0 on such a model (0.12.7 sent the temperature on every model, and such a
+model refused the call). A budget stop names its budget, also when the CLI reports its own
+error for the interrupt. A token or cost budget that the last usage of a turn crosses ends the
+attempt with its budget outcome, and the row has the budget status, as in 0.12.7. A deadline that
+expires while any kill of the runner runs keeps the outcome of that kill. `run.json`'s
+`environment_info` carries `skills_git_commit` (the commit of the git checkout that holds the first
+staged plugin source; `CODER_EVAL_SKILLS_DIR` is not read, and a run that stages no plugin records
+no commit), and `cli_version` also for a `uip` outside a `node_modules/@uipath` tree (its
+`uip --version` in the environment), unless a `record_cli` shim or a mock `uip` on the PATH prepend
+hides it. A Codex, Pi or Grok Build turn names the model that the harness applied in its `model` (on
+Pi, the `provider/model` id), also when the task sets `agent.model`, and a Codex or Pi step names it
+in `model_name`; when the launch pins no model, that model also prices the turn. A Claude Code or
+Delegate turn that ends before its first model message names the model that the harness applied (on
+Bedrock, the `us.` id). `requested.model` is the model that the launch pins: on Antigravity
+`ANTIGRAVITY_MODEL` or the built-in default, on Codex `CODEX_MODEL`, on Claude Code the route's
+model, and on Bedrock (Claude Code and Grok Build) the inference-profile id. An Antigravity run with
+no `agent.model` is now priced. `max_usd` is priced with the model the run launches with, so a task
+with no `agent.model` is accepted on Antigravity (its default is priced), on Codex with a priced
+`CODEX_MODEL`, and on Claude Code and Grok Build with a priced gateway model. A turn whose
+sub-agent ran a model that the rate card does not price is unpriced, and its row's `cost_complete`
+is false, unless the harness reports the turn's cost: only the main thread's share takes the
+requested model's rate. Under `max_usd`, such a turn is unenforceable, and the attempt ends
+CRASHED. A dialog that
+checks its criteria between turns (`every_turn` or `both`) and whose task has an enabled judge has
+`cost_complete: false` also when its last grade ran no judge (a crash or a budget stop), because
+the between-turn judge calls are not booked. A declined Codex call
+is recorded as `permission_denied`, not `error` (a file change) or `unknown` (a command). `plan`
+refuses a `CODEX_BASE_URL` that is not an http(s) URL with a host, that has a malformed host or port
+(port 0 included), or that carries a user name, a password, a query or a fragment.
+
+`coder-eval` installs the `none` and Claude Code harnesses. The extras `[codex]`, `[antigravity]`,
+`[opencode]`, `[pi]`, `[grok-build]` and `[freehand]` install the other harnesses (Grok Build is
+new, and it runs on the direct, Bedrock and LiteLLM backends), `[uipath]` installs the Delegate
+harness and the `uipath_eval` criterion, and `[harbor]` installs the Harbor export. `[all]` installs
+every harness and `[uipath]`. `docs/agents/` has one page for each harness.
+
+The `freehand` kind is new (`coder-eval-freehand`, the `[freehand]` extra). It runs the `freehand`
+CLI of the `freehand-ai` package, 0.1.5 or later, which you install apart: on the direct backend
+with the Anthropic provider or the OpenAI provider (`agent.provider: openai`), on Bedrock with the
+Anthropic provider, and on LiteLLM with both. It books its usage for each model call from its
+session journal, so a token budget, `run_limits.max_turns` and `max_tool_calls` stop a turn after a
+model call, and its cost is the rate-card estimate. The status of each `bash` call that ran comes
+from the suffix that Freehand appends to the result on stdout; the journal gives only the error of a
+call that did not run or whose result has none, so a record that the agent appends to its journal cannot make a call succeed. When `[freehand]` is installed, `OPENAI_API_KEY` is a model credential. Under
+docker, only a Freehand launch on the direct backend gets it: the launch carries the first provider
+key that the host holds, the key of `agent.provider` first. Pi, OpenCode and the commands of a task
+no longer get it as a task secret. `FREEHAND_OPENAI_BASE_URL` sends the OpenAI provider to another
+OpenAI-compatible endpoint, such as Azure OpenAI. `EVALUATION_BACKEND` sends the judges and the
+simulator to `bedrock` or `direct`, apart from the agent's backend, so Freehand's OpenAI provider can
+run on `--backend direct` while the grading stays on Bedrock. The framework image
+(`make docker-image`) carries `freehand` 0.1.5 in its own venv; the runtime kit does not. Each
+plugin skill is a copy in `$FREEHAND_HOME/skills`, not a link, so the main guard of a Node script
+in a skill runs its main.
+
+A plugin registers in `coder_eval.harnesses`, `coder_eval.criteria` or `coder_eval.workspace`. The
+0.12 `coder_eval.plugins` group is not read: when a package installs an entry point in it, each
+command logs a WARNING that names the entry point (`docs/EXTENDING.md`, "Moving a 0.12 plugin").
+A harness can resolve its contract for each config with `Harness.contract_for`; `plan` records the
+resolved contract in `plan.json`, and the run, `aggregate --rederive` and every check read it, not
+the contract of the class installed later. A `CliHarness` can name files for the runner to follow (`CliLaunch.follow`,
+`coder_eval.spi.FollowedFile`): the runner stores each new line of each file in `stream.jsonl`, and
+the decoder reads it; `coder_eval.testing` gains `FOLLOW_WRITER` and `assert_followed` to test a
+followed file.
 
 ## v0.12.20 (2026-12-11)
 

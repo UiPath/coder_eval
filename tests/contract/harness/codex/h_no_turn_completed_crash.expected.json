@@ -1,0 +1,162 @@
+{
+ "facts": [
+  {"line": 4, "facts": [{"fact": "ModelTurnStarted", "turn_id": "codex-1-msg-0"}, {"fact": "TextDelta", "text": "partial"}]},
+  {"line": 7, "facts": [{"fact": "GenerationStarted", "mark": "2027-01-15T08:00:00"}, {"fact": "GenerationEnded", "message_id": "codex-1-msg-0", "blocks": [{"block": {"kind": "text", "sequence": 0}, "text": "partial"}], "usage_delta": {"uncached_input": 92, "output": 40, "cache_creation": 0, "cache_read": 8, "reasoning": 0}, "completed_at": "2027-01-15T08:00:00.200000"}, {"fact": "UsageTotal", "usage": {"uncached_input": 92, "output": 40, "cache_creation": 0, "cache_read": 8}}]},
+  {"finish": "CRASHED", "facts": []}
+ ],
+ "trajectory": {
+ "schema_version": "ATIF-v1.8",
+ "session_id": null,
+ "trajectory_id": null,
+ "agent": {
+  "name": "codex",
+  "version": "0.156.1",
+  "model_name": null,
+  "tool_definitions": null,
+  "extra": null
+ },
+ "steps": [
+  {
+   "step_id": 1,
+   "timestamp": "2027-01-15T07:59:59.901000Z",
+   "source": "user",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": "go",
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": null,
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1
+    }
+   }
+  },
+  {
+   "step_id": 2,
+   "timestamp": "2027-01-15T08:00:00Z",
+   "source": "agent",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": [
+    {
+     "type": "text",
+     "text": "partial",
+     "source": null
+    }
+   ],
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": {
+    "prompt_tokens": 100,
+    "completion_tokens": 40,
+    "cached_tokens": 8,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 0,
+     "started_at": "2027-01-15T08:00:00Z",
+     "completed_at": "2027-01-15T08:00:00.200000Z",
+     "generation_ms": 200.0,
+     "usage": {
+      "uncached_input": 92,
+      "output": 40,
+      "cache_creation": 0,
+      "cache_read": 8,
+      "reasoning": 0
+     },
+     "message_id": "codex-1-msg-0",
+     "blocks": [
+      {
+       "kind": "text",
+       "sequence": 0
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "notes": null,
+ "final_metrics": {
+  "total_prompt_tokens": 100,
+  "total_completion_tokens": 40,
+  "total_cached_tokens": 8,
+  "total_cost_usd": null,
+  "total_steps": 2,
+  "extra": null
+ },
+ "continued_trajectory_ref": null,
+ "extra": {
+  "coder_eval": {
+   "schema_version": "1",
+   "timing_basis": "cli_epoch_ms",
+   "harness": {
+    "kind": "codex",
+    "version": "0.156.1"
+   },
+   "requested": {},
+   "applied": {},
+   "usage": {
+    "uncached_input": 92,
+    "output": 40,
+    "cache_creation": 0,
+    "cache_read": 8,
+    "reasoning": 0
+   },
+   "cost": {
+    "source": "none",
+    "complete": false
+   },
+   "turns": [
+    {
+     "turn": 1,
+     "attempt": 1,
+     "started_at": "2027-01-15T07:59:59.901000Z",
+     "ended_at": "2027-01-15T08:00:00.302000Z",
+     "outcome": "CRASHED",
+     "hit_tool_call_cap": false,
+     "error": "Codex turn failed: Turn did not complete (no turn/completed notification received)",
+     "usage": {
+      "uncached_input": 92,
+      "output": 40,
+      "cache_creation": 0,
+      "cache_read": 8,
+      "reasoning": 0
+     },
+     "cost": {
+      "source": "none",
+      "complete": false
+     },
+     "provider_calls": [],
+     "provider_retries": [],
+     "harness_reported_turns": 1,
+     "assistant_turns": 1,
+     "final_reply": "partial",
+     "timing": {
+      "head_ms": 99.0,
+      "generation_ms": 200.0,
+      "tail_ms": 102.0
+     },
+     "duration_ms": 401.0,
+     "agent_output": "partial"
+    }
+   ]
+  }
+ },
+ "subagent_trajectories": null
+}
+}

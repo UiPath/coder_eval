@@ -1,0 +1,11 @@
+# rejects: TaskDefinitionError
+task_id: file-check-empty-include
+description: an empty include is in every file, so the check cannot fail
+initial_prompt: do it
+agent:
+  type: claude-code
+success_criteria:
+  - type: file_check
+    description: the file says something
+    path: out.txt
+    includes: [""]

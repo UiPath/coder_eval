@@ -16,7 +16,7 @@ import type { MessageEvent, MessageToolUse } from "../runs";
 // and tests/test_timing_union_parity.py replays the identical array.
 
 const here = dirname(fileURLToPath(import.meta.url));
-const fixture = resolve(here, "../../../tests/_fixtures/timing_union_cases.json");
+const fixture = resolve(here, "../../../fixtures/timing_union_cases.json");
 
 interface UnionCase {
     name: string;

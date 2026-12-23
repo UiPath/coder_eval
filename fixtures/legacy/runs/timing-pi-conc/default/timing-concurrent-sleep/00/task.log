@@ -1,0 +1,37 @@
+2026-02-26 08:19:22 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js
+2026-02-26 08:19:22 [INFO] coder_eval.orchestrator: API routing: anthropic_direct (judge transport: none)
+2026-02-26 08:19:22 [DEBUG] coder_eval.criteria: Discovered 15 criterion checkers
+2026-02-26 08:19:22 [DEBUG] coder_eval.criteria: Validated 15 criterion checkers
+2026-02-26 08:19:22 [WARNING] coder_eval.agents.pi_agent: pi: permission_mode, allowed_tools set but NOT enforced — the CLI has no equivalent knob in JSON print mode, so the run is unconstrained by them; do not rely on them as a boundary (see docs/agents/PI.md).
+2026-02-26 08:19:22 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js
+2026-02-26 08:19:22 [DEBUG] coder_eval.orchestrator: Sending prompt: Run these three commands, ALL THREE IN PARALLEL in a single message (issue three
+separate Bash tool ...
+2026-02-26 08:19:23 [DEBUG] coder_eval.agents.pi_agent: pi: unhandled event type 'session'
+2026-02-26 08:19:23 [DEBUG] coder_eval.agents.pi_agent: pi: unhandled event type 'agent_start'
+2026-02-26 08:19:23 [DEBUG] coder_eval.agents.pi_agent: pi: unhandled event type 'message_start'
+2026-02-26 08:19:23 [DEBUG] coder_eval.agents.pi_agent: pi: unhandled event type 'message_end'
+2026-02-26 08:19:24 [DEBUG] coder_eval.agents.pi_agent: pi: unhandled event type 'message_start'
+2026-02-26 08:19:26 [DEBUG] coder_eval.agents.pi_agent: pi: unhandled event type 'message_end'
+2026-02-26 08:19:26 [DEBUG] coder_eval.agents.pi_agent: pi: unhandled event type 'tool_execution_update'
+2026-02-26 08:19:26 [DEBUG] coder_eval.agents.pi_agent: pi: unhandled event type 'tool_execution_update'
+2026-02-26 08:19:26 [DEBUG] coder_eval.agents.pi_agent: pi: unhandled event type 'tool_execution_update'
+2026-02-26 08:19:29 [DEBUG] coder_eval.agents.pi_agent: pi: unhandled event type 'message_start'
+2026-02-26 08:19:29 [DEBUG] coder_eval.agents.pi_agent: pi: unhandled event type 'message_end'
+2026-02-26 08:19:29 [DEBUG] coder_eval.agents.pi_agent: pi: unhandled event type 'message_start'
+2026-02-26 08:19:29 [DEBUG] coder_eval.agents.pi_agent: pi: unhandled event type 'message_end'
+2026-02-26 08:19:29 [DEBUG] coder_eval.agents.pi_agent: pi: unhandled event type 'message_start'
+2026-02-26 08:19:29 [DEBUG] coder_eval.agents.pi_agent: pi: unhandled event type 'message_end'
+2026-02-26 08:19:30 [DEBUG] coder_eval.agents.pi_agent: pi: unhandled event type 'message_start'
+2026-02-26 08:19:30 [DEBUG] coder_eval.agents.pi_agent: pi: unhandled event type 'message_end'
+2026-02-26 08:19:30 [DEBUG] coder_eval.agents.pi_agent: pi: unhandled event type 'agent_end'
+2026-02-26 08:19:30 [DEBUG] coder_eval.agents.pi_agent: pi: unhandled event type 'agent_settled'
+2026-02-26 08:19:30 [DEBUG] coder_eval.orchestrator: Agent response received (4 chars)
+2026-02-26 08:19:30 [DEBUG] coder_eval.orchestrator: Checking success criteria
+2026-02-26 08:19:30 [DEBUG] coder_eval.evaluation.checker: Criterion 'file_exists' score: 1.00
+2026-02-26 08:19:30 [DEBUG] coder_eval.evaluation.checker: Criterion 'file_exists' score: 1.00
+2026-02-26 08:19:30 [DEBUG] coder_eval.evaluation.checker: Criterion 'file_exists' score: 1.00
+2026-02-26 08:19:30 [INFO] coder_eval.orchestrator: Success criteria: 3/3 passed, weighted score: 1.000
+2026-02-26 08:19:30 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js
+2026-02-26 08:19:30 [INFO] coder_eval.orchestrator: Running post-run command: rm -rf node_modules .npm-prefix
+2026-02-26 08:19:30 [INFO] coder_eval.orchestrator: Sandbox preserved to: runs/timing-pi-conc/default/timing-concurrent-sleep/00/artifacts/timing-concurrent-sleep
+2026-02-26 08:19:30 [INFO] coder_eval.orchestrator: Task finished: status=SUCCESS duration=9.1s score=1.000 iterations=1

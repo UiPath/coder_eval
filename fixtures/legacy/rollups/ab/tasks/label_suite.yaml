@@ -1,0 +1,24 @@
+task_id: label-suite
+description: "Agentless suite: the variant's pre_run writes one label; each row expects its own."
+agent:
+  type: none
+sandbox:
+  driver: tempdir
+  python: null
+dataset:
+  rows:
+    - id: r1
+      expected: positive
+    - id: r2
+      expected: negative
+    - id: r3
+      expected: positive
+success_criteria:
+  - type: classification_match
+    description: "label matches"
+    path: label.txt
+    expected_label: "${row.expected}"
+    allowed_labels: [positive, negative]
+  - type: file_exists
+    description: "label file exists"
+    path: label.txt

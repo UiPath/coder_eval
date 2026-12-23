@@ -9,6 +9,9 @@
 # Prerequisites:
 #   - Set PLUGIN_PATH env var to your plugin directory
 #     (e.g., ~/uipath/uipath-claude-plugins/plugins/uipath-coded-agents)
+#   - A Claude Code task that sets its own allowed_tools must list Skill in it:
+#     the list is the set of tools offered, and `plan` refuses staged skills
+#     that no offered tool can load.
 #
 # Usage:
 #   coder-eval run -e experiments/plugin-comparison.yaml
@@ -20,12 +23,9 @@ description: "Compare agent performance with vs without a plugin"
 defaults:
   agent:
     type: claude-code
-    permission_mode: bypassPermissions
-
-  # Drop <sandbox>/{node_modules,.npm-prefix} so preserved artifacts stay slim (MST-9674).
-  post_run:
-    - command: "rm -rf node_modules .npm-prefix"
-      timeout: 30
+    by_type:
+      claude-code:
+        permission_mode: bypassPermissions
 
 variants:
 #  - variant_id: without-plugin
@@ -33,8 +33,8 @@ variants:
   - variant_id: with-plugin
     agent:
       plugins:
-        # $PLUGIN_PATH must be a PLUGIN ROOT (a directory holding skills/). The default
-        # agent here is claude-code, which loads nothing from a bare skills directory —
-        # so a wrong depth makes this arm identical to `without-plugin` with no error.
+        # $PLUGIN_PATH names a plugin root or a bare skills directory. A plugin root loads
+        # whole on Claude Code; a bare skills directory loads its skills. A path with no
+        # skill fails `plan`.
         - type: "local"
           path: "$PLUGIN_PATH"

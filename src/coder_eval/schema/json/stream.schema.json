@@ -1,0 +1,2274 @@
+{
+  "$defs": {
+    "AttemptEnded": {
+      "additionalProperties": false,
+      "description": "One attempt at one turn finished, and how.",
+      "properties": {
+        "attempt": {
+          "description": "The attempt this event belongs to; 0 outside a turn.",
+          "minimum": 0,
+          "title": "Attempt",
+          "type": "integer"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The failure text, when it failed.",
+          "title": "Error"
+        },
+        "event": {
+          "const": "attempt_ended",
+          "default": "attempt_ended",
+          "title": "Event",
+          "type": "string"
+        },
+        "finish_outcome": {
+          "anyOf": [
+            {
+              "enum": [
+                "COMPLETED",
+                "CRASHED",
+                "TIMEOUT",
+                "STOPPED_EARLY",
+                "TOOL_CALL_CAP",
+                "MODEL_TURN_CAP",
+                "TOKEN_BUDGET",
+                "COST_BUDGET"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The outcome Harness.finish was told, when a budget that the closing facts crossed changed the outcome after finish; None when finish was told closing_outcome of outcome: the outcome of this line after the empty-turn rule.",
+          "title": "Finish Outcome"
+        },
+        "outcome": {
+          "description": "How the attempt ended.",
+          "enum": [
+            "COMPLETED",
+            "CRASHED",
+            "TIMEOUT",
+            "STOPPED_EARLY",
+            "TOOL_CALL_CAP",
+            "MODEL_TURN_CAP",
+            "TOKEN_BUDGET",
+            "COST_BUDGET"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        },
+        "src": {
+          "const": "runner",
+          "default": "runner",
+          "description": "Marks the line as a runner event.",
+          "title": "Src",
+          "type": "string"
+        },
+        "t": {
+          "description": "The runner's clock when the event happened, in UTC.",
+          "format": "date-time",
+          "title": "T",
+          "type": "string"
+        },
+        "tool_calls": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Tool calls the attempt started, on every thread, finished or not.",
+          "title": "Tool Calls"
+        },
+        "turn": {
+          "description": "The turn this event belongs to; 0 outside a turn.",
+          "minimum": 0,
+          "title": "Turn",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "t",
+        "turn",
+        "attempt",
+        "outcome"
+      ],
+      "title": "AttemptEnded",
+      "type": "object"
+    },
+    "AttemptStarted": {
+      "additionalProperties": false,
+      "description": "A try at a turn began, and why the runner is trying again.",
+      "properties": {
+        "attempt": {
+          "description": "The attempt this event belongs to; 0 outside a turn.",
+          "minimum": 0,
+          "title": "Attempt",
+          "type": "integer"
+        },
+        "delay_s": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How long the runner waited before this attempt.",
+          "title": "Delay S"
+        },
+        "event": {
+          "const": "attempt_started",
+          "default": "attempt_started",
+          "title": "Event",
+          "type": "string"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Why a retry happened; None on the first attempt.",
+          "title": "Reason"
+        },
+        "src": {
+          "const": "runner",
+          "default": "runner",
+          "description": "Marks the line as a runner event.",
+          "title": "Src",
+          "type": "string"
+        },
+        "t": {
+          "description": "The runner's clock when the event happened, in UTC.",
+          "format": "date-time",
+          "title": "T",
+          "type": "string"
+        },
+        "turn": {
+          "description": "The turn this event belongs to; 0 outside a turn.",
+          "minimum": 0,
+          "title": "Turn",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "t",
+        "turn",
+        "attempt"
+      ],
+      "title": "AttemptStarted",
+      "type": "object"
+    },
+    "BedrockRoute": {
+      "additionalProperties": false,
+      "description": "Through AWS Bedrock with bearer-token authentication.\n\nIt carries no credential: a route flows through recorded state, and the token is a secret.\nEach consumer that needs it reads the settings itself.",
+      "properties": {
+        "disable_attribution_header": {
+          "default": true,
+          "description": "Whether to drop the billing header Bedrock rejects as a reserved keyword.",
+          "title": "Disable Attribution Header",
+          "type": "boolean"
+        },
+        "kind": {
+          "const": "bedrock",
+          "default": "bedrock",
+          "title": "Kind",
+          "type": "string"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Cross-region model id, e.g. eu.anthropic.claude-sonnet-4-6.",
+          "title": "Model"
+        },
+        "region": {
+          "description": "An AWS region such as eu-north-1; the Bedrock host is built from it, and its prefix qualifies the model ids. Empty only in a migrated record that named none.",
+          "pattern": "^$|^[a-z]{2}(-gov|-iso[a-z]?)?-[a-z]+-[0-9]+$",
+          "title": "Region",
+          "type": "string"
+        },
+        "small_model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Cross-region small-model id.",
+          "title": "Small Model"
+        }
+      },
+      "required": [
+        "region"
+      ],
+      "title": "BedrockRoute",
+      "type": "object"
+    },
+    "BudgetLatched": {
+      "additionalProperties": false,
+      "description": "A budget breach the monitor latched, with the figures that tripped it.",
+      "properties": {
+        "actual": {
+          "description": "What was measured.",
+          "title": "Actual",
+          "type": "number"
+        },
+        "attempt": {
+          "description": "The attempt this event belongs to; 0 outside a turn.",
+          "minimum": 0,
+          "title": "Attempt",
+          "type": "integer"
+        },
+        "budget": {
+          "description": "Which budget the run is over.",
+          "enum": [
+            "input_tokens",
+            "output_tokens",
+            "total_tokens",
+            "usd"
+          ],
+          "title": "Budget",
+          "type": "string"
+        },
+        "event": {
+          "const": "budget_latched",
+          "default": "budget_latched",
+          "title": "Event",
+          "type": "string"
+        },
+        "limit": {
+          "description": "What the cap allowed.",
+          "title": "Limit",
+          "type": "number"
+        },
+        "src": {
+          "const": "runner",
+          "default": "runner",
+          "description": "Marks the line as a runner event.",
+          "title": "Src",
+          "type": "string"
+        },
+        "t": {
+          "description": "The runner's clock when the event happened, in UTC.",
+          "format": "date-time",
+          "title": "T",
+          "type": "string"
+        },
+        "turn": {
+          "description": "The turn this event belongs to; 0 outside a turn.",
+          "minimum": 0,
+          "title": "Turn",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "t",
+        "turn",
+        "attempt",
+        "budget",
+        "actual",
+        "limit"
+      ],
+      "title": "BudgetLatched",
+      "type": "object"
+    },
+    "CommandResult": {
+      "additionalProperties": false,
+      "description": "One ``pre_run`` or ``post_run`` command.",
+      "properties": {
+        "command": {
+          "description": "The command as the task definition wrote it.",
+          "title": "Command",
+          "type": "string"
+        },
+        "duration_ms": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How long it ran.",
+          "title": "Duration Ms"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Why it could not be executed.",
+          "title": "Error"
+        },
+        "exit_code": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The exit code; None when it never started or timed out.",
+          "title": "Exit Code"
+        },
+        "stderr": {
+          "default": "",
+          "description": "Captured stderr.",
+          "title": "Stderr",
+          "type": "string"
+        },
+        "stdout": {
+          "default": "",
+          "description": "Captured stdout.",
+          "title": "Stdout",
+          "type": "string"
+        }
+      },
+      "required": [
+        "command"
+      ],
+      "title": "CommandResult",
+      "type": "object"
+    },
+    "Cost": {
+      "additionalProperties": false,
+      "description": "What something cost, where the number came from, and whether it is the whole bill.",
+      "properties": {
+        "complete": {
+          "default": true,
+          "description": "False when the price is a floor: some spend is unpriced.",
+          "title": "Complete",
+          "type": "boolean"
+        },
+        "provider_call_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The upstream generation id a proxy_actual price was joined from.",
+          "title": "Provider Call Id"
+        },
+        "source": {
+          "default": "none",
+          "description": "Where the price came from.",
+          "enum": [
+            "native",
+            "rate_card",
+            "proxy_actual",
+            "none"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "usd": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The price in USD, or None when nothing was priced.",
+          "title": "Usd"
+        }
+      },
+      "title": "Cost",
+      "type": "object"
+    },
+    "DeadlineExpired": {
+      "additionalProperties": false,
+      "description": "A wall-clock budget ran out.",
+      "properties": {
+        "attempt": {
+          "description": "The attempt this event belongs to; 0 outside a turn.",
+          "minimum": 0,
+          "title": "Attempt",
+          "type": "integer"
+        },
+        "budget_s": {
+          "description": "The budget that expired, in seconds.",
+          "title": "Budget S",
+          "type": "number"
+        },
+        "event": {
+          "const": "deadline_expired",
+          "default": "deadline_expired",
+          "title": "Event",
+          "type": "string"
+        },
+        "scope": {
+          "description": "Which budget it was.",
+          "enum": [
+            "turn",
+            "task"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "src": {
+          "const": "runner",
+          "default": "runner",
+          "description": "Marks the line as a runner event.",
+          "title": "Src",
+          "type": "string"
+        },
+        "t": {
+          "description": "The runner's clock when the event happened, in UTC.",
+          "format": "date-time",
+          "title": "T",
+          "type": "string"
+        },
+        "turn": {
+          "description": "The turn this event belongs to; 0 outside a turn.",
+          "minimum": 0,
+          "title": "Turn",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "t",
+        "turn",
+        "attempt",
+        "budget_s",
+        "scope"
+      ],
+      "title": "DeadlineExpired",
+      "type": "object"
+    },
+    "DialogInfo": {
+      "additionalProperties": false,
+      "description": "One simulated dialog trajectory. ``None`` on the record means simulation was off.",
+      "properties": {
+        "cost": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Cost"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What the simulator's turns cost."
+        },
+        "n_trials": {
+          "description": "Trials the task was expanded into.",
+          "minimum": 1,
+          "title": "N Trials",
+          "type": "integer"
+        },
+        "route": {
+          "anyOf": [
+            {
+              "discriminator": {
+                "mapping": {
+                  "bedrock": "#/$defs/BedrockRoute",
+                  "direct": "#/$defs/DirectRoute",
+                  "litellm": "#/$defs/LiteLLMRoute"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/DirectRoute"
+                },
+                {
+                  "$ref": "#/$defs/BedrockRoute"
+                },
+                {
+                  "$ref": "#/$defs/LiteLLMRoute"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The route the simulator ran on.",
+          "title": "Route"
+        },
+        "simulator_failures": {
+          "default": 0,
+          "description": "Simulator calls that raised.",
+          "minimum": 0,
+          "title": "Simulator Failures",
+          "type": "integer"
+        },
+        "simulator_model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The model that played the user.",
+          "title": "Simulator Model"
+        },
+        "simulator_usage": {
+          "$ref": "#/$defs/Usage",
+          "description": "Tokens the simulator burned."
+        },
+        "stop_reason": {
+          "description": "Why the dialog terminated.",
+          "enum": [
+            "criteria_passed",
+            "stop_token",
+            "max_turns",
+            "tool_call_cap",
+            "budget",
+            "error",
+            "run_limit_exceeded",
+            "agent_crashed"
+          ],
+          "title": "Stop Reason",
+          "type": "string"
+        },
+        "total_turns": {
+          "description": "User-agent exchanges completed.",
+          "minimum": 0,
+          "title": "Total Turns",
+          "type": "integer"
+        },
+        "trial_index": {
+          "description": "Zero-based trial number within (task, variant).",
+          "minimum": 0,
+          "title": "Trial Index",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "n_trials",
+        "trial_index",
+        "total_turns",
+        "stop_reason"
+      ],
+      "title": "DialogInfo",
+      "type": "object"
+    },
+    "DirectRoute": {
+      "additionalProperties": false,
+      "description": "Straight to the provider, with no gateway between: the Anthropic API for a Claude model, or the\nendpoint that a harness's own settings name. The harness picks its own credential.\n\nA judge or a simulator on a direct route uses the ``ANTHROPIC_API_KEY`` of the host that makes\nthe call.",
+      "properties": {
+        "kind": {
+          "const": "direct",
+          "default": "direct",
+          "title": "Kind",
+          "type": "string"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Where checker_context.api_route.model lands; the harness never reads it.",
+          "title": "Model"
+        }
+      },
+      "title": "DirectRoute",
+      "type": "object"
+    },
+    "EarlyStopFired": {
+      "additionalProperties": false,
+      "description": "An armed live criterion decided the run.",
+      "properties": {
+        "attempt": {
+          "description": "The attempt this event belongs to; 0 outside a turn.",
+          "minimum": 0,
+          "title": "Attempt",
+          "type": "integer"
+        },
+        "event": {
+          "const": "early_stop_fired",
+          "default": "early_stop_fired",
+          "title": "Event",
+          "type": "string"
+        },
+        "info": {
+          "$ref": "#/$defs/EarlyStopInfo",
+          "description": "Why and when it fired."
+        },
+        "src": {
+          "const": "runner",
+          "default": "runner",
+          "description": "Marks the line as a runner event.",
+          "title": "Src",
+          "type": "string"
+        },
+        "t": {
+          "description": "The runner's clock when the event happened, in UTC.",
+          "format": "date-time",
+          "title": "T",
+          "type": "string"
+        },
+        "turn": {
+          "description": "The turn this event belongs to; 0 outside a turn.",
+          "minimum": 0,
+          "title": "Turn",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "t",
+        "turn",
+        "attempt",
+        "info"
+      ],
+      "title": "EarlyStopFired",
+      "type": "object"
+    },
+    "EarlyStopInfo": {
+      "additionalProperties": false,
+      "description": "Why and when the run stopped early. Present on the record means it did.",
+      "properties": {
+        "armed_criteria": {
+          "description": "'type: description' for the armed set.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Armed Criteria",
+          "type": "array"
+        },
+        "deciding_criterion_description": {
+          "description": "Human-readable label of the deciding criterion.",
+          "title": "Deciding Criterion Description",
+          "type": "string"
+        },
+        "deciding_criterion_type": {
+          "description": "Type of the criterion whose live verdict fired the stop.",
+          "title": "Deciding Criterion Type",
+          "type": "string"
+        },
+        "elapsed_seconds": {
+          "description": "Wall-clock seconds from the first agent-start event to the stop.",
+          "title": "Elapsed Seconds",
+          "type": "number"
+        },
+        "gate_threshold": {
+          "description": "The weighted-gate threshold in effect for this stop.",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Gate Threshold",
+          "type": "number"
+        },
+        "reason": {
+          "description": "Which of the three early-stop conditions fired.",
+          "enum": [
+            "criterion_passed",
+            "criterion_failed",
+            "decision_budget_exceeded"
+          ],
+          "title": "Reason",
+          "type": "string"
+        },
+        "sdk_turn_index": {
+          "description": "Main-thread model turns started at the stop.",
+          "title": "Sdk Turn Index",
+          "type": "integer"
+        },
+        "tool_call_index": {
+          "description": "One-based index of the tool call that decided the stop.",
+          "title": "Tool Call Index",
+          "type": "integer"
+        },
+        "tool_calls_remaining_at_stop": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "max_tool_calls minus tool_call_index; None when the cap is unset.",
+          "title": "Tool Calls Remaining At Stop"
+        }
+      },
+      "required": [
+        "reason",
+        "deciding_criterion_type",
+        "deciding_criterion_description",
+        "sdk_turn_index",
+        "tool_call_index",
+        "elapsed_seconds",
+        "gate_threshold"
+      ],
+      "title": "EarlyStopInfo",
+      "type": "object"
+    },
+    "ErrorCategory": {
+      "description": "The persisted error taxonomy, a pinned cross-repo contract.\n\nThese strings land in a record and are read by the evalboard, so adding, renaming or\nremoving a member is a deliberate act that needs a label downstream.",
+      "enum": [
+        "agent_timeout",
+        "agent_api_error",
+        "agent_rate_limit",
+        "agent_auth_error",
+        "agent_billing_error",
+        "agent_crash",
+        "agent_invalid_output",
+        "agent_config_error",
+        "agent_context_limit",
+        "sandbox_setup_error",
+        "venv_creation_error",
+        "package_install_error",
+        "template_copy_error",
+        "git_clone_error",
+        "criterion_check_error",
+        "task_not_found",
+        "task_invalid",
+        "disk_full",
+        "out_of_memory",
+        "budget_exceeded",
+        "unknown"
+      ],
+      "title": "ErrorCategory",
+      "type": "string"
+    },
+    "ExecutionError": {
+      "additionalProperties": false,
+      "description": "Why the agent phase failed. ``None`` on the record means it did not.",
+      "properties": {
+        "attempt": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "One-based attempt the failure happened on.",
+          "title": "Attempt"
+        },
+        "boundary": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FailureBoundary"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Whose fault the failure was; None only on a record that coder-eval migrate converted from an older release."
+        },
+        "category": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ErrorCategory"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The persisted taxonomy value; None when nothing classified the failure."
+        },
+        "component": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Which part of the pipeline raised.",
+          "title": "Component"
+        },
+        "disk_usage_gb": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Disk in use when a disk_full failure was raised.",
+          "title": "Disk Usage Gb"
+        },
+        "error_tip": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "An operator-facing hint for this category.",
+          "title": "Error Tip"
+        },
+        "exception_type": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The exception class name.",
+          "title": "Exception Type"
+        },
+        "memory_usage_gb": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Memory in use when an OOM was raised.",
+          "title": "Memory Usage Gb"
+        },
+        "message": {
+          "description": "The failure text.",
+          "title": "Message",
+          "type": "string"
+        },
+        "occurred_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "When the failure was observed.",
+          "title": "Occurred At"
+        },
+        "retry_delay_seconds": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How long the runner waited before the attempt that ended the phase; None on a first attempt. On a record that coder-eval migrate converted, the 0.12 value: a jittered backoff that 0.12 computed for a next retry, not a wait that occurred; 0.0 when is_retryable was false.",
+          "title": "Retry Delay Seconds"
+        },
+        "retryable": {
+          "default": false,
+          "description": "Whether the error's kind is transient, so the retry table allows a retry; the run's retry option and the tool-call guard can still have stopped one. On a record that coder-eval migrate converted, the 0.12 value: whether the kind had a retry at the dialog iteration of the error, also when the turn had spent its retries.",
+          "title": "Retryable",
+          "type": "boolean"
+        },
+        "stack_trace": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The traceback, as captured.",
+          "title": "Stack Trace"
+        },
+        "stderr_tail": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The tail of the harness's stderr.",
+          "title": "Stderr Tail"
+        },
+        "stdout_tail": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The tail of the harness's stdout.",
+          "title": "Stdout Tail"
+        }
+      },
+      "required": [
+        "message"
+      ],
+      "title": "ExecutionError",
+      "type": "object"
+    },
+    "FailureBoundary": {
+      "description": "Whose fault a failure was. Only provider, sandbox and framework are infrastructure.",
+      "enum": [
+        "provider",
+        "harness",
+        "sandbox",
+        "task",
+        "framework",
+        "agent"
+      ],
+      "title": "FailureBoundary",
+      "type": "string"
+    },
+    "FollowedFileRewritten": {
+      "additionalProperties": false,
+      "description": "A followed file shrank, changed the bytes already read, or is gone.\n\nThe bytes up to the last newline at the read that saw the rewrite are not handed on; later\nappends are. A file that is gone and appears again continues after the bytes already read when\nit starts with them; otherwise it is read from its start.",
+      "properties": {
+        "attempt": {
+          "description": "The attempt this event belongs to; 0 outside a turn.",
+          "minimum": 0,
+          "title": "Attempt",
+          "type": "integer"
+        },
+        "event": {
+          "const": "followed_file_rewritten",
+          "default": "followed_file_rewritten",
+          "title": "Event",
+          "type": "string"
+        },
+        "offset": {
+          "description": "The bytes the follower treats as consumed.",
+          "minimum": 0,
+          "title": "Offset",
+          "type": "integer"
+        },
+        "path": {
+          "description": "The matched path of the file in the environment.",
+          "title": "Path",
+          "type": "string"
+        },
+        "size": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The file's size now; None when it is gone.",
+          "title": "Size"
+        },
+        "src": {
+          "const": "runner",
+          "default": "runner",
+          "description": "Marks the line as a runner event.",
+          "title": "Src",
+          "type": "string"
+        },
+        "stream": {
+          "description": "The stream name of the followed file.",
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Stream",
+          "type": "string"
+        },
+        "t": {
+          "description": "The runner's clock when the event happened, in UTC.",
+          "format": "date-time",
+          "title": "T",
+          "type": "string"
+        },
+        "turn": {
+          "description": "The turn this event belongs to; 0 outside a turn.",
+          "minimum": 0,
+          "title": "Turn",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "t",
+        "turn",
+        "attempt",
+        "stream",
+        "path",
+        "offset",
+        "size"
+      ],
+      "title": "FollowedFileRewritten",
+      "type": "object"
+    },
+    "FollowedFileSilent": {
+      "additionalProperties": false,
+      "description": "A followed file stored no line in an attempt whose decoder opened a generation, so no mid-turn limit or\nstall reading came from it.",
+      "properties": {
+        "attempt": {
+          "description": "The attempt this event belongs to; 0 outside a turn.",
+          "minimum": 0,
+          "title": "Attempt",
+          "type": "integer"
+        },
+        "event": {
+          "const": "followed_file_silent",
+          "default": "followed_file_silent",
+          "title": "Event",
+          "type": "string"
+        },
+        "src": {
+          "const": "runner",
+          "default": "runner",
+          "description": "Marks the line as a runner event.",
+          "title": "Src",
+          "type": "string"
+        },
+        "stream": {
+          "description": "The stream name of the followed file.",
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Stream",
+          "type": "string"
+        },
+        "t": {
+          "description": "The runner's clock when the event happened, in UTC.",
+          "format": "date-time",
+          "title": "T",
+          "type": "string"
+        },
+        "turn": {
+          "description": "The turn this event belongs to; 0 outside a turn.",
+          "minimum": 0,
+          "title": "Turn",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "t",
+        "turn",
+        "attempt",
+        "stream"
+      ],
+      "title": "FollowedFileSilent",
+      "type": "object"
+    },
+    "HarnessLine": {
+      "additionalProperties": false,
+      "description": "One raw line the harness produced, or the host wrote to it, host-stamped and unfiltered.",
+      "properties": {
+        "attempt": {
+          "description": "The attempt this line belongs to; 0 outside a turn.",
+          "minimum": 0,
+          "title": "Attempt",
+          "type": "integer"
+        },
+        "line": {
+          "description": "The raw vendor JSON or text, exactly as it was read or written.",
+          "title": "Line",
+          "type": "string"
+        },
+        "recorded_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The shim's own clock on a recorder line, in UTC like t. None on every other src, where t is the only clock.",
+          "title": "Recorded At"
+        },
+        "src": {
+          "description": "Which side of the conversation the line came from.",
+          "enum": [
+            "stdout",
+            "stderr",
+            "stdin",
+            "sdk",
+            "recorder",
+            "follow"
+          ],
+          "title": "Src",
+          "type": "string"
+        },
+        "stream": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The stream name of a followed file on a follow line. None on every other src.",
+          "title": "Stream"
+        },
+        "t": {
+          "description": "The runner's clock when the line was ingested, in UTC.",
+          "format": "date-time",
+          "title": "T",
+          "type": "string"
+        },
+        "turn": {
+          "description": "The turn this line belongs to; 0 outside a turn.",
+          "minimum": 0,
+          "title": "Turn",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "t",
+        "turn",
+        "attempt",
+        "src",
+        "line"
+      ],
+      "title": "HarnessLine",
+      "type": "object"
+    },
+    "InterruptSent": {
+      "additionalProperties": false,
+      "description": "The runner asked the harness to stop. It records the runner's act, not that the stop landed.",
+      "properties": {
+        "attempt": {
+          "description": "The attempt this event belongs to; 0 outside a turn.",
+          "minimum": 0,
+          "title": "Attempt",
+          "type": "integer"
+        },
+        "event": {
+          "const": "interrupt_sent",
+          "default": "interrupt_sent",
+          "title": "Event",
+          "type": "string"
+        },
+        "signal": {
+          "description": "What the runner sent. 'SIGINT' on the cli arm: a signal to the process group the runner spawned. 'stop' on the adapter arm: a stop line on the session adapter's stdin. On Windows, which has no group signal, 'SIGINT' names the interrupt step, a tree kill there.",
+          "title": "Signal",
+          "type": "string"
+        },
+        "src": {
+          "const": "runner",
+          "default": "runner",
+          "description": "Marks the line as a runner event.",
+          "title": "Src",
+          "type": "string"
+        },
+        "t": {
+          "description": "The runner's clock when the event happened, in UTC.",
+          "format": "date-time",
+          "title": "T",
+          "type": "string"
+        },
+        "turn": {
+          "description": "The turn this event belongs to; 0 outside a turn.",
+          "minimum": 0,
+          "title": "Turn",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "t",
+        "turn",
+        "attempt",
+        "signal"
+      ],
+      "title": "InterruptSent",
+      "type": "object"
+    },
+    "LiteLLMRoute": {
+      "additionalProperties": false,
+      "description": "Through the LiteLLM gateway, which serves the Anthropic and the OpenAI formats, or any provider the\n``litellm`` library reaches.\n\nIt carries no base URL and no credential, for the same reason :class:`BedrockRoute` does\nnot. ``params`` is passed to the completion call verbatim; ``env_params`` maps a keyword\nname to the environment variable to read it from at call time, so a provider's secrets stay\nout of the task YAML and only ``env_params`` is safe to record.",
+      "properties": {
+        "env_params": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Kwarg name -> the environment variable to read its value from at call time.",
+          "title": "Env Params"
+        },
+        "kind": {
+          "const": "litellm",
+          "default": "litellm",
+          "title": "Kind",
+          "type": "string"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The provider's model id.",
+          "title": "Model"
+        },
+        "params": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Provider kwargs, passed through verbatim.",
+          "title": "Params"
+        },
+        "small_model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The provider's small-model id.",
+          "title": "Small Model"
+        }
+      },
+      "title": "LiteLLMRoute",
+      "type": "object"
+    },
+    "Outcome": {
+      "description": "How the agent phase ended. An execution fact; grading cannot change it.",
+      "enum": [
+        "COMPLETED",
+        "TIMEOUT",
+        "CRASHED",
+        "BUILD_FAILED",
+        "TOKEN_BUDGET",
+        "COST_BUDGET",
+        "TOOL_CALL_CAP",
+        "MODEL_TURN_CAP",
+        "STOPPED_EARLY",
+        "ENDED_BEFORE_FIRST_TURN",
+        "REFUSED"
+      ],
+      "title": "Outcome",
+      "type": "string"
+    },
+    "OutcomeEvent": {
+      "additionalProperties": false,
+      "description": "How the execute phase ended, and what only the runner knows.\n\nThe last line, unless the task has a `post_run`: its phase lines follow, after the grade.",
+      "properties": {
+        "attempt": {
+          "description": "The attempt this event belongs to; 0 outside a turn.",
+          "minimum": 0,
+          "title": "Attempt",
+          "type": "integer"
+        },
+        "dialog": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DialogInfo"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The simulated dialog, in dialog mode."
+        },
+        "error": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ExecutionError"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Why it failed, when it did."
+        },
+        "event": {
+          "const": "outcome",
+          "default": "outcome",
+          "title": "Event",
+          "type": "string"
+        },
+        "model_turns": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Main-thread model turns the monitor counted.",
+          "title": "Model Turns"
+        },
+        "outcome": {
+          "$ref": "#/$defs/Outcome",
+          "description": "How the agent phase ended."
+        },
+        "src": {
+          "const": "runner",
+          "default": "runner",
+          "description": "Marks the line as a runner event.",
+          "title": "Src",
+          "type": "string"
+        },
+        "t": {
+          "description": "The runner's clock when the event happened, in UTC.",
+          "format": "date-time",
+          "title": "T",
+          "type": "string"
+        },
+        "turn": {
+          "description": "The turn this event belongs to; 0 outside a turn.",
+          "minimum": 0,
+          "title": "Turn",
+          "type": "integer"
+        },
+        "workspace": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WorkspaceInfo"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Where the agent's files ended up."
+        }
+      },
+      "required": [
+        "t",
+        "turn",
+        "attempt",
+        "outcome"
+      ],
+      "title": "OutcomeEvent",
+      "type": "object"
+    },
+    "PhaseEnded": {
+      "additionalProperties": false,
+      "description": "A phase closed, carrying the command results it produced.",
+      "properties": {
+        "attempt": {
+          "description": "The attempt this event belongs to; 0 outside a turn.",
+          "minimum": 0,
+          "title": "Attempt",
+          "type": "integer"
+        },
+        "commands": {
+          "description": "The pre_run or post_run results.",
+          "items": {
+            "$ref": "#/$defs/CommandResult"
+          },
+          "title": "Commands",
+          "type": "array"
+        },
+        "event": {
+          "const": "phase_ended",
+          "default": "phase_ended",
+          "title": "Event",
+          "type": "string"
+        },
+        "phase": {
+          "description": "Which phase closed.",
+          "enum": [
+            "build",
+            "pre_run",
+            "turns",
+            "post_run",
+            "grade"
+          ],
+          "title": "Phase",
+          "type": "string"
+        },
+        "src": {
+          "const": "runner",
+          "default": "runner",
+          "description": "Marks the line as a runner event.",
+          "title": "Src",
+          "type": "string"
+        },
+        "t": {
+          "description": "The runner's clock when the event happened, in UTC.",
+          "format": "date-time",
+          "title": "T",
+          "type": "string"
+        },
+        "turn": {
+          "description": "The turn this event belongs to; 0 outside a turn.",
+          "minimum": 0,
+          "title": "Turn",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "t",
+        "turn",
+        "attempt",
+        "phase"
+      ],
+      "title": "PhaseEnded",
+      "type": "object"
+    },
+    "PhaseStarted": {
+      "additionalProperties": false,
+      "description": "A phase opened. Its duration is the gap to the matching ``phase_ended``.",
+      "properties": {
+        "attempt": {
+          "description": "The attempt this event belongs to; 0 outside a turn.",
+          "minimum": 0,
+          "title": "Attempt",
+          "type": "integer"
+        },
+        "event": {
+          "const": "phase_started",
+          "default": "phase_started",
+          "title": "Event",
+          "type": "string"
+        },
+        "phase": {
+          "description": "Which phase opened.",
+          "enum": [
+            "build",
+            "pre_run",
+            "turns",
+            "post_run",
+            "grade"
+          ],
+          "title": "Phase",
+          "type": "string"
+        },
+        "src": {
+          "const": "runner",
+          "default": "runner",
+          "description": "Marks the line as a runner event.",
+          "title": "Src",
+          "type": "string"
+        },
+        "t": {
+          "description": "The runner's clock when the event happened, in UTC.",
+          "format": "date-time",
+          "title": "T",
+          "type": "string"
+        },
+        "turn": {
+          "description": "The turn this event belongs to; 0 outside a turn.",
+          "minimum": 0,
+          "title": "Turn",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "t",
+        "turn",
+        "attempt",
+        "phase"
+      ],
+      "title": "PhaseStarted",
+      "type": "object"
+    },
+    "ProcessExited": {
+      "additionalProperties": false,
+      "description": "The harness process ended.",
+      "properties": {
+        "attempt": {
+          "description": "The attempt this event belongs to; 0 outside a turn.",
+          "minimum": 0,
+          "title": "Attempt",
+          "type": "integer"
+        },
+        "deliberate": {
+          "default": false,
+          "description": "Whether the runner ended it on purpose.",
+          "title": "Deliberate",
+          "type": "boolean"
+        },
+        "event": {
+          "const": "process_exited",
+          "default": "process_exited",
+          "title": "Event",
+          "type": "string"
+        },
+        "exit_code": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The exit code, when one was collected.",
+          "title": "Exit Code"
+        },
+        "src": {
+          "const": "runner",
+          "default": "runner",
+          "description": "Marks the line as a runner event.",
+          "title": "Src",
+          "type": "string"
+        },
+        "t": {
+          "description": "The runner's clock when the event happened, in UTC.",
+          "format": "date-time",
+          "title": "T",
+          "type": "string"
+        },
+        "turn": {
+          "description": "The turn this event belongs to; 0 outside a turn.",
+          "minimum": 0,
+          "title": "Turn",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "t",
+        "turn",
+        "attempt"
+      ],
+      "title": "ProcessExited",
+      "type": "object"
+    },
+    "ProcessSpawned": {
+      "additionalProperties": false,
+      "description": "A process started, and who owns its lifetime.",
+      "properties": {
+        "attempt": {
+          "description": "The attempt this event belongs to; 0 outside a turn.",
+          "minimum": 0,
+          "title": "Attempt",
+          "type": "integer"
+        },
+        "event": {
+          "const": "process_spawned",
+          "default": "process_spawned",
+          "title": "Event",
+          "type": "string"
+        },
+        "owner": {
+          "const": "runner",
+          "description": "Who reaps it: always 'runner'. The process is a cli child or the session adapter the runner spawned; for the adapter, this line marks its start in the attempt that waited for it.",
+          "title": "Owner",
+          "type": "string"
+        },
+        "pid": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The process id, when the runner could see one.",
+          "title": "Pid"
+        },
+        "src": {
+          "const": "runner",
+          "default": "runner",
+          "description": "Marks the line as a runner event.",
+          "title": "Src",
+          "type": "string"
+        },
+        "t": {
+          "description": "The runner's clock when the event happened, in UTC.",
+          "format": "date-time",
+          "title": "T",
+          "type": "string"
+        },
+        "turn": {
+          "description": "The turn this event belongs to; 0 outside a turn.",
+          "minimum": 0,
+          "title": "Turn",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "t",
+        "turn",
+        "attempt",
+        "owner"
+      ],
+      "title": "ProcessSpawned",
+      "type": "object"
+    },
+    "ReapDone": {
+      "additionalProperties": false,
+      "description": "The runner finished reaping, and what it found.",
+      "properties": {
+        "attempt": {
+          "description": "The attempt this event belongs to; 0 outside a turn.",
+          "minimum": 0,
+          "title": "Attempt",
+          "type": "integer"
+        },
+        "event": {
+          "const": "reap_done",
+          "default": "reap_done",
+          "title": "Event",
+          "type": "string"
+        },
+        "exit_code": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The exit code, when one was collected.",
+          "title": "Exit Code"
+        },
+        "signal": {
+          "description": "What ended the reap. On the cli arm, the signal the child ended on: 'SIGINT', or 'SIGKILL' when it ignored the interrupt. On the adapter arm, 'stop' when the adapter ended the turn and is kept (exit_code is then the exit code of a vendor child it reaped), and 'SIGKILL' when the runner retired it. On Windows, which has no group signal, 'SIGINT' names the interrupt step, a tree kill there.",
+          "title": "Signal",
+          "type": "string"
+        },
+        "src": {
+          "const": "runner",
+          "default": "runner",
+          "description": "Marks the line as a runner event.",
+          "title": "Src",
+          "type": "string"
+        },
+        "swept_pids": {
+          "default": 0,
+          "description": "Survivors the sweep had to kill.",
+          "minimum": 0,
+          "title": "Swept Pids",
+          "type": "integer"
+        },
+        "t": {
+          "description": "The runner's clock when the event happened, in UTC.",
+          "format": "date-time",
+          "title": "T",
+          "type": "string"
+        },
+        "turn": {
+          "description": "The turn this event belongs to; 0 outside a turn.",
+          "minimum": 0,
+          "title": "Turn",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "t",
+        "turn",
+        "attempt",
+        "signal"
+      ],
+      "title": "ReapDone",
+      "type": "object"
+    },
+    "StallDetected": {
+      "additionalProperties": false,
+      "description": "The stream went quiet for longer than the stall budget.",
+      "properties": {
+        "attempt": {
+          "description": "The attempt this event belongs to; 0 outside a turn.",
+          "minimum": 0,
+          "title": "Attempt",
+          "type": "integer"
+        },
+        "event": {
+          "const": "stall_detected",
+          "default": "stall_detected",
+          "title": "Event",
+          "type": "string"
+        },
+        "src": {
+          "const": "runner",
+          "default": "runner",
+          "description": "Marks the line as a runner event.",
+          "title": "Src",
+          "type": "string"
+        },
+        "stall_seconds": {
+          "description": "How long nothing arrived.",
+          "minimum": 0,
+          "title": "Stall Seconds",
+          "type": "integer"
+        },
+        "t": {
+          "description": "The runner's clock when the event happened, in UTC.",
+          "format": "date-time",
+          "title": "T",
+          "type": "string"
+        },
+        "turn": {
+          "description": "The turn this event belongs to; 0 outside a turn.",
+          "minimum": 0,
+          "title": "Turn",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "t",
+        "turn",
+        "attempt",
+        "stall_seconds"
+      ],
+      "title": "StallDetected",
+      "type": "object"
+    },
+    "StopRequested": {
+      "additionalProperties": false,
+      "description": "The monitor latched a stop, and the outcome it makes of the attempt.\n\nThe runner then kills the child, unless the child has already ended: the latch that closes an\nended attempt writes this line with no stop sent and no kill.",
+      "properties": {
+        "attempt": {
+          "description": "The attempt this event belongs to; 0 outside a turn.",
+          "minimum": 0,
+          "title": "Attempt",
+          "type": "integer"
+        },
+        "event": {
+          "const": "stop_requested",
+          "default": "stop_requested",
+          "title": "Event",
+          "type": "string"
+        },
+        "outcome": {
+          "description": "The outcome the requested stop makes of the attempt.",
+          "enum": [
+            "STOPPED_EARLY",
+            "TOOL_CALL_CAP",
+            "MODEL_TURN_CAP",
+            "TOKEN_BUDGET",
+            "COST_BUDGET"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        },
+        "src": {
+          "const": "runner",
+          "default": "runner",
+          "description": "Marks the line as a runner event.",
+          "title": "Src",
+          "type": "string"
+        },
+        "t": {
+          "description": "The runner's clock when the event happened, in UTC.",
+          "format": "date-time",
+          "title": "T",
+          "type": "string"
+        },
+        "turn": {
+          "description": "The turn this event belongs to; 0 outside a turn.",
+          "minimum": 0,
+          "title": "Turn",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "t",
+        "turn",
+        "attempt",
+        "outcome"
+      ],
+      "title": "StopRequested",
+      "type": "object"
+    },
+    "StreamOpened": {
+      "additionalProperties": false,
+      "description": "The header. It must be the first line, and it says what the rest of the stream holds.",
+      "properties": {
+        "attempt": {
+          "description": "The attempt this event belongs to; 0 outside a turn.",
+          "minimum": 0,
+          "title": "Attempt",
+          "type": "integer"
+        },
+        "event": {
+          "const": "stream_opened",
+          "default": "stream_opened",
+          "title": "Event",
+          "type": "string"
+        },
+        "harness_kind": {
+          "description": "The registered harness kind that produced the stream.",
+          "title": "Harness Kind",
+          "type": "string"
+        },
+        "harness_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The harness CLI version, when one was probed.",
+          "title": "Harness Version"
+        },
+        "raw_kind": {
+          "description": "What a harness line's `line` holds.",
+          "enum": [
+            "cli_line",
+            "sdk_message"
+          ],
+          "title": "Raw Kind",
+          "type": "string"
+        },
+        "sdk_package": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The SDK distribution a replay must have installed.",
+          "title": "Sdk Package"
+        },
+        "sdk_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The SDK version the stream was recorded against.",
+          "title": "Sdk Version"
+        },
+        "src": {
+          "const": "runner",
+          "default": "runner",
+          "description": "Marks the line as a runner event.",
+          "title": "Src",
+          "type": "string"
+        },
+        "t": {
+          "description": "The runner's clock when the event happened, in UTC.",
+          "format": "date-time",
+          "title": "T",
+          "type": "string"
+        },
+        "turn": {
+          "description": "The turn this event belongs to; 0 outside a turn.",
+          "minimum": 0,
+          "title": "Turn",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "t",
+        "turn",
+        "attempt",
+        "raw_kind",
+        "harness_kind"
+      ],
+      "title": "StreamOpened",
+      "type": "object"
+    },
+    "Usage": {
+      "additionalProperties": false,
+      "description": "The five token buckets, each ``None`` when the harness did not report it.\n\nThe three prompt buckets are mutually exclusive and sum to the full prompt;\n``reasoning`` is a subset of ``output``.",
+      "properties": {
+        "cache_creation": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Prompt tokens written to the cache.",
+          "title": "Cache Creation"
+        },
+        "cache_read": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Prompt tokens served from the cache.",
+          "title": "Cache Read"
+        },
+        "output": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Completion tokens.",
+          "title": "Output"
+        },
+        "reasoning": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Extended-thinking tokens; a subset of output.",
+          "title": "Reasoning"
+        },
+        "uncached_input": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Fresh prompt tokens, billed at the input rate.",
+          "title": "Uncached Input"
+        }
+      },
+      "title": "Usage",
+      "type": "object"
+    },
+    "WorkspaceInfo": {
+      "additionalProperties": false,
+      "description": "Where the agent's files ended up.",
+      "properties": {
+        "changed_files": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How many files the agent changed.",
+          "title": "Changed Files"
+        },
+        "path": {
+          "description": "The workspace path, as the environment saw it.",
+          "title": "Path",
+          "type": "string"
+        },
+        "plugin_root": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The staged plugin root, as the environment saw it; None when nothing was staged (no plugins, or a tempdir run that references the source).",
+          "title": "Plugin Root"
+        },
+        "snapshot_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The snapshot the grade adopted, when there was one.",
+          "title": "Snapshot Ref"
+        },
+        "tree_digest": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A digest over the workspace tree.",
+          "title": "Tree Digest"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "title": "WorkspaceInfo",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "discriminator": {
+    "mapping": {
+      "follow": "#/$defs/HarnessLine",
+      "recorder": "#/$defs/HarnessLine",
+      "runner": {
+        "discriminator": {
+          "mapping": {
+            "attempt_ended": "#/$defs/AttemptEnded",
+            "attempt_started": "#/$defs/AttemptStarted",
+            "budget_latched": "#/$defs/BudgetLatched",
+            "deadline_expired": "#/$defs/DeadlineExpired",
+            "early_stop_fired": "#/$defs/EarlyStopFired",
+            "followed_file_rewritten": "#/$defs/FollowedFileRewritten",
+            "followed_file_silent": "#/$defs/FollowedFileSilent",
+            "interrupt_sent": "#/$defs/InterruptSent",
+            "outcome": "#/$defs/OutcomeEvent",
+            "phase_ended": "#/$defs/PhaseEnded",
+            "phase_started": "#/$defs/PhaseStarted",
+            "process_exited": "#/$defs/ProcessExited",
+            "process_spawned": "#/$defs/ProcessSpawned",
+            "reap_done": "#/$defs/ReapDone",
+            "stall_detected": "#/$defs/StallDetected",
+            "stop_requested": "#/$defs/StopRequested",
+            "stream_opened": "#/$defs/StreamOpened"
+          },
+          "propertyName": "event"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/$defs/StreamOpened"
+          },
+          {
+            "$ref": "#/$defs/PhaseStarted"
+          },
+          {
+            "$ref": "#/$defs/PhaseEnded"
+          },
+          {
+            "$ref": "#/$defs/AttemptStarted"
+          },
+          {
+            "$ref": "#/$defs/ProcessSpawned"
+          },
+          {
+            "$ref": "#/$defs/StallDetected"
+          },
+          {
+            "$ref": "#/$defs/StopRequested"
+          },
+          {
+            "$ref": "#/$defs/DeadlineExpired"
+          },
+          {
+            "$ref": "#/$defs/InterruptSent"
+          },
+          {
+            "$ref": "#/$defs/ReapDone"
+          },
+          {
+            "$ref": "#/$defs/ProcessExited"
+          },
+          {
+            "$ref": "#/$defs/AttemptEnded"
+          },
+          {
+            "$ref": "#/$defs/BudgetLatched"
+          },
+          {
+            "$ref": "#/$defs/EarlyStopFired"
+          },
+          {
+            "$ref": "#/$defs/OutcomeEvent"
+          },
+          {
+            "$ref": "#/$defs/FollowedFileRewritten"
+          },
+          {
+            "$ref": "#/$defs/FollowedFileSilent"
+          }
+        ]
+      },
+      "sdk": "#/$defs/HarnessLine",
+      "stderr": "#/$defs/HarnessLine",
+      "stdin": "#/$defs/HarnessLine",
+      "stdout": "#/$defs/HarnessLine"
+    },
+    "propertyName": "src"
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/HarnessLine"
+    },
+    {
+      "discriminator": {
+        "mapping": {
+          "attempt_ended": "#/$defs/AttemptEnded",
+          "attempt_started": "#/$defs/AttemptStarted",
+          "budget_latched": "#/$defs/BudgetLatched",
+          "deadline_expired": "#/$defs/DeadlineExpired",
+          "early_stop_fired": "#/$defs/EarlyStopFired",
+          "followed_file_rewritten": "#/$defs/FollowedFileRewritten",
+          "followed_file_silent": "#/$defs/FollowedFileSilent",
+          "interrupt_sent": "#/$defs/InterruptSent",
+          "outcome": "#/$defs/OutcomeEvent",
+          "phase_ended": "#/$defs/PhaseEnded",
+          "phase_started": "#/$defs/PhaseStarted",
+          "process_exited": "#/$defs/ProcessExited",
+          "process_spawned": "#/$defs/ProcessSpawned",
+          "reap_done": "#/$defs/ReapDone",
+          "stall_detected": "#/$defs/StallDetected",
+          "stop_requested": "#/$defs/StopRequested",
+          "stream_opened": "#/$defs/StreamOpened"
+        },
+        "propertyName": "event"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/StreamOpened"
+        },
+        {
+          "$ref": "#/$defs/PhaseStarted"
+        },
+        {
+          "$ref": "#/$defs/PhaseEnded"
+        },
+        {
+          "$ref": "#/$defs/AttemptStarted"
+        },
+        {
+          "$ref": "#/$defs/ProcessSpawned"
+        },
+        {
+          "$ref": "#/$defs/StallDetected"
+        },
+        {
+          "$ref": "#/$defs/StopRequested"
+        },
+        {
+          "$ref": "#/$defs/DeadlineExpired"
+        },
+        {
+          "$ref": "#/$defs/InterruptSent"
+        },
+        {
+          "$ref": "#/$defs/ReapDone"
+        },
+        {
+          "$ref": "#/$defs/ProcessExited"
+        },
+        {
+          "$ref": "#/$defs/AttemptEnded"
+        },
+        {
+          "$ref": "#/$defs/BudgetLatched"
+        },
+        {
+          "$ref": "#/$defs/EarlyStopFired"
+        },
+        {
+          "$ref": "#/$defs/OutcomeEvent"
+        },
+        {
+          "$ref": "#/$defs/FollowedFileRewritten"
+        },
+        {
+          "$ref": "#/$defs/FollowedFileSilent"
+        }
+      ]
+    }
+  ]
+}

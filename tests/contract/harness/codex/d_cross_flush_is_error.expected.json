@@ -1,0 +1,193 @@
+{
+ "facts": [
+  {"line": 4, "facts": [{"fact": "ModelTurnStarted", "turn_id": "codex-1-msg-0"}, {"fact": "ToolStarted", "call_id": "cmd_d", "canonical": "Bash", "native": "commandExecution", "args": {"command": "echo hi"}, "started_at": "2027-01-15T08:00:00"}]},
+  {"line": 5, "facts": [{"fact": "GenerationStarted", "mark": "2027-01-15T08:00:00"}, {"fact": "GenerationEnded", "message_id": "codex-1-msg-0", "blocks": [{"block": {"kind": "tool_use", "sequence": 0, "tool_use_id": "cmd_d"}}], "usage_delta": {"uncached_input": 90, "output": 15, "cache_creation": 0, "cache_read": 0, "reasoning": 0}, "completed_at": "2027-01-15T08:00:00"}, {"fact": "UsageTotal", "usage": {"uncached_input": 90, "output": 15, "cache_creation": 0, "cache_read": 0}}]},
+  {"line": 6, "facts": [{"fact": "ToolEnded", "call_id": "cmd_d", "status": "error", "output": "Exit code: 1 | Output: hi\n", "error": "hi\n", "completed_at": "2027-01-15T08:00:00.400000", "started_at": "2027-01-15T08:00:00", "reported_duration_ms": 12.0, "args": {"command": "echo hi"}}]},
+  {"line": 7, "facts": [{"fact": "SessionId", "id": "th_1"}, {"fact": "TurnEnded", "result_subtype": "completed", "is_error": false}]},
+  {"finish": "COMPLETED", "facts": []}
+ ],
+ "trajectory": {
+ "schema_version": "ATIF-v1.8",
+ "session_id": "th_1",
+ "trajectory_id": null,
+ "agent": {
+  "name": "codex",
+  "version": "0.156.1",
+  "model_name": null,
+  "tool_definitions": null,
+  "extra": null
+ },
+ "steps": [
+  {
+   "step_id": 1,
+   "timestamp": "2027-01-15T07:59:59.901000Z",
+   "source": "user",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": "go",
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": null,
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1
+    }
+   }
+  },
+  {
+   "step_id": 2,
+   "timestamp": "2027-01-15T08:00:00Z",
+   "source": "agent",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": [],
+   "reasoning_content": null,
+   "tool_calls": [
+    {
+     "tool_call_id": "cmd_d",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "echo hi"
+     },
+     "extra": {
+      "coder_eval": {
+       "canonical_name": "Bash",
+       "assistant_turn_index": 0,
+       "native_name": "commandExecution",
+       "sequence": 0,
+       "issued_at": "2027-01-15T08:00:00Z"
+      }
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "cmd_d",
+      "content": "Exit code: 1 | Output: hi\n",
+      "subagent_trajectory_ref": null,
+      "extra": {
+       "coder_eval": {
+        "status": "error",
+        "execution_started_at": "2027-01-15T08:00:00Z",
+        "execution_completed_at": "2027-01-15T08:00:00.400000Z",
+        "duration_ms": 400.0,
+        "error_message": "hi\n"
+       }
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 90,
+    "completion_tokens": 15,
+    "cached_tokens": 0,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 0,
+     "started_at": "2027-01-15T08:00:00Z",
+     "completed_at": "2027-01-15T08:00:00Z",
+     "generation_ms": 0.0,
+     "usage": {
+      "uncached_input": 90,
+      "output": 15,
+      "cache_creation": 0,
+      "cache_read": 0,
+      "reasoning": 0
+     },
+     "message_id": "codex-1-msg-0",
+     "blocks": [
+      {
+       "kind": "tool_use",
+       "sequence": 0,
+       "tool_use_id": "cmd_d"
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "notes": null,
+ "final_metrics": {
+  "total_prompt_tokens": 90,
+  "total_completion_tokens": 15,
+  "total_cached_tokens": 0,
+  "total_cost_usd": null,
+  "total_steps": 2,
+  "extra": null
+ },
+ "continued_trajectory_ref": null,
+ "extra": {
+  "coder_eval": {
+   "schema_version": "1",
+   "timing_basis": "cli_epoch_ms",
+   "harness": {
+    "kind": "codex",
+    "version": "0.156.1"
+   },
+   "requested": {},
+   "applied": {},
+   "usage": {
+    "uncached_input": 90,
+    "output": 15,
+    "cache_creation": 0,
+    "cache_read": 0,
+    "reasoning": 0
+   },
+   "cost": {
+    "source": "none",
+    "complete": false
+   },
+   "turns": [
+    {
+     "turn": 1,
+     "attempt": 1,
+     "started_at": "2027-01-15T07:59:59.901000Z",
+     "ended_at": "2027-01-15T08:00:00.502000Z",
+     "outcome": "COMPLETED",
+     "hit_tool_call_cap": false,
+     "usage": {
+      "uncached_input": 90,
+      "output": 15,
+      "cache_creation": 0,
+      "cache_read": 0,
+      "reasoning": 0
+     },
+     "cost": {
+      "source": "none",
+      "complete": false
+     },
+     "provider_calls": [],
+     "provider_retries": [],
+     "harness_reported_turns": 1,
+     "assistant_turns": 1,
+     "timing": {
+      "head_ms": 99.0,
+      "generation_ms": 0.0,
+      "tool_ms": 400.0,
+      "tail_ms": 102.0
+     },
+     "duration_ms": 601.0,
+     "result_subtype": "completed",
+     "is_error": false
+    }
+   ]
+  }
+ },
+ "subagent_trajectories": null
+}
+}

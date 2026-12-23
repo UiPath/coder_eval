@@ -1,0 +1,13 @@
+task_id: broken
+description: "Agentless: its own pre_run fails, so the row is an ERROR."
+agent:
+  type: none
+sandbox:
+  driver: tempdir
+  python: null
+pre_run:
+  - command: "exit 3"
+success_criteria:
+  - type: file_exists
+    description: "never reached"
+    path: label.txt

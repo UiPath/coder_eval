@@ -1,0 +1,241 @@
+{
+  "schema_version": "ATIF-v1.7",
+  "session_id": "hello_date_smoke_test/default",
+  "trajectory_id": null,
+  "agent": {
+    "name": "claude-code",
+    "version": "0.8.4",
+    "model_name": "claude-sonnet-4-6",
+    "tool_definitions": null,
+    "extra": null
+  },
+  "steps": [
+    {
+      "step_id": 1,
+      "timestamp": "2026-01-29T10:00:00+00:00",
+      "source": "user",
+      "model_name": null,
+      "reasoning_effort": null,
+      "message": "Create a Python file named app.py that prints hello.",
+      "reasoning_content": null,
+      "tool_calls": null,
+      "observation": null,
+      "metrics": null,
+      "is_copied_context": null,
+      "llm_call_count": null,
+      "extra": {
+        "iteration": 1
+      }
+    },
+    {
+      "step_id": 2,
+      "timestamp": "2026-01-29T10:00:05+00:00",
+      "source": "agent",
+      "model_name": "claude-sonnet-4-6",
+      "reasoning_effort": null,
+      "message": "I'll create app.py now.",
+      "reasoning_content": "The user wants a simple script; Write then run it.",
+      "tool_calls": [
+        {
+          "tool_call_id": "toolu_01",
+          "function_name": "Write",
+          "arguments": {
+            "file_path": "app.py",
+            "content": "print('hello')"
+          },
+          "extra": null
+        }
+      ],
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "toolu_01",
+            "content": "File created successfully at: app.py",
+            "subagent_trajectory_ref": null,
+            "extra": {
+              "result_status": "success",
+              "duration_ms": 12.5,
+              "coder_eval": {
+                "status": "success",
+                "duration_ms": 12.5
+              }
+            }
+          }
+        ]
+      },
+      "metrics": {
+        "prompt_tokens": 2048,
+        "completion_tokens": 150,
+        "cached_tokens": 1024,
+        "cost_usd": null,
+        "prompt_token_ids": null,
+        "completion_token_ids": null,
+        "logprobs": null,
+        "extra": null
+      },
+      "is_copied_context": null,
+      "llm_call_count": null,
+      "extra": {
+        "iteration": 1,
+        "cache_creation_tokens": 512,
+        "reasoning_tokens": 40,
+        "coder_eval": {
+          "turn": 1,
+          "attempt": 1,
+          "usage": {},
+          "blocks": []
+        }
+      }
+    },
+    {
+      "step_id": 3,
+      "timestamp": "2026-01-29T10:00:09+00:00",
+      "source": "agent",
+      "model_name": "claude-sonnet-4-6",
+      "reasoning_effort": null,
+      "message": [
+        {
+          "type": "text",
+          "text": "Delegating verification to a sub-agent.",
+          "source": null
+        }
+      ],
+      "reasoning_content": null,
+      "tool_calls": [
+        {
+          "tool_call_id": "toolu_02",
+          "function_name": "Agent",
+          "arguments": {
+            "prompt": "Verify app.py runs"
+          },
+          "extra": null
+        }
+      ],
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "toolu_02",
+            "content": "Verified: app.py prints hello",
+            "subagent_trajectory_ref": [
+              {
+                "trajectory_id": "toolu_02",
+                "session_id": null,
+                "trajectory_path": null,
+                "extra": null
+              }
+            ],
+            "extra": {
+              "coder_eval": {}
+            }
+          }
+        ]
+      },
+      "metrics": {
+        "prompt_tokens": 2300,
+        "completion_tokens": 60,
+        "cached_tokens": 2048,
+        "cost_usd": null,
+        "prompt_token_ids": null,
+        "completion_token_ids": null,
+        "logprobs": null,
+        "extra": null
+      },
+      "is_copied_context": null,
+      "llm_call_count": null,
+      "extra": {
+        "iteration": 1,
+        "coder_eval": {
+          "turn": 1,
+          "attempt": 1,
+          "usage": {},
+          "blocks": []
+        }
+      }
+    }
+  ],
+  "notes": null,
+  "final_metrics": {
+    "total_prompt_tokens": 4948,
+    "total_completion_tokens": 260,
+    "total_cached_tokens": 3472,
+    "total_cost_usd": 0.0421,
+    "total_steps": 3,
+    "extra": null
+  },
+  "continued_trajectory_ref": null,
+  "extra": {
+    "reconciliation": [
+      {
+        "iteration": 1,
+        "input_tokens": 512,
+        "output_tokens": 0,
+        "cache_creation_tokens": 0,
+        "cache_read_tokens": 400,
+        "note": "prompt slice billed on no streamed message"
+      }
+    ]
+  },
+  "subagent_trajectories": [
+    {
+      "schema_version": "ATIF-v1.7",
+      "session_id": null,
+      "trajectory_id": "toolu_02",
+      "agent": {
+        "name": "claude-code",
+        "version": "0.8.4",
+        "model_name": "claude-haiku-4-5",
+        "tool_definitions": null,
+        "extra": null
+      },
+      "steps": [
+        {
+          "step_id": 1,
+          "timestamp": null,
+          "source": "agent",
+          "model_name": "claude-haiku-4-5",
+          "reasoning_effort": null,
+          "message": "Running app.py to verify.",
+          "reasoning_content": null,
+          "tool_calls": [
+            {
+              "tool_call_id": "toolu_sub_01",
+              "function_name": "Bash",
+              "arguments": {
+                "command": "python app.py"
+              },
+              "extra": null
+            }
+          ],
+          "observation": {
+            "results": [
+              {
+                "source_call_id": "toolu_sub_01",
+                "content": "hello",
+                "subagent_trajectory_ref": null,
+                "extra": null
+              }
+            ]
+          },
+          "metrics": {
+            "prompt_tokens": 900,
+            "completion_tokens": 50,
+            "cached_tokens": 0,
+            "cost_usd": null,
+            "prompt_token_ids": null,
+            "completion_token_ids": null,
+            "logprobs": null,
+            "extra": null
+          },
+          "is_copied_context": null,
+          "llm_call_count": null,
+          "extra": null
+        }
+      ],
+      "notes": null,
+      "final_metrics": null,
+      "continued_trajectory_ref": null,
+      "extra": null,
+      "subagent_trajectories": null
+    }
+  ]
+}

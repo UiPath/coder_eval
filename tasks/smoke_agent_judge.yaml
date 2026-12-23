@@ -17,7 +17,7 @@ tags: [smoke, smoke-pass, judge]
 
 # Capped low; agent only needs to write one short file.
 run_limits:
-  max_turns: 3
+  max_tool_calls: 3
 
 agent:
   type: "claude-code"
@@ -37,20 +37,12 @@ success_criteria:
     max_turns: 8
     agent:
       type: "claude-code"
-      # No model: override — falls back to _default_judge_agent_config's
-      # sonnet-4-6, which is the id the main agent already uses successfully
-      # via BEDROCK_MODEL. Previously pinned to haiku-4-5-20251001 for cost,
-      # but Bedrock EU has no cross-region inference profile for haiku 4.5
-      # under the id our qualifier produces (eu.anthropic.claude-haiku-4-5-20251001
-      # returns 400). Sonnet is overkill for this structural-only verdict but
-      # is the cheapest known-good option here.
+      # No model: the agent judge takes the model of default_judge_agent_config.
       #
-      # No tools: the file content is pre-attached, so the judge must grade
-      # from the included content rather than fishing with Read/Grep —
-      # eliminates the MAX_TURNS_EXHAUSTED flake where the judge burned turns
-      # on tool calls (incl. attempting Read on the wrong path) before the
-      # verdict turn. Also narrows the security surface (cf.
-      # AgentJudgeCriterion SECURITY note).
+      # No built-in tools: the judge is offered only its verdict tool. The file
+      # content is pre-attached, so the judge grades from the included content
+      # and spends no turn on a tool call before the verdict. This also narrows
+      # the security surface (cf. AgentJudgeCriterion SECURITY note).
       allowed_tools: []
     files: ["greet.py"]
     prompt: |

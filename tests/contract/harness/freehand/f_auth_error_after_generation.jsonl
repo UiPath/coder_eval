@@ -1,0 +1,11 @@
+{"t": "2026-01-15T08:59:59.900000", "turn": 0, "attempt": 0, "src": "runner", "event": "stream_opened", "raw_kind": "cli_line", "harness_kind": "freehand", "harness_version": "0.1.5"}
+{"t": "2026-01-15T08:59:59.900000", "turn": 0, "attempt": 0, "src": "runner", "event": "phase_started", "phase": "turns"}
+{"t": "2026-01-15T08:59:59.900000", "turn": 1, "attempt": 1, "src": "runner", "event": "attempt_started"}
+{"t": "2026-01-15T09:00:00", "turn": 1, "attempt": 1, "src": "stdin", "line": "Say hello."}
+{"t": "2026-01-15T09:00:00.100000", "turn": 1, "attempt": 1, "src": "stdout", "line": "{\"type\": \"session\", \"schema\": 1, \"id\": \"20261218-202307-9125a5\", \"path\": \"/workspace/.coder_eval/freehand/0f1e/sessions/20261218-202307-9125a5\", \"version\": \"0.1.5\", \"resumed\": false}"}
+{"t": "2026-01-15T09:00:00.200000", "turn": 1, "attempt": 1, "src": "stdout", "line": "{\"type\": \"model_call\", \"turn\": 1}"}
+{"t": "2026-01-15T09:00:00.250000", "turn": 1, "attempt": 1, "src": "follow", "line": "{\"ts\": 1797654188.065, \"turn\": 1, \"kind\": \"finish\", \"status\": \"error\", \"summary\": \"api.anthropic.com did not accept the API key (HTTP 401): invalid x-api-key.\"}", "stream": "journal"}
+{"t": "2026-01-15T09:00:00.300000", "turn": 1, "attempt": 1, "src": "stdout", "line": "{\"type\": \"result\", \"status\": \"error\", \"summary\": \"api.anthropic.com did not accept the API key (HTTP 401): invalid x-api-key.\", \"session\": \"/workspace/.coder_eval/freehand/0f1e/sessions/20261218-202307-9125a5\", \"model\": \"claude-haiku-4-5-20251001\", \"usage\": {\"model_calls\": 0, \"tool_calls\": 0, \"input_tokens\": 0, \"cached_tokens\": 0, \"cache_write_tokens\": 0, \"output_tokens\": 0, \"cost_usd\": 0.0}}"}
+{"t": "2026-01-15T09:00:00.400000", "turn": 1, "attempt": 1, "src": "runner", "event": "attempt_ended", "outcome": "CRASHED", "tool_calls": 0, "error": "api.anthropic.com did not accept the API key (HTTP 401): invalid x-api-key."}
+{"t": "2026-01-15T09:00:00.400000", "turn": 0, "attempt": 0, "src": "runner", "event": "phase_ended", "phase": "turns", "commands": []}
+{"t": "2026-01-15T09:00:00.400000", "turn": 0, "attempt": 0, "src": "runner", "event": "outcome", "outcome": "CRASHED"}

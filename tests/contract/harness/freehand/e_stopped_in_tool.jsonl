@@ -1,0 +1,18 @@
+{"t": "2026-01-15T08:59:59.900000", "turn": 0, "attempt": 0, "src": "runner", "event": "stream_opened", "raw_kind": "cli_line", "harness_kind": "freehand", "harness_version": "0.1.5"}
+{"t": "2026-01-15T08:59:59.900000", "turn": 0, "attempt": 0, "src": "runner", "event": "phase_started", "phase": "turns"}
+{"t": "2026-01-15T08:59:59.900000", "turn": 1, "attempt": 1, "src": "runner", "event": "attempt_started"}
+{"t": "2026-01-15T09:00:00", "turn": 1, "attempt": 1, "src": "stdin", "line": "Run the bash command `sleep 47` with timeout_s set to 120, then reply DONE."}
+{"t": "2026-01-15T09:00:00.100000", "turn": 1, "attempt": 1, "src": "stdout", "line": "{\"type\": \"session\", \"schema\": 1, \"id\": \"20261218-202337-6e0bae\", \"path\": \"/workspace/.coder_eval/freehand/0f1e/sessions/20261218-202337-6e0bae\", \"version\": \"0.1.5\", \"resumed\": false}"}
+{"t": "2026-01-15T09:00:00.200000", "turn": 1, "attempt": 1, "src": "stdout", "line": "{\"type\": \"model_call\", \"turn\": 1}"}
+{"t": "2026-01-15T09:00:00.220000", "turn": 1, "attempt": 1, "src": "follow", "line": "{\"ts\": 1797654218.688, \"turn\": 1, \"kind\": \"model_call\", \"request\": 1, \"model\": \"claude-haiku-4-5-20251001\", \"request_model\": \"claude-haiku-4-5-20251001\", \"status\": \"completed\", \"input_tokens\": 1401, \"cached_tokens\": 0, \"cache_write_tokens\": 0, \"output_tokens\": 95, \"reasoning_tokens\": 0, \"cost_usd\": null, \"latency_s\": 1.5, \"incomplete\": null}", "stream": "journal"}
+{"t": "2026-01-15T09:00:00.240000", "turn": 1, "attempt": 1, "src": "follow", "line": "{\"ts\": 1797654218.689, \"turn\": 1, \"kind\": \"tool_call\", \"tool\": \"bash\", \"args\": \"{\\\"command\\\": \\\"sleep 47\\\", \\\"description\\\": \\\"Sleep for 47 seconds\\\", \\\"timeout_s\\\": 120}\"}", "stream": "journal"}
+{"t": "2026-01-15T09:00:00.260000", "turn": 1, "attempt": 1, "src": "follow", "line": "{\"ts\": 1797654221.036, \"turn\": 1, \"kind\": \"interrupt\"}", "stream": "journal"}
+{"t": "2026-01-15T09:00:00.280000", "turn": 1, "attempt": 1, "src": "follow", "line": "{\"ts\": 1797654221.043, \"turn\": 1, \"kind\": \"finish\", \"status\": \"interrupted\", \"summary\": \"interrupted by the user\"}", "stream": "journal"}
+{"t": "2026-01-15T09:00:00.300000", "turn": 1, "attempt": 1, "src": "stdout", "line": "{\"type\": \"tool_start\", \"name\": \"bash\", \"args\": {\"command\": \"sleep 47\", \"description\": \"Sleep for 47 seconds\", \"timeout_s\": 120}}"}
+{"t": "2026-01-15T09:00:00.400000", "turn": 1, "attempt": 1, "src": "runner", "event": "deadline_expired", "budget_s": 12.0, "scope": "turn"}
+{"t": "2026-01-15T09:00:00.500000", "turn": 1, "attempt": 1, "src": "runner", "event": "interrupt_sent", "signal": "SIGINT"}
+{"t": "2026-01-15T09:00:00.600000", "turn": 1, "attempt": 1, "src": "runner", "event": "reap_done", "signal": "SIGINT", "exit_code": 130, "swept_pids": 0}
+{"t": "2026-01-15T09:00:00.700000", "turn": 1, "attempt": 1, "src": "runner", "event": "process_exited", "exit_code": 130, "deliberate": true}
+{"t": "2026-01-15T09:00:00.800000", "turn": 1, "attempt": 1, "src": "runner", "event": "attempt_ended", "outcome": "TIMEOUT", "tool_calls": 1, "error": "Agent turn timed out after 12s"}
+{"t": "2026-01-15T09:00:00.800000", "turn": 0, "attempt": 0, "src": "runner", "event": "phase_ended", "phase": "turns", "commands": []}
+{"t": "2026-01-15T09:00:00.800000", "turn": 0, "attempt": 0, "src": "runner", "event": "outcome", "outcome": "TIMEOUT"}

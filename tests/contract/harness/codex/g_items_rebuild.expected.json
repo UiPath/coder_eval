@@ -1,0 +1,127 @@
+{
+ "facts": [
+  {"line": 4, "facts": [{"fact": "SessionId", "id": "th_1"}, {"fact": "TurnEnded", "result_subtype": "completed", "is_error": false}]},
+  {"finish": "CRASHED", "facts": [{"fact": "ModelTurnStarted", "turn_id": "codex-1-msg-0"}, {"fact": "GenerationEnded", "message_id": "codex-1-msg-0", "blocks": [{"block": {"kind": "text", "sequence": 0}, "text": "rebuilt from items"}]}]}
+ ],
+ "trajectory": {
+ "schema_version": "ATIF-v1.8",
+ "session_id": "th_1",
+ "trajectory_id": null,
+ "agent": {
+  "name": "codex",
+  "version": "0.156.1",
+  "model_name": null,
+  "tool_definitions": null,
+  "extra": null
+ },
+ "steps": [
+  {
+   "step_id": 1,
+   "timestamp": "2027-01-15T07:59:59.901000Z",
+   "source": "user",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": "go",
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": null,
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1
+    }
+   }
+  },
+  {
+   "step_id": 2,
+   "timestamp": null,
+   "source": "agent",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": [
+    {
+     "type": "text",
+     "text": "rebuilt from items",
+     "source": null
+    }
+   ],
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": null,
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 0,
+     "usage": {},
+     "message_id": "codex-1-msg-0",
+     "blocks": [
+      {
+       "kind": "text",
+       "sequence": 0
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "notes": null,
+ "final_metrics": {
+  "total_prompt_tokens": null,
+  "total_completion_tokens": null,
+  "total_cached_tokens": null,
+  "total_cost_usd": null,
+  "total_steps": 2,
+  "extra": null
+ },
+ "continued_trajectory_ref": null,
+ "extra": {
+  "coder_eval": {
+   "schema_version": "1",
+   "timing_basis": "cli_epoch_ms",
+   "harness": {
+    "kind": "codex",
+    "version": "0.156.1"
+   },
+   "requested": {},
+   "applied": {},
+   "usage": {},
+   "cost": {
+    "source": "none",
+    "complete": true
+   },
+   "turns": [
+    {
+     "turn": 1,
+     "attempt": 1,
+     "started_at": "2027-01-15T07:59:59.901000Z",
+     "ended_at": "2027-01-15T08:00:00.101000Z",
+     "outcome": "COMPLETED",
+     "hit_tool_call_cap": false,
+     "usage": {},
+     "cost": {
+      "source": "none",
+      "complete": true
+     },
+     "provider_calls": [],
+     "provider_retries": [],
+     "harness_reported_turns": 1,
+     "assistant_turns": 1,
+     "final_reply": "rebuilt from items",
+     "timing": {},
+     "duration_ms": 200.0,
+     "result_subtype": "completed",
+     "is_error": false
+    }
+   ]
+  }
+ },
+ "subagent_trajectories": null
+}
+}

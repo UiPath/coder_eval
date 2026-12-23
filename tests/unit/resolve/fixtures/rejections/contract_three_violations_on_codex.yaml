@@ -1,0 +1,13 @@
+# rejects: HarnessContractError x3
+task_id: contract-three-violations-on-codex
+description: codex honours no permission mode and no tool list, so all three fields are refused at once
+initial_prompt: do it
+agent:
+  type: codex
+  permission_mode: acceptEdits
+  allowed_tools: [Bash]
+  disallowed_tools: [Write]
+success_criteria:
+  - type: file_exists
+    path: out.txt
+    description: the file exists

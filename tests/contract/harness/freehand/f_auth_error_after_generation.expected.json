@@ -1,0 +1,135 @@
+{
+ "facts": [
+  {"line": 5, "facts": [{"fact": "SessionId", "id": "20261218-202307-9125a5"}]},
+  {"line": 6, "facts": [{"fact": "ModelTurnStarted", "turn_id": "gen_1"}, {"fact": "GenerationStarted"}]},
+  {"finish": "CRASHED", "facts": [{"fact": "GenerationEnded"}, {"fact": "HarnessApplied", "applied": {"model": "claude-haiku-4-5-20251001"}}, {"fact": "HarnessError", "kind": "agent_crash", "message": "api.anthropic.com did not accept the API key (HTTP 401): invalid x-api-key."}, {"fact": "UsageTotal", "usage": {"uncached_input": 0, "output": 0, "cache_creation": 0, "cache_read": 0}}, {"fact": "TurnEnded", "stop_reason": "error", "harness_reported_turns": 1, "assistant_turns": 1}]}
+ ],
+ "trajectory": {
+ "schema_version": "ATIF-v1.8",
+ "session_id": "20261218-202307-9125a5",
+ "trajectory_id": null,
+ "agent": {
+  "name": "freehand",
+  "version": "0.1.5",
+  "model_name": null,
+  "tool_definitions": null,
+  "extra": null
+ },
+ "steps": [
+  {
+   "step_id": 1,
+   "timestamp": "2026-01-15T08:59:59.900000Z",
+   "source": "user",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": "go",
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": null,
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1
+    }
+   }
+  },
+  {
+   "step_id": 2,
+   "timestamp": "2026-01-15T09:00:00.200000Z",
+   "source": "agent",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": [],
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": null,
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 0,
+     "started_at": "2026-01-15T09:00:00.200000Z",
+     "completed_at": "2026-01-15T09:00:00.400000Z",
+     "generation_ms": 200.0,
+     "usage": {},
+     "blocks": []
+    }
+   }
+  }
+ ],
+ "notes": null,
+ "final_metrics": {
+  "total_prompt_tokens": 0,
+  "total_completion_tokens": 0,
+  "total_cached_tokens": 0,
+  "total_cost_usd": null,
+  "total_steps": 2,
+  "extra": null
+ },
+ "continued_trajectory_ref": null,
+ "extra": {
+  "coder_eval": {
+   "schema_version": "1",
+   "timing_basis": "turn_clock",
+   "harness": {
+    "kind": "freehand",
+    "version": "0.1.5"
+   },
+   "requested": {},
+   "applied": {
+    "model": "claude-haiku-4-5-20251001"
+   },
+   "usage": {
+    "uncached_input": 0,
+    "output": 0,
+    "cache_creation": 0,
+    "cache_read": 0
+   },
+   "cost": {
+    "source": "none",
+    "complete": true
+   },
+   "turns": [
+    {
+     "turn": 1,
+     "attempt": 1,
+     "started_at": "2026-01-15T08:59:59.900000Z",
+     "ended_at": "2026-01-15T09:00:00.400000Z",
+     "outcome": "CRASHED",
+     "stop_reason": "error",
+     "hit_tool_call_cap": false,
+     "error": "api.anthropic.com did not accept the API key (HTTP 401): invalid x-api-key.",
+     "usage": {
+      "uncached_input": 0,
+      "output": 0,
+      "cache_creation": 0,
+      "cache_read": 0
+     },
+     "cost": {
+      "source": "none",
+      "complete": true
+     },
+     "provider_calls": [],
+     "provider_retries": [],
+     "harness_reported_turns": 1,
+     "assistant_turns": 1,
+     "timing": {
+      "head_ms": 300.0,
+      "generation_ms": 200.0,
+      "tail_ms": 0.0
+     },
+     "model": "claude-haiku-4-5-20251001",
+     "duration_ms": 500.0
+    }
+   ]
+  }
+ },
+ "subagent_trajectories": null
+}
+}

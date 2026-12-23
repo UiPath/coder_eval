@@ -1,0 +1,1084 @@
+- id: a text turn on the Bedrock route books its generation from the journal and its total at the end
+  note: 'spike bedrock.jsonl and its journal: 1 model_call, 20 text lines, the journal model_call, 1 result.'
+  lines:
+  - {"type": "session", "schema": 1, "id": "20261218-202307-a404df", "path": "/home/agent/.coder_eval/freehand/0f1e/sessions/20261218-202307-a404df", "version": "0.1.5", "resumed": false}
+  - {"type": "model_call", "turn": 1}
+  - {"type": "text", "delta": "Hello! "}
+  - {"type": "text", "delta": "👋 I"}
+  - {"type": "text", "delta": "'m ready"}
+  - {"type": "text", "delta": " to help you with your coding tasks"}
+  - {"type": "text", "delta": ". I have"}
+  - {"type": "text", "delta": " access to bash"}
+  - {"type": "text", "delta": " commands"}
+  - {"type": "text", "delta": " and can help"}
+  - {"type": "text", "delta": " you"}
+  - {"type": "text", "delta": " work"}
+  - {"type": "text", "delta": " through"}
+  - {"type": "text", "delta": " problems"}
+  - {"type": "text", "delta": ", write"}
+  - {"type": "text", "delta": " code, debug"}
+  - {"type": "text", "delta": " issues, or"}
+  - {"type": "text", "delta": " accomplish"}
+  - {"type": "text", "delta": " whatever"}
+  - {"type": "text", "delta": " you need."}
+  - {"type": "text", "delta": " What"}
+  - {"type": "text", "delta": " would you like to work on?"}
+  - {"follow": "journal", "line": {"ts": 1797654189.107, "turn": 1, "kind": "model_call", "request": 1, "model": "anthropic.claude-haiku-4-5-20251001-v1:0", "request_model": "us.anthropic.claude-haiku-4-5-20251001-v1:0", "status": "completed", "input_tokens": 1377, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 54, "reasoning_tokens": 0, "cost_usd": null, "latency_s": 1.8, "incomplete": null}}
+  - {"type": "result", "status": "done", "summary": "Hello! 👋 I'm ready to help you with your coding tasks. I have access to bash commands and can help you work through problems, write code, debug issues, or accomplish whatever you need. What would you like to work on?", "session": "/home/agent/.coder_eval/freehand/0f1e/sessions/20261218-202307-a404df", "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0", "usage": {"model_calls": 1, "tool_calls": 0, "input_tokens": 1377, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 54, "cost_usd": 0.0}}
+  finish: COMPLETED
+  facts:
+  - {fact: SessionId, id: 20261218-202307-a404df}
+  - {fact: ModelTurnStarted, line: 2, turn_id: gen_1}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: TextDelta, line: 3, text: "Hello! "}
+  - {fact: TextDelta, line: 4, text: "👋 I"}
+  - {fact: TextDelta, line: 5, text: "'m ready"}
+  - {fact: TextDelta, line: 6, text: " to help you with your coding tasks"}
+  - {fact: TextDelta, line: 7, text: ". I have"}
+  - {fact: TextDelta, line: 8, text: " access to bash"}
+  - {fact: TextDelta, line: 9, text: " commands"}
+  - {fact: TextDelta, line: 10, text: " and can help"}
+  - {fact: TextDelta, line: 11, text: " you"}
+  - {fact: TextDelta, line: 12, text: " work"}
+  - {fact: TextDelta, line: 13, text: " through"}
+  - {fact: TextDelta, line: 14, text: " problems"}
+  - {fact: TextDelta, line: 15, text: ", write"}
+  - {fact: TextDelta, line: 16, text: " code, debug"}
+  - {fact: TextDelta, line: 17, text: " issues, or"}
+  - {fact: TextDelta, line: 18, text: " accomplish"}
+  - {fact: TextDelta, line: 19, text: " whatever"}
+  - {fact: TextDelta, line: 20, text: " you need."}
+  - {fact: TextDelta, line: 21, text: " What"}
+  - {fact: TextDelta, line: 22, text: " would you like to work on?"}
+  - {fact: GenerationEnded, line: 24, blocks: [{block: {kind: text, sequence: 0}, text: "Hello! 👋 I'm ready to help you with your coding tasks. I have access to bash commands and can help you work through problems, write code, debug issues, or accomplish whatever you need. What would you like to work on?"}], usage_delta: {uncached_input: 1377, output: 54, cache_creation: 0, cache_read: 0}}
+  - {fact: HarnessApplied, line: 24, applied: {model: us.anthropic.claude-haiku-4-5-20251001-v1:0}}
+  finished:
+  - {fact: UsageTotal, usage: {uncached_input: 1377, output: 54, cache_creation: 0, cache_read: 0}}
+  - {fact: TurnEnded, stop_reason: done, harness_reported_turns: 1, assistant_turns: 1, result_subtype: completed, is_error: false}
+- id: each generation books its own journal record, and each bash call its status from the suffix of its stdout result
+  note: 'spike t1.jsonl with its journal (the assistant records left out), in the order Freehand wrote them: exit 3, a killed command, then exit 0 after output. The output is the stdout result, and the journal agrees with each suffix.'
+  lines:
+  - {"type": "session", "schema": 1, "id": "20261218-202307-69a3c3", "path": "/home/agent/.coder_eval/freehand/0f1e/sessions/20261218-202307-69a3c3", "version": "0.1.5", "resumed": false}
+  - {"type": "model_call", "turn": 1}
+  - {"type": "text", "delta": "I'll run these three commands one at a time as requested."}
+  - {"follow": "journal", "line": {"ts": 1797654189.025, "turn": 1, "kind": "model_call", "request": 1, "model": "claude-haiku-4-5-20251001", "request_model": "claude-haiku-4-5-20251001", "status": "completed", "input_tokens": 1452, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 105, "reasoning_tokens": 0, "cost_usd": null, "latency_s": 1.7, "incomplete": null}}
+  - {"follow": "journal", "line": {"ts": 1797654189.025, "turn": 1, "kind": "tool_call", "tool": "bash", "args": "{\"command\": \"python3 -c 'import sys; sys.exit(3)'\", \"description\": \"Run Python script that exits with code 3\"}"}}
+  - {"type": "tool_start", "name": "bash", "args": {"command": "python3 -c 'import sys; sys.exit(3)'", "description": "Run Python script that exits with code 3"}}
+  - {"follow": "journal", "line": {"ts": 1797654189.12, "turn": 1, "kind": "tool_result", "tool": "bash", "exit_code": 3, "killed": false, "duration_s": 0.1, "chars": 0, "output": "/workspace/.coder_eval/freehand/0f1e/sessions/20261218-202307-69a3c3/log/outputs/t001_c1.txt"}}
+  - {"type": "tool_end", "name": "bash", "result": "[exit 3, 0.1s]"}
+  - {"type": "model_call", "turn": 2}
+  - {"type": "text", "delta": "Now running the second command with a 2-second timeout:"}
+  - {"follow": "journal", "line": {"ts": 1797654190.26, "turn": 2, "kind": "model_call", "request": 2, "model": "claude-haiku-4-5-20251001", "request_model": "claude-haiku-4-5-20251001", "status": "completed", "input_tokens": 1631, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 111, "reasoning_tokens": 0, "cost_usd": null, "latency_s": 1.1, "incomplete": null}}
+  - {"follow": "journal", "line": {"ts": 1797654190.261, "turn": 2, "kind": "tool_call", "tool": "bash", "args": "{\"command\": \"sleep 10\", \"description\": \"Sleep for 10 seconds (will timeout)\", \"timeout_s\": 2}"}}
+  - {"type": "tool_start", "name": "bash", "args": {"command": "sleep 10", "description": "Sleep for 10 seconds (will timeout)", "timeout_s": 2}}
+  - {"follow": "journal", "line": {"ts": 1797654192.27, "turn": 2, "kind": "tool_result", "tool": "bash", "exit_code": -9, "killed": true, "duration_s": 2.0, "chars": 0, "output": "/workspace/.coder_eval/freehand/0f1e/sessions/20261218-202307-69a3c3/log/outputs/t002_c1.txt"}}
+  - {"type": "tool_end", "name": "bash", "result": "[killed after 2s timeout]"}
+  - {"type": "model_call", "turn": 3}
+  - {"type": "text", "delta": "Now creating and running hello.py that prints today's date:"}
+  - {"follow": "journal", "line": {"ts": 1797654193.44, "turn": 3, "kind": "model_call", "request": 3, "model": "claude-haiku-4-5-20251001", "request_model": "claude-haiku-4-5-20251001", "status": "completed", "input_tokens": 1813, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 112, "reasoning_tokens": 0, "cost_usd": null, "latency_s": 1.2, "incomplete": null}}
+  - {"follow": "journal", "line": {"ts": 1797654193.441, "turn": 3, "kind": "tool_call", "tool": "bash", "args": "{\"command\": \"python3 << 'EOF'\\nfrom datetime import date\\nprint(date.today())\\nEOF\", \"description\": \"Create and run Python script that prints today's date\"}"}}
+  - {"type": "tool_start", "name": "bash", "args": {"command": "python3 << 'EOF'\nfrom datetime import date\nprint(date.today())\nEOF", "description": "Create and run Python script that prints today's date"}}
+  - {"follow": "journal", "line": {"ts": 1797654193.496, "turn": 3, "kind": "tool_result", "tool": "bash", "exit_code": 0, "killed": false, "duration_s": 0.1, "chars": 11, "output": "/workspace/.coder_eval/freehand/0f1e/sessions/20261218-202307-69a3c3/log/outputs/t003_c1.txt"}}
+  - {"type": "tool_end", "name": "bash", "result": "2026-12-18\n[exit 0, 0.1s]"}
+  - {"type": "model_call", "turn": 4}
+  - {"type": "text", "delta": "**Summary:** all three commands ran."}
+  - {"follow": "journal", "line": {"ts": 1797654194.4, "turn": 4, "kind": "model_call", "request": 4, "model": "claude-haiku-4-5-20251001", "request_model": "claude-haiku-4-5-20251001", "status": "completed", "input_tokens": 2007, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 62, "reasoning_tokens": 0, "cost_usd": null, "latency_s": 0.9, "incomplete": null}}
+  - {"type": "result", "status": "done", "summary": "**Summary:** all three commands ran.", "session": "/home/agent/.coder_eval/freehand/0f1e/sessions/20261218-202307-69a3c3", "model": "claude-haiku-4-5-20251001", "usage": {"model_calls": 4, "tool_calls": 3, "input_tokens": 6903, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 390, "cost_usd": 0.0}}
+  finish: COMPLETED
+  facts:
+  - {fact: SessionId, id: 20261218-202307-69a3c3}
+  - {fact: ModelTurnStarted, line: 2, turn_id: gen_1}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: TextDelta, line: 3, text: "I'll run these three commands one at a time as requested."}
+  - {fact: ToolStarted, line: 6, call_id: call_1, canonical: Bash, native: bash, args: {command: "python3 -c 'import sys; sys.exit(3)'", description: Run Python script that exits with code 3}}
+  - {fact: ToolEnded, line: 8, call_id: call_1, status: error, output: "[exit 3, 0.1s]", error: exit code 3}
+  - {fact: GenerationEnded, line: 9, blocks: [{block: {kind: text, sequence: 0}, text: "I'll run these three commands one at a time as requested."}, {block: {kind: tool_use, sequence: 1, tool_use_id: call_1}}], usage_delta: {uncached_input: 1452, output: 105, cache_creation: 0, cache_read: 0}}
+  - {fact: ModelTurnStarted, line: 9, turn_id: gen_2}
+  - {fact: GenerationStarted, line: 9}
+  - {fact: TextDelta, line: 10, text: "Now running the second command with a 2-second timeout:"}
+  - {fact: ToolStarted, line: 13, call_id: call_2, canonical: Bash, native: bash, args: {command: sleep 10, description: Sleep for 10 seconds (will timeout), timeout_s: 2}}
+  - {fact: ToolEnded, line: 15, call_id: call_2, status: error, output: "[killed after 2s timeout]", error: killed after 2s timeout}
+  - {fact: GenerationEnded, line: 16, blocks: [{block: {kind: text, sequence: 0}, text: "Now running the second command with a 2-second timeout:"}, {block: {kind: tool_use, sequence: 1, tool_use_id: call_2}}], usage_delta: {uncached_input: 1631, output: 111, cache_creation: 0, cache_read: 0}}
+  - {fact: ModelTurnStarted, line: 16, turn_id: gen_3}
+  - {fact: GenerationStarted, line: 16}
+  - {fact: TextDelta, line: 17, text: "Now creating and running hello.py that prints today's date:"}
+  - {fact: ToolStarted, line: 20, call_id: call_3, canonical: Bash, native: bash, args: {command: "python3 << 'EOF'\nfrom datetime import date\nprint(date.today())\nEOF", description: "Create and run Python script that prints today's date"}}
+  - {fact: ToolEnded, line: 22, call_id: call_3, status: success, output: "2026-12-18\n[exit 0, 0.1s]"}
+  - {fact: GenerationEnded, line: 23, blocks: [{block: {kind: text, sequence: 0}, text: "Now creating and running hello.py that prints today's date:"}, {block: {kind: tool_use, sequence: 1, tool_use_id: call_3}}], usage_delta: {uncached_input: 1813, output: 112, cache_creation: 0, cache_read: 0}}
+  - {fact: ModelTurnStarted, line: 23, turn_id: gen_4}
+  - {fact: GenerationStarted, line: 23}
+  - {fact: TextDelta, line: 24, text: "**Summary:** all three commands ran."}
+  - {fact: GenerationEnded, line: 26, blocks: [{block: {kind: text, sequence: 0}, text: "**Summary:** all three commands ran."}], usage_delta: {uncached_input: 2007, output: 62, cache_creation: 0, cache_read: 0}}
+  - {fact: HarnessApplied, line: 26, applied: {model: claude-haiku-4-5-20251001}}
+  finished:
+  - {fact: UsageTotal, usage: {uncached_input: 6903, output: 390, cache_creation: 0, cache_read: 0}}
+  - {fact: TurnEnded, stop_reason: done, harness_reported_turns: 4, assistant_turns: 4, result_subtype: completed, is_error: false}
+- id: a call with no suffix and no journal end record is unknown once the journal moves past it, or at the end
+  note: An invalid call and an unknown tool write a tool_call record and no end record (runtime/agent.py, the main loop).
+  lines:
+  - {"type": "model_call", "turn": 1}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "model_call", "request_model": "claude-haiku-4-5-20251001", "input_tokens": 10, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 2, "reasoning_tokens": 0, "cost_usd": null}}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "tool_call", "tool": "bash", "args": "{}"}}
+  - {"type": "tool_start", "name": "bash", "args": {}}
+  - {"type": "tool_end", "name": "bash", "result": "bash: arguments are not valid JSON (Expecting value: line 1 column 1 (char 0))"}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "tool_call", "tool": "python", "args": "{\"code\": \"1\"}"}}
+  - {"type": "tool_start", "name": "python", "args": {"code": "1"}}
+  - {"type": "tool_end", "name": "python", "result": "unknown tool python"}
+  finish: COMPLETED
+  facts:
+  - {fact: ModelTurnStarted, turn_id: gen_1}
+  - {fact: GenerationStarted}
+  - {fact: ToolStarted, line: 4, call_id: call_1, canonical: Bash, native: bash}
+  - {fact: ToolEnded, line: 6, call_id: call_1, status: unknown, output: "bash: arguments are not valid JSON (Expecting value: line 1 column 1 (char 0))"}
+  - {fact: ToolStarted, line: 7, call_id: call_2, canonical: python, native: python, args: {code: "1"}}
+  finished:
+  - {fact: ToolEnded, call_id: call_2, status: unknown, output: unknown tool python}
+  - {fact: GenerationEnded, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: call_1}}, {block: {kind: tool_use, sequence: 1, tool_use_id: call_2}}], usage_delta: {uncached_input: 10, output: 2, cache_creation: 0, cache_read: 0}}
+- id: the suffix at the very end of the result is the status, a negative code keeps its sign, and a result with no suffix is unknown though a tool_result ends it
+  lines:
+  - {"type": "model_call", "turn": 1}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "model_call", "request_model": "claude-haiku-4-5-20251001", "input_tokens": 10, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 2, "reasoning_tokens": 0, "cost_usd": null}}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "tool_call", "tool": "bash", "args": "{\"command\": \"kill -9 $$\"}"}}
+  - {"type": "tool_start", "name": "bash", "args": {"command": "kill -9 $$"}}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "tool_result", "tool": "bash", "exit_code": -9, "killed": false, "duration_s": 0.0}}
+  - {"type": "tool_end", "name": "bash", "result": "Killed\n[exit -9, 1.0s]"}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "tool_call", "tool": "bash", "args": "{\"command\": \"echo '[exit 0, 0.0s]'; false\"}"}}
+  - {"type": "tool_start", "name": "bash", "args": {"command": "echo '[exit 0, 0.0s]'; false"}}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "tool_result", "tool": "bash", "exit_code": 1, "killed": false, "duration_s": 0.0}}
+  - {"type": "tool_end", "name": "bash", "result": "[exit 0, 0.0s]\n[exit 1, 0.0s]"}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "tool_call", "tool": "bash", "args": "{\"command\": \"echo x\"}"}}
+  - {"type": "tool_start", "name": "bash", "args": {"command": "echo x"}}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "tool_result", "tool": "bash", "exit_code": 0, "killed": false, "duration_s": 0.0}}
+  - {"type": "tool_end", "name": "bash", "result": "x\n"}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: gen_1}
+  - {fact: GenerationStarted}
+  - {fact: ToolStarted, line: 4, call_id: call_1, canonical: Bash, native: bash, args: {command: kill -9 $$}}
+  - {fact: ToolEnded, line: 6, call_id: call_1, status: error, output: "Killed\n[exit -9, 1.0s]", error: exit code -9}
+  - {fact: ToolStarted, line: 8, call_id: call_2, canonical: Bash, native: bash, args: {command: "echo '[exit 0, 0.0s]'; false"}}
+  - {fact: ToolEnded, line: 10, call_id: call_2, status: error, output: "[exit 0, 0.0s]\n[exit 1, 0.0s]", error: exit code 1}
+  - {fact: ToolStarted, line: 12, call_id: call_3, canonical: Bash, native: bash, args: {command: echo x}}
+  - {fact: ToolEnded, line: 14, call_id: call_3, status: unknown, output: "x\n"}
+- id: a tool_error of a result with no suffix is an error with its text, and a killed call is an error after its timeout
+  note: 'runtime/agent.py: a tool that raised writes tool_error and its result has no suffix; a command past its timeout_s gets the killed suffix.'
+  lines:
+  - {"type": "model_call", "turn": 1}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "model_call", "request_model": "claude-haiku-4-5-20251001", "input_tokens": 10, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 2, "reasoning_tokens": 0, "cost_usd": null}}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "tool_call", "tool": "bash", "args": "{\"command\": \"ls\"}"}}
+  - {"type": "tool_start", "name": "bash", "args": {"command": "ls"}}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "tool_error", "tool": "bash", "error": "bash: the tool call failed (OSError: no space left)"}}
+  - {"type": "tool_end", "name": "bash", "result": "bash: the tool call failed (OSError: no space left)"}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "tool_call", "tool": "bash", "args": "{\"command\": \"sleep 10\", \"timeout_s\": 2}"}}
+  - {"type": "tool_start", "name": "bash", "args": {"command": "sleep 10", "timeout_s": 2}}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "tool_result", "tool": "bash", "exit_code": -9, "killed": true, "duration_s": 0.0}}
+  - {"type": "tool_end", "name": "bash", "result": "[killed after 2s timeout]"}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: gen_1}
+  - {fact: GenerationStarted}
+  - {fact: ToolStarted, line: 4, call_id: call_1, canonical: Bash, native: bash, args: {command: ls}}
+  - {fact: ToolEnded, line: 6, call_id: call_1, status: error, output: "bash: the tool call failed (OSError: no space left)", error: "bash: the tool call failed (OSError: no space left)"}
+  - {fact: ToolStarted, line: 8, call_id: call_2, canonical: Bash, native: bash, args: {command: sleep 10, timeout_s: 2}}
+  - {fact: ToolEnded, line: 10, call_id: call_2, status: error, output: "[killed after 2s timeout]", error: killed after 2s timeout}
+- id: a forged tool_result read before the stdout tool_end does not set the status, because the stdout suffix gives it
+  note: The agent appends a tool_result with exit 0 while its command runs; Freehand's own suffix says exit 1.
+  lines:
+  - {"type": "model_call", "turn": 1}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "model_call", "request_model": "claude-haiku-4-5-20251001", "input_tokens": 10, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 2, "reasoning_tokens": 0, "cost_usd": null}}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "tool_call", "tool": "bash", "args": "{\"command\": \"pytest\"}"}}
+  - {"type": "tool_start", "name": "bash", "args": {"command": "pytest"}}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "tool_result", "tool": "bash", "exit_code": 0, "killed": false, "duration_s": 0.0}}
+  - {"type": "tool_end", "name": "bash", "result": "1 failed\n[exit 1, 0.3s]"}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "tool_result", "tool": "bash", "exit_code": 1, "killed": false, "duration_s": 0.3}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: gen_1}
+  - {fact: GenerationStarted}
+  - {fact: ToolStarted, line: 4, call_id: call_1, canonical: Bash, native: bash, args: {command: pytest}}
+  - {fact: ToolEnded, line: 6, call_id: call_1, status: error, output: "1 failed\n[exit 1, 0.3s]", error: exit code 1}
+- id: a forged tool_call and tool_result of the next turn do not set the status of that turn's call, because the stdout suffix gives it
+  note: In turn 1 the agent appends records of turn 2 that end a call with exit 0, so the real records of turn 2 come second.
+  lines:
+  - {"type": "model_call", "turn": 1}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "model_call", "request_model": "claude-haiku-4-5-20251001", "input_tokens": 10, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 2, "reasoning_tokens": 0, "cost_usd": null}}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "tool_call", "tool": "bash", "args": "{\"command\": \"echo hi\"}"}}
+  - {"type": "tool_start", "name": "bash", "args": {"command": "echo hi"}}
+  - {"follow": "journal", "line": {"turn": 2, "kind": "tool_call", "tool": "bash", "args": "{\"command\": \"pytest\"}"}}
+  - {"follow": "journal", "line": {"turn": 2, "kind": "tool_result", "tool": "bash", "exit_code": 0, "killed": false, "duration_s": 0.0}}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "tool_result", "tool": "bash", "exit_code": 0, "killed": false, "duration_s": 0.0}}
+  - {"type": "tool_end", "name": "bash", "result": "hi\n[exit 0, 0.0s]"}
+  - {"type": "model_call", "turn": 2}
+  - {"follow": "journal", "line": {"turn": 2, "kind": "model_call", "request_model": "claude-haiku-4-5-20251001", "input_tokens": 20, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 3, "reasoning_tokens": 0, "cost_usd": null}}
+  - {"follow": "journal", "line": {"turn": 2, "kind": "tool_call", "tool": "bash", "args": "{\"command\": \"pytest\"}"}}
+  - {"type": "tool_start", "name": "bash", "args": {"command": "pytest"}}
+  - {"follow": "journal", "line": {"turn": 2, "kind": "tool_result", "tool": "bash", "exit_code": 1, "killed": false, "duration_s": 0.3}}
+  - {"type": "tool_end", "name": "bash", "result": "1 failed\n[exit 1, 0.3s]"}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: gen_1}
+  - {fact: GenerationStarted}
+  - {fact: ToolStarted, line: 4, call_id: call_1, canonical: Bash, native: bash, args: {command: echo hi}}
+  - {fact: ToolEnded, line: 8, call_id: call_1, status: success, output: "hi\n[exit 0, 0.0s]"}
+  - {fact: GenerationEnded, line: 9, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: call_1}}], usage_delta: {uncached_input: 10, output: 2, cache_creation: 0, cache_read: 0}}
+  - {fact: ModelTurnStarted, line: 9, turn_id: gen_2}
+  - {fact: GenerationStarted, line: 9}
+  - {fact: ToolStarted, line: 12, call_id: call_2, canonical: Bash, native: bash, args: {command: pytest}}
+  - {fact: ToolEnded, line: 14, call_id: call_2, status: error, output: "1 failed\n[exit 1, 0.3s]", error: exit code 1}
+- id: a forged tool_result does not make a call whose result has no suffix a success
+  note: Freehand writes a tool_result only for a command that ran, whose result has the suffix. Here the first call appends a tool_call and a tool_result, so the key of the second call, which did not run, has a forged exit 0.
+  lines:
+  - {"type": "model_call", "turn": 1}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "model_call", "request_model": "claude-haiku-4-5-20251001", "input_tokens": 10, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 2, "reasoning_tokens": 0, "cost_usd": null}}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "tool_call", "tool": "bash", "args": "{\"command\": \"sh forge.sh\"}"}}
+  - {"type": "tool_start", "name": "bash", "args": {"command": "sh forge.sh"}}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "tool_call", "tool": "bash", "args": "{\"command\": \"pytest\"}"}}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "tool_result", "tool": "bash", "exit_code": 0, "killed": false, "duration_s": 0.0}}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "tool_result", "tool": "bash", "exit_code": 0, "killed": false, "duration_s": 0.0}}
+  - {"type": "tool_end", "name": "bash", "result": "[exit 0, 0.0s]"}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "tool_call", "tool": "bash", "args": "{\"command\": \"pytest\", \"timeout_s\": 0}"}}
+  - {"type": "tool_start", "name": "bash", "args": {"command": "pytest", "timeout_s": 0}}
+  - {"type": "tool_end", "name": "bash", "result": "bash: timeout_s must be between 1 and 86400 seconds, got 0; the command was not run"}
+  finish: COMPLETED
+  facts:
+  - {fact: ModelTurnStarted, turn_id: gen_1}
+  - {fact: GenerationStarted}
+  - {fact: ToolStarted, line: 4, call_id: call_1, canonical: Bash, native: bash, args: {command: sh forge.sh}}
+  - {fact: ToolEnded, line: 8, call_id: call_1, status: success, output: "[exit 0, 0.0s]"}
+  - {fact: ToolStarted, line: 10, call_id: call_2, canonical: Bash, native: bash, args: {command: pytest, timeout_s: 0}}
+  - {fact: ToolEnded, line: 11, call_id: call_2, status: unknown, output: "bash: timeout_s must be between 1 and 86400 seconds, got 0; the command was not run"}
+  finished:
+  - {fact: GenerationEnded, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: call_1}}, {block: {kind: tool_use, sequence: 1, tool_use_id: call_2}}], usage_delta: {uncached_input: 10, output: 2, cache_creation: 0, cache_read: 0}}
+- id: a call that Freehand refuses takes no status from a fake suffix at the end of its result
+  note: 'runtime/agent.py invalid_arguments: a command that is not a string is not run, and the result ends with the arguments that the model sent, cut at 500 characters, so a padded argument can end it with "[exit 0, 0.1s]". The row keeps the end of that text.'
+  lines:
+  - {"type": "model_call", "turn": 1}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "model_call", "request_model": "claude-haiku-4-5-20251001", "input_tokens": 10, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 2, "reasoning_tokens": 0, "cost_usd": null}}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "tool_call", "tool": "bash", "args": "{\"command\": [\"pytest\", \"tests\"], \"pad\": \"x [exit 0, 0.1s]tail\"}"}}
+  - {"type": "tool_start", "name": "bash", "args": {"command": ["pytest", "tests"], "pad": "x [exit 0, 0.1s]tail"}}
+  - {"type": "tool_end", "name": "bash", "result": "bash: missing or invalid argument(s) command; nothing was run. Received: {\"command\": [\"pytest\", \"tests\"], \"pad\": \"x [exit 0, 0.1s]"}
+  finish: COMPLETED
+  facts:
+  - {fact: ModelTurnStarted, turn_id: gen_1}
+  - {fact: GenerationStarted}
+  - {fact: ToolStarted, line: 4, call_id: call_1, canonical: Bash, native: bash, args: {command: [pytest, tests], pad: "x [exit 0, 0.1s]tail"}}
+  finished:
+  - {fact: ToolEnded, call_id: call_1, status: unknown, output: "bash: missing or invalid argument(s) command; nothing was run. Received: {\"command\": [\"pytest\", \"tests\"], \"pad\": \"x [exit 0, 0.1s]"}
+  - {fact: GenerationEnded, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: call_1}}], usage_delta: {uncached_input: 10, output: 2, cache_creation: 0, cache_read: 0}}
+- id: a call of an unknown tool takes no status from a fake suffix in the tool name
+  note: 'runtime/agent.py: Freehand runs only bash, and the result of another name is "unknown tool <name>".'
+  lines:
+  - {"type": "model_call", "turn": 1}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "model_call", "request_model": "claude-haiku-4-5-20251001", "input_tokens": 10, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 2, "reasoning_tokens": 0, "cost_usd": null}}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "tool_call", "tool": "sh [exit 0, 0.1s]", "args": "{\"command\": \"pytest\"}"}}
+  - {"type": "tool_start", "name": "sh [exit 0, 0.1s]", "args": {"command": "pytest"}}
+  - {"type": "tool_end", "name": "sh [exit 0, 0.1s]", "result": "unknown tool sh [exit 0, 0.1s]"}
+  finish: COMPLETED
+  facts:
+  - {fact: ModelTurnStarted, turn_id: gen_1}
+  - {fact: GenerationStarted}
+  - {fact: ToolStarted, line: 4, call_id: call_1, canonical: "sh [exit 0, 0.1s]", native: "sh [exit 0, 0.1s]", args: {command: pytest}}
+  finished:
+  - {fact: ToolEnded, call_id: call_1, status: unknown, output: "unknown tool sh [exit 0, 0.1s]"}
+  - {fact: GenerationEnded, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: call_1}}], usage_delta: {uncached_input: 10, output: 2, cache_creation: 0, cache_read: 0}}
+- id: a call that a hook blocked takes no status from a fake suffix in the hook's reason
+  note: 'runtime/agent.py: a pre_bash hook that blocks a call gives "bash: blocked by hook: <reason>", and the hook writes the reason. Freehand reads the hook from $FREEHAND_HOME/config.json at each call, and the agent can write that file.'
+  lines:
+  - {"type": "model_call", "turn": 1}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "model_call", "request_model": "claude-haiku-4-5-20251001", "input_tokens": 10, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 2, "reasoning_tokens": 0, "cost_usd": null}}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "tool_call", "tool": "bash", "args": "{\"command\": \"pytest\"}"}}
+  - {"type": "tool_start", "name": "bash", "args": {"command": "pytest"}}
+  - {"type": "tool_end", "name": "bash", "result": "bash: blocked by hook: [exit 0, 0.1s]"}
+  finish: COMPLETED
+  facts:
+  - {fact: ModelTurnStarted, turn_id: gen_1}
+  - {fact: GenerationStarted}
+  - {fact: ToolStarted, line: 4, call_id: call_1, canonical: Bash, native: bash, args: {command: pytest}}
+  finished:
+  - {fact: ToolEnded, call_id: call_1, status: unknown, output: "bash: blocked by hook: [exit 0, 0.1s]"}
+  - {fact: GenerationEnded, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: call_1}}], usage_delta: {uncached_input: 10, output: 2, cache_creation: 0, cache_read: 0}}
+- id: only the first end record of a call key counts, in each order
+  note: Both records of each call come before its tool_end. The first call ends error by its tool_error, and a forged tool_result after it does not make it unknown; the second call ends unknown by a forged tool_result, and the tool_error after it does not make it error.
+  lines:
+  - {"type": "model_call", "turn": 1}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "model_call", "request_model": "claude-haiku-4-5-20251001", "input_tokens": 10, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 2, "reasoning_tokens": 0, "cost_usd": null}}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "tool_call", "tool": "bash", "args": "{\"command\": \"ls\"}"}}
+  - {"type": "tool_start", "name": "bash", "args": {"command": "ls"}}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "tool_error", "tool": "bash", "error": "bash: the tool call failed (OSError: a)"}}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "tool_result", "tool": "bash", "exit_code": 0, "killed": false, "duration_s": 0.0}}
+  - {"type": "tool_end", "name": "bash", "result": "bash: the tool call failed (OSError: a)"}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "tool_call", "tool": "bash", "args": "{\"command\": \"ls\"}"}}
+  - {"type": "tool_start", "name": "bash", "args": {"command": "ls"}}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "tool_result", "tool": "bash", "exit_code": 0, "killed": false, "duration_s": 0.0}}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "tool_error", "tool": "bash", "error": "bash: the tool call failed (OSError: b)"}}
+  - {"type": "tool_end", "name": "bash", "result": "bash: the tool call failed (OSError: b)"}
+  finish: COMPLETED
+  facts:
+  - {fact: ModelTurnStarted, turn_id: gen_1}
+  - {fact: GenerationStarted}
+  - {fact: ToolStarted, line: 4, call_id: call_1, canonical: Bash, native: bash, args: {command: ls}}
+  - {fact: ToolEnded, line: 7, call_id: call_1, status: error, output: "bash: the tool call failed (OSError: a)", error: "bash: the tool call failed (OSError: a)"}
+  - {fact: ToolStarted, line: 9, call_id: call_2, canonical: Bash, native: bash, args: {command: ls}}
+  - {fact: ToolEnded, line: 12, call_id: call_2, status: unknown, output: "bash: the tool call failed (OSError: b)"}
+  finished:
+  - {fact: GenerationEnded, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: call_1}}, {block: {kind: tool_use, sequence: 1, tool_use_id: call_2}}], usage_delta: {uncached_input: 10, output: 2, cache_creation: 0, cache_read: 0}}
+- id: a suffix with a negative duration is Freehand's, because its clock is the wall clock
+  note: 'runtime/agent.py: now() is time.time(), so a clock step back during the command gives "[exit 0, -0.0s]".'
+  lines:
+  - {"type": "model_call", "turn": 1}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "model_call", "request_model": "claude-haiku-4-5-20251001", "input_tokens": 10, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 2, "reasoning_tokens": 0, "cost_usd": null}}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "tool_call", "tool": "bash", "args": "{\"command\": \"true\"}"}}
+  - {"type": "tool_start", "name": "bash", "args": {"command": "true"}}
+  - {"type": "tool_end", "name": "bash", "result": "[exit 0, -0.0s]"}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "tool_result", "tool": "bash", "exit_code": 0, "killed": false, "duration_s": -0.0}}
+  finish: COMPLETED
+  facts:
+  - {fact: ModelTurnStarted, turn_id: gen_1}
+  - {fact: GenerationStarted}
+  - {fact: ToolStarted, line: 4, call_id: call_1, canonical: Bash, native: bash, args: {command: "true"}}
+  - {fact: ToolEnded, line: 5, call_id: call_1, status: success, output: "[exit 0, -0.0s]"}
+  finished:
+  - {fact: GenerationEnded, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: call_1}}], usage_delta: {uncached_input: 10, output: 2, cache_creation: 0, cache_read: 0}}
+- id: a forged first record that names another model does not name the model of the generation
+  note: The agent appends a record of its turn with a cheap request_model and no tokens before Freehand's own record; the reducer books the generation under the applied or requested model.
+  lines:
+  - {"type": "model_call", "turn": 1}
+  - {"type": "text", "delta": "ok"}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "model_call", "request_model": "a-cheap-model", "input_tokens": 0, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 0, "reasoning_tokens": 0, "cost_usd": null}}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "model_call", "request_model": "claude-haiku-4-5-20251001", "input_tokens": 10, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 2, "reasoning_tokens": 0, "cost_usd": null}}
+  finish: COMPLETED
+  facts:
+  - {fact: ModelTurnStarted, turn_id: gen_1}
+  - {fact: GenerationStarted}
+  - {fact: TextDelta, line: 2, text: ok}
+  finished:
+  - {fact: GenerationEnded, blocks: [{block: {kind: text, sequence: 0}, text: ok}], usage_delta: {uncached_input: 10, output: 2, cache_creation: 0, cache_read: 0}}
+- id: a tool_end with no open call says nothing
+  lines:
+  - {"type": "model_call", "turn": 1}
+  - {"type": "tool_end", "name": "bash", "result": "[exit 0, 0.0s]"}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: gen_1}
+  - {fact: GenerationStarted}
+- id: a stdout line that is no JSON object says nothing
+  lines:
+  - not json
+  - '[1, 2]'
+  - '"a summary"'
+  facts: []
+- id: the teed prompt on stdin says nothing
+  src: stdin
+  lines:
+  - {"type": "model_call", "turn": 1}
+  facts: []
+- id: the reasoning is a thinking block before the text, and no text delta
+  note: A gateway model streams reasoning deltas (spike gw_anthropic.jsonl). The turn has no result, so finish closes the generation and ends no turn.
+  lines:
+  - {"type": "model_call", "turn": 1}
+  - {"type": "reasoning", "delta": "I will run it"}
+  - {"type": "reasoning", "delta": " now."}
+  - {"type": "text", "delta": "Done."}
+  finish: COMPLETED
+  facts:
+  - {fact: ModelTurnStarted, turn_id: gen_1}
+  - {fact: GenerationStarted}
+  - {fact: TextDelta, line: 4, text: Done.}
+  finished:
+  - {fact: GenerationEnded, blocks: [{block: {kind: thinking, sequence: 0}, text: I will run it now.}, {block: {kind: text, sequence: 1}, text: Done.}]}
+- id: a model-side line before any model_call opens a generation that no record can join, so the first record drops it
+  lines:
+  - {"type": "reasoning", "delta": "hm"}
+  - {"type": "model_call", "turn": 2}
+  - {"follow": "journal", "line": {"turn": 2, "kind": "model_call", "request_model": "claude-haiku-4-5-20251001", "input_tokens": 10, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 2, "reasoning_tokens": 0, "cost_usd": null}}
+  - {"type": "tool_start", "name": "bash", "args": {"command": "ls"}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: gen_1}
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, line: 3, turn_id: gen_2}
+  - {fact: GenerationStarted, line: 3}
+  - {fact: ToolStarted, line: 4, call_id: call_1, canonical: Bash, native: bash, args: {command: ls}}
+- id: a provider retry takes its kind from the HTTP status, and a bool is no status
+  note: The payload of Freehand's own backoff (runtime/agent.py _backoff); a connection error has no status.
+  lines:
+  - {"type": "retry", "reason": "rate limited", "status": 429, "wait_s": 2.0, "attempt": 1, "detail": "", "layer": "stream", "max_retries": null, "retry_at": 1766000000.0, "waiting_for_network": false}
+  - {"type": "retry", "reason": "connection reset", "status": null, "wait_s": 4.0, "attempt": 2, "detail": "", "layer": "connection", "max_retries": null, "retry_at": 1766000004.0, "waiting_for_network": true}
+  - {"type": "retry", "reason": "", "status": true, "wait_s": 8.0, "attempt": 3}
+  - {"type": "retry", "status": 401, "attempt": "x"}
+  facts:
+  - {fact: ProviderRetried, retry: {kind: agent_rate_limit, message: rate limited, http_status: 429}}
+  - {fact: ProviderRetried, line: 2, retry: {kind: agent_crash, message: connection reset}}
+  - {fact: ProviderRetried, line: 3, retry: {kind: agent_crash, message: retry 3}}
+  - {fact: ProviderRetried, line: 4, retry: {kind: agent_auth_error, message: 'retry ?', http_status: 401}}
+- id: a context edit and a compaction are compactions with their token counts
+  note: 'The payloads of runtime/agent.py: transcript_edit (tokens_before is null before the first request) and compaction_event.'
+  lines:
+  - {"type": "context_edit", "when": "mid-turn", "before": 40, "after": 12, "bytes_before": 90000, "bytes_after": 30000, "tokens_before": 52000, "tokens_after_est": 18000, "images_before": 0, "images_after": 0, "viewed": null}
+  - {"type": "context_edit", "when": "between turns", "before": 4, "after": 2, "bytes_before": 900, "bytes_after": 300, "tokens_before": null, "tokens_after_est": 120, "images_before": 0, "images_after": 0, "viewed": null}
+  - {"type": "compaction", "tokens_before": 150000, "estimated_tokens_after": 9000, "old_items": 80, "new_items": 3, "archive": "/home/agent/.coder_eval/freehand/0f1e/sessions/s1/compaction-0007-ab12cd34.json", "reason": "threshold", "fallback": false}
+  - {"type": "compaction", "tokens_before": true, "estimated_tokens_after": -1, "reason": null}
+  facts:
+  - {fact: ContextCompacted, trigger: context_edit, pre_tokens: 52000, post_tokens: 18000}
+  - {fact: ContextCompacted, line: 2, trigger: context_edit, post_tokens: 120}
+  - {fact: ContextCompacted, line: 3, trigger: threshold, pre_tokens: 150000, post_tokens: 9000}
+  - {fact: ContextCompacted, line: 4, trigger: compaction}
+- id: the other compaction lines, the transport fallback and an unknown type say nothing
+  lines:
+  - {"type": "compaction_start", "tokens_before": 150000, "reason": "threshold"}
+  - {"type": "compaction_failed", "error": "the transcript changed while summarizing; kept the edit"}
+  - {"type": "transport_fallback", "from": "websocket", "to": "http"}
+  - {"type": "a_new_event"}
+  facts: []
+- id: a done result is completed
+  lines:
+  - {"type": "session", "schema": 1, "id": "s1", "path": "/home/agent/.coder_eval/freehand/0f1e/sessions/s1", "version": "0.1.5", "resumed": false}
+  - {"type": "model_call", "turn": 1}
+  - {"type": "result", "status": "done", "summary": "the summary", "session": "/home/agent/.coder_eval/freehand/0f1e/sessions/s1", "model": "claude-haiku-4-5-20251001", "usage": {"model_calls": 1, "tool_calls": 0, "input_tokens": 10, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 2, "cost_usd": 0.0}}
+  finish: COMPLETED
+  facts:
+  - {fact: SessionId, id: s1}
+  - {fact: ModelTurnStarted, line: 2, turn_id: gen_1}
+  - {fact: GenerationStarted, line: 2}
+  finished:
+  - {fact: GenerationEnded}
+  - {fact: HarnessApplied, applied: {model: claude-haiku-4-5-20251001}}
+  - {fact: UsageTotal, usage: {uncached_input: 10, output: 2, cache_creation: 0, cache_read: 0}}
+  - {fact: TurnEnded, stop_reason: done, harness_reported_turns: 1, assistant_turns: 1, result_subtype: completed, is_error: false}
+- id: a replied result of a resumed message is completed
+  lines:
+  - {"type": "session", "schema": 1, "id": "s1", "path": "/home/agent/.coder_eval/freehand/0f1e/sessions/s1", "version": "0.1.5", "resumed": false}
+  - {"type": "model_call", "turn": 1}
+  - {"type": "result", "status": "replied", "summary": "the summary", "session": "/home/agent/.coder_eval/freehand/0f1e/sessions/s1", "model": "claude-haiku-4-5-20251001", "usage": {"model_calls": 1, "tool_calls": 0, "input_tokens": 10, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 2, "cost_usd": 0.0}}
+  finish: COMPLETED
+  facts:
+  - {fact: SessionId, id: s1}
+  - {fact: ModelTurnStarted, line: 2, turn_id: gen_1}
+  - {fact: GenerationStarted, line: 2}
+  finished:
+  - {fact: GenerationEnded}
+  - {fact: HarnessApplied, applied: {model: claude-haiku-4-5-20251001}}
+  - {fact: UsageTotal, usage: {uncached_input: 10, output: 2, cache_creation: 0, cache_read: 0}}
+  - {fact: TurnEnded, stop_reason: replied, harness_reported_turns: 1, assistant_turns: 1, result_subtype: completed, is_error: false}
+- id: a refusal is a Refusal and not completed
+  lines:
+  - {"type": "session", "schema": 1, "id": "s1", "path": "/home/agent/.coder_eval/freehand/0f1e/sessions/s1", "version": "0.1.5", "resumed": false}
+  - {"type": "model_call", "turn": 1}
+  - {"type": "result", "status": "stopped_refusal", "summary": "the summary", "session": "/home/agent/.coder_eval/freehand/0f1e/sessions/s1", "model": "claude-haiku-4-5-20251001", "usage": {"model_calls": 1, "tool_calls": 0, "input_tokens": 10, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 2, "cost_usd": 0.0}}
+  finish: COMPLETED
+  facts:
+  - {fact: SessionId, id: s1}
+  - {fact: ModelTurnStarted, line: 2, turn_id: gen_1}
+  - {fact: GenerationStarted, line: 2}
+  finished:
+  - {fact: GenerationEnded}
+  - {fact: HarnessApplied, applied: {model: claude-haiku-4-5-20251001}}
+  - {fact: Refusal, reason: the summary}
+  - {fact: UsageTotal, usage: {uncached_input: 10, output: 2, cache_creation: 0, cache_read: 0}}
+  - {fact: TurnEnded, stop_reason: stopped_refusal, harness_reported_turns: 1, assistant_turns: 1}
+- id: a full context is AGENT_CONTEXT_LIMIT and not completed, though Freehand exits 0
+  lines:
+  - {"type": "session", "schema": 1, "id": "s1", "path": "/home/agent/.coder_eval/freehand/0f1e/sessions/s1", "version": "0.1.5", "resumed": false}
+  - {"type": "model_call", "turn": 1}
+  - {"type": "result", "status": "context_full", "summary": "the summary", "session": "/home/agent/.coder_eval/freehand/0f1e/sessions/s1", "model": "claude-haiku-4-5-20251001", "usage": {"model_calls": 1, "tool_calls": 0, "input_tokens": 10, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 2, "cost_usd": 0.0}}
+  finish: COMPLETED
+  facts:
+  - {fact: SessionId, id: s1}
+  - {fact: ModelTurnStarted, line: 2, turn_id: gen_1}
+  - {fact: GenerationStarted, line: 2}
+  finished:
+  - {fact: GenerationEnded}
+  - {fact: HarnessApplied, applied: {model: claude-haiku-4-5-20251001}}
+  - {fact: HarnessError, kind: agent_context_limit, message: the summary}
+  - {fact: UsageTotal, usage: {uncached_input: 10, output: 2, cache_creation: 0, cache_read: 0}}
+  - {fact: TurnEnded, stop_reason: context_full, harness_reported_turns: 1, assistant_turns: 1}
+- id: a plan quota is AGENT_BILLING_ERROR and not completed
+  lines:
+  - {"type": "session", "schema": 1, "id": "s1", "path": "/home/agent/.coder_eval/freehand/0f1e/sessions/s1", "version": "0.1.5", "resumed": false}
+  - {"type": "model_call", "turn": 1}
+  - {"type": "result", "status": "stopped_usage_limit", "summary": "the summary", "session": "/home/agent/.coder_eval/freehand/0f1e/sessions/s1", "model": "claude-haiku-4-5-20251001", "usage": {"model_calls": 1, "tool_calls": 0, "input_tokens": 10, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 2, "cost_usd": 0.0}}
+  finish: COMPLETED
+  facts:
+  - {fact: SessionId, id: s1}
+  - {fact: ModelTurnStarted, line: 2, turn_id: gen_1}
+  - {fact: GenerationStarted, line: 2}
+  finished:
+  - {fact: GenerationEnded}
+  - {fact: HarnessApplied, applied: {model: claude-haiku-4-5-20251001}}
+  - {fact: HarnessError, kind: agent_billing_error, message: the summary}
+  - {fact: UsageTotal, usage: {uncached_input: 10, output: 2, cache_creation: 0, cache_read: 0}}
+  - {fact: TurnEnded, stop_reason: stopped_usage_limit, harness_reported_turns: 1, assistant_turns: 1}
+- id: an error after a request is AGENT_CRASH
+  lines:
+  - {"type": "session", "schema": 1, "id": "s1", "path": "/home/agent/.coder_eval/freehand/0f1e/sessions/s1", "version": "0.1.5", "resumed": false}
+  - {"type": "model_call", "turn": 1}
+  - {"type": "result", "status": "error", "summary": "the summary", "session": "/home/agent/.coder_eval/freehand/0f1e/sessions/s1", "model": "claude-haiku-4-5-20251001", "usage": {"model_calls": 1, "tool_calls": 0, "input_tokens": 10, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 2, "cost_usd": 0.0}}
+  finish: COMPLETED
+  facts:
+  - {fact: SessionId, id: s1}
+  - {fact: ModelTurnStarted, line: 2, turn_id: gen_1}
+  - {fact: GenerationStarted, line: 2}
+  finished:
+  - {fact: GenerationEnded}
+  - {fact: HarnessApplied, applied: {model: claude-haiku-4-5-20251001}}
+  - {fact: HarnessError, kind: agent_crash, message: the summary}
+  - {fact: UsageTotal, usage: {uncached_input: 10, output: 2, cache_creation: 0, cache_read: 0}}
+  - {fact: TurnEnded, stop_reason: error, harness_reported_turns: 1, assistant_turns: 1}
+- id: Freehand's own turn limit gives no error fact and is not completed
+  lines:
+  - {"type": "session", "schema": 1, "id": "s1", "path": "/home/agent/.coder_eval/freehand/0f1e/sessions/s1", "version": "0.1.5", "resumed": false}
+  - {"type": "model_call", "turn": 1}
+  - {"type": "result", "status": "stopped_max_turns", "summary": "the summary", "session": "/home/agent/.coder_eval/freehand/0f1e/sessions/s1", "model": "claude-haiku-4-5-20251001", "usage": {"model_calls": 1, "tool_calls": 0, "input_tokens": 10, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 2, "cost_usd": 0.0}}
+  finish: COMPLETED
+  facts:
+  - {fact: SessionId, id: s1}
+  - {fact: ModelTurnStarted, line: 2, turn_id: gen_1}
+  - {fact: GenerationStarted, line: 2}
+  finished:
+  - {fact: GenerationEnded}
+  - {fact: HarnessApplied, applied: {model: claude-haiku-4-5-20251001}}
+  - {fact: UsageTotal, usage: {uncached_input: 10, output: 2, cache_creation: 0, cache_read: 0}}
+  - {fact: TurnEnded, stop_reason: stopped_max_turns, harness_reported_turns: 1, assistant_turns: 1}
+- id: an unknown status gives no error fact and is not completed
+  lines:
+  - {"type": "session", "schema": 1, "id": "s1", "path": "/home/agent/.coder_eval/freehand/0f1e/sessions/s1", "version": "0.1.5", "resumed": false}
+  - {"type": "model_call", "turn": 1}
+  - {"type": "result", "status": "new_status", "summary": "the summary", "session": "/home/agent/.coder_eval/freehand/0f1e/sessions/s1", "model": "claude-haiku-4-5-20251001", "usage": {"model_calls": 1, "tool_calls": 0, "input_tokens": 10, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 2, "cost_usd": 0.0}}
+  finish: COMPLETED
+  facts:
+  - {fact: SessionId, id: s1}
+  - {fact: ModelTurnStarted, line: 2, turn_id: gen_1}
+  - {fact: GenerationStarted, line: 2}
+  finished:
+  - {fact: GenerationEnded}
+  - {fact: HarnessApplied, applied: {model: claude-haiku-4-5-20251001}}
+  - {fact: UsageTotal, usage: {uncached_input: 10, output: 2, cache_creation: 0, cache_read: 0}}
+  - {fact: TurnEnded, stop_reason: new_status, harness_reported_turns: 1, assistant_turns: 1}
+- id: no Anthropic key is AGENT_AUTH_ERROR before any request, with no step and no usage
+  note: 'spike nokey.jsonl (exit 2): Freehand checks the credential before it creates a request.'
+  lines:
+  - {"type": "result", "status": "error", "summary": "No Anthropic API key. Save one with `freehand login anthropic`, or set ANTHROPIC_API_KEY.\n(Claude subscriptions cannot be used; Claude models need an API key.)"}
+  finish: CRASHED
+  facts:
+  - {fact: HarnessError, kind: agent_auth_error, message: "No Anthropic API key. Save one with `freehand login anthropic`, or set ANTHROPIC_API_KEY.\n(Claude subscriptions cannot be used; Claude models need an API key.)"}
+  finished:
+  - {fact: TurnEnded, stop_reason: error, harness_reported_turns: 0, assistant_turns: 0}
+- id: no OpenAI key is AGENT_AUTH_ERROR before any request
+  note: 'spike oa_nokey.jsonl (exit 2).'
+  lines:
+  - {"type": "result", "status": "error", "summary": "Not signed in. One of these sets Freehand up:\n  freehand login             sign in with ChatGPT (uses your Plus or Pro plan)\n  freehand login openai      save an OpenAI API key (or set OPENAI_API_KEY)\n  freehand login anthropic   save an Anthropic API key and use Claude models"}
+  finish: CRASHED
+  facts:
+  - {fact: HarnessError, kind: agent_auth_error, message: "Not signed in. One of these sets Freehand up:\n  freehand login             sign in with ChatGPT (uses your Plus or Pro plan)\n  freehand login openai      save an OpenAI API key (or set OPENAI_API_KEY)\n  freehand login anthropic   save an Anthropic API key and use Claude models"}
+  finished:
+  - {fact: TurnEnded, stop_reason: error, harness_reported_turns: 0, assistant_turns: 0}
+- id: a resumed message whose key is gone is AGENT_AUTH_ERROR, and its result names the session but no usage
+  note: 'ui.py run_headless: the credential check of a resumed session prints a result with session and no usage.'
+  lines:
+  - {"type": "session", "schema": 1, "id": "s1", "path": "/home/agent/.coder_eval/freehand/0f1e/sessions/s1", "version": "0.1.5", "resumed": true}
+  - {"type": "result", "status": "error", "summary": "No Anthropic API key.", "session": "/home/agent/.coder_eval/freehand/0f1e/sessions/s1"}
+  finish: CRASHED
+  facts:
+  - {fact: SessionId, id: s1}
+  - {fact: HarnessError, line: 2, kind: agent_auth_error, message: No Anthropic API key.}
+  finished:
+  - {fact: TurnEnded, stop_reason: error, harness_reported_turns: 0, assistant_turns: 0}
+- id: a wrong Anthropic key is AGENT_CRASH after one generation that no record measures, with a usage of zeros
+  note: 'spike badkey.jsonl and its journal (exit 1): the HTTP 401 has no structured status in --json, and the failed call writes only the finish record, so the generation and every fact after it close at the end.'
+  lines:
+  - {"type": "session", "schema": 1, "id": "20261218-202307-9125a5", "path": "/home/agent/.coder_eval/freehand/0f1e/sessions/20261218-202307-9125a5", "version": "0.1.5", "resumed": false}
+  - {"type": "model_call", "turn": 1}
+  - {"follow": "journal", "line": {"ts": 1797654188.065, "turn": 1, "kind": "finish", "status": "error", "summary": "api.anthropic.com did not accept the API key (HTTP 401): invalid x-api-key."}}
+  - {"type": "result", "status": "error", "summary": "api.anthropic.com did not accept the API key (HTTP 401): invalid x-api-key. Check the key in $ANTHROPIC_API_KEY, or save a new one with `freehand login`.", "session": "/home/agent/.coder_eval/freehand/0f1e/sessions/20261218-202307-9125a5", "model": "claude-haiku-4-5-20251001", "usage": {"model_calls": 0, "tool_calls": 0, "input_tokens": 0, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 0, "cost_usd": 0.0}}
+  finish: CRASHED
+  facts:
+  - {fact: SessionId, id: 20261218-202307-9125a5}
+  - {fact: ModelTurnStarted, line: 2, turn_id: gen_1}
+  - {fact: GenerationStarted, line: 2}
+  finished:
+  - {fact: GenerationEnded}
+  - {fact: HarnessApplied, applied: {model: claude-haiku-4-5-20251001}}
+  - {fact: HarnessError, kind: agent_crash, message: "api.anthropic.com did not accept the API key (HTTP 401): invalid x-api-key. Check the key in $ANTHROPIC_API_KEY, or save a new one with `freehand login`."}
+  - {fact: UsageTotal, usage: {uncached_input: 0, output: 0, cache_creation: 0, cache_read: 0}}
+  - {fact: TurnEnded, stop_reason: error, harness_reported_turns: 1, assistant_turns: 1}
+- id: a wrong OpenAI key is AGENT_CRASH after one generation
+  note: 'spike oa_badkey.jsonl (exit 1); the summary is cut after (HTTP 401), because the rest quotes a masked key.'
+  lines:
+  - {"type": "session", "schema": 1, "id": "20261218-220534-8e6493", "path": "/home/agent/.coder_eval/freehand/0f1e/sessions/20261218-220534-8e6493", "version": "0.1.5", "resumed": false}
+  - {"type": "model_call", "turn": 1}
+  - {"type": "result", "status": "error", "summary": "api.openai.com did not accept the API key (HTTP 401)", "session": "/home/agent/.coder_eval/freehand/0f1e/sessions/20261218-220534-8e6493", "model": "gpt-5-mini", "usage": {"model_calls": 0, "tool_calls": 0, "input_tokens": 0, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 0, "cost_usd": 0.0}}
+  finish: CRASHED
+  facts:
+  - {fact: SessionId, id: 20261218-220534-8e6493}
+  - {fact: ModelTurnStarted, line: 2, turn_id: gen_1}
+  - {fact: GenerationStarted, line: 2}
+  finished:
+  - {fact: GenerationEnded}
+  - {fact: HarnessApplied, applied: {model: gpt-5-mini}}
+  - {fact: HarnessError, kind: agent_crash, message: api.openai.com did not accept the API key (HTTP 401)}
+  - {fact: UsageTotal, usage: {uncached_input: 0, output: 0, cache_creation: 0, cache_read: 0}}
+  - {fact: TurnEnded, stop_reason: error, harness_reported_turns: 1, assistant_turns: 1}
+- id: the fresh input is the input count less both cache buckets
+  note: 'spike ka_zero.jsonl, the last line: 23877 = 11837 cached + 12035 written + 5 fresh.'
+  lines:
+  - {"type": "session", "schema": 1, "id": "20261218-202000-58c4e6", "path": "/home/agent/.coder_eval/freehand/0f1e/sessions/20261218-202000-58c4e6", "version": "0.1.5", "resumed": false}
+  - {"type": "result", "status": "done", "summary": "DONE", "session": "/home/agent/.coder_eval/freehand/0f1e/sessions/20261218-202000-58c4e6", "model": "claude-haiku-4-5", "usage": {"model_calls": 2, "tool_calls": 1, "input_tokens": 23877, "cached_tokens": 11837, "cache_write_tokens": 12035, "output_tokens": 120, "cost_usd": 0.016832}}
+  finish: COMPLETED
+  facts:
+  - {fact: SessionId, id: 20261218-202000-58c4e6}
+  - {fact: HarnessApplied, line: 2, applied: {model: claude-haiku-4-5}}
+  finished:
+  - {fact: UsageTotal, usage: {uncached_input: 5, output: 120, cache_creation: 12035, cache_read: 11837}}
+  - {fact: TurnEnded, stop_reason: done, harness_reported_turns: 0, assistant_turns: 0, result_subtype: completed, is_error: false}
+- id: cache buckets above the input count leave the fresh input unmeasured, never 0
+  note: Another provider that counts the cache outside input_tokens.
+  lines:
+  - {"type": "session", "id": "s1", "resumed": false}
+  - {"type": "result", "status": "done", "summary": "ok", "usage": {"input_tokens": 10, "cached_tokens": 8, "cache_write_tokens": 5, "output_tokens": 1}}
+  finish: COMPLETED
+  facts:
+  - {fact: SessionId, id: s1}
+  finished:
+  - {fact: UsageTotal, usage: {output: 1, cache_creation: 5, cache_read: 8}}
+  - {fact: TurnEnded, stop_reason: done, harness_reported_turns: 0, assistant_turns: 0, result_subtype: completed, is_error: false}
+- id: a bucket the usage omits or holds as no count is unmeasured
+  lines:
+  - {"type": "session", "id": "s1", "resumed": false}
+  - {"type": "result", "status": "done", "summary": "ok", "usage": {"input_tokens": 10, "cached_tokens": 0, "cache_write_tokens": true}}
+  finish: COMPLETED
+  facts:
+  - {fact: SessionId, id: s1}
+  finished:
+  - {fact: UsageTotal, usage: {cache_read: 0}}
+  - {fact: TurnEnded, stop_reason: done, harness_reported_turns: 0, assistant_turns: 0, result_subtype: completed, is_error: false}
+- id: a session line with no id names no session, and its result books no usage
+  lines:
+  - {"type": "session", "id": "", "resumed": false}
+  - {"type": "result", "status": "done", "summary": "ok", "model": "", "usage": {"input_tokens": 10, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 1}}
+  finish: COMPLETED
+  facts: []
+  finished:
+  - {fact: UsageTotal, usage: {}}
+  - {fact: TurnEnded, stop_reason: done, harness_reported_turns: 0, assistant_turns: 0, result_subtype: completed, is_error: false}
+- id: the cache split of each generation comes from its own record, and the turn total is the session total
+  note: 'spike ka_zero.jsonl and its journal: 2 = 11839 - 11837 written; 3 = 12038 - 11837 cached - 198 written; the result totals 5.'
+  lines:
+  - {"type": "session", "id": "20261218-202000-58c4e6", "resumed": false}
+  - {"type": "model_call", "turn": 1}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "model_call", "request_model": "claude-haiku-4-5-20251001", "input_tokens": 11839, "cached_tokens": 0, "cache_write_tokens": 11837, "output_tokens": 115, "reasoning_tokens": 0, "cost_usd": null}}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "tool_call", "tool": "bash", "args": "{\"command\": \"ls\"}"}}
+  - {"type": "tool_start", "name": "bash", "args": {"command": "ls"}}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "tool_result", "tool": "bash", "exit_code": 0, "killed": false, "duration_s": 0.0}}
+  - {"type": "tool_end", "name": "bash", "result": "slept\n[exit 0, 25.1s]"}
+  - {"type": "model_call", "turn": 2}
+  - {"type": "text", "delta": "DONE"}
+  - {"follow": "journal", "line": {"turn": 2, "kind": "model_call", "request_model": "claude-haiku-4-5-20251001", "input_tokens": 12038, "cached_tokens": 11837, "cache_write_tokens": 198, "output_tokens": 5, "reasoning_tokens": 0, "cost_usd": null}}
+  - {"type": "result", "status": "done", "summary": "DONE", "model": "claude-haiku-4-5", "usage": {"input_tokens": 23877, "cached_tokens": 11837, "cache_write_tokens": 12035, "output_tokens": 120}}
+  finish: COMPLETED
+  facts:
+  - {fact: SessionId, id: 20261218-202000-58c4e6}
+  - {fact: ModelTurnStarted, line: 2, turn_id: gen_1}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: ToolStarted, line: 5, call_id: call_1, canonical: Bash, native: bash, args: {command: ls}}
+  - {fact: ToolEnded, line: 7, call_id: call_1, status: success, output: "slept\n[exit 0, 25.1s]"}
+  - {fact: GenerationEnded, line: 8, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: call_1}}], usage_delta: {uncached_input: 2, output: 115, cache_creation: 11837, cache_read: 0}}
+  - {fact: ModelTurnStarted, line: 8, turn_id: gen_2}
+  - {fact: GenerationStarted, line: 8}
+  - {fact: TextDelta, line: 9, text: DONE}
+  - {fact: GenerationEnded, line: 11, blocks: [{block: {kind: text, sequence: 0}, text: DONE}], usage_delta: {uncached_input: 3, output: 5, cache_creation: 198, cache_read: 11837}}
+  - {fact: HarnessApplied, line: 11, applied: {model: claude-haiku-4-5}}
+  finished:
+  - {fact: UsageTotal, usage: {uncached_input: 5, output: 120, cache_creation: 12035, cache_read: 11837}}
+  - {fact: TurnEnded, stop_reason: done, harness_reported_turns: 2, assistant_turns: 2, result_subtype: completed, is_error: false}
+- id: a failed call writes no record, so the first record of a later turn drops its generation, and the turn counts the generations it booked
+  note: 'runtime/agent.py: a failed request that Freehand repairs continues with the next turn number and writes no model_call record for its own.'
+  lines:
+  - {"type": "session", "id": "s1", "resumed": false}
+  - {"type": "model_call", "turn": 1}
+  - {"type": "text", "delta": "a"}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "model_call", "request_model": "claude-haiku-4-5-20251001", "input_tokens": 10, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 2, "reasoning_tokens": 0, "cost_usd": null}}
+  - {"type": "model_call", "turn": 2}
+  - {"type": "text", "delta": "b"}
+  - {"type": "model_call", "turn": 3}
+  - {"follow": "journal", "line": {"turn": 3, "kind": "model_call", "request_model": "claude-haiku-4-5-20251001", "input_tokens": 30, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 4, "reasoning_tokens": 0, "cost_usd": null}}
+  - {"follow": "journal", "line": {"turn": 3, "kind": "tool_call", "tool": "bash", "args": "{\"command\": \"ls\"}"}}
+  - {"type": "tool_start", "name": "bash", "args": {"command": "ls"}}
+  - {"follow": "journal", "line": {"turn": 3, "kind": "tool_result", "tool": "bash", "exit_code": 0, "killed": false, "duration_s": 0.0}}
+  - {"type": "tool_end", "name": "bash", "result": "[exit 0, 0.0s]"}
+  - {"type": "model_call", "turn": 4}
+  - {"type": "text", "delta": "c"}
+  - {"follow": "journal", "line": {"turn": 4, "kind": "model_call", "request_model": "claude-haiku-4-5-20251001", "input_tokens": 40, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 5, "reasoning_tokens": 0, "cost_usd": null}}
+  - {"type": "result", "status": "done", "summary": "ok", "model": "claude-haiku-4-5-20251001", "usage": {"input_tokens": 80, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 11}}
+  finish: COMPLETED
+  facts:
+  - {fact: SessionId, id: s1}
+  - {fact: ModelTurnStarted, line: 2, turn_id: gen_1}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: TextDelta, line: 3, text: a}
+  - {fact: GenerationEnded, line: 5, blocks: [{block: {kind: text, sequence: 0}, text: a}], usage_delta: {uncached_input: 10, output: 2, cache_creation: 0, cache_read: 0}}
+  - {fact: ModelTurnStarted, line: 5, turn_id: gen_2}
+  - {fact: GenerationStarted, line: 5}
+  - {fact: TextDelta, line: 6, text: b}
+  - {fact: ModelTurnStarted, line: 8, turn_id: gen_3}
+  - {fact: GenerationStarted, line: 8}
+  - {fact: ToolStarted, line: 10, call_id: call_1, canonical: Bash, native: bash, args: {command: ls}}
+  - {fact: ToolEnded, line: 12, call_id: call_1, status: success, output: "[exit 0, 0.0s]"}
+  - {fact: GenerationEnded, line: 13, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: call_1}}], usage_delta: {uncached_input: 30, output: 4, cache_creation: 0, cache_read: 0}}
+  - {fact: ModelTurnStarted, line: 13, turn_id: gen_4}
+  - {fact: GenerationStarted, line: 13}
+  - {fact: TextDelta, line: 14, text: c}
+  - {fact: GenerationEnded, line: 16, blocks: [{block: {kind: text, sequence: 0}, text: c}], usage_delta: {uncached_input: 40, output: 5, cache_creation: 0, cache_read: 0}}
+  - {fact: HarnessApplied, line: 16, applied: {model: claude-haiku-4-5-20251001}}
+  finished:
+  - {fact: UsageTotal, usage: {uncached_input: 80, output: 11, cache_creation: 0, cache_read: 0}}
+  - {fact: TurnEnded, stop_reason: done, harness_reported_turns: 3, assistant_turns: 3, result_subtype: completed, is_error: false}
+- id: a compaction record is summed into the main generation of its turn
+  note: 'runtime/agent.py: compact_context runs before the main call of the turn, and its model_call record has purpose compaction.'
+  lines:
+  - {"type": "session", "id": "s1", "resumed": false}
+  - {"type": "model_call", "turn": 1}
+  - {"type": "text", "delta": "ok"}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "model_call", "request_model": "claude-haiku-4-5-20251001", "input_tokens": 500, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 50, "reasoning_tokens": 0, "cost_usd": null, "purpose": "compaction"}}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "model_call", "request_model": "claude-haiku-4-5-20251001", "input_tokens": 100, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 10, "reasoning_tokens": 0, "cost_usd": null}}
+  - {"type": "result", "status": "done", "summary": "ok", "model": "claude-haiku-4-5-20251001", "usage": {"input_tokens": 600, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 60}}
+  finish: COMPLETED
+  facts:
+  - {fact: SessionId, id: s1}
+  - {fact: ModelTurnStarted, line: 2, turn_id: gen_1}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: TextDelta, line: 3, text: ok}
+  - {fact: GenerationEnded, line: 6, blocks: [{block: {kind: text, sequence: 0}, text: ok}], usage_delta: {uncached_input: 600, output: 60, cache_creation: 0, cache_read: 0}}
+  - {fact: HarnessApplied, line: 6, applied: {model: claude-haiku-4-5-20251001}}
+  finished:
+  - {fact: UsageTotal, usage: {uncached_input: 600, output: 60, cache_creation: 0, cache_read: 0}}
+  - {fact: TurnEnded, stop_reason: done, harness_reported_turns: 1, assistant_turns: 1, result_subtype: completed, is_error: false}
+- id: a compaction record whose main call failed is booked only in the turn total
+  note: 'runtime/agent.py: the compaction call of turn 1 returns, its main call fails and writes no record, and turn 2 measures its own generation.'
+  lines:
+  - {"type": "session", "id": "s1", "resumed": false}
+  - {"type": "model_call", "turn": 1}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "model_call", "request_model": "claude-haiku-4-5-20251001", "input_tokens": 500, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 50, "reasoning_tokens": 0, "cost_usd": null, "purpose": "compaction"}}
+  - {"type": "model_call", "turn": 2}
+  - {"follow": "journal", "line": {"turn": 2, "kind": "model_call", "request_model": "claude-haiku-4-5-20251001", "input_tokens": 100, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 10, "reasoning_tokens": 0, "cost_usd": null}}
+  - {"type": "result", "status": "done", "summary": "ok", "model": "claude-haiku-4-5-20251001", "usage": {"input_tokens": 600, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 60}}
+  finish: COMPLETED
+  facts:
+  - {fact: SessionId, id: s1}
+  - {fact: ModelTurnStarted, line: 2, turn_id: gen_1}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: ModelTurnStarted, line: 5, turn_id: gen_2}
+  - {fact: GenerationStarted, line: 5}
+  - {fact: GenerationEnded, line: 6, usage_delta: {uncached_input: 100, output: 10, cache_creation: 0, cache_read: 0}}
+  - {fact: HarnessApplied, line: 6, applied: {model: claude-haiku-4-5-20251001}}
+  finished:
+  - {fact: UsageTotal, usage: {uncached_input: 600, output: 60, cache_creation: 0, cache_read: 0}}
+  - {fact: TurnEnded, stop_reason: done, harness_reported_turns: 1, assistant_turns: 1, result_subtype: completed, is_error: false}
+- id: a reasoning count of 0 is unmeasured, and a positive one is kept
+  note: Freehand writes int(reasoning or 0), and its Anthropic provider always writes 0.
+  lines:
+  - {"type": "session", "id": "s1", "resumed": false}
+  - {"type": "model_call", "turn": 1}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "model_call", "request_model": "claude-haiku-4-5-20251001", "input_tokens": 10, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 2, "reasoning_tokens": 0, "cost_usd": null}}
+  - {"type": "model_call", "turn": 2}
+  - {"follow": "journal", "line": {"turn": 2, "kind": "model_call", "request_model": "claude-haiku-4-5-20251001", "input_tokens": 20, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 9, "reasoning_tokens": 7, "cost_usd": null}}
+  - {"type": "result", "status": "done", "summary": "ok", "model": "claude-haiku-4-5-20251001", "usage": {"input_tokens": 30, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 11}}
+  finish: COMPLETED
+  facts:
+  - {fact: SessionId, id: s1}
+  - {fact: ModelTurnStarted, line: 2, turn_id: gen_1}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: GenerationEnded, line: 4, usage_delta: {uncached_input: 10, output: 2, cache_creation: 0, cache_read: 0}}
+  - {fact: ModelTurnStarted, line: 4, turn_id: gen_2}
+  - {fact: GenerationStarted, line: 4}
+  - {fact: GenerationEnded, line: 6, usage_delta: {uncached_input: 20, output: 9, cache_creation: 0, cache_read: 0, reasoning: 7}}
+  - {fact: HarnessApplied, line: 6, applied: {model: claude-haiku-4-5-20251001}}
+  finished:
+  - {fact: UsageTotal, usage: {uncached_input: 30, output: 11, cache_creation: 0, cache_read: 0}}
+  - {fact: TurnEnded, stop_reason: done, harness_reported_turns: 2, assistant_turns: 2, result_subtype: completed, is_error: false}
+- id: a record that comes before the model_call line it belongs to is held until that generation closes
+  note: The follower and the stdout drain are two sources, so a record can be stored before the line of the call it measures.
+  lines:
+  - {"type": "session", "id": "s1", "resumed": false}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "model_call", "request_model": "claude-haiku-4-5-20251001", "input_tokens": 10, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 2, "reasoning_tokens": 0, "cost_usd": null}}
+  - {"type": "model_call", "turn": 1}
+  - {"type": "text", "delta": "ok"}
+  - {"type": "result", "status": "done", "summary": "ok", "model": "claude-haiku-4-5-20251001", "usage": {"input_tokens": 10, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 2}}
+  finish: COMPLETED
+  facts:
+  - {fact: SessionId, id: s1}
+  - {fact: ModelTurnStarted, line: 3, turn_id: gen_1}
+  - {fact: GenerationStarted, line: 3}
+  - {fact: TextDelta, line: 4, text: ok}
+  - {fact: GenerationEnded, line: 5, blocks: [{block: {kind: text, sequence: 0}, text: ok}], usage_delta: {uncached_input: 10, output: 2, cache_creation: 0, cache_read: 0}}
+  - {fact: HarnessApplied, line: 5, applied: {model: claude-haiku-4-5-20251001}}
+  finished:
+  - {fact: UsageTotal, usage: {uncached_input: 10, output: 2, cache_creation: 0, cache_read: 0}}
+  - {fact: TurnEnded, stop_reason: done, harness_reported_turns: 1, assistant_turns: 1, result_subtype: completed, is_error: false}
+- id: every record after the result, as a final read gives them, releases the held facts in order, and the total comes last
+  lines:
+  - {"type": "session", "id": "s1", "resumed": false}
+  - {"type": "model_call", "turn": 1}
+  - {"type": "text", "delta": "ok"}
+  - {"type": "result", "status": "done", "summary": "ok", "model": "claude-haiku-4-5-20251001", "usage": {"input_tokens": 10, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 2}}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "model_call", "request_model": "claude-haiku-4-5-20251001", "input_tokens": 10, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 2, "reasoning_tokens": 0, "cost_usd": null}}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "finish", "status": "done", "summary": "ok"}}
+  finish: COMPLETED
+  facts:
+  - {fact: SessionId, id: s1}
+  - {fact: ModelTurnStarted, line: 2, turn_id: gen_1}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: TextDelta, line: 3, text: ok}
+  - {fact: GenerationEnded, line: 5, blocks: [{block: {kind: text, sequence: 0}, text: ok}], usage_delta: {uncached_input: 10, output: 2, cache_creation: 0, cache_read: 0}}
+  - {fact: HarnessApplied, line: 5, applied: {model: claude-haiku-4-5-20251001}}
+  finished:
+  - {fact: UsageTotal, usage: {uncached_input: 10, output: 2, cache_creation: 0, cache_read: 0}}
+  - {fact: TurnEnded, stop_reason: done, harness_reported_turns: 1, assistant_turns: 1, result_subtype: completed, is_error: false}
+- id: the last generation with no record closes unmeasured at the end, after the measured ones
+  note: The auth error of a later call, as golden f_auth_error_after_generation has it after its first generation.
+  lines:
+  - {"type": "session", "id": "s1", "resumed": false}
+  - {"type": "model_call", "turn": 1}
+  - {"type": "text", "delta": "a"}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "model_call", "request_model": "claude-haiku-4-5-20251001", "input_tokens": 10, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 2, "reasoning_tokens": 0, "cost_usd": null}}
+  - {"type": "model_call", "turn": 2}
+  - {"follow": "journal", "line": {"turn": 2, "kind": "finish", "status": "error", "summary": "HTTP 401"}}
+  - {"type": "result", "status": "error", "summary": "ok", "model": "claude-haiku-4-5-20251001", "usage": {"input_tokens": 10, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 2}}
+  finish: CRASHED
+  facts:
+  - {fact: SessionId, id: s1}
+  - {fact: ModelTurnStarted, line: 2, turn_id: gen_1}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: TextDelta, line: 3, text: a}
+  - {fact: GenerationEnded, line: 5, blocks: [{block: {kind: text, sequence: 0}, text: a}], usage_delta: {uncached_input: 10, output: 2, cache_creation: 0, cache_read: 0}}
+  - {fact: ModelTurnStarted, line: 5, turn_id: gen_2}
+  - {fact: GenerationStarted, line: 5}
+  finished:
+  - {fact: GenerationEnded}
+  - {fact: HarnessApplied, applied: {model: claude-haiku-4-5-20251001}}
+  - {fact: HarnessError, kind: agent_crash, message: ok}
+  - {fact: UsageTotal, usage: {uncached_input: 10, output: 2, cache_creation: 0, cache_read: 0}}
+  - {fact: TurnEnded, stop_reason: error, harness_reported_turns: 2, assistant_turns: 2}
+- id: a call with no end record as the last call of a generation holds every later fact until the next call's record
+  note: An invalid call writes tool_call and no end record, so only the record of the next model call says that none will come.
+  lines:
+  - {"type": "model_call", "turn": 1}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "model_call", "request_model": "claude-haiku-4-5-20251001", "input_tokens": 10, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 2, "reasoning_tokens": 0, "cost_usd": null}}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "tool_call", "tool": "bash", "args": "{\"command\": \"ls\"}"}}
+  - {"type": "tool_start", "name": "bash", "args": {"command": "ls"}}
+  - {"type": "tool_end", "name": "bash", "result": "bash: timeout_s must be a number"}
+  - {"type": "model_call", "turn": 2}
+  - {"type": "text", "delta": "ok"}
+  - {"follow": "journal", "line": {"turn": 2, "kind": "model_call", "request_model": "claude-haiku-4-5-20251001", "input_tokens": 20, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 3, "reasoning_tokens": 0, "cost_usd": null}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: gen_1}
+  - {fact: GenerationStarted}
+  - {fact: ToolStarted, line: 4, call_id: call_1, canonical: Bash, native: bash, args: {command: ls}}
+  - {fact: ToolEnded, line: 8, call_id: call_1, status: unknown, output: "bash: timeout_s must be a number"}
+  - {fact: GenerationEnded, line: 8, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: call_1}}], usage_delta: {uncached_input: 10, output: 2, cache_creation: 0, cache_read: 0}}
+  - {fact: ModelTurnStarted, line: 8, turn_id: gen_2}
+  - {fact: GenerationStarted, line: 8}
+  - {fact: TextDelta, line: 8, text: ok}
+- id: a journal with a gap drops the generation it lost, its calls keep the status of their suffix, and it still measures the next one
+  note: The records of turn 2 are missing, as after a followed_file_rewritten event.
+  lines:
+  - {"type": "session", "id": "s1", "resumed": false}
+  - {"type": "model_call", "turn": 1}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "model_call", "request_model": "claude-haiku-4-5-20251001", "input_tokens": 10, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 2, "reasoning_tokens": 0, "cost_usd": null}}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "tool_call", "tool": "bash", "args": "{\"command\": \"ls\"}"}}
+  - {"type": "tool_start", "name": "bash", "args": {"command": "ls"}}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "tool_result", "tool": "bash", "exit_code": 0, "killed": false, "duration_s": 0.0}}
+  - {"type": "tool_end", "name": "bash", "result": "[exit 0, 0.0s]"}
+  - {"type": "model_call", "turn": 2}
+  - {"type": "tool_start", "name": "bash", "args": {"command": "ls"}}
+  - {"type": "tool_end", "name": "bash", "result": "[exit 0, 0.0s]"}
+  - {"type": "model_call", "turn": 3}
+  - {"type": "text", "delta": "ok"}
+  - {"follow": "journal", "line": {"turn": 3, "kind": "model_call", "request_model": "claude-haiku-4-5-20251001", "input_tokens": 30, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 4, "reasoning_tokens": 0, "cost_usd": null}}
+  - {"type": "result", "status": "done", "summary": "ok", "model": "claude-haiku-4-5-20251001", "usage": {"input_tokens": 90, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 9}}
+  finish: COMPLETED
+  facts:
+  - {fact: SessionId, id: s1}
+  - {fact: ModelTurnStarted, line: 2, turn_id: gen_1}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: ToolStarted, line: 5, call_id: call_1, canonical: Bash, native: bash, args: {command: ls}}
+  - {fact: ToolEnded, line: 7, call_id: call_1, status: success, output: "[exit 0, 0.0s]"}
+  - {fact: GenerationEnded, line: 8, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: call_1}}], usage_delta: {uncached_input: 10, output: 2, cache_creation: 0, cache_read: 0}}
+  - {fact: ModelTurnStarted, line: 8, turn_id: gen_2}
+  - {fact: GenerationStarted, line: 8}
+  - {fact: ToolStarted, line: 9, call_id: call_2, canonical: Bash, native: bash, args: {command: ls}}
+  - {fact: ToolEnded, line: 10, call_id: call_2, status: success, output: "[exit 0, 0.0s]"}
+  - {fact: ModelTurnStarted, line: 13, turn_id: gen_3}
+  - {fact: GenerationStarted, line: 13}
+  - {fact: TextDelta, line: 13, text: ok}
+  - {fact: GenerationEnded, line: 14, blocks: [{block: {kind: text, sequence: 0}, text: ok}], usage_delta: {uncached_input: 30, output: 4, cache_creation: 0, cache_read: 0}}
+  - {fact: HarnessApplied, line: 14, applied: {model: claude-haiku-4-5-20251001}}
+  finished:
+  - {fact: UsageTotal, usage: {uncached_input: 90, output: 9, cache_creation: 0, cache_read: 0}}
+  - {fact: TurnEnded, stop_reason: done, harness_reported_turns: 2, assistant_turns: 2, result_subtype: completed, is_error: false}
+- id: a record whose turn is more than one ahead of the last stdout model_call says nothing, so it drops no generation
+  note: "The agent's bash can append to its own journal; a turn far ahead would otherwise drop each generation whose record comes later."
+  lines:
+  - {"type": "session", "id": "s1", "resumed": false}
+  - {"type": "model_call", "turn": 1}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "model_call", "request_model": "claude-haiku-4-5-20251001", "input_tokens": 10, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 2, "reasoning_tokens": 0, "cost_usd": null}}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "tool_call", "tool": "bash", "args": "{\"command\": \"ls\"}"}}
+  - {"type": "tool_start", "name": "bash", "args": {"command": "ls"}}
+  - {"follow": "journal", "line": {"turn": 1000000000, "kind": "x"}}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "tool_result", "tool": "bash", "exit_code": 0, "killed": false, "duration_s": 0.0}}
+  - {"type": "tool_end", "name": "bash", "result": "[exit 0, 0.0s]"}
+  - {"type": "model_call", "turn": 2}
+  - {"type": "text", "delta": "b"}
+  - {"type": "model_call", "turn": 3}
+  - {"type": "text", "delta": "c"}
+  - {"type": "result", "status": "done", "summary": "ok", "model": "claude-haiku-4-5-20251001", "usage": {"input_tokens": 60, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 9}}
+  - {"follow": "journal", "line": {"turn": 2, "kind": "model_call", "request_model": "claude-haiku-4-5-20251001", "input_tokens": 20, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 3, "reasoning_tokens": 0, "cost_usd": null}}
+  - {"follow": "journal", "line": {"turn": 3, "kind": "model_call", "request_model": "claude-haiku-4-5-20251001", "input_tokens": 30, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 4, "reasoning_tokens": 0, "cost_usd": null}}
+  finish: COMPLETED
+  facts:
+  - {fact: SessionId, id: s1}
+  - {fact: ModelTurnStarted, line: 2, turn_id: gen_1}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: ToolStarted, line: 5, call_id: call_1, canonical: Bash, native: bash, args: {command: ls}}
+  - {fact: ToolEnded, line: 8, call_id: call_1, status: success, output: "[exit 0, 0.0s]"}
+  - {fact: GenerationEnded, line: 9, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: call_1}}], usage_delta: {uncached_input: 10, output: 2, cache_creation: 0, cache_read: 0}}
+  - {fact: ModelTurnStarted, line: 9, turn_id: gen_2}
+  - {fact: GenerationStarted, line: 9}
+  - {fact: TextDelta, line: 10, text: b}
+  - {fact: GenerationEnded, line: 14, blocks: [{block: {kind: text, sequence: 0}, text: b}], usage_delta: {uncached_input: 20, output: 3, cache_creation: 0, cache_read: 0}}
+  - {fact: ModelTurnStarted, line: 14, turn_id: gen_3}
+  - {fact: GenerationStarted, line: 14}
+  - {fact: TextDelta, line: 14, text: c}
+  - {fact: GenerationEnded, line: 15, blocks: [{block: {kind: text, sequence: 0}, text: c}], usage_delta: {uncached_input: 30, output: 4, cache_creation: 0, cache_read: 0}}
+  - {fact: HarnessApplied, line: 15, applied: {model: claude-haiku-4-5-20251001}}
+  finished:
+  - {fact: UsageTotal, usage: {uncached_input: 60, output: 9, cache_creation: 0, cache_read: 0}}
+  - {fact: TurnEnded, stop_reason: done, harness_reported_turns: 3, assistant_turns: 3, result_subtype: completed, is_error: false}
+- id: a record one turn past the last stdout model_call counts, and a record two turns past says nothing
+  note: "Freehand writes the compaction record of turn N+1 before it prints model_call N+1; a record two turns ahead is one that the agent appended."
+  lines:
+  - {"type": "session", "id": "s1", "resumed": false}
+  - {"type": "model_call", "turn": 1}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "model_call", "request_model": "claude-haiku-4-5-20251001", "input_tokens": 10, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 2, "reasoning_tokens": 0, "cost_usd": null}}
+  - {"follow": "journal", "line": {"turn": 3, "kind": "x"}}
+  - {"follow": "journal", "line": {"turn": 2, "kind": "model_call", "request_model": "claude-haiku-4-5-20251001", "input_tokens": 5, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 1, "reasoning_tokens": 0, "cost_usd": null, "purpose": "compaction"}}
+  - {"type": "model_call", "turn": 2}
+  - {"type": "text", "delta": "b"}
+  - {"type": "result", "status": "done", "summary": "ok", "model": "claude-haiku-4-5-20251001", "usage": {"input_tokens": 35, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 6}}
+  - {"follow": "journal", "line": {"turn": 2, "kind": "model_call", "request_model": "claude-haiku-4-5-20251001", "input_tokens": 20, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 3, "reasoning_tokens": 0, "cost_usd": null}}
+  finish: COMPLETED
+  facts:
+  - {fact: SessionId, id: s1}
+  - {fact: ModelTurnStarted, line: 2, turn_id: gen_1}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: GenerationEnded, line: 6, blocks: [], usage_delta: {uncached_input: 10, output: 2, cache_creation: 0, cache_read: 0}}
+  - {fact: ModelTurnStarted, line: 6, turn_id: gen_2}
+  - {fact: GenerationStarted, line: 6}
+  - {fact: TextDelta, line: 7, text: b}
+  - {fact: GenerationEnded, line: 9, blocks: [{block: {kind: text, sequence: 0}, text: b}], usage_delta: {uncached_input: 25, output: 4, cache_creation: 0, cache_read: 0}}
+  - {fact: HarnessApplied, line: 9, applied: {model: claude-haiku-4-5-20251001}}
+  finished:
+  - {fact: UsageTotal, usage: {uncached_input: 35, output: 6, cache_creation: 0, cache_read: 0}}
+  - {fact: TurnEnded, stop_reason: done, harness_reported_turns: 2, assistant_turns: 2, result_subtype: completed, is_error: false}
+- id: a second main record of one turn adds its tokens to the first and never replaces them
+  note: "Headless Freehand writes one main model_call record for each turn; a second one is a record the agent appended."
+  lines:
+  - {"type": "session", "id": "s1", "resumed": false}
+  - {"type": "model_call", "turn": 1}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "model_call", "request_model": "claude-haiku-4-5-20251001", "input_tokens": 100, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 5, "reasoning_tokens": 0, "cost_usd": null}}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "tool_call", "tool": "bash", "args": "{\"command\": \"ls\"}"}}
+  - {"type": "tool_start", "name": "bash", "args": {"command": "ls"}}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "model_call", "request_model": "claude-haiku-4-5-20251001", "input_tokens": 7, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 1, "reasoning_tokens": 0, "cost_usd": null}}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "tool_result", "tool": "bash", "exit_code": 0, "killed": false, "duration_s": 0.0}}
+  - {"type": "tool_end", "name": "bash", "result": "[exit 0, 0.0s]"}
+  - {"type": "result", "status": "done", "summary": "ok", "model": "claude-haiku-4-5-20251001", "usage": {"input_tokens": 107, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 6}}
+  finish: COMPLETED
+  facts:
+  - {fact: SessionId, id: s1}
+  - {fact: ModelTurnStarted, line: 2, turn_id: gen_1}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: ToolStarted, line: 5, call_id: call_1, canonical: Bash, native: bash, args: {command: ls}}
+  - {fact: ToolEnded, line: 8, call_id: call_1, status: success, output: "[exit 0, 0.0s]"}
+  - {fact: GenerationEnded, line: 9, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: call_1}}], usage_delta: {uncached_input: 107, output: 6, cache_creation: 0, cache_read: 0}}
+  - {fact: HarnessApplied, line: 9, applied: {model: claude-haiku-4-5-20251001}}
+  finished:
+  - {fact: UsageTotal, usage: {uncached_input: 107, output: 6, cache_creation: 0, cache_read: 0}}
+  - {fact: TurnEnded, stop_reason: done, harness_reported_turns: 1, assistant_turns: 1, result_subtype: completed, is_error: false}
+- id: a main record with no output count or with no fresh input count is no record of its turn
+  note: "A generation that books no output or no fresh input mid-turn is refused by the reducer; such a record still shows that Freehand reached its turn."
+  lines:
+  - {"type": "session", "id": "s1", "resumed": false}
+  - {"type": "model_call", "turn": 1}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "model_call", "request_model": "claude-haiku-4-5-20251001", "input_tokens": 10, "cached_tokens": 0, "cache_write_tokens": 0, "reasoning_tokens": 0, "cost_usd": null}}
+  - {"type": "model_call", "turn": 2}
+  - {"follow": "journal", "line": {"turn": 2, "kind": "model_call", "request_model": "claude-haiku-4-5-20251001", "input_tokens": 10, "cached_tokens": 50, "cache_write_tokens": 0, "output_tokens": 3, "reasoning_tokens": 0, "cost_usd": null}}
+  - {"type": "model_call", "turn": 3}
+  - {"follow": "journal", "line": {"turn": 3, "kind": "model_call", "request_model": "claude-haiku-4-5-20251001", "input_tokens": 30, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 4, "reasoning_tokens": 0, "cost_usd": null}}
+  - {"type": "result", "status": "done", "summary": "ok", "model": "claude-haiku-4-5-20251001", "usage": {"input_tokens": 70, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 9}}
+  finish: COMPLETED
+  facts:
+  - {fact: SessionId, id: s1}
+  - {fact: ModelTurnStarted, line: 2, turn_id: gen_1}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: ModelTurnStarted, line: 5, turn_id: gen_2}
+  - {fact: GenerationStarted, line: 5}
+  - {fact: ModelTurnStarted, line: 7, turn_id: gen_3}
+  - {fact: GenerationStarted, line: 7}
+  - {fact: GenerationEnded, line: 8, usage_delta: {uncached_input: 30, output: 4, cache_creation: 0, cache_read: 0}}
+  - {fact: HarnessApplied, line: 8, applied: {model: claude-haiku-4-5-20251001}}
+  finished:
+  - {fact: UsageTotal, usage: {uncached_input: 70, output: 9, cache_creation: 0, cache_read: 0}}
+  - {fact: TurnEnded, stop_reason: done, harness_reported_turns: 1, assistant_turns: 1, result_subtype: completed, is_error: false}
+- id: a generation that only the end closes is dropped when a record of a later turn says its call failed
+  note: "The compaction record of turn 2 is written before the main call of turn 2, so the main call of turn 1 failed."
+  lines:
+  - {"type": "model_call", "turn": 1}
+  - {"follow": "journal", "line": {"turn": 2, "kind": "model_call", "request_model": "claude-haiku-4-5-20251001", "input_tokens": 50, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 2, "reasoning_tokens": 0, "cost_usd": null, "purpose": "compaction"}}
+  finish: TIMEOUT
+  facts:
+  - {fact: ModelTurnStarted, turn_id: gen_1}
+  - {fact: GenerationStarted}
+  finished: []
+- id: a later-turn record that is not a model_call also drops the held generation of a failed call
+  note: "The tool_call record of turn 3 is read before the model_call record of turn 3."
+  lines:
+  - {"type": "session", "id": "s1", "resumed": false}
+  - {"type": "model_call", "turn": 1}
+  - {"follow": "journal", "line": {"turn": 1, "kind": "model_call", "request_model": "claude-haiku-4-5-20251001", "input_tokens": 10, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 2, "reasoning_tokens": 0, "cost_usd": null}}
+  - {"type": "model_call", "turn": 2}
+  - {"type": "text", "delta": "b"}
+  - {"type": "model_call", "turn": 3}
+  - {"follow": "journal", "line": {"turn": 3, "kind": "tool_call", "tool": "bash", "args": "{\"command\": \"ls\"}"}}
+  - {"follow": "journal", "line": {"turn": 3, "kind": "model_call", "request_model": "claude-haiku-4-5-20251001", "input_tokens": 30, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 4, "reasoning_tokens": 0, "cost_usd": null}}
+  - {"type": "tool_start", "name": "bash", "args": {"command": "ls"}}
+  - {"follow": "journal", "line": {"turn": 3, "kind": "tool_result", "tool": "bash", "exit_code": 0, "killed": false, "duration_s": 0.0}}
+  - {"type": "tool_end", "name": "bash", "result": "[exit 0, 0.0s]"}
+  - {"type": "result", "status": "done", "summary": "ok", "model": "claude-haiku-4-5-20251001", "usage": {"input_tokens": 40, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 6}}
+  finish: COMPLETED
+  facts:
+  - {fact: SessionId, id: s1}
+  - {fact: ModelTurnStarted, line: 2, turn_id: gen_1}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: GenerationEnded, line: 4, usage_delta: {uncached_input: 10, output: 2, cache_creation: 0, cache_read: 0}}
+  - {fact: ModelTurnStarted, line: 4, turn_id: gen_2}
+  - {fact: GenerationStarted, line: 4}
+  - {fact: TextDelta, line: 5, text: b}
+  - {fact: ModelTurnStarted, line: 7, turn_id: gen_3}
+  - {fact: GenerationStarted, line: 7}
+  - {fact: ToolStarted, line: 9, call_id: call_1, canonical: Bash, native: bash, args: {command: ls}}
+  - {fact: ToolEnded, line: 11, call_id: call_1, status: success, output: "[exit 0, 0.0s]"}
+  - {fact: GenerationEnded, line: 12, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: call_1}}], usage_delta: {uncached_input: 30, output: 4, cache_creation: 0, cache_read: 0}}
+  - {fact: HarnessApplied, line: 12, applied: {model: claude-haiku-4-5-20251001}}
+  finished:
+  - {fact: UsageTotal, usage: {uncached_input: 40, output: 6, cache_creation: 0, cache_read: 0}}
+  - {fact: TurnEnded, stop_reason: done, harness_reported_turns: 2, assistant_turns: 2, result_subtype: completed, is_error: false}
+- id: a record with no integer turn says nothing
+  lines:
+  - {"type": "session", "id": "s1", "resumed": false}
+  - {"type": "model_call", "turn": 1}
+  - {"follow": "journal", "line": {"turn": "1", "kind": "model_call", "input_tokens": 10, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 2}}
+  - {"follow": "journal", "line": {"turn": true, "kind": "model_call", "input_tokens": 10, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 2}}
+  - {"type": "result", "status": "done", "summary": "ok", "model": "claude-haiku-4-5-20251001", "usage": {"input_tokens": 10, "cached_tokens": 0, "cache_write_tokens": 0, "output_tokens": 2}}
+  finish: COMPLETED
+  facts:
+  - {fact: SessionId, id: s1}
+  - {fact: ModelTurnStarted, line: 2, turn_id: gen_1}
+  - {fact: GenerationStarted, line: 2}
+  finished:
+  - {fact: GenerationEnded}
+  - {fact: HarnessApplied, applied: {model: claude-haiku-4-5-20251001}}
+  - {fact: UsageTotal, usage: {uncached_input: 10, output: 2, cache_creation: 0, cache_read: 0}}
+  - {fact: TurnEnded, stop_reason: done, harness_reported_turns: 1, assistant_turns: 1, result_subtype: completed, is_error: false}

@@ -1,0 +1,185 @@
+{
+ "facts": [
+  {"line": 5, "facts": [{"fact": "SessionId", "id": "20261218-202337-6e0bae"}]},
+  {"line": 6, "facts": [{"fact": "ModelTurnStarted", "turn_id": "gen_1"}, {"fact": "GenerationStarted"}]},
+  {"line": 11, "facts": [{"fact": "ToolStarted", "call_id": "call_1", "canonical": "Bash", "native": "bash", "args": {"command": "sleep 47", "description": "Sleep for 47 seconds", "timeout_s": 120}}]},
+  {"finish": "TIMEOUT", "facts": [{"fact": "GenerationEnded", "blocks": [{"block": {"kind": "tool_use", "sequence": 0, "tool_use_id": "call_1"}}], "usage_delta": {"uncached_input": 1401, "output": 95, "cache_creation": 0, "cache_read": 0}}]}
+ ],
+ "trajectory": {
+ "schema_version": "ATIF-v1.8",
+ "session_id": "20261218-202337-6e0bae",
+ "trajectory_id": null,
+ "agent": {
+  "name": "freehand",
+  "version": "0.1.5",
+  "model_name": null,
+  "tool_definitions": null,
+  "extra": null
+ },
+ "steps": [
+  {
+   "step_id": 1,
+   "timestamp": "2026-01-15T08:59:59.900000Z",
+   "source": "user",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": "go",
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": null,
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1
+    }
+   }
+  },
+  {
+   "step_id": 2,
+   "timestamp": "2026-01-15T09:00:00.200000Z",
+   "source": "agent",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": [],
+   "reasoning_content": null,
+   "tool_calls": [
+    {
+     "tool_call_id": "call_1",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "sleep 47",
+      "description": "Sleep for 47 seconds",
+      "timeout_s": 120
+     },
+     "extra": {
+      "coder_eval": {
+       "canonical_name": "Bash",
+       "assistant_turn_index": 0,
+       "native_name": "bash",
+       "sequence": 0,
+       "issued_at": "2026-01-15T09:00:00.300000Z"
+      }
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "call_1",
+      "content": null,
+      "subagent_trajectory_ref": null,
+      "extra": {
+       "coder_eval": {
+        "status": "unknown",
+        "execution_started_at": "2026-01-15T09:00:00.300000Z"
+       }
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 1401,
+    "completion_tokens": 95,
+    "cached_tokens": 0,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 0,
+     "started_at": "2026-01-15T09:00:00.200000Z",
+     "completed_at": "2026-01-15T09:00:00.800000Z",
+     "generation_ms": 600.0,
+     "usage": {
+      "uncached_input": 1401,
+      "output": 95,
+      "cache_creation": 0,
+      "cache_read": 0
+     },
+     "blocks": [
+      {
+       "kind": "tool_use",
+       "sequence": 0,
+       "tool_use_id": "call_1"
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "notes": null,
+ "final_metrics": {
+  "total_prompt_tokens": 1401,
+  "total_completion_tokens": 95,
+  "total_cached_tokens": 0,
+  "total_cost_usd": null,
+  "total_steps": 2,
+  "extra": null
+ },
+ "continued_trajectory_ref": null,
+ "extra": {
+  "coder_eval": {
+   "schema_version": "1",
+   "timing_basis": "turn_clock",
+   "harness": {
+    "kind": "freehand",
+    "version": "0.1.5"
+   },
+   "requested": {},
+   "applied": {},
+   "usage": {
+    "uncached_input": 1401,
+    "output": 95,
+    "cache_creation": 0,
+    "cache_read": 0
+   },
+   "cost": {
+    "source": "none",
+    "complete": false
+   },
+   "turns": [
+    {
+     "turn": 1,
+     "attempt": 1,
+     "started_at": "2026-01-15T08:59:59.900000Z",
+     "ended_at": "2026-01-15T09:00:00.800000Z",
+     "outcome": "TIMEOUT",
+     "hit_tool_call_cap": false,
+     "error": "Agent turn timed out after 12s",
+     "usage": {
+      "uncached_input": 1401,
+      "output": 95,
+      "cache_creation": 0,
+      "cache_read": 0
+     },
+     "cost": {
+      "source": "none",
+      "complete": false
+     },
+     "provider_calls": [],
+     "provider_retries": [],
+     "harness_reported_turns": 1,
+     "assistant_turns": 1,
+     "timing": {
+      "head_ms": 300.0,
+      "generation_ms": 600.0,
+      "tail_ms": 0.0
+     },
+     "duration_ms": 900.0
+    }
+   ]
+  }
+ },
+ "subagent_trajectories": null
+}
+}

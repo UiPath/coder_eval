@@ -1,0 +1,17 @@
+{
+  "variant_id": "default",
+  "tasks_run": 1,
+  "tasks_succeeded": 1,
+  "tasks_failed": 0,
+  "tasks_error": 0,
+  "tasks_not_graded": 0,
+  "average_score": 1.0,
+  "average_duration": 2.452936887741089,
+  "total_tokens": null,
+  "replicate_count": 1,
+  "tasks_token_budget_exceeded": 0,
+  "tasks_cost_budget_exceeded": 0,
+  "tasks_measured": 1,
+  "tasks_graded": 1,
+  "pass_rate": 1.0
+}

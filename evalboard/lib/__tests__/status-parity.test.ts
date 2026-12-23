@@ -17,7 +17,7 @@ import { statusCategory, type StatusCategory } from "../status";
 // than silently rendering as grey "unknown" and inflating a denominator.
 
 const here = dirname(fileURLToPath(import.meta.url));
-const PY_PATH = resolve(here, "../../../src/coder_eval/models/enums.py");
+const PY_PATH = resolve(here, "../../../src/coder_eval/schema/status.py");
 
 // Match: `FinalStatus.SUCCESS: "succeeded",` inside _STATUS_CATEGORIES.
 const ROW_RE = /FinalStatus\.([A-Z_]+):\s*"(succeeded|failed|error|ungraded)"/g;
@@ -35,8 +35,8 @@ const PY_TO_TS: Record<string, StatusCategory> = {
 
 function parsePythonCategories(): Record<string, StatusCategory> {
     const src = readFileSync(PY_PATH, "utf8");
-    const start = src.indexOf("_STATUS_CATEGORIES");
-    expect(start, "_STATUS_CATEGORIES not found in enums.py").toBeGreaterThan(
+    const start = src.indexOf("_STATUS_BUCKETS");
+    expect(start, "_STATUS_BUCKETS not found in status.py").toBeGreaterThan(
         -1,
     );
     // Bound the scan to that dict so _EXECUTION_FACT_STATUSES and the docstrings

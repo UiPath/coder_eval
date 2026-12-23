@@ -1,0 +1,71 @@
+2026-02-25 08:44:52 [WARNING] coder_eval.orchestrator: [opencode_smoke_test] run_limits.task_timeout (600s) exceeds run_limits.turn_timeout (300s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+2026-02-25 08:44:53 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js
+2026-02-25 08:44:53 [INFO] coder_eval.orchestrator: API routing: anthropic_direct (judge transport: none)
+2026-02-25 08:44:53 [DEBUG] coder_eval.criteria: Discovered 15 criterion checkers
+2026-02-25 08:44:53 [DEBUG] coder_eval.criteria: Validated 15 criterion checkers
+2026-02-25 08:44:53 [WARNING] coder_eval.agents.opencode_agent: opencode: allowed_tools set but NOT enforced — the CLI has no equivalent knob, so the run is unconstrained by them; do not rely on them as a boundary (see docs/agents/OPENCODE.md).
+2026-02-25 08:44:53 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js
+2026-02-25 08:44:53 [DEBUG] coder_eval.orchestrator: Sending prompt: Create a Python file named app.py in the current working directory that prints 'Hello, OpenCode!' on...
+2026-02-25 08:44:54 [DEBUG] coder_eval.orchestrator: [opencode_smoke_test] Drained partial turn record (attempt 1, iteration 1): 0 commands
+2026-02-25 08:44:54 [WARNING] coder_eval.errors.executor: [opencode_smoke_test] Agent communication failed (attempt 1/3): agent_crash - OpenCode error: No allowed providers are available for the selected model. Providers serving deepseek/deepseek-v4-pro-20260423: baidu, streamlake, digitalocean, gmicloud, fireworks, deepinfra, alibaba, siliconflow, novita, venice, atlas-cloud, baseten, parasail, azure, nextbit, but your account's allowed-providers setting permits only: anthropic. To change your allowed providers, visit: https://openrouter.ai/settings/privacy.. Retrying in 6.0s...
+  💡 Tip: Claude CLI process exited unexpectedly. Common causes: insufficient API credits, invalid API key, or network issues. Run 'claude --version' to verify the CLI works, then try running your prompt directly with 'claude' to see the actual error.
+2026-02-25 08:45:02 [DEBUG] coder_eval.orchestrator: [opencode_smoke_test] Drained partial turn record (attempt 2, iteration 1): 0 commands
+2026-02-25 08:45:02 [WARNING] coder_eval.errors.executor: [opencode_smoke_test] Agent communication failed (attempt 2/3): agent_crash - OpenCode error: No allowed providers are available for the selected model. Providers serving deepseek/deepseek-v4-pro-20260423: baidu, streamlake, digitalocean, gmicloud, fireworks, deepinfra, alibaba, siliconflow, novita, venice, atlas-cloud, baseten, parasail, azure, nextbit, but your account's allowed-providers setting permits only: anthropic. To change your allowed providers, visit: https://openrouter.ai/settings/privacy.. Retrying in 12.5s...
+  💡 Tip: Claude CLI process exited unexpectedly. Common causes: insufficient API credits, invalid API key, or network issues. Run 'claude --version' to verify the CLI works, then try running your prompt directly with 'claude' to see the actual error.
+2026-02-25 08:45:16 [DEBUG] coder_eval.orchestrator: [opencode_smoke_test] Drained partial turn record (attempt 3, iteration 1): 0 commands
+2026-02-25 08:45:16 [ERROR] coder_eval.errors.executor: [opencode_smoke_test] Agent communication failed after 3 attempts: agent_crash - OpenCode error: No allowed providers are available for the selected model. Providers serving deepseek/deepseek-v4-pro-20260423: baidu, streamlake, digitalocean, gmicloud, fireworks, deepinfra, alibaba, siliconflow, novita, venice, atlas-cloud, baseten, parasail, azure, nextbit, but your account's allowed-providers setting permits only: anthropic. To change your allowed providers, visit: https://openrouter.ai/settings/privacy.
+2026-02-25 08:45:16 [DEBUG] coder_eval.evaluation.checker: Criterion 'file_exists' score: 0.00
+2026-02-25 08:45:16 [INFO] coder_eval.evaluation.checker: Criterion 'file_exists' FAILED (score=0.00, threshold=0.90): File 'app.py' does not exist
+2026-02-25 08:45:16 [DEBUG] coder_eval.evaluation.checker: Criterion 'file_contains' score: 0.00
+2026-02-25 08:45:16 [INFO] coder_eval.evaluation.checker: Criterion 'file_contains' FAILED (score=0.00, threshold=0.90): File 'app.py' does not exist
+2026-02-25 08:45:16 [ERROR] coder_eval.orchestrator: Evaluation failed: OpenCode error: No allowed providers are available for the selected model. Providers serving deepseek/deepseek-v4-pro-20260423: baidu, streamlake, digitalocean, gmicloud, fireworks, deepinfra, alibaba, siliconflow, novita, venice, atlas-cloud, baseten, parasail, azure, nextbit, but your account's allowed-providers setting permits only: anthropic. To change your allowed providers, visit: https://openrouter.ai/settings/privacy.
+Traceback (most recent call last):
+  File "/Users/runner/src/coder_eval/src/coder_eval/orchestrator.py", line 681, in run
+    success = await self._run_evaluation_with_failure_evidence(
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<3 lines>...
+    )
+    ^
+  File "/Users/runner/src/coder_eval/src/coder_eval/orchestrator.py", line 907, in _run_evaluation_with_failure_evidence
+    return await self._evaluation_loop()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/runner/src/coder_eval/src/coder_eval/orchestrator.py", line 2442, in _evaluation_loop
+    turn_record = await self._communicate_with_retry(
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<3 lines>...
+    )
+    ^
+  File "/Users/runner/src/coder_eval/src/coder_eval/orchestrator.py", line 2194, in _communicate_with_retry
+    turn_record = await execute_with_retry(
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<8 lines>...
+    )
+    ^
+  File "/Users/runner/src/coder_eval/src/coder_eval/errors/executor.py", line 71, in execute_with_retry
+    return await operation()
+           ^^^^^^^^^^^^^^^^^
+  File "/Users/runner/src/coder_eval/src/coder_eval/orchestrator.py", line 2151, in _communicate_attempt
+    return await asyncio.wait_for(coro, timeout=outer_timeout)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.13/3.13.11/Frameworks/Python.framework/Versions/3.13/lib/python3.13/asyncio/tasks.py", line 507, in wait_for
+    return await fut
+           ^^^^^^^^^
+  File "/Users/runner/src/coder_eval/src/coder_eval/agents/opencode_agent.py", line 1215, in communicate
+    status = await self._settle_turn(
+             ^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<7 lines>...
+    )
+    ^
+  File "/Users/runner/src/coder_eval/src/coder_eval/agents/opencode_agent.py", line 1336, in _settle_turn
+    self._crash_turn(state, collector, f"OpenCode error: {state.error_message}")
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/runner/src/coder_eval/src/coder_eval/agents/opencode_agent.py", line 1413, in _crash_turn
+    self._finalize_and_raise_crash(state.finalize, message, cause=cause)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/runner/src/coder_eval/src/coder_eval/agent.py", line 165, in _finalize_and_raise_crash
+    raise AgentCrashError(message)
+coder_eval.errors.agent.AgentCrashError: OpenCode error: No allowed providers are available for the selected model. Providers serving deepseek/deepseek-v4-pro-20260423: baidu, streamlake, digitalocean, gmicloud, fireworks, deepinfra, alibaba, siliconflow, novita, venice, atlas-cloud, baseten, parasail, azure, nextbit, but your account's allowed-providers setting permits only: anthropic. To change your allowed providers, visit: https://openrouter.ai/settings/privacy.
+2026-02-25 08:45:16 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js
+2026-02-25 08:45:16 [INFO] coder_eval.orchestrator: Running post-run command: rm -rf node_modules .npm-prefix
+2026-02-25 08:45:16 [INFO] coder_eval.orchestrator: Sandbox preserved to: runs/live-opencode2/default/opencode_smoke_test/00/artifacts/opencode_smoke_test
+2026-02-25 08:45:16 [INFO] coder_eval.orchestrator: Task finished: status=ERROR duration=24.5s score=0.000 iterations=1

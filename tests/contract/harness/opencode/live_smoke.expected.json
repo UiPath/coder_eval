@@ -1,0 +1,437 @@
+{
+ "facts": [
+  {"line": 4, "facts": [{"fact": "SessionId", "id": "ses_scrubbed000000000000"}, {"fact": "ModelTurnStarted", "turn_id": "step_1"}, {"fact": "GenerationStarted", "mark": "2026-01-15T09:00:00.250000"}]},
+  {"line": 5, "facts": [{"fact": "TextDelta", "text": "I’ll create `app.py` with `datetime`-based date output, then run it using the requested command."}]},
+  {"line": 6, "facts": [{"fact": "ToolStarted", "call_id": "call_scrubbed000000000005", "canonical": "Bash", "native": "bash", "args": {"command": "ls -ld .", "workdir": "/workspace"}, "started_at": "2026-01-15T09:00:00.425000"}, {"fact": "ToolEnded", "call_id": "call_scrubbed000000000005", "status": "success", "output": "drwx------  3 runner  staff  96 Sep 20 18:16 .\n", "completed_at": "2026-01-15T09:00:00.450000", "started_at": "2026-01-15T09:00:00.425000", "args": {"command": "ls -ld .", "workdir": "/workspace"}}]},
+  {"line": 7, "facts": [{"fact": "GenerationEnded", "message_id": "msg_scrubbed000000000002", "blocks": [{"block": {"kind": "text", "sequence": 0}, "text": "I’ll create `app.py` with `datetime`-based date output, then run it using the requested command."}, {"block": {"kind": "tool_use", "sequence": 1, "tool_use_id": "call_scrubbed000000000005"}}], "usage_delta": {"uncached_input": 3, "output": 140, "cache_creation": 5987, "cache_read": 0, "reasoning": 39}, "stop_reason": "tool-calls", "completed_at": "2026-01-15T09:00:00.475000"}, {"fact": "CostReported", "usd": 0.00166535}]},
+  {"line": 8, "facts": [{"fact": "ModelTurnStarted", "turn_id": "step_2"}, {"fact": "GenerationStarted", "mark": "2026-01-15T09:00:00.650000"}]},
+  {"line": 9, "facts": [{"fact": "ToolStarted", "call_id": "call_scrubbed000000000011", "canonical": "Write", "native": "apply_patch", "args": {"patchText": "*** Begin Patch\n*** Add File: /workspace/app.py\n+from datetime import date\n+\n+print(\"Hello, OpenCode!\")\n+print(date.today().strftime(\"%Y-%m-%d\"))\n*** End Patch"}, "started_at": "2026-01-15T09:00:00.725000"}, {"fact": "ToolEnded", "call_id": "call_scrubbed000000000011", "status": "success", "output": "Success. Updated the following files:\nA private/workspace/app.py", "completed_at": "2026-01-15T09:00:00.750000", "started_at": "2026-01-15T09:00:00.725000", "args": {"patchText": "*** Begin Patch\n*** Add File: /workspace/app.py\n+from datetime import date\n+\n+print(\"Hello, OpenCode!\")\n+print(date.today().strftime(\"%Y-%m-%d\"))\n*** End Patch"}}]},
+  {"line": 10, "facts": [{"fact": "GenerationEnded", "message_id": "msg_scrubbed000000000010", "blocks": [{"block": {"kind": "tool_use", "sequence": 0, "tool_use_id": "call_scrubbed000000000011"}}], "usage_delta": {"uncached_input": 3, "output": 111, "cache_creation": 172, "cache_read": 5987, "reasoning": 0}, "stop_reason": "tool-calls", "completed_at": "2026-01-15T09:00:00.850000"}, {"fact": "CostReported", "usd": 0.00196189}]},
+  {"line": 11, "facts": [{"fact": "ModelTurnStarted", "turn_id": "step_3"}, {"fact": "GenerationStarted", "mark": "2026-01-15T09:00:00.950000"}]},
+  {"line": 12, "facts": [{"fact": "ToolStarted", "call_id": "call_scrubbed000000000017", "canonical": "Bash", "native": "bash", "args": {"command": "python app.py", "workdir": "/workspace"}, "started_at": "2026-01-15T09:00:01.025000"}, {"fact": "ToolEnded", "call_id": "call_scrubbed000000000017", "status": "success", "output": "Hello, OpenCode!\n2026-01-15\n", "completed_at": "2026-01-15T09:00:01.050000", "started_at": "2026-01-15T09:00:01.025000", "args": {"command": "python app.py", "workdir": "/workspace"}}]},
+  {"line": 13, "facts": [{"fact": "GenerationEnded", "message_id": "msg_scrubbed000000000016", "blocks": [{"block": {"kind": "tool_use", "sequence": 0, "tool_use_id": "call_scrubbed000000000017"}}], "usage_delta": {"uncached_input": 3, "output": 67, "cache_creation": 174, "cache_read": 6159, "reasoning": 0}, "stop_reason": "tool-calls", "completed_at": "2026-01-15T09:00:01.075000"}, {"fact": "CostReported", "usd": 0.00220957}]},
+  {"line": 14, "facts": [{"fact": "ModelTurnStarted", "turn_id": "step_4"}, {"fact": "GenerationStarted", "mark": "2026-01-15T09:00:01.266000"}]},
+  {"line": 15, "facts": [{"fact": "TextDelta", "text": "Created `app.py` and ran `python app.py` successfully:\n\n```text\nHello, OpenCode!\n2026-01-15\n```"}]},
+  {"line": 16, "facts": [{"fact": "GenerationEnded", "message_id": "msg_scrubbed000000000022", "blocks": [{"block": {"kind": "text", "sequence": 0}, "text": "Created `app.py` and ran `python app.py` successfully:\n\n```text\nHello, OpenCode!\n2026-01-15\n```"}], "usage_delta": {"uncached_input": 3, "output": 34, "cache_creation": 90, "cache_read": 6333, "reasoning": 0}, "stop_reason": "stop", "completed_at": "2026-01-15T09:00:01.450000"}, {"fact": "CostReported", "usd": 0.0024001300000000003}]},
+  {"finish": "COMPLETED", "facts": [{"fact": "TurnEnded", "stop_reason": "stop", "harness_reported_turns": 4, "assistant_turns": 4, "result_subtype": "completed", "is_error": false}]}
+ ],
+ "trajectory": {
+ "schema_version": "ATIF-v1.8",
+ "session_id": "ses_scrubbed000000000000",
+ "trajectory_id": null,
+ "agent": {
+  "name": "opencode",
+  "version": "1.18.30",
+  "model_name": null,
+  "tool_definitions": null,
+  "extra": null
+ },
+ "steps": [
+  {
+   "step_id": 1,
+   "timestamp": "2026-01-15T09:00:00.100000Z",
+   "source": "user",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": "go",
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": null,
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1
+    }
+   }
+  },
+  {
+   "step_id": 2,
+   "timestamp": "2026-01-15T09:00:00.250000Z",
+   "source": "agent",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": [
+    {
+     "type": "text",
+     "text": "I’ll create `app.py` with `datetime`-based date output, then run it using the requested command.",
+     "source": null
+    }
+   ],
+   "reasoning_content": null,
+   "tool_calls": [
+    {
+     "tool_call_id": "call_scrubbed000000000005",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "ls -ld .",
+      "workdir": "/workspace"
+     },
+     "extra": {
+      "coder_eval": {
+       "canonical_name": "Bash",
+       "assistant_turn_index": 0,
+       "native_name": "bash",
+       "sequence": 0,
+       "issued_at": "2026-01-15T09:00:00.425000Z"
+      }
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "call_scrubbed000000000005",
+      "content": "drwx------  3 runner  staff  96 Sep 20 18:16 .\n",
+      "subagent_trajectory_ref": null,
+      "extra": {
+       "coder_eval": {
+        "status": "success",
+        "execution_started_at": "2026-01-15T09:00:00.425000Z",
+        "execution_completed_at": "2026-01-15T09:00:00.450000Z",
+        "duration_ms": 25.0
+       }
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 5990,
+    "completion_tokens": 140,
+    "cached_tokens": 0,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 0,
+     "started_at": "2026-01-15T09:00:00.250000Z",
+     "completed_at": "2026-01-15T09:00:00.475000Z",
+     "generation_ms": 200.0,
+     "usage": {
+      "uncached_input": 3,
+      "output": 140,
+      "cache_creation": 5987,
+      "cache_read": 0,
+      "reasoning": 39
+     },
+     "message_id": "msg_scrubbed000000000002",
+     "stop_reason": "tool-calls",
+     "blocks": [
+      {
+       "kind": "text",
+       "sequence": 0
+      },
+      {
+       "kind": "tool_use",
+       "sequence": 1,
+       "tool_use_id": "call_scrubbed000000000005"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "step_id": 3,
+   "timestamp": "2026-01-15T09:00:00.475000Z",
+   "source": "agent",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": [],
+   "reasoning_content": null,
+   "tool_calls": [
+    {
+     "tool_call_id": "call_scrubbed000000000011",
+     "function_name": "Write",
+     "arguments": {
+      "patchText": "*** Begin Patch\n*** Add File: /workspace/app.py\n+from datetime import date\n+\n+print(\"Hello, OpenCode!\")\n+print(date.today().strftime(\"%Y-%m-%d\"))\n*** End Patch"
+     },
+     "extra": {
+      "coder_eval": {
+       "canonical_name": "Write",
+       "assistant_turn_index": 1,
+       "native_name": "apply_patch",
+       "sequence": 1,
+       "issued_at": "2026-01-15T09:00:00.725000Z"
+      }
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "call_scrubbed000000000011",
+      "content": "Success. Updated the following files:\nA private/workspace/app.py",
+      "subagent_trajectory_ref": null,
+      "extra": {
+       "coder_eval": {
+        "status": "success",
+        "execution_started_at": "2026-01-15T09:00:00.725000Z",
+        "execution_completed_at": "2026-01-15T09:00:00.750000Z",
+        "duration_ms": 25.0
+       }
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 6162,
+    "completion_tokens": 111,
+    "cached_tokens": 5987,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 1,
+     "started_at": "2026-01-15T09:00:00.475000Z",
+     "completed_at": "2026-01-15T09:00:00.850000Z",
+     "generation_ms": 350.0,
+     "usage": {
+      "uncached_input": 3,
+      "output": 111,
+      "cache_creation": 172,
+      "cache_read": 5987,
+      "reasoning": 0
+     },
+     "message_id": "msg_scrubbed000000000010",
+     "stop_reason": "tool-calls",
+     "blocks": [
+      {
+       "kind": "tool_use",
+       "sequence": 0,
+       "tool_use_id": "call_scrubbed000000000011"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "step_id": 4,
+   "timestamp": "2026-01-15T09:00:00.850000Z",
+   "source": "agent",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": [],
+   "reasoning_content": null,
+   "tool_calls": [
+    {
+     "tool_call_id": "call_scrubbed000000000017",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "python app.py",
+      "workdir": "/workspace"
+     },
+     "extra": {
+      "coder_eval": {
+       "canonical_name": "Bash",
+       "assistant_turn_index": 2,
+       "native_name": "bash",
+       "sequence": 2,
+       "issued_at": "2026-01-15T09:00:01.025000Z"
+      }
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "call_scrubbed000000000017",
+      "content": "Hello, OpenCode!\n2026-01-15\n",
+      "subagent_trajectory_ref": null,
+      "extra": {
+       "coder_eval": {
+        "status": "success",
+        "execution_started_at": "2026-01-15T09:00:01.025000Z",
+        "execution_completed_at": "2026-01-15T09:00:01.050000Z",
+        "duration_ms": 25.0
+       }
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 6336,
+    "completion_tokens": 67,
+    "cached_tokens": 6159,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 2,
+     "started_at": "2026-01-15T09:00:00.850000Z",
+     "completed_at": "2026-01-15T09:00:01.075000Z",
+     "generation_ms": 200.0,
+     "usage": {
+      "uncached_input": 3,
+      "output": 67,
+      "cache_creation": 174,
+      "cache_read": 6159,
+      "reasoning": 0
+     },
+     "message_id": "msg_scrubbed000000000016",
+     "stop_reason": "tool-calls",
+     "blocks": [
+      {
+       "kind": "tool_use",
+       "sequence": 0,
+       "tool_use_id": "call_scrubbed000000000017"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "step_id": 5,
+   "timestamp": "2026-01-15T09:00:01.075000Z",
+   "source": "agent",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": [
+    {
+     "type": "text",
+     "text": "Created `app.py` and ran `python app.py` successfully:\n\n```text\nHello, OpenCode!\n2026-01-15\n```",
+     "source": null
+    }
+   ],
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": {
+    "prompt_tokens": 6426,
+    "completion_tokens": 34,
+    "cached_tokens": 6333,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 3,
+     "started_at": "2026-01-15T09:00:01.075000Z",
+     "completed_at": "2026-01-15T09:00:01.450000Z",
+     "generation_ms": 375.0,
+     "usage": {
+      "uncached_input": 3,
+      "output": 34,
+      "cache_creation": 90,
+      "cache_read": 6333,
+      "reasoning": 0
+     },
+     "message_id": "msg_scrubbed000000000022",
+     "stop_reason": "stop",
+     "blocks": [
+      {
+       "kind": "text",
+       "sequence": 0
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "notes": null,
+ "final_metrics": {
+  "total_prompt_tokens": 24914,
+  "total_completion_tokens": 352,
+  "total_cached_tokens": 18479,
+  "total_cost_usd": 0.0024001300000000003,
+  "total_steps": 5,
+  "extra": null
+ },
+ "continued_trajectory_ref": null,
+ "extra": {
+  "coder_eval": {
+   "schema_version": "1",
+   "timing_basis": "cli_epoch_ms",
+   "harness": {
+    "kind": "opencode",
+    "version": "1.18.30"
+   },
+   "requested": {},
+   "applied": {},
+   "usage": {
+    "uncached_input": 12,
+    "output": 352,
+    "cache_creation": 6423,
+    "cache_read": 18479,
+    "reasoning": 39
+   },
+   "cost": {
+    "usd": 0.0024001300000000003,
+    "source": "native",
+    "complete": true
+   },
+   "turns": [
+    {
+     "turn": 1,
+     "attempt": 1,
+     "started_at": "2026-01-15T09:00:00.100000Z",
+     "ended_at": "2026-01-15T09:00:01.700000Z",
+     "outcome": "COMPLETED",
+     "stop_reason": "stop",
+     "hit_tool_call_cap": false,
+     "usage": {
+      "uncached_input": 12,
+      "output": 352,
+      "cache_creation": 6423,
+      "cache_read": 18479,
+      "reasoning": 39
+     },
+     "cost": {
+      "usd": 0.0024001300000000003,
+      "source": "native",
+      "complete": true
+     },
+     "provider_calls": [],
+     "provider_retries": [],
+     "harness_reported_turns": 4,
+     "assistant_turns": 4,
+     "final_reply": "Created `app.py` and ran `python app.py` successfully:\n\n```text\nHello, OpenCode!\n2026-01-15\n```",
+     "timing": {
+      "head_ms": 150.0,
+      "generation_ms": 1125.0,
+      "tool_ms": 75.0,
+      "tail_ms": 250.0
+     },
+     "duration_ms": 1600.0,
+     "result_subtype": "completed",
+     "is_error": false,
+     "agent_output": "I’ll create `app.py` with `datetime`-based date output, then run it using the requested command.Created `app.py` and ran `python app.py` successfully:\n\n```text\nHello, OpenCode!\n2026-01-15\n```"
+    }
+   ]
+  }
+ },
+ "subagent_trajectories": null
+}
+}

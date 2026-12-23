@@ -1,0 +1,543 @@
+{
+  "task_id": "timing-concurrent-sleep",
+  "task_description": "Three parallel `sleep 3` Bash calls — probes the tool-union bucket.",
+  "variant_id": "default",
+  "agent_type": "opencode",
+  "model_used": "openrouter/anthropic/claude-haiku-4.5",
+  "started_at": "2026-02-26T08:19:32.952352",
+  "completed_at": "2026-02-26T08:19:40.583409",
+  "duration_seconds": 7.63107705116272,
+  "setup_ms": 1135.752375004813,
+  "grading_ms": 0.8535000961273909,
+  "final_status": "SUCCESS",
+  "max_turns_exhausted": false,
+  "weighted_score": 1.0,
+  "iteration_count": 1,
+  "success_criteria_results": [
+    {
+      "result_kind": "basic",
+      "criterion_type": "file_exists",
+      "description": "one.txt must exist",
+      "score": 1.0,
+      "details": "File 'one.txt' exists",
+      "error": null,
+      "evaluation_status": "evaluated",
+      "pass_threshold": 0.9,
+      "gating": true
+    },
+    {
+      "result_kind": "basic",
+      "criterion_type": "file_exists",
+      "description": "two.txt must exist",
+      "score": 1.0,
+      "details": "File 'two.txt' exists",
+      "error": null,
+      "evaluation_status": "evaluated",
+      "pass_threshold": 0.9,
+      "gating": true
+    },
+    {
+      "result_kind": "basic",
+      "criterion_type": "file_exists",
+      "description": "three.txt must exist",
+      "score": 1.0,
+      "details": "File 'three.txt' exists",
+      "error": null,
+      "evaluation_status": "evaluated",
+      "pass_threshold": 0.9,
+      "gating": true
+    }
+  ],
+  "post_failure_criteria_results": [],
+  "iterations": [
+    {
+      "iteration": 1,
+      "user_input": "Your working directory is: /private/var/folders/3l/fabricatedtokennothostof0000gn/T/coder_eval_timing-concurrent-sleep_9aws44pv\n\nRun these three commands, ALL THREE IN PARALLEL in a single message (issue three\nseparate Bash tool calls at once, do not chain them with && or ;):\n  sleep 3 && echo one > one.txt\n  sleep 3 && echo two > two.txt\n  sleep 3 && echo three > three.txt\nThen say DONE and stop. Do nothing else.\n",
+      "agent_output": "DONE",
+      "commands": [
+        {
+          "tool_name": "Bash",
+          "tool_id": "toolu_014KVSzJgm89ryyJAFEJP9Qa",
+          "assistant_turn_index": 1,
+          "timestamp": "2026-02-26T08:19:36.695000",
+          "duration_ms": 3070.0,
+          "generation_completed_at": null,
+          "execution_started_at": "2026-02-26T08:19:36.695000",
+          "execution_completed_at": "2026-02-26T08:19:39.765000",
+          "parameters": {
+            "command": "sleep 3 && echo one > one.txt"
+          },
+          "result_status": "success",
+          "result_summary": "(no output)",
+          "error_message": null,
+          "result_data": null,
+          "sequence_number": 1,
+          "result_tokens": 3
+        },
+        {
+          "tool_name": "Bash",
+          "tool_id": "toolu_01C324fFDny4ZX9beMtjejS2",
+          "assistant_turn_index": 1,
+          "timestamp": "2026-02-26T08:19:36.772000",
+          "duration_ms": 3031.0,
+          "generation_completed_at": null,
+          "execution_started_at": "2026-02-26T08:19:36.772000",
+          "execution_completed_at": "2026-02-26T08:19:39.803000",
+          "parameters": {
+            "command": "sleep 3 && echo two > two.txt"
+          },
+          "result_status": "success",
+          "result_summary": "(no output)",
+          "error_message": null,
+          "result_data": null,
+          "sequence_number": 2,
+          "result_tokens": 3
+        },
+        {
+          "tool_name": "Bash",
+          "tool_id": "toolu_01DEezsJAS64mNnwVBnfrpVq",
+          "assistant_turn_index": 1,
+          "timestamp": "2026-02-26T08:19:36.897000",
+          "duration_ms": 3038.0,
+          "generation_completed_at": null,
+          "execution_started_at": "2026-02-26T08:19:36.897000",
+          "execution_completed_at": "2026-02-26T08:19:39.935000",
+          "parameters": {
+            "command": "sleep 3 && echo three > three.txt"
+          },
+          "result_status": "success",
+          "result_summary": "(no output)",
+          "error_message": null,
+          "result_data": null,
+          "sequence_number": 3,
+          "result_tokens": 3
+        }
+      ],
+      "timestamp": "2026-02-26T08:19:40.550187",
+      "duration_seconds": 6.460989542072639,
+      "harness_startup_ms": 2370.444,
+      "harness_teardown_ms": 20.108999999999998,
+      "tool_union_ms": 3240.0,
+      "token_usage": {
+        "uncached_input_tokens": 10,
+        "output_tokens": 155,
+        "cache_creation_input_tokens": 14662,
+        "cache_read_input_tokens": 14428,
+        "total_cost_usd": 0.0205553,
+        "input_tokens": 29100
+      },
+      "model_used": "openrouter/anthropic/claude-haiku-4.5",
+      "assistant_turn_count": 2,
+      "messages": [
+        {
+          "role": "assistant",
+          "started_at": "2026-02-26T08:19:36.459263",
+          "completed_at": "2026-02-26T08:19:39.950152",
+          "generation_duration_ms": 250.88900000000012,
+          "content_blocks": [
+            {
+              "block_type": "tool_use",
+              "sequence": 0,
+              "text": null,
+              "thinking": null,
+              "signature": null,
+              "tool_use_id": "toolu_014KVSzJgm89ryyJAFEJP9Qa",
+              "is_error": false
+            },
+            {
+              "block_type": "tool_use",
+              "sequence": 1,
+              "text": null,
+              "thinking": null,
+              "signature": null,
+              "tool_use_id": "toolu_01C324fFDny4ZX9beMtjejS2",
+              "is_error": false
+            },
+            {
+              "block_type": "tool_use",
+              "sequence": 2,
+              "text": null,
+              "thinking": null,
+              "signature": null,
+              "tool_use_id": "toolu_01DEezsJAS64mNnwVBnfrpVq",
+              "is_error": false
+            }
+          ],
+          "tool_use_ids": [
+            "toolu_014KVSzJgm89ryyJAFEJP9Qa",
+            "toolu_01C324fFDny4ZX9beMtjejS2",
+            "toolu_01DEezsJAS64mNnwVBnfrpVq"
+          ],
+          "input_tokens": 3,
+          "output_tokens": 150,
+          "cache_creation_tokens": 14428,
+          "cache_read_tokens": 0,
+          "reasoning_tokens": 0,
+          "stop_reason": "tool-calls",
+          "model": "openrouter/anthropic/claude-haiku-4.5",
+          "message_id": "msg_09b5a32cf001NO0Tg28kXtadO8",
+          "parent_tool_use_id": null
+        },
+        {
+          "role": "assistant",
+          "started_at": "2026-02-26T08:19:39.950152",
+          "completed_at": "2026-02-26T08:19:40.529613",
+          "generation_duration_ms": 579.461,
+          "content_blocks": [
+            {
+              "block_type": "text",
+              "sequence": 0,
+              "text": "DONE",
+              "thinking": null,
+              "signature": null,
+              "tool_use_id": null,
+              "is_error": false
+            }
+          ],
+          "tool_use_ids": [],
+          "input_tokens": 7,
+          "output_tokens": 5,
+          "cache_creation_tokens": 234,
+          "cache_read_tokens": 14428,
+          "reasoning_tokens": 0,
+          "stop_reason": "stop",
+          "model": "openrouter/anthropic/claude-haiku-4.5",
+          "message_id": "msg_09b5a46a9001wlo6C7rKMwuBmT",
+          "parent_tool_use_id": null
+        }
+      ],
+      "num_turns": 2,
+      "max_turns_exhausted": false,
+      "result_summary": {
+        "is_error": false,
+        "subtype": "completed",
+        "stop_reason": "stop",
+        "result": null
+      },
+      "provider_call_costs": [],
+      "crashed": false,
+      "crash_reason": null
+    }
+  ],
+  "error_message": null,
+  "error_details": null,
+  "error_log_tail": null,
+  "environment_info": {
+    "git_commit": "130ff534",
+    "skills_git_commit": "8594a09f6",
+    "cli_version": "1.201.0",
+    "tool_plugins": {},
+    "coder_eval": "0.12.0",
+    "claude_code_cli": "2.1.270 (Claude Code)",
+    "uv": "uv 0.9.9 (Homebrew 2025-11-12)",
+    "anthropic": "1.0.0",
+    "openai": "2.54.0",
+    "pydantic": "2.12.5",
+    "api_routing": "anthropic_direct",
+    "eval_routing": "anthropic_direct",
+    "simulator_routing": "anthropic_direct",
+    "judge_transport": "none",
+    "system_prompt_semantics": "unknown",
+    "opencode_model": "openrouter/anthropic/claude-haiku-4.5",
+    "opencode_pure": true
+  },
+  "agent_config": {
+    "type": "opencode",
+    "model": "openrouter/anthropic/claude-haiku-4.5",
+    "permission_mode": "bypassPermissions",
+    "allowed_tools": [
+      "Bash",
+      "Read",
+      "Write",
+      "Edit",
+      "Glob",
+      "Grep",
+      "Skill"
+    ],
+    "disallowed_tools": null,
+    "plugins": null,
+    "system_prompt": null,
+    "system_prompt_file": null,
+    "ignore_patterns": [],
+    "variant": null,
+    "pure": true,
+    "require_token_telemetry": true
+  },
+  "sdk_options": null,
+  "sandbox_path": "runs/timing-oc-conc/default/timing-concurrent-sleep/00/artifacts/timing-concurrent-sleep",
+  "task_config": {
+    "resolved": {
+      "task_id": "timing-concurrent-sleep",
+      "description": "Three parallel `sleep 3` Bash calls — probes the tool-union bucket.",
+      "initial_prompt": "Run these three commands, ALL THREE IN PARALLEL in a single message (issue three\nseparate Bash tool calls at once, do not chain them with && or ;):\n  sleep 3 && echo one > one.txt\n  sleep 3 && echo two > two.txt\n  sleep 3 && echo three > three.txt\nThen say DONE and stop. Do nothing else.\n",
+      "initial_prompt_file": null,
+      "tags": [
+        "timing-probe"
+      ],
+      "skip": false,
+      "agent": {
+        "type": "opencode",
+        "model": "openrouter/anthropic/claude-haiku-4.5",
+        "permission_mode": "bypassPermissions",
+        "allowed_tools": [
+          "Bash",
+          "Read",
+          "Write",
+          "Edit",
+          "Glob",
+          "Grep",
+          "Skill"
+        ],
+        "disallowed_tools": null,
+        "plugins": null,
+        "system_prompt": null,
+        "system_prompt_file": null,
+        "ignore_patterns": [],
+        "variant": null,
+        "pure": true,
+        "require_token_telemetry": true
+      },
+      "sandbox": {
+        "driver": "tempdir",
+        "docker": {
+          "image": "coder-eval-agent:0.12.0",
+          "dockerfile_path": null,
+          "build": {
+            "buildkit": null,
+            "args": {},
+            "secrets": [],
+            "extra_args": []
+          },
+          "network": "bridge",
+          "working_dir": null,
+          "env_passthrough": [
+            "ANTHROPIC_API_KEY",
+            "API_BACKEND",
+            "UIPATH_LLM_BACKEND",
+            "UIPATH_ACCESS_TOKEN",
+            "UIPATH_URL",
+            "UIPATH_TENANT_ID",
+            "UIPATH_ORGANIZATION_ID",
+            "UIPATH_CLI_DISABLE_VERSION_SYNC",
+            "AWS_BEARER_TOKEN_BEDROCK",
+            "AWS_REGION",
+            "BEDROCK_MODEL",
+            "CLAUDE_CODE_USE_BEDROCK",
+            "ANTHROPIC_MODEL",
+            "LITELLM_BASE_URL",
+            "LITELLM_AUTH_TOKEN",
+            "LITELLM_MODEL",
+            "LITELLM_SMALL_MODEL",
+            "LITELLM_COST_LOG",
+            "CODEX_API_KEY",
+            "CODEX_BASE_URL",
+            "CODEX_MODEL",
+            "GEMINI_API_KEY",
+            "ANTIGRAVITY_MODEL",
+            "OPENROUTER_API_KEY",
+            "HOME"
+          ],
+          "env_passthrough_extra": [],
+          "extra_mounts": []
+        },
+        "python": {
+          "env_packages": []
+        },
+        "node": null,
+        "limits": {
+          "timeout": 300,
+          "max_memory_mb": null,
+          "max_cpus": null,
+          "max_pids": null,
+          "max_disk_mb": null
+        },
+        "template_sources": null,
+        "mock_path_dirs": null,
+        "record_cli": null,
+        "ignore_patterns": []
+      },
+      "success_criteria": [
+        {
+          "type": "file_exists",
+          "description": "one.txt must exist",
+          "weight": 1.0,
+          "pass_threshold": 0.9,
+          "suite_thresholds": null,
+          "path": "one.txt"
+        },
+        {
+          "type": "file_exists",
+          "description": "two.txt must exist",
+          "weight": 1.0,
+          "pass_threshold": 0.9,
+          "suite_thresholds": null,
+          "path": "two.txt"
+        },
+        {
+          "type": "file_exists",
+          "description": "three.txt must exist",
+          "weight": 1.0,
+          "pass_threshold": 0.9,
+          "suite_thresholds": null,
+          "path": "three.txt"
+        }
+      ],
+      "checker_context": {
+        "api_route": null
+      },
+      "run_limits": {
+        "max_turns": 6,
+        "expected_turns": null,
+        "task_timeout": 300,
+        "turn_timeout": 300,
+        "max_input_tokens": null,
+        "max_output_tokens": null,
+        "max_total_tokens": null,
+        "max_usd": null,
+        "count_cached_input": false,
+        "count_cache_creation": false,
+        "stop_early": null,
+        "stop_early_gate_threshold": 1.0
+      },
+      "reference": null,
+      "expected_commands": null,
+      "pre_run": [],
+      "post_run": [
+        {
+          "command": "rm -rf node_modules .npm-prefix",
+          "timeout": 30
+        }
+      ],
+      "dataset": null,
+      "suite_id": null,
+      "row_id": null,
+      "simulation": null
+    },
+    "source_yaml": "task_id: \"timing-concurrent-sleep\"\ndescription: \"Three parallel `sleep 3` Bash calls — probes the tool-union bucket.\"\ninitial_prompt: |\n  Run these three commands, ALL THREE IN PARALLEL in a single message (issue three\n  separate Bash tool calls at once, do not chain them with && or ;):\n    sleep 3 && echo one > one.txt\n    sleep 3 && echo two > two.txt\n    sleep 3 && echo three > three.txt\n  Then say DONE and stop. Do nothing else.\ntags: [timing-probe]\n\nagent:\n  type: \"claude-code\"\n  permission_mode: \"bypassPermissions\"\n\nrun_limits:\n  max_turns: 6\n  task_timeout: 300\n\nsuccess_criteria:\n  - type: \"file_exists\"\n    path: \"one.txt\"\n    description: \"one.txt must exist\"\n  - type: \"file_exists\"\n    path: \"two.txt\"\n    description: \"two.txt must exist\"\n  - type: \"file_exists\"\n    path: \"three.txt\"\n    description: \"three.txt must exist\"\n",
+    "source_file": "tmp/timing/concurrent_sleep.yaml",
+    "lineage": {
+      "agent.type": {
+        "value": "opencode",
+        "source": "cli",
+        "source_detail": "-D agent.type"
+      },
+      "agent.permission_mode": {
+        "value": "bypassPermissions",
+        "source": "task",
+        "source_detail": null
+      },
+      "agent.model": {
+        "value": "openrouter/anthropic/claude-haiku-4.5",
+        "source": "cli",
+        "source_detail": "-D agent.model"
+      },
+      "agent.allowed_tools": {
+        "value": [
+          "Bash",
+          "Read",
+          "Write",
+          "Edit",
+          "Glob",
+          "Grep",
+          "Skill"
+        ],
+        "source": "experiment-defaults",
+        "source_detail": null
+      },
+      "agent.plugins": {
+        "value": null,
+        "source": "experiment-defaults",
+        "source_detail": null
+      },
+      "agent.ignore_patterns": {
+        "value": [],
+        "source": "experiment-defaults",
+        "source_detail": null
+      },
+      "run_limits.max_turns": {
+        "value": 6,
+        "source": "task",
+        "source_detail": null
+      },
+      "run_limits.task_timeout": {
+        "value": 300,
+        "source": "task",
+        "source_detail": null
+      },
+      "run_limits.turn_timeout": {
+        "value": 300,
+        "source": "experiment-defaults",
+        "source_detail": null
+      },
+      "repeats": {
+        "value": 1,
+        "source": "default",
+        "source_detail": null
+      }
+    }
+  },
+  "command_stats": {
+    "total_commands": 3,
+    "commands_by_tool": {
+      "Bash": 3
+    },
+    "total_command_time_ms": 9139.0,
+    "avg_command_time_ms": 3046.3333333333335,
+    "slowest_commands": [
+      {
+        "tool": "Bash",
+        "duration_ms": 3070.0,
+        "parameters": {
+          "command": "sleep 3 && echo one > one.txt"
+        },
+        "tool_id": "toolu_014KVSzJgm89ryyJAFEJP9Qa"
+      },
+      {
+        "tool": "Bash",
+        "duration_ms": 3038.0,
+        "parameters": {
+          "command": "sleep 3 && echo three > three.txt"
+        },
+        "tool_id": "toolu_01DEezsJAS64mNnwVBnfrpVq"
+      },
+      {
+        "tool": "Bash",
+        "duration_ms": 3031.0,
+        "parameters": {
+          "command": "sleep 3 && echo two > two.txt"
+        },
+        "tool_id": "toolu_01C324fFDny4ZX9beMtjejS2"
+      }
+    ],
+    "successful_commands": 3,
+    "failed_commands": 0,
+    "unknown_commands": 0,
+    "success_rate": 100.0,
+    "most_common_sequence": "Bash → Bash → Bash"
+  },
+  "total_token_usage": {
+    "uncached_input_tokens": 10,
+    "output_tokens": 155,
+    "cache_creation_input_tokens": 14662,
+    "cache_read_input_tokens": 14428,
+    "total_cost_usd": 0.0205553,
+    "input_tokens": 29100
+  },
+  "total_assistant_turns": 2,
+  "expected_commands": null,
+  "actual_commands": 3,
+  "commands_efficiency": null,
+  "pre_run_results": [],
+  "post_run_results": [
+    {
+      "command": "rm -rf node_modules .npm-prefix",
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": "",
+      "duration_seconds": 0.030112028121948242,
+      "error": null
+    }
+  ],
+  "simulation": null,
+  "early_stop": null
+}

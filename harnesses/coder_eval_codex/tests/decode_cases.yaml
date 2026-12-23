@@ -1,0 +1,1240 @@
+- id: a line on stderr carries no fact
+  note: A decoder reads stdout and nothing else, whichever arm teed the line (arch#opencode-and-pi).
+  src: stderr
+  lines:
+  - {method: turn/completed, params: {turn: {status: completed}}}
+  facts: []
+- id: a line on stdin carries no fact
+  src: stdin
+  lines:
+  - {method: turn/completed, params: {turn: {status: completed}}}
+  facts: []
+- id: a line that is not JSON carries no fact
+  lines:
+  - not json at all
+  facts: []
+- id: a line with no method carries no fact
+  lines:
+  - {params: {}}
+  facts: []
+- id: a method this release has no model for carries no fact
+  lines:
+  - {method: thread/goal/updated, params: {goal: x}}
+  facts: []
+- id: the thread-opened line names the applied model
+  note: The app-server's thread-open response names the model it applied.
+  lines:
+  - {method: coder_eval/thread_opened, params: {thread: {id: th_1}, model: gpt-5.5}}
+  facts:
+  - {fact: HarnessApplied, applied: {model: gpt-5.5}}
+- id: a thread-opened line without a model applies nothing
+  lines:
+  - {method: coder_eval/thread_opened, params: {thread: {id: th_1}, model: null}}
+  facts: []
+- id: the first notification that names a thread is the session
+  lines:
+  - {method: turn/started, params: {thread_id: th_7, turn: {id: t1}}}
+  facts:
+  - {fact: SessionId, id: th_7}
+- id: the thread/started notification names the session too
+  lines:
+  - {method: thread/started, params: {thread: {id: th_9}}}
+  facts:
+  - {fact: SessionId, id: th_9}
+- id: the same thread is named once
+  lines:
+  - {method: turn/started, params: {thread_id: th_7, turn: {}}}
+  - {method: turn/started, params: {thread_id: th_7, turn: {}}}
+  - {method: turn/started, params: {thread_id: th_7, turn: {}}}
+  facts:
+  - {fact: SessionId, id: th_7}
+- id: a mined rollout names its child and never the session
+  note: A coder_eval/rollout line carries the CHILD's thread id. Read as the session, the next turn of the replicate would resume the sub-agent's thread, because the runner keeps the last SessionId it saw.
+  lines:
+  - {method: turn/started, params: {thread_id: th_main, turn: {}}}
+  - {method: item/completed, params: {item: {type: collabAgentToolCall, id: call_spawn, tool: spawnAgent, model: gpt-5.5, prompt: sum 1..100, status: completed, receiver_thread_ids: [thread_child], agents_states: {}}}}
+  - {method: coder_eval/rollout, params: {thread_id: thread_child, items: [{kind: text, text: '5050'}]}}
+  facts:
+  - {fact: SessionId, id: th_main}
+  - {fact: ModelTurnStarted, line: 2, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, line: 2, call_id: call_spawn, canonical: Agent, native: collabAgentToolCall, args: {operation: spawnagent, model: gpt-5.5, prompt: sum 1..100}}
+  - {fact: ToolEnded, line: 2, call_id: call_spawn, status: success, output: collab spawnagent, args: {operation: spawnagent, model: gpt-5.5, prompt: sum 1..100}}
+  - {fact: SubagentStarted, line: 2, thread: thread_child, parent_call_id: call_spawn}
+  - {fact: GenerationEnded, line: 3, message_id: codex-1-subagent-0, blocks: [{block: {kind: text, sequence: 0}, text: '5050'}], thread: thread_child}
+- id: a command reaches the record under its canonical name, bounded by both of its stamps
+  lines:
+  - {method: item/started, params: {item: {type: commandExecution, id: cmd_1, command: echo hi, exit_code: 0, aggregated_output: "hi\n"}, started_at_ms: 1800000000000}}
+  - {method: item/completed, params: {item: {type: commandExecution, id: cmd_1, command: echo hi, exit_code: 0, aggregated_output: "hi\n"}, completed_at_ms: 1800000000250}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, call_id: cmd_1, canonical: Bash, native: commandExecution, args: {command: echo hi}, started_at: '2027-01-15T08:00:00'}
+  - {fact: ToolEnded, line: 2, call_id: cmd_1, status: success, output: "Exit code: 0 | Output: hi\n", completed_at: '2027-01-15T08:00:00.250000', started_at: '2027-01-15T08:00:00', args: {command: echo hi}}
+- id: the command output is recorded whole and never truncated
+  note: The stored output is what a result-size metric reads; trimming belongs in a renderer.
+  lines:
+  - {method: item/completed, params: {item: {type: commandExecution, id: cmd_1, command: echo hi, exit_code: 0, aggregated_output: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx}, completed_at_ms: 1800000000000}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, call_id: cmd_1, canonical: Bash, native: commandExecution, args: {command: echo hi}}
+  - {fact: ToolEnded, call_id: cmd_1, status: success, output: 'Exit code: 0 | Output: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx', completed_at: '2027-01-15T08:00:00', args: {command: echo hi}}
+- id: a result that arrives with no start still opens its call, and exit 0 is a success
+  lines:
+  - {method: item/completed, params: {item: {type: commandExecution, id: cmd_1, command: echo hi, exit_code: 0, aggregated_output: "hi\n"}, completed_at_ms: 1800000000000}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, call_id: cmd_1, canonical: Bash, native: commandExecution, args: {command: echo hi}}
+  - {fact: ToolEnded, call_id: cmd_1, status: success, output: "Exit code: 0 | Output: hi\n", completed_at: '2027-01-15T08:00:00', args: {command: echo hi}}
+- id: an item with no id is minted one its result finds again
+  lines:
+  - {method: item/started, params: {item: {type: commandExecution, command: echo hi, exit_code: 0}, started_at_ms: 1800000000000}}
+  - {method: item/completed, params: {item: {type: commandExecution, command: echo hi, exit_code: 0}}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, call_id: commandExecution_0, canonical: Bash, native: commandExecution, args: {command: echo hi}, started_at: '2027-01-15T08:00:00'}
+  - {fact: ToolEnded, line: 2, call_id: commandExecution_0, status: success, output: 'Exit code: 0', started_at: '2027-01-15T08:00:00', args: {command: echo hi}}
+- id: a command that exited 1 is an error
+  lines:
+  - {method: item/completed, params: {item: {type: commandExecution, id: cmd_1, command: echo hi, exit_code: 1, aggregated_output: "hi\n"}, completed_at_ms: 1800000000000}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, call_id: cmd_1, canonical: Bash, native: commandExecution, args: {command: echo hi}}
+  - {fact: ToolEnded, call_id: cmd_1, status: error, output: "Exit code: 1 | Output: hi\n", error: "hi\n", completed_at: '2027-01-15T08:00:00', args: {command: echo hi}}
+- id: a declined command is a permission denial
+  lines:
+  - {method: item/completed, params: {item: {type: commandExecution, id: cmd_2, command: rm x, status: declined}, completed_at_ms: 1800000000000}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, call_id: cmd_2, canonical: Bash, native: commandExecution, args: {command: rm x}}
+  - {fact: ToolEnded, call_id: cmd_2, status: permission_denied, output: Command declined, error: Command declined, completed_at: '2027-01-15T08:00:00', args: {command: rm x}}
+- id: a completed file change is a success
+  lines:
+  - {method: item/completed, params: {item: {type: fileChange, id: f1, changes: [{path: a.py}], status: completed}, completed_at_ms: 1800000000000}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, call_id: f1, canonical: Write, native: fileChange, args: {path: a.py}}
+  - {fact: ToolEnded, call_id: f1, status: success, output: 1 file(s) changed, completed_at: '2027-01-15T08:00:00', args: {paths: [a.py]}}
+- id: a failed file change is an error
+  lines:
+  - {method: item/completed, params: {item: {type: fileChange, id: f2, changes: [{path: a.py}], status: failed}, completed_at_ms: 1800000000000}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, call_id: f2, canonical: Write, native: fileChange, args: {path: a.py}}
+  - {fact: ToolEnded, call_id: f2, status: error, output: 'apply_patch failed: 1 file(s) not written', error: apply_patch failed, completed_at: '2027-01-15T08:00:00', args: {paths: [a.py]}}
+- id: a declined file change is a permission denial
+  lines:
+  - {method: item/completed, params: {item: {type: fileChange, id: f3, changes: [], status: declined}, completed_at_ms: 1800000000000}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, call_id: f3, canonical: Write, native: fileChange, args: {path: '?'}}
+  - {fact: ToolEnded, call_id: f3, status: permission_denied, output: 'apply_patch declined: 0 file(s) not written', error: apply_patch declined, completed_at: '2027-01-15T08:00:00', args: {paths: []}}
+- id: a completed web search is a success
+  lines:
+  - {method: item/completed, params: {item: {type: webSearch, id: w1, query: q, status: completed}, completed_at_ms: 1800000000000}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, call_id: w1, canonical: WebSearch, native: webSearch, args: {query: q}}
+  - {fact: ToolEnded, call_id: w1, status: success, output: 'query: q', completed_at: '2027-01-15T08:00:00', args: {query: q}}
+- id: an MCP call that names an error is an error
+  lines:
+  - {method: item/completed, params: {item: {type: mcpToolCall, id: m1, tool: t, error: boom}, completed_at_ms: 1800000000000}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, call_id: m1, canonical: Mcp, native: mcpToolCall, args: {tool: t}}
+  - {fact: ToolEnded, call_id: m1, status: error, output: t, error: boom, completed_at: '2027-01-15T08:00:00', args: {tool: t}}
+- id: a failed collab call is an error
+  lines:
+  - {method: item/started, params: {item: {agents_states: {}, id: call_wait, model: null, prompt: null, reasoning_effort: null, receiver_thread_ids: [], sender_thread_id: thread_parent, status: inProgress, tool: wait, type: collabAgentToolCall}}}
+  - {method: item/completed, params: {item: {agents_states: {}, id: call_wait, model: null, prompt: null, reasoning_effort: null, receiver_thread_ids: [], sender_thread_id: thread_parent, status: failed, tool: wait, type: collabAgentToolCall}}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, call_id: call_wait, canonical: Agent, native: collabAgentToolCall, args: {operation: wait}}
+  - {fact: ToolEnded, line: 2, call_id: call_wait, status: error, output: collab wait, args: {operation: wait}}
+- id: an apply_patch that did not apply is an error and says so
+  lines:
+  - {method: item/completed, params: {item: {type: fileChange, id: f1, changes: [{path: a.py}], status: failed}}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, call_id: f1, canonical: Write, native: fileChange, args: {path: a.py}}
+  - {fact: ToolEnded, call_id: f1, status: error, output: 'apply_patch failed: 1 file(s) not written', error: apply_patch failed, args: {paths: [a.py]}}
+- id: a start's timestamp is the tool's own, and generation_completed is left unset
+  note: Codex's stream carries no per-tool instant at which the model finished emitting the call.
+  lines:
+  - {method: item/started, params: {item: {type: commandExecution, id: cmd_1, command: echo hi, exit_code: 0, aggregated_output: "hi\n"}, started_at_ms: 1800000000000}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, call_id: cmd_1, canonical: Bash, native: commandExecution, args: {command: echo hi}, started_at: '2027-01-15T08:00:00'}
+- id: a result with no stamp and no SDK duration has no interval and no duration
+  lines:
+  - {method: item/completed, params: {item: {type: commandExecution, id: cmd_1, command: echo hi, exit_code: 0, aggregated_output: "hi\n", duration_ms: null}}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, call_id: cmd_1, canonical: Bash, native: commandExecution, args: {command: echo hi}}
+  - {fact: ToolEnded, call_id: cmd_1, status: success, output: "Exit code: 0 | Output: hi\n", args: {command: echo hi}}
+- id: a backwards pair keeps both bounds as the SDK reported them
+  note: The anomaly stays visible in the record; kernel/timing is what clamps the duration.
+  lines:
+  - {method: item/started, params: {item: {type: commandExecution, id: cmd_1, command: echo hi, exit_code: 0, aggregated_output: "hi\n"}, started_at_ms: 1800000000500}}
+  - {method: item/completed, params: {item: {type: commandExecution, id: cmd_1, command: echo hi, exit_code: 0, aggregated_output: "hi\n"}, completed_at_ms: 1800000000000}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, call_id: cmd_1, canonical: Bash, native: commandExecution, args: {command: echo hi}, started_at: '2027-01-15T08:00:00.500000'}
+  - {fact: ToolEnded, line: 2, call_id: cmd_1, status: success, output: "Exit code: 0 | Output: hi\n", completed_at: '2027-01-15T08:00:00', started_at: '2027-01-15T08:00:00.500000', args: {command: echo hi}}
+- id: a derived duration and a reported one both reach the reducer
+  note: The stamps win where there are two, which is the reducer's rule; the decoder hands over both, so that rule has something to choose between.
+  lines:
+  - {method: item/started, params: {item: {type: commandExecution, id: cmd_1, command: echo hi, exit_code: 0, aggregated_output: "hi\n", duration_ms: 12}, started_at_ms: 1800000000000}}
+  - {method: item/completed, params: {item: {type: commandExecution, id: cmd_1, command: echo hi, exit_code: 0, aggregated_output: "hi\n", duration_ms: 12}, completed_at_ms: 1800000000250}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, call_id: cmd_1, canonical: Bash, native: commandExecution, args: {command: echo hi}, started_at: '2027-01-15T08:00:00'}
+  - {fact: ToolEnded, line: 2, call_id: cmd_1, status: success, output: "Exit code: 0 | Output: hi\n", completed_at: '2027-01-15T08:00:00.250000', started_at: '2027-01-15T08:00:00', reported_duration_ms: 12.0, args: {command: echo hi}}
+- id: no stamps falls back to a reported SDK duration
+  lines:
+  - {method: item/completed, params: {item: {type: commandExecution, id: cmd_1, command: echo hi, exit_code: 0, aggregated_output: "hi\n", duration_ms: 12}}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, call_id: cmd_1, canonical: Bash, native: commandExecution, args: {command: echo hi}}
+  - {fact: ToolEnded, call_id: cmd_1, status: success, output: "Exit code: 0 | Output: hi\n", reported_duration_ms: 12.0, args: {command: echo hi}}
+- id: a zero SDK duration is unreported
+  note: Seventy of 211 commands in one nightly reported 0 for calls that took seconds.
+  lines:
+  - {method: item/completed, params: {item: {type: commandExecution, id: cmd_1, command: echo hi, exit_code: 0, aggregated_output: "hi\n", duration_ms: 0}}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, call_id: cmd_1, canonical: Bash, native: commandExecution, args: {command: echo hi}}
+  - {fact: ToolEnded, call_id: cmd_1, status: success, output: "Exit code: 0 | Output: hi\n", args: {command: echo hi}}
+- id: a negative SDK duration is unreported
+  lines:
+  - {method: item/completed, params: {item: {type: commandExecution, id: cmd_1, command: echo hi, exit_code: 0, aggregated_output: "hi\n", duration_ms: -5}}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, call_id: cmd_1, canonical: Bash, native: commandExecution, args: {command: echo hi}}
+  - {fact: ToolEnded, call_id: cmd_1, status: success, output: "Exit code: 0 | Output: hi\n", args: {command: echo hi}}
+- id: a cut whose cache-write count is null leaves the fresh input unmeasured
+  note: A stored line always carries the write (the SDK dumps an omitted one as 0), so a null is a count nobody made, and the fresh slice depends on it (R04).
+  lines:
+  - {method: item/completed, params: {item: {type: agentMessage, id: m1, text: hi}}}
+  - {method: thread/tokenUsage/updated, params: {token_usage: {last: {input_tokens: 100, cached_input_tokens: 8, output_tokens: 40, reasoning_output_tokens: 5, cache_write_input_tokens: null}, total: {input_tokens: 100, cached_input_tokens: 8, output_tokens: 40, reasoning_output_tokens: 5, cache_write_input_tokens: null}}}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: TextDelta, text: hi}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: GenerationEnded, line: 2, message_id: codex-1-msg-0, blocks: [{block: {kind: text, sequence: 0}, text: hi}], usage_delta: {output: 40, cache_read: 8, reasoning: 5}}
+  - {fact: UsageTotal, line: 2, usage: {output: 40, cache_read: 8, reasoning: 5}}
+- id: an agent message with no text still stamps the window a billed cut closes
+  note: It makes no block, but its start and completion stamps are the generation's window.
+  lines:
+  - {method: item/started, params: {item: {type: agentMessage, id: m1}, started_at_ms: 1800000000000}}
+  - {method: item/completed, params: {item: {type: agentMessage, id: m1, text: ''}, completed_at_ms: 1800000000400}}
+  - {method: thread/tokenUsage/updated, params: {token_usage: {last: {input_tokens: 10, cached_input_tokens: 0, output_tokens: 2, reasoning_output_tokens: 0, cache_write_input_tokens: 0}, total: {input_tokens: 10, cached_input_tokens: 0, output_tokens: 2, reasoning_output_tokens: 0, cache_write_input_tokens: 0}}}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: GenerationStarted, line: 3, mark: '2027-01-15T08:00:00'}
+  - {fact: GenerationEnded, line: 3, message_id: codex-1-msg-0, usage_delta: {uncached_input: 10, output: 2, cache_creation: 0, cache_read: 0, reasoning: 0}, completed_at: '2027-01-15T08:00:00.400000'}
+  - {fact: UsageTotal, line: 3, usage: {uncached_input: 10, output: 2, cache_creation: 0, cache_read: 0, reasoning: 0}}
+- id: an unbilled cut drops an empty agent message's stamps before the next generation
+  note: The stamps the empty message set are reset by the cut that books nothing, so they never widen a later window.
+  lines:
+  - {method: item/started, params: {item: {type: agentMessage, id: m1}, started_at_ms: 1800000000000}}
+  - {method: item/completed, params: {item: {type: agentMessage, id: m1, text: ''}, completed_at_ms: 1800000000400}}
+  - {method: thread/tokenUsage/updated, params: {token_usage: {last: {input_tokens: 0, cached_input_tokens: 0, output_tokens: 0, reasoning_output_tokens: 0, cache_write_input_tokens: 0}, total: {input_tokens: 0, cached_input_tokens: 0, output_tokens: 0, reasoning_output_tokens: 0, cache_write_input_tokens: 0}}}}
+  - {method: item/completed, params: {item: {type: agentMessage, id: m2, text: hi}}}
+  - {method: thread/tokenUsage/updated, params: {token_usage: {last: {input_tokens: 10, cached_input_tokens: 0, output_tokens: 2, reasoning_output_tokens: 0, cache_write_input_tokens: 0}, total: {input_tokens: 10, cached_input_tokens: 0, output_tokens: 2, reasoning_output_tokens: 0, cache_write_input_tokens: 0}}}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: UsageTotal, line: 3, usage: {uncached_input: 0, output: 0, cache_creation: 0, cache_read: 0, reasoning: 0}}
+  - {fact: ModelTurnStarted, line: 4, turn_id: codex-1-msg-0}
+  - {fact: TextDelta, line: 4, text: hi}
+  - {fact: GenerationStarted, line: 5}
+  - {fact: GenerationEnded, line: 5, message_id: codex-1-msg-0, blocks: [{block: {kind: text, sequence: 0}, text: hi}], usage_delta: {uncached_input: 10, output: 2, cache_creation: 0, cache_read: 0, reasoning: 0}}
+  - {fact: UsageTotal, line: 5, usage: {uncached_input: 10, output: 2, cache_creation: 0, cache_read: 0, reasoning: 0}}
+- id: an agent message with no text and no stamps changes nothing
+  lines:
+  - {method: item/completed, params: {item: {type: agentMessage, id: m1, text: ''}}}
+  - {method: thread/tokenUsage/updated, params: {token_usage: {last: {input_tokens: 10, cached_input_tokens: 0, output_tokens: 2, reasoning_output_tokens: 0, cache_write_input_tokens: 0}, total: {input_tokens: 10, cached_input_tokens: 0, output_tokens: 2, reasoning_output_tokens: 0, cache_write_input_tokens: 0}}}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: GenerationEnded, line: 2, message_id: codex-1-msg-0, usage_delta: {uncached_input: 10, output: 2, cache_creation: 0, cache_read: 0, reasoning: 0}}
+  - {fact: UsageTotal, line: 2, usage: {uncached_input: 10, output: 2, cache_creation: 0, cache_read: 0, reasoning: 0}}
+- id: a cut books the cache write apart from the fresh slice
+  note: 'The shape of the recorded 0.156.1 smoke turn: input = cached 0 + cache write + fresh 3.'
+  lines:
+  - {method: item/completed, params: {item: {type: agentMessage, id: m1, text: hi}}}
+  - {method: thread/tokenUsage/updated, params: {token_usage: {last: {input_tokens: 7454, cached_input_tokens: 0, output_tokens: 2, reasoning_output_tokens: 0, cache_write_input_tokens: 7451}, total: {input_tokens: 7454, cached_input_tokens: 0, output_tokens: 2, reasoning_output_tokens: 0, cache_write_input_tokens: 7451}}}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: TextDelta, text: hi}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: GenerationEnded, line: 2, message_id: codex-1-msg-0, blocks: [{block: {kind: text, sequence: 0}, text: hi}], usage_delta: {uncached_input: 3, output: 2, cache_creation: 7451, cache_read: 0, reasoning: 0}}
+  - {fact: UsageTotal, line: 2, usage: {uncached_input: 3, output: 2, cache_creation: 7451, cache_read: 0, reasoning: 0}}
+- id: a cache write over the uncached prompt leaves the fresh input unmeasured
+  lines:
+  - {method: item/completed, params: {item: {type: agentMessage, id: m1, text: hi}}}
+  - {method: thread/tokenUsage/updated, params: {token_usage: {last: {input_tokens: 100, cached_input_tokens: 30, output_tokens: 2, reasoning_output_tokens: 0, cache_write_input_tokens: 90}, total: {input_tokens: 100, cached_input_tokens: 30, output_tokens: 2, reasoning_output_tokens: 0, cache_write_input_tokens: 90}}}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: TextDelta, text: hi}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: GenerationEnded, line: 2, message_id: codex-1-msg-0, blocks: [{block: {kind: text, sequence: 0}, text: hi}], usage_delta: {output: 2, cache_creation: 90, cache_read: 30, reasoning: 0}}
+  - {fact: UsageTotal, line: 2, usage: {output: 2, cache_creation: 90, cache_read: 30, reasoning: 0}}
+- id: a malformed count is unmeasured rather than zero
+  lines:
+  - {method: item/completed, params: {item: {type: agentMessage, id: m1, text: hi}}}
+  - {method: thread/tokenUsage/updated, params: {token_usage: {last: {input_tokens: lots, output_tokens: 4}}}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: TextDelta, text: hi}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: GenerationEnded, line: 2, message_id: codex-1-msg-0, blocks: [{block: {kind: text, sequence: 0}, text: hi}], usage_delta: {output: 4}}
+- id: a bucket the breakdown omits is unmeasured rather than zero
+  note: The SDK spells every count it billed, so an absent one is a count nobody made (R04).
+  lines:
+  - {method: item/completed, params: {item: {type: agentMessage, id: m1, text: hi}}}
+  - {method: thread/tokenUsage/updated, params: {token_usage: {last: {input_tokens: 100, cached_input_tokens: 8, reasoning_output_tokens: 0, cache_write_input_tokens: 0}}}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: TextDelta, text: hi}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: GenerationEnded, line: 2, message_id: codex-1-msg-0, blocks: [{block: {kind: text, sequence: 0}, text: hi}], usage_delta: {uncached_input: 92, cache_creation: 0, cache_read: 8, reasoning: 0}}
+- id: a NaN count is unmeasured rather than a crash
+  note: json.loads reads a bare NaN and Infinity, and int() raises on either.
+  lines:
+  - {method: item/completed, params: {item: {type: agentMessage, id: m1, text: hi}}}
+  - '{"method": "thread/tokenUsage/updated", "params": {"token_usage": {"last": {"input_tokens": 100, "cached_input_tokens": 8, "output_tokens": NaN, "reasoning_output_tokens": 0, "cache_write_input_tokens": 0}}}}'
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: TextDelta, text: hi}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: GenerationEnded, line: 2, message_id: codex-1-msg-0, blocks: [{block: {kind: text, sequence: 0}, text: hi}], usage_delta: {uncached_input: 92, cache_creation: 0, cache_read: 8, reasoning: 0}}
+- id: an Infinity count is unmeasured rather than a crash
+  lines:
+  - {method: item/completed, params: {item: {type: agentMessage, id: m1, text: hi}}}
+  - '{"method": "thread/tokenUsage/updated", "params": {"token_usage": {"last": {"input_tokens": 100, "cached_input_tokens": 8, "output_tokens": Infinity, "reasoning_output_tokens": 0, "cache_write_input_tokens": 0}}}}'
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: TextDelta, text: hi}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: GenerationEnded, line: 2, message_id: codex-1-msg-0, blocks: [{block: {kind: text, sequence: 0}, text: hi}], usage_delta: {uncached_input: 92, cache_creation: 0, cache_read: 8, reasoning: 0}}
+- id: a NaN stamp is dropped rather than a crash
+  lines:
+  - '{"method": "item/started", "params": {"item": {"type": "commandExecution", "id": "cmd_1", "command": "echo hi", "exit_code": 0, "aggregated_output": "hi\n"}, "started_at_ms": NaN}}'
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, call_id: cmd_1, canonical: Bash, native: commandExecution, args: {command: echo hi}}
+- id: a -Infinity stamp is dropped rather than a crash
+  lines:
+  - '{"method": "item/started", "params": {"item": {"type": "commandExecution", "id": "cmd_1", "command": "echo hi", "exit_code": 0, "aggregated_output": "hi\n"}, "started_at_ms": -Infinity}}'
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, call_id: cmd_1, canonical: Bash, native: commandExecution, args: {command: echo hi}}
+- id: the first turn books the cumulative total, and a billed cut with no blocks still books its tokens
+  note: total counts the whole thread, so it is the turn's own total only on the first turn.
+  lines:
+  - {method: thread/tokenUsage/updated, params: {token_usage: {last: {input_tokens: 100, cached_input_tokens: 8, output_tokens: 40, reasoning_output_tokens: 0, cache_write_input_tokens: 0}, total: {input_tokens: 100, cached_input_tokens: 8, output_tokens: 40, reasoning_output_tokens: 0, cache_write_input_tokens: 0}}}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: GenerationStarted}
+  - {fact: GenerationEnded, message_id: codex-1-msg-0, usage_delta: {uncached_input: 92, output: 40, cache_creation: 0, cache_read: 8, reasoning: 0}}
+  - {fact: UsageTotal, usage: {uncached_input: 92, output: 40, cache_creation: 0, cache_read: 8, reasoning: 0}}
+- id: the generation is booked before the total that covers it
+  note: The reducer adds a delta that FOLLOWS a total, so the two orders are not the same sum.
+  lines:
+  - {method: item/completed, params: {item: {type: agentMessage, id: m1, text: hi}}}
+  - {method: thread/tokenUsage/updated, params: {token_usage: {last: {input_tokens: 100, cached_input_tokens: 8, output_tokens: 40, reasoning_output_tokens: 0, cache_write_input_tokens: 0}, total: {input_tokens: 100, cached_input_tokens: 8, output_tokens: 40, reasoning_output_tokens: 0, cache_write_input_tokens: 0}}}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: TextDelta, text: hi}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: GenerationEnded, line: 2, message_id: codex-1-msg-0, blocks: [{block: {kind: text, sequence: 0}, text: hi}], usage_delta: {uncached_input: 92, output: 40, cache_creation: 0, cache_read: 8, reasoning: 0}}
+  - {fact: UsageTotal, line: 2, usage: {uncached_input: 92, output: 40, cache_creation: 0, cache_read: 8, reasoning: 0}}
+- id: a text-less reasoning item becomes the placeholder once it was billed
+  lines:
+  - {method: item/completed, params: {item: {type: reasoning, id: r1, content: []}}}
+  - {method: thread/tokenUsage/updated, params: {token_usage: {last: {input_tokens: 10, cached_input_tokens: 0, output_tokens: 5, reasoning_output_tokens: 5, cache_write_input_tokens: 0}, total: {input_tokens: 10, cached_input_tokens: 0, output_tokens: 5, reasoning_output_tokens: 5, cache_write_input_tokens: 0}}}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: GenerationEnded, line: 2, message_id: codex-1-msg-0, blocks: [{block: {kind: thinking, sequence: 0}, text: _Reasoning hidden by OpenAI policy_}], usage_delta: {uncached_input: 10, output: 5, cache_creation: 0, cache_read: 0, reasoning: 5}}
+  - {fact: UsageTotal, line: 2, usage: {uncached_input: 10, output: 5, cache_creation: 0, cache_read: 0, reasoning: 5}}
+- id: a text-less reasoning item leaves when nothing was billed for it
+  lines:
+  - {method: item/completed, params: {item: {type: reasoning, id: r1, content: []}}}
+  - {method: item/completed, params: {item: {type: agentMessage, id: m1, text: hi}}}
+  - {method: thread/tokenUsage/updated, params: {token_usage: {last: {input_tokens: 10, cached_input_tokens: 0, output_tokens: 5, reasoning_output_tokens: 0, cache_write_input_tokens: 0}, total: {input_tokens: 10, cached_input_tokens: 0, output_tokens: 5, reasoning_output_tokens: 0, cache_write_input_tokens: 0}}}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: TextDelta, line: 2, text: hi}
+  - {fact: GenerationStarted, line: 3}
+  - {fact: GenerationEnded, line: 3, message_id: codex-1-msg-0, blocks: [{block: {kind: text, sequence: 0}, text: hi}], usage_delta: {uncached_input: 10, output: 5, cache_creation: 0, cache_read: 0, reasoning: 0}}
+  - {fact: UsageTotal, line: 3, usage: {uncached_input: 10, output: 5, cache_creation: 0, cache_read: 0, reasoning: 0}}
+- id: a negative reasoning count drops the placeholder
+  note: An unmeasured reasoning count bills no thinking, so the text-less item leaves (ADR 0003).
+  lines:
+  - {method: item/completed, params: {item: {type: reasoning, id: r1, content: []}}}
+  - {method: item/completed, params: {item: {type: agentMessage, id: m1, text: hi}}}
+  - {method: thread/tokenUsage/updated, params: {token_usage: {last: {input_tokens: 10, cached_input_tokens: 0, output_tokens: 5, reasoning_output_tokens: -1, cache_write_input_tokens: 0}}}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: TextDelta, line: 2, text: hi}
+  - {fact: GenerationStarted, line: 3}
+  - {fact: GenerationEnded, line: 3, message_id: codex-1-msg-0, blocks: [{block: {kind: text, sequence: 0}, text: hi}], usage_delta: {uncached_input: 10, output: 5, cache_creation: 0, cache_read: 0}}
+- id: a NaN reasoning count drops the placeholder
+  lines:
+  - {method: item/completed, params: {item: {type: reasoning, id: r1, content: []}}}
+  - {method: item/completed, params: {item: {type: agentMessage, id: m1, text: hi}}}
+  - '{"method": "thread/tokenUsage/updated", "params": {"token_usage": {"last": {"input_tokens": 10, "cached_input_tokens": 0, "output_tokens": 5, "reasoning_output_tokens": NaN, "cache_write_input_tokens": 0}}}}'
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: TextDelta, line: 2, text: hi}
+  - {fact: GenerationStarted, line: 3}
+  - {fact: GenerationEnded, line: 3, message_id: codex-1-msg-0, blocks: [{block: {kind: text, sequence: 0}, text: hi}], usage_delta: {uncached_input: 10, output: 5, cache_creation: 0, cache_read: 0}}
+- id: a reasoning item that carries its own text keeps it
+  lines:
+  - {method: item/completed, params: {item: {type: reasoning, id: r1, content: [step one, step two]}}}
+  - {method: thread/tokenUsage/updated, params: {token_usage: {last: {input_tokens: 10, cached_input_tokens: 0, output_tokens: 5, reasoning_output_tokens: 5, cache_write_input_tokens: 0}, total: {input_tokens: 10, cached_input_tokens: 0, output_tokens: 5, reasoning_output_tokens: 5, cache_write_input_tokens: 0}}}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: GenerationEnded, line: 2, message_id: codex-1-msg-0, blocks: [{block: {kind: thinking, sequence: 0}, text: "step one\nstep two"}], usage_delta: {uncached_input: 10, output: 5, cache_creation: 0, cache_read: 0, reasoning: 5}}
+  - {fact: UsageTotal, line: 2, usage: {uncached_input: 10, output: 5, cache_creation: 0, cache_read: 0, reasoning: 5}}
+- id: an all-zero cut books nothing at all
+  lines:
+  - {method: thread/tokenUsage/updated, params: {token_usage: {last: {input_tokens: 0, cached_input_tokens: 0, output_tokens: 0, reasoning_output_tokens: 0, cache_write_input_tokens: 0}, total: {input_tokens: 0, cached_input_tokens: 0, output_tokens: 0, reasoning_output_tokens: 0, cache_write_input_tokens: 0}}}}
+  facts:
+  - {fact: UsageTotal, usage: {uncached_input: 0, output: 0, cache_creation: 0, cache_read: 0, reasoning: 0}}
+- id: an all-negative cut opens no generation
+  note: A negative count is unmeasured, not traffic, so the cut names no step (ADR 0003).
+  lines:
+  - {method: thread/tokenUsage/updated, params: {token_usage: {last: {input_tokens: -1, cached_input_tokens: -1, output_tokens: -1, reasoning_output_tokens: -1, cache_write_input_tokens: -1}, total: {input_tokens: -1, cached_input_tokens: -1, output_tokens: -1, reasoning_output_tokens: -1, cache_write_input_tokens: -1}}}}
+  facts:
+  - {fact: UsageTotal, usage: {}}
+- id: a usage notice the app-server sends again before a reconnect books nothing
+  note: Before each reconnect Codex sends the last billed notice again, with the same last and total. A copy is no generation (ADR 0018#codex-resent-usage-no-turn).
+  lines:
+  - {method: thread/tokenUsage/updated, params: {token_usage: {last: {input_tokens: 100, cached_input_tokens: 8, output_tokens: 40, reasoning_output_tokens: 0, cache_write_input_tokens: 0}, total: {input_tokens: 100, cached_input_tokens: 8, output_tokens: 40, reasoning_output_tokens: 0, cache_write_input_tokens: 0}}}}
+  - {method: thread/tokenUsage/updated, params: {token_usage: {last: {input_tokens: 100, cached_input_tokens: 8, output_tokens: 40, reasoning_output_tokens: 0, cache_write_input_tokens: 0}, total: {input_tokens: 100, cached_input_tokens: 8, output_tokens: 40, reasoning_output_tokens: 0, cache_write_input_tokens: 0}}}}
+  - {method: error, params: {error: {message: Reconnecting... 1/5, codex_error_info: {response_stream_disconnected: {http_status_code: null}}}, will_retry: true}}
+  - {method: thread/tokenUsage/updated, params: {token_usage: {last: {input_tokens: 100, cached_input_tokens: 8, output_tokens: 40, reasoning_output_tokens: 0, cache_write_input_tokens: 0}, total: {input_tokens: 100, cached_input_tokens: 8, output_tokens: 40, reasoning_output_tokens: 0, cache_write_input_tokens: 0}}}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: GenerationStarted}
+  - {fact: GenerationEnded, message_id: codex-1-msg-0, usage_delta: {uncached_input: 92, output: 40, cache_creation: 0, cache_read: 8, reasoning: 0}}
+  - {fact: UsageTotal, usage: {uncached_input: 92, output: 40, cache_creation: 0, cache_read: 8, reasoning: 0}}
+  - {fact: ProviderRetried, line: 3, retry: {kind: agent_crash, code: response_stream_disconnected, message: Reconnecting... 1/5}}
+- id: a copy while a generation is open leaves the buffer open
+  note: The next real notice cuts the open buffer with its own last.
+  lines:
+  - {method: thread/tokenUsage/updated, params: {token_usage: {last: {input_tokens: 100, cached_input_tokens: 8, output_tokens: 40, reasoning_output_tokens: 0, cache_write_input_tokens: 0}, total: {input_tokens: 100, cached_input_tokens: 8, output_tokens: 40, reasoning_output_tokens: 0, cache_write_input_tokens: 0}}}}
+  - {method: item/started, params: {item: {type: reasoning, id: r2}}}
+  - {method: thread/tokenUsage/updated, params: {token_usage: {last: {input_tokens: 100, cached_input_tokens: 8, output_tokens: 40, reasoning_output_tokens: 0, cache_write_input_tokens: 0}, total: {input_tokens: 100, cached_input_tokens: 8, output_tokens: 40, reasoning_output_tokens: 0, cache_write_input_tokens: 0}}}}
+  - {method: item/completed, params: {item: {type: agentMessage, id: m1, text: done}}}
+  - {method: thread/tokenUsage/updated, params: {token_usage: {last: {input_tokens: 50, cached_input_tokens: 40, output_tokens: 10, reasoning_output_tokens: 0, cache_write_input_tokens: 0}, total: {input_tokens: 150, cached_input_tokens: 48, output_tokens: 50, reasoning_output_tokens: 0, cache_write_input_tokens: 0}}}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: GenerationStarted}
+  - {fact: GenerationEnded, message_id: codex-1-msg-0, usage_delta: {uncached_input: 92, output: 40, cache_creation: 0, cache_read: 8, reasoning: 0}}
+  - {fact: UsageTotal, usage: {uncached_input: 92, output: 40, cache_creation: 0, cache_read: 8, reasoning: 0}}
+  - {fact: ModelTurnStarted, line: 2, turn_id: codex-1-msg-1}
+  - {fact: TextDelta, line: 4, text: done}
+  - {fact: GenerationStarted, line: 5}
+  - {fact: GenerationEnded, line: 5, message_id: codex-1-msg-1, blocks: [{block: {kind: text, sequence: 0}, text: done}], usage_delta: {uncached_input: 10, output: 10, cache_creation: 0, cache_read: 40, reasoning: 0}}
+  - {fact: UsageTotal, line: 5, usage: {uncached_input: 102, output: 50, cache_creation: 0, cache_read: 48, reasoning: 0}}
+- id: a new thread books a notice that equals the old thread's last
+  note: The last billed total belongs to its thread, so a thread change forgets it.
+  lines:
+  - {method: turn/started, params: {thread_id: th_1, turn: {}}}
+  - {method: thread/tokenUsage/updated, params: {token_usage: {last: {input_tokens: 100, cached_input_tokens: 8, output_tokens: 40, reasoning_output_tokens: 0, cache_write_input_tokens: 0}, total: {input_tokens: 100, cached_input_tokens: 8, output_tokens: 40, reasoning_output_tokens: 0, cache_write_input_tokens: 0}}}}
+  - {method: turn/started, params: {thread_id: th_2, turn: {}}}
+  - {method: thread/tokenUsage/updated, params: {token_usage: {last: {input_tokens: 100, cached_input_tokens: 8, output_tokens: 40, reasoning_output_tokens: 0, cache_write_input_tokens: 0}, total: {input_tokens: 100, cached_input_tokens: 8, output_tokens: 40, reasoning_output_tokens: 0, cache_write_input_tokens: 0}}}}
+  facts:
+  - {fact: SessionId, id: th_1}
+  - {fact: ModelTurnStarted, line: 2, turn_id: codex-1-msg-0}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: GenerationEnded, line: 2, message_id: codex-1-msg-0, usage_delta: {uncached_input: 92, output: 40, cache_creation: 0, cache_read: 8, reasoning: 0}}
+  - {fact: UsageTotal, line: 2, usage: {uncached_input: 92, output: 40, cache_creation: 0, cache_read: 8, reasoning: 0}}
+  - {fact: SessionId, line: 3, id: th_2}
+  - {fact: ModelTurnStarted, line: 4, turn_id: codex-1-msg-1}
+  - {fact: GenerationStarted, line: 4}
+  - {fact: GenerationEnded, line: 4, message_id: codex-1-msg-1, usage_delta: {uncached_input: 92, output: 40, cache_creation: 0, cache_read: 8, reasoning: 0}}
+  - {fact: UsageTotal, line: 4, usage: {uncached_input: 92, output: 40, cache_creation: 0, cache_read: 8, reasoning: 0}}
+- id: the same last with a larger total is a new generation
+  note: Two real generations can cost the same; a real generation always raises the total.
+  lines:
+  - {method: thread/tokenUsage/updated, params: {token_usage: {last: {input_tokens: 100, cached_input_tokens: 8, output_tokens: 40, reasoning_output_tokens: 0, cache_write_input_tokens: 0}, total: {input_tokens: 100, cached_input_tokens: 8, output_tokens: 40, reasoning_output_tokens: 0, cache_write_input_tokens: 0}}}}
+  - {method: thread/tokenUsage/updated, params: {token_usage: {last: {input_tokens: 100, cached_input_tokens: 8, output_tokens: 40, reasoning_output_tokens: 0, cache_write_input_tokens: 0}, total: {input_tokens: 200, cached_input_tokens: 16, output_tokens: 80, reasoning_output_tokens: 0, cache_write_input_tokens: 0}}}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: GenerationStarted}
+  - {fact: GenerationEnded, message_id: codex-1-msg-0, usage_delta: {uncached_input: 92, output: 40, cache_creation: 0, cache_read: 8, reasoning: 0}}
+  - {fact: UsageTotal, usage: {uncached_input: 92, output: 40, cache_creation: 0, cache_read: 8, reasoning: 0}}
+  - {fact: ModelTurnStarted, line: 2, turn_id: codex-1-msg-1}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: GenerationEnded, line: 2, message_id: codex-1-msg-1, usage_delta: {uncached_input: 92, output: 40, cache_creation: 0, cache_read: 8, reasoning: 0}}
+  - {fact: UsageTotal, line: 2, usage: {uncached_input: 184, output: 80, cache_creation: 0, cache_read: 16, reasoning: 0}}
+- id: a repeated notice with no total is a new generation
+  note: Only a total can show a copy, so a notice without one is always booked.
+  lines:
+  - {method: thread/tokenUsage/updated, params: {token_usage: {last: {input_tokens: 100, cached_input_tokens: 8, output_tokens: 40, reasoning_output_tokens: 0, cache_write_input_tokens: 0}}}}
+  - {method: thread/tokenUsage/updated, params: {token_usage: {last: {input_tokens: 100, cached_input_tokens: 8, output_tokens: 40, reasoning_output_tokens: 0, cache_write_input_tokens: 0}}}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: GenerationStarted}
+  - {fact: GenerationEnded, message_id: codex-1-msg-0, usage_delta: {uncached_input: 92, output: 40, cache_creation: 0, cache_read: 8, reasoning: 0}}
+  - {fact: ModelTurnStarted, line: 2, turn_id: codex-1-msg-1}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: GenerationEnded, line: 2, message_id: codex-1-msg-1, usage_delta: {uncached_input: 92, output: 40, cache_creation: 0, cache_read: 8, reasoning: 0}}
+- id: an unbilled notice whose total equals the last billed total still cuts the open buffer
+  note: Only a billed notice can be a copy. An all-zero last names no generation, so its total books and the open text ends with it.
+  lines:
+  - {method: thread/tokenUsage/updated, params: {token_usage: {last: {input_tokens: 100, cached_input_tokens: 8, output_tokens: 40, reasoning_output_tokens: 0, cache_write_input_tokens: 0}, total: {input_tokens: 100, cached_input_tokens: 8, output_tokens: 40, reasoning_output_tokens: 0, cache_write_input_tokens: 0}}}}
+  - {method: item/completed, params: {item: {type: agentMessage, id: m1, text: done}}}
+  - {method: thread/tokenUsage/updated, params: {token_usage: {last: {input_tokens: 0, cached_input_tokens: 0, output_tokens: 0, reasoning_output_tokens: 0, cache_write_input_tokens: 0}, total: {input_tokens: 100, cached_input_tokens: 8, output_tokens: 40, reasoning_output_tokens: 0, cache_write_input_tokens: 0}}}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: GenerationStarted}
+  - {fact: GenerationEnded, message_id: codex-1-msg-0, usage_delta: {uncached_input: 92, output: 40, cache_creation: 0, cache_read: 8, reasoning: 0}}
+  - {fact: UsageTotal, usage: {uncached_input: 92, output: 40, cache_creation: 0, cache_read: 8, reasoning: 0}}
+  - {fact: ModelTurnStarted, line: 2, turn_id: codex-1-msg-1}
+  - {fact: TextDelta, line: 2, text: done}
+  - {fact: GenerationStarted, line: 3}
+  - {fact: GenerationEnded, line: 3, message_id: codex-1-msg-1, blocks: [{block: {kind: text, sequence: 0}, text: done}], usage_delta: {uncached_input: 0, output: 0, cache_creation: 0, cache_read: 0, reasoning: 0}}
+  - {fact: UsageTotal, line: 3, usage: {uncached_input: 92, output: 40, cache_creation: 0, cache_read: 8, reasoning: 0}}
+- id: a compaction books its response once and its estimate never
+  note: 'Codex 0.156.1 sends two usage lines inside a compaction: the compaction response, then an estimate of the new context (all-zero last, larger total). The estimate is no model call. Only the item/completed names the compaction, so it is one fact.'
+  lines:
+  - {method: item/started, params: {item: {type: contextCompaction, id: compact}}}
+  - {method: thread/tokenUsage/updated, params: {token_usage: {last: {input_tokens: 10, cached_input_tokens: 0, output_tokens: 5, reasoning_output_tokens: 0, cache_write_input_tokens: 0}, total: {input_tokens: 10, cached_input_tokens: 0, output_tokens: 5, reasoning_output_tokens: 0, cache_write_input_tokens: 0}}}}
+  - {method: thread/tokenUsage/updated, params: {token_usage: {last: {input_tokens: 0, cached_input_tokens: 0, output_tokens: 0, reasoning_output_tokens: 0, cache_write_input_tokens: 0}, total: {input_tokens: 20, cached_input_tokens: 0, output_tokens: 5, reasoning_output_tokens: 0, cache_write_input_tokens: 0}}}}
+  - {method: item/completed, params: {item: {type: contextCompaction, id: compact}}}
+  finish: COMPLETED
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: GenerationEnded, line: 2, message_id: codex-1-msg-0, usage_delta: {uncached_input: 10, output: 5, cache_creation: 0, cache_read: 0, reasoning: 0}}
+  - {fact: UsageTotal, line: 2, usage: {uncached_input: 10, output: 5, cache_creation: 0, cache_read: 0, reasoning: 0}}
+  - {fact: UsageTotal, line: 3, usage: {uncached_input: 20, output: 5, cache_creation: 0, cache_read: 0, reasoning: 0}}
+  - {fact: ContextCompacted, line: 4}
+  finished: []
+- id: the trailing buffer is flushed as an unbilled generation
+  note: 'No thread/tokenUsage/updated measured it, so nothing is booked: unmeasured, not free (R04).'
+  lines:
+  - {method: item/started, params: {item: {type: commandExecution, id: cmd_1, command: echo hi, exit_code: 0, aggregated_output: "hi\n"}, started_at_ms: 1800000000000}}
+  finish: COMPLETED
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, call_id: cmd_1, canonical: Bash, native: commandExecution, args: {command: echo hi}, started_at: '2027-01-15T08:00:00'}
+  finished:
+  - {fact: GenerationStarted, mark: '2027-01-15T08:00:00'}
+  - {fact: GenerationEnded, message_id: codex-1-msg-0, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: cmd_1}}], completed_at: '2027-01-15T08:00:00'}
+- id: a delta opens the generation and is the turn's own text
+  lines:
+  - {method: item/agentMessage/delta, params: {delta: hello}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: TextDelta, text: hello}
+- id: an empty delta says nothing
+  lines:
+  - {method: item/agentMessage/delta, params: {delta: ''}}
+  facts: []
+- id: an agent message with no delta is the turn's text
+  note: An async question completes with text and streams no delta; agent_output joins only the TextDeltas (ADR 0018#codex-message-text-without-deltas).
+  lines:
+  - {method: item/completed, params: {item: {type: agentMessage, id: m1, text: 'Where should I create it?'}}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: TextDelta, text: 'Where should I create it?'}
+- id: a streamed message does not repeat its text
+  lines:
+  - {method: item/agentMessage/delta, params: {item_id: m1, delta: hel}}
+  - {method: item/agentMessage/delta, params: {item_id: m1, delta: lo}}
+  - {method: item/completed, params: {item: {type: agentMessage, id: m1, text: hello}}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: TextDelta, text: hel}
+  - {fact: TextDelta, line: 2, text: lo}
+- id: only the message that streamed nothing adds its text
+  lines:
+  - {method: item/agentMessage/delta, params: {delta: first}}
+  - {method: item/completed, params: {item: {type: agentMessage, id: m1, text: first}}}
+  - {method: item/completed, params: {item: {type: agentMessage, id: m2, text: second}}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: TextDelta, text: first}
+  - {fact: TextDelta, line: 3, text: second}
+- id: an empty agent message still ends the streamed mark
+  lines:
+  - {method: item/agentMessage/delta, params: {delta: x}}
+  - {method: item/completed, params: {item: {type: agentMessage, id: m1, text: ''}}}
+  - {method: item/completed, params: {item: {type: agentMessage, id: m2, text: 'Q?'}}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: TextDelta, text: x}
+  - {fact: TextDelta, line: 3, text: 'Q?'}
+- id: an empty delta does not mark the message as streamed
+  lines:
+  - {method: item/agentMessage/delta, params: {delta: ''}}
+  - {method: item/completed, params: {item: {type: agentMessage, id: m1, text: 'Q?'}}}
+  facts:
+  - {fact: ModelTurnStarted, line: 2, turn_id: codex-1-msg-0}
+  - {fact: TextDelta, line: 2, text: 'Q?'}
+- id: the turn/completed notification is what says the turn is over
+  note: An owned process has no exit code, so this fact is the runner's only evidence.
+  lines:
+  - {method: turn/completed, params: {turn: {id: t, status: completed, items: []}}}
+  facts:
+  - {fact: TurnEnded, result_subtype: completed, is_error: false}
+- id: a failed turn is a crash the decoder names
+  lines:
+  - {method: turn/completed, params: {turn: {id: t, status: failed, items: [], error: {message: the model refused}}}}
+  facts:
+  - {fact: HarnessError, kind: agent_crash, message: the model refused}
+  - {fact: TurnEnded, result_subtype: failed, is_error: true}
+- id: a failed turn keeps the kind its error named
+  lines:
+  - {method: turn/completed, params: {turn: {id: t, status: failed, items: [], error: {message: limit, codex_error_info: usageLimitExceeded}}}}
+  facts:
+  - {fact: HarnessError, kind: agent_rate_limit, message: limit}
+  - {fact: TurnEnded, result_subtype: failed, is_error: true}
+- id: a failed turn with an HTTP 429 is a rate limit
+  lines:
+  - {method: turn/completed, params: {turn: {id: t, status: failed, items: [], error: {message: '429', codex_error_info: {response_too_many_failed_attempts: {http_status_code: 429}}}}}}
+  facts:
+  - {fact: HarnessError, kind: agent_rate_limit, message: '429'}
+  - {fact: TurnEnded, result_subtype: failed, is_error: true}
+- id: a failed turn with a context-window error is a context limit
+  lines:
+  - {method: turn/completed, params: {turn: {id: t, status: failed, items: [], error: {message: went wrong, codex_error_info: contextWindowExceeded}}}}
+  facts:
+  - {fact: HarnessError, kind: agent_context_limit, message: went wrong}
+  - {fact: TurnEnded, result_subtype: failed, is_error: true}
+- id: an error then a failed turn agree on the kind
+  note: The runner keeps the last decoded kind, so the turn's end must not undo the error's.
+  lines:
+  - {method: error, params: {error: {message: limit, codex_error_info: usageLimitExceeded}, will_retry: false}}
+  - {method: turn/completed, params: {turn: {id: t, status: failed, items: [], error: {message: limit, codex_error_info: usageLimitExceeded}}}}
+  facts:
+  - {fact: HarnessError, kind: agent_rate_limit, message: limit}
+  - {fact: HarnessError, line: 2, kind: agent_rate_limit, message: limit}
+  - {fact: TurnEnded, line: 2, result_subtype: failed, is_error: true}
+- id: an interrupted turn keeps the label the server gave it
+  lines:
+  - {method: turn/completed, params: {turn: {id: t, status: interrupted}}}
+  facts:
+  - {fact: TurnEnded, result_subtype: interrupted, is_error: false}
+- id: a turn that never completed says nothing at the end
+  lines:
+  - {method: item/agentMessage/delta, params: {delta: partial}}
+  finish: CRASHED
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: TextDelta, text: partial}
+  finished: []
+- id: a turn that streamed nothing is rebuilt from its terminal items
+  lines:
+  - {method: turn/completed, params: {turn: {id: t, status: completed, items: [{type: agentMessage, id: m1, text: rebuilt from items}]}}}
+  finish: COMPLETED
+  facts:
+  - {fact: TurnEnded, result_subtype: completed, is_error: false}
+  finished:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: GenerationEnded, message_id: codex-1-msg-0, blocks: [{block: {kind: text, sequence: 0}, text: rebuilt from items}]}
+- id: a rebuilt reasoning item is thinking, from its content or else its summary
+  note: A reasoning item with no text adds no block.
+  lines:
+  - {method: turn/completed, params: {turn: {id: t, status: completed, items: [{type: reasoning, id: r1, content: [from content], summary: [not read]}, {type: reasoning, id: r2, summary: [from summary]}, {type: reasoning, id: r3}, {type: agentMessage, id: m1, text: done}]}}}
+  finish: COMPLETED
+  facts:
+  - {fact: TurnEnded, result_subtype: completed, is_error: false}
+  finished:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: GenerationEnded, message_id: codex-1-msg-0, blocks: [{block: {kind: thinking, sequence: 0}, text: from content}, {block: {kind: thinking, sequence: 1}, text: from summary}, {block: {kind: text, sequence: 2}, text: done}]}
+- id: each rebuilt agent message ends its own generation
+  lines:
+  - {method: turn/completed, params: {turn: {id: t, status: completed, items: [{type: agentMessage, id: m1, text: first}, {type: commandExecution, id: cmd_1, command: ls}, {type: agentMessage, id: m2, text: second}]}}}
+  finish: COMPLETED
+  facts:
+  - {fact: TurnEnded, result_subtype: completed, is_error: false}
+  finished:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: GenerationEnded, message_id: codex-1-msg-0, blocks: [{block: {kind: text, sequence: 0}, text: first}]}
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-1}
+  - {fact: GenerationEnded, message_id: codex-1-msg-1, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: cmd_1}}, {block: {kind: text, sequence: 1}, text: second}]}
+- id: a rebuilt item whose type is not a string is skipped
+  lines:
+  - {method: turn/completed, params: {turn: {id: t, status: completed, items: [{type: [agentMessage], id: x1}, {type: 7, id: x2}, {type: agentMessage, id: m1, text: kept}]}}}
+  finish: COMPLETED
+  facts:
+  - {fact: TurnEnded, result_subtype: completed, is_error: false}
+  finished:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: GenerationEnded, message_id: codex-1-msg-0, blocks: [{block: {kind: text, sequence: 0}, text: kept}]}
+- id: a turn that streamed a generation is not rebuilt
+  lines:
+  - {method: item/completed, params: {item: {type: agentMessage, id: m1, text: streamed}}}
+  - {method: thread/tokenUsage/updated, params: {token_usage: {last: {input_tokens: 10, cached_input_tokens: 0, output_tokens: 5, reasoning_output_tokens: 0, cache_write_input_tokens: 0}, total: {input_tokens: 10, cached_input_tokens: 0, output_tokens: 5, reasoning_output_tokens: 0, cache_write_input_tokens: 0}}}}
+  - {method: turn/completed, params: {turn: {id: t, status: completed, items: [{type: agentMessage, id: m1, text: rebuilt}]}}}
+  finish: COMPLETED
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: TextDelta, text: streamed}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: GenerationEnded, line: 2, message_id: codex-1-msg-0, blocks: [{block: {kind: text, sequence: 0}, text: streamed}], usage_delta: {uncached_input: 10, output: 5, cache_creation: 0, cache_read: 0, reasoning: 0}}
+  - {fact: UsageTotal, line: 2, usage: {uncached_input: 10, output: 5, cache_creation: 0, cache_read: 0, reasoning: 0}}
+  - {fact: TurnEnded, line: 3, result_subtype: completed, is_error: false}
+  finished: []
+- id: a spawn registers its child thread against the call that opened it
+  lines:
+  - {method: item/completed, params: {item: {type: collabAgentToolCall, id: call_spawn, tool: spawnAgent, model: gpt-5.5, prompt: sum 1..100, status: completed, receiver_thread_ids: [thread_child], agents_states: {}}}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, call_id: call_spawn, canonical: Agent, native: collabAgentToolCall, args: {operation: spawnagent, model: gpt-5.5, prompt: sum 1..100}}
+  - {fact: ToolEnded, call_id: call_spawn, status: success, output: collab spawnagent, args: {operation: spawnagent, model: gpt-5.5, prompt: sum 1..100}}
+  - {fact: SubagentStarted, thread: thread_child, parent_call_id: call_spawn}
+- id: a v2 started item is the spawn of its child
+  note: The model selects the multi-agent shape, so a v1 spawn and a v2 started item register a child on one path (ADR 0018#codex-v2-spawn-started-item).
+  lines:
+  - {method: item/started, params: {item: {agent_path: /root/child, agent_thread_id: thread_child, id: call_spawn, kind: started, type: subAgentActivity}}}
+  - {method: item/completed, params: {item: {agent_path: /root/child, agent_thread_id: thread_child, id: call_spawn, kind: started, type: subAgentActivity}}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, call_id: call_spawn, canonical: Agent, native: collabAgentToolCall, args: {operation: spawnagent, agent_path: /root/child}}
+  - {fact: ToolEnded, line: 2, call_id: call_spawn, status: success, output: collab spawnagent, args: {operation: spawnagent, agent_path: /root/child}}
+  - {fact: SubagentStarted, line: 2, thread: thread_child, parent_call_id: call_spawn}
+- id: a v2 notice records nothing
+  lines:
+  - {method: item/started, params: {item: {agent_path: /root/child, agent_thread_id: thread_child, id: subagent-completed-1, kind: completed, type: subAgentActivity}}}
+  - {method: item/completed, params: {item: {agent_path: /root/child, agent_thread_id: thread_child, id: subagent-completed-1, kind: completed, type: subAgentActivity}}}
+  facts: []
+- id: a v2 interrupted or interacted notice records nothing
+  lines:
+  - {method: item/completed, params: {item: {agent_path: /root/child, agent_thread_id: thread_child, id: subagent-interrupted-1, kind: interrupted, type: subAgentActivity}}}
+  - {method: item/completed, params: {item: {agent_path: /root/child, agent_thread_id: thread_child, id: subagent-interacted-1, kind: interacted, type: subAgentActivity}}}
+  facts: []
+- id: a v2 started item that names no child is an Agent call with no sub-agent
+  lines:
+  - {method: item/completed, params: {item: {agent_path: /root/child, id: call_spawn, kind: started, type: subAgentActivity}}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, call_id: call_spawn, canonical: Agent, native: collabAgentToolCall, args: {operation: spawnagent, agent_path: /root/child}}
+  - {fact: ToolEnded, call_id: call_spawn, status: success, output: collab spawnagent, args: {operation: spawnagent, agent_path: /root/child}}
+- id: a v2 kind is read in any case
+  lines:
+  - {method: item/completed, params: {item: {agent_path: /root/child, agent_thread_id: thread_child, id: call_spawn, kind: Started, type: subAgentActivity}}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, call_id: call_spawn, canonical: Agent, native: collabAgentToolCall, args: {operation: spawnagent, agent_path: /root/child}}
+  - {fact: ToolEnded, call_id: call_spawn, status: success, output: collab spawnagent, args: {operation: spawnagent, agent_path: /root/child}}
+  - {fact: SubagentStarted, thread: thread_child, parent_call_id: call_spawn}
+- id: 'a v2 run: spawn, wait, notice'
+  note: A v2 wait names no child, so it carries no reply; the child's work comes only from its rollout.
+  lines:
+  - {method: item/started, params: {item: {agent_path: /root/child, agent_thread_id: thread_child, id: call_spawn, kind: started, type: subAgentActivity}}}
+  - {method: item/completed, params: {item: {agent_path: /root/child, agent_thread_id: thread_child, id: call_spawn, kind: started, type: subAgentActivity}}}
+  - {method: item/started, params: {item: {agents_states: {}, id: call_wait, model: null, prompt: null, reasoning_effort: null, receiver_thread_ids: [], sender_thread_id: thread_parent, status: inProgress, tool: wait, type: collabAgentToolCall}}}
+  - {method: item/started, params: {item: {agent_path: /root/child, agent_thread_id: thread_child, id: subagent-completed-1, kind: completed, type: subAgentActivity}}}
+  - {method: item/completed, params: {item: {agent_path: /root/child, agent_thread_id: thread_child, id: subagent-completed-1, kind: completed, type: subAgentActivity}}}
+  - {method: item/completed, params: {item: {agents_states: {}, id: call_wait, model: null, prompt: null, reasoning_effort: null, receiver_thread_ids: [], sender_thread_id: thread_parent, status: completed, tool: wait, type: collabAgentToolCall}}}
+  finish: COMPLETED
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, call_id: call_spawn, canonical: Agent, native: collabAgentToolCall, args: {operation: spawnagent, agent_path: /root/child}}
+  - {fact: ToolEnded, line: 2, call_id: call_spawn, status: success, output: collab spawnagent, args: {operation: spawnagent, agent_path: /root/child}}
+  - {fact: SubagentStarted, line: 2, thread: thread_child, parent_call_id: call_spawn}
+  - {fact: ToolStarted, line: 3, call_id: call_wait, canonical: Agent, native: collabAgentToolCall, args: {operation: wait}}
+  - {fact: ToolEnded, line: 6, call_id: call_wait, status: success, output: collab wait, args: {operation: wait}}
+  finished:
+  - {fact: GenerationStarted}
+  - {fact: GenerationEnded, message_id: codex-1-msg-0, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: call_spawn}}, {block: {kind: tool_use, sequence: 1, tool_use_id: call_wait}}]}
+- id: a v2 spawn then a rollout nests the child's work
+  lines:
+  - {method: item/started, params: {item: {agent_path: /root/child, agent_thread_id: thread_child, id: call_spawn, kind: started, type: subAgentActivity}}}
+  - {method: item/completed, params: {item: {agent_path: /root/child, agent_thread_id: thread_child, id: call_spawn, kind: started, type: subAgentActivity}}}
+  - {method: coder_eval/rollout, params: {thread_id: thread_child, items: [{kind: text, text: '5050'}]}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, call_id: call_spawn, canonical: Agent, native: collabAgentToolCall, args: {operation: spawnagent, agent_path: /root/child}}
+  - {fact: ToolEnded, line: 2, call_id: call_spawn, status: success, output: collab spawnagent, args: {operation: spawnagent, agent_path: /root/child}}
+  - {fact: SubagentStarted, line: 2, thread: thread_child, parent_call_id: call_spawn}
+  - {fact: GenerationEnded, line: 3, message_id: codex-1-subagent-0, blocks: [{block: {kind: text, sequence: 0}, text: '5050'}], thread: thread_child}
+- id: a v2 turn rebuilt from its terminal items has no notice block
+  lines:
+  - {method: turn/completed, params: {turn: {id: t, status: completed, items: [{agent_path: /root/child, agent_thread_id: thread_child, id: call_spawn, kind: started, type: subAgentActivity}, {agent_path: /root/child, agent_thread_id: thread_child, id: subagent-completed-1, kind: completed, type: subAgentActivity}]}}}
+  finish: COMPLETED
+  facts:
+  - {fact: TurnEnded, result_subtype: completed, is_error: false}
+  finished:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: GenerationEnded, message_id: codex-1-msg-0, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: call_spawn}}]}
+- id: a wait on a known child is nested at the end of the turn
+  lines:
+  - {method: item/completed, params: {item: {type: collabAgentToolCall, id: call_spawn, tool: spawnAgent, model: gpt-5.5, prompt: sum 1..100, status: completed, receiver_thread_ids: [thread_child], agents_states: {}}}}
+  - {method: item/completed, params: {item: {type: collabAgentToolCall, id: call_wait, tool: wait, status: completed, receiver_thread_ids: [thread_child], agents_states: {thread_child: {message: '5050', status: completed}}}}}
+  finish: COMPLETED
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, call_id: call_spawn, canonical: Agent, native: collabAgentToolCall, args: {operation: spawnagent, model: gpt-5.5, prompt: sum 1..100}}
+  - {fact: ToolEnded, call_id: call_spawn, status: success, output: collab spawnagent, args: {operation: spawnagent, model: gpt-5.5, prompt: sum 1..100}}
+  - {fact: SubagentStarted, thread: thread_child, parent_call_id: call_spawn}
+  - {fact: ToolStarted, line: 2, call_id: call_wait, canonical: Agent, native: collabAgentToolCall, args: {operation: wait}}
+  - {fact: ToolEnded, line: 2, call_id: call_wait, status: success, output: 'collab wait: 5050', args: {operation: wait}}
+  finished:
+  - {fact: GenerationStarted}
+  - {fact: GenerationEnded, message_id: codex-1-msg-0, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: call_spawn}}, {block: {kind: tool_use, sequence: 1, tool_use_id: call_wait}}]}
+  - {fact: GenerationEnded, message_id: codex-1-subagent-0, blocks: [{block: {kind: text, sequence: 0}, text: '5050'}], model: gpt-5.5, thread: thread_child}
+- id: a mined rollout takes the place of the wait's nested fallback
+  note: Both would book the child's work, so exactly one of them may.
+  lines:
+  - {method: item/completed, params: {item: {type: collabAgentToolCall, id: call_spawn, tool: spawnAgent, model: gpt-5.5, prompt: sum 1..100, status: completed, receiver_thread_ids: [thread_child], agents_states: {}}}}
+  - {method: item/completed, params: {item: {type: collabAgentToolCall, id: call_wait, tool: wait, status: completed, receiver_thread_ids: [thread_child], agents_states: {thread_child: {message: '5050', status: completed}}}}}
+  - {method: coder_eval/rollout, params: {thread_id: thread_child, model: gpt-5.5, items: [{kind: text, text: '5050'}], tokens: {input_tokens: 10, cached_input_tokens: 0, output_tokens: 4, reasoning_output_tokens: 0, cache_write_input_tokens: 0}}}
+  finish: COMPLETED
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, call_id: call_spawn, canonical: Agent, native: collabAgentToolCall, args: {operation: spawnagent, model: gpt-5.5, prompt: sum 1..100}}
+  - {fact: ToolEnded, call_id: call_spawn, status: success, output: collab spawnagent, args: {operation: spawnagent, model: gpt-5.5, prompt: sum 1..100}}
+  - {fact: SubagentStarted, thread: thread_child, parent_call_id: call_spawn}
+  - {fact: ToolStarted, line: 2, call_id: call_wait, canonical: Agent, native: collabAgentToolCall, args: {operation: wait}}
+  - {fact: ToolEnded, line: 2, call_id: call_wait, status: success, output: 'collab wait: 5050', args: {operation: wait}}
+  - {fact: GenerationEnded, line: 3, message_id: codex-1-subagent-0, blocks: [{block: {kind: text, sequence: 0}, text: '5050'}], usage_delta: {uncached_input: 10, output: 4, cache_creation: 0, cache_read: 0, reasoning: 0}, model: gpt-5.5, thread: thread_child}
+  finished:
+  - {fact: GenerationStarted}
+  - {fact: GenerationEnded, message_id: codex-1-msg-0, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: call_spawn}}, {block: {kind: tool_use, sequence: 1, tool_use_id: call_wait}}]}
+- id: a mined rollout nests its own calls on the child thread
+  lines:
+  - {method: item/completed, params: {item: {type: collabAgentToolCall, id: call_spawn, tool: spawnAgent, model: gpt-5.5, prompt: sum 1..100, status: completed, receiver_thread_ids: [thread_child], agents_states: {}}}}
+  - {method: coder_eval/rollout, params: {thread_id: thread_child, model: gpt-5.5, items: [{kind: tool, call_id: c1, tool_name: Bash, parameters: {command: ls}, result_summary: ok, status: success}, {kind: text, text: done}], tokens: {input_tokens: 10, cached_input_tokens: 2, output_tokens: 4, reasoning_output_tokens: 0, cache_write_input_tokens: 0}}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, call_id: call_spawn, canonical: Agent, native: collabAgentToolCall, args: {operation: spawnagent, model: gpt-5.5, prompt: sum 1..100}}
+  - {fact: ToolEnded, call_id: call_spawn, status: success, output: collab spawnagent, args: {operation: spawnagent, model: gpt-5.5, prompt: sum 1..100}}
+  - {fact: SubagentStarted, thread: thread_child, parent_call_id: call_spawn}
+  - {fact: ToolStarted, line: 2, call_id: 'sub:thread_child:c1', canonical: Bash, native: Bash, args: {command: ls}, thread: thread_child}
+  - {fact: ToolEnded, line: 2, call_id: 'sub:thread_child:c1', status: success, output: ok, thread: thread_child}
+  - {fact: GenerationEnded, line: 2, message_id: codex-1-subagent-0, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: 'sub:thread_child:c1'}}, {block: {kind: text, sequence: 1}, text: done}], usage_delta: {uncached_input: 8, output: 4, cache_creation: 0, cache_read: 2, reasoning: 0}, model: gpt-5.5, thread: thread_child}
+- id: a mined call with no result is unknown
+  lines:
+  - {method: item/completed, params: {item: {type: collabAgentToolCall, id: call_spawn, tool: spawnAgent, model: gpt-5.5, prompt: sum 1..100, status: completed, receiver_thread_ids: [thread_child], agents_states: {}}}}
+  - {method: coder_eval/rollout, params: {thread_id: thread_child, model: gpt-5.5, items: [{kind: tool, call_id: c1, tool_name: Bash, parameters: {command: ls}, result_summary: ok, status: unknown}], tokens: {input_tokens: 10, cached_input_tokens: 0, output_tokens: 4, reasoning_output_tokens: 0, cache_write_input_tokens: 0}}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, call_id: call_spawn, canonical: Agent, native: collabAgentToolCall, args: {operation: spawnagent, model: gpt-5.5, prompt: sum 1..100}}
+  - {fact: ToolEnded, call_id: call_spawn, status: success, output: collab spawnagent, args: {operation: spawnagent, model: gpt-5.5, prompt: sum 1..100}}
+  - {fact: SubagentStarted, thread: thread_child, parent_call_id: call_spawn}
+  - {fact: ToolStarted, line: 2, call_id: 'sub:thread_child:c1', canonical: Bash, native: Bash, args: {command: ls}, thread: thread_child}
+  - {fact: ToolEnded, line: 2, call_id: 'sub:thread_child:c1', status: unknown, output: ok, thread: thread_child}
+  - {fact: GenerationEnded, line: 2, message_id: codex-1-subagent-0, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: 'sub:thread_child:c1'}}], usage_delta: {uncached_input: 10, output: 4, cache_creation: 0, cache_read: 0, reasoning: 0}, model: gpt-5.5, thread: thread_child}
+- id: a mined item with no status reads is_error, true as an error and false as a success
+  note: A rederive of a stored run whose items carry only is_error keeps its grades (ADR 0004#replay-rederive-read-stream).
+  lines:
+  - {method: item/completed, params: {item: {type: collabAgentToolCall, id: call_spawn, tool: spawnAgent, model: gpt-5.5, prompt: sum 1..100, status: completed, receiver_thread_ids: [thread_child], agents_states: {}}}}
+  - {method: coder_eval/rollout, params: {thread_id: thread_child, model: gpt-5.5, items: [{kind: tool, call_id: c1, tool_name: Bash, parameters: {command: ls}, result_summary: ok, is_error: true}, {kind: tool, call_id: c2, tool_name: Bash, parameters: {command: ls}, result_summary: ok, is_error: false}], tokens: {input_tokens: 10, cached_input_tokens: 0, output_tokens: 4, reasoning_output_tokens: 0, cache_write_input_tokens: 0}}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, call_id: call_spawn, canonical: Agent, native: collabAgentToolCall, args: {operation: spawnagent, model: gpt-5.5, prompt: sum 1..100}}
+  - {fact: ToolEnded, call_id: call_spawn, status: success, output: collab spawnagent, args: {operation: spawnagent, model: gpt-5.5, prompt: sum 1..100}}
+  - {fact: SubagentStarted, thread: thread_child, parent_call_id: call_spawn}
+  - {fact: ToolStarted, line: 2, call_id: 'sub:thread_child:c1', canonical: Bash, native: Bash, args: {command: ls}, thread: thread_child}
+  - {fact: ToolEnded, line: 2, call_id: 'sub:thread_child:c1', status: error, output: ok, thread: thread_child}
+  - {fact: ToolStarted, line: 2, call_id: 'sub:thread_child:c2', canonical: Bash, native: Bash, args: {command: ls}, thread: thread_child}
+  - {fact: ToolEnded, line: 2, call_id: 'sub:thread_child:c2', status: success, output: ok, thread: thread_child}
+  - {fact: GenerationEnded, line: 2, message_id: codex-1-subagent-0, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: 'sub:thread_child:c1'}}, {block: {kind: tool_use, sequence: 1, tool_use_id: 'sub:thread_child:c2'}}], usage_delta: {uncached_input: 10, output: 4, cache_creation: 0, cache_read: 0, reasoning: 0}, model: gpt-5.5, thread: thread_child}
+- id: a mined item whose status is no status is unknown
+  lines:
+  - {method: item/completed, params: {item: {type: collabAgentToolCall, id: call_spawn, tool: spawnAgent, model: gpt-5.5, prompt: sum 1..100, status: completed, receiver_thread_ids: [thread_child], agents_states: {}}}}
+  - {method: coder_eval/rollout, params: {thread_id: thread_child, model: gpt-5.5, items: [{kind: tool, call_id: c1, tool_name: Bash, parameters: {command: ls}, result_summary: ok, status: bogus}, {kind: tool, call_id: c2, tool_name: Bash, parameters: {command: ls}, result_summary: ok, status: 7}], tokens: {input_tokens: 10, cached_input_tokens: 0, output_tokens: 4, reasoning_output_tokens: 0, cache_write_input_tokens: 0}}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, call_id: call_spawn, canonical: Agent, native: collabAgentToolCall, args: {operation: spawnagent, model: gpt-5.5, prompt: sum 1..100}}
+  - {fact: ToolEnded, call_id: call_spawn, status: success, output: collab spawnagent, args: {operation: spawnagent, model: gpt-5.5, prompt: sum 1..100}}
+  - {fact: SubagentStarted, thread: thread_child, parent_call_id: call_spawn}
+  - {fact: ToolStarted, line: 2, call_id: 'sub:thread_child:c1', canonical: Bash, native: Bash, args: {command: ls}, thread: thread_child}
+  - {fact: ToolEnded, line: 2, call_id: 'sub:thread_child:c1', status: unknown, output: ok, thread: thread_child}
+  - {fact: ToolStarted, line: 2, call_id: 'sub:thread_child:c2', canonical: Bash, native: Bash, args: {command: ls}, thread: thread_child}
+  - {fact: ToolEnded, line: 2, call_id: 'sub:thread_child:c2', status: unknown, output: ok, thread: thread_child}
+  - {fact: GenerationEnded, line: 2, message_id: codex-1-subagent-0, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: 'sub:thread_child:c1'}}, {block: {kind: tool_use, sequence: 1, tool_use_id: 'sub:thread_child:c2'}}], usage_delta: {uncached_input: 10, output: 4, cache_creation: 0, cache_read: 0, reasoning: 0}, model: gpt-5.5, thread: thread_child}
+- id: a billed rollout generation with no blocks still books its tokens
+  note: A child cut of pure reasoning carries no item, and it was still billed (arch#codex).
+  lines:
+  - {method: item/completed, params: {item: {type: collabAgentToolCall, id: call_spawn, tool: spawnAgent, model: gpt-5.5, prompt: sum 1..100, status: completed, receiver_thread_ids: [thread_child], agents_states: {}}}}
+  - {method: coder_eval/rollout, params: {thread_id: thread_child, model: gpt-5.5, items: [], tokens: {input_tokens: 100, cached_input_tokens: 0, output_tokens: 300, reasoning_output_tokens: 0, cache_write_input_tokens: 0}}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, call_id: call_spawn, canonical: Agent, native: collabAgentToolCall, args: {operation: spawnagent, model: gpt-5.5, prompt: sum 1..100}}
+  - {fact: ToolEnded, call_id: call_spawn, status: success, output: collab spawnagent, args: {operation: spawnagent, model: gpt-5.5, prompt: sum 1..100}}
+  - {fact: SubagentStarted, thread: thread_child, parent_call_id: call_spawn}
+  - {fact: GenerationEnded, line: 2, message_id: codex-1-subagent-0, usage_delta: {uncached_input: 100, output: 300, cache_creation: 0, cache_read: 0, reasoning: 0}, model: gpt-5.5, thread: thread_child}
+- id: a rollout generation with no count and no blocks is nothing
+  lines:
+  - {method: item/completed, params: {item: {type: collabAgentToolCall, id: call_spawn, tool: spawnAgent, model: gpt-5.5, prompt: sum 1..100, status: completed, receiver_thread_ids: [thread_child], agents_states: {}}}}
+  - {method: coder_eval/rollout, params: {thread_id: thread_child, items: [], tokens: null}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, call_id: call_spawn, canonical: Agent, native: collabAgentToolCall, args: {operation: spawnagent, model: gpt-5.5, prompt: sum 1..100}}
+  - {fact: ToolEnded, call_id: call_spawn, status: success, output: collab spawnagent, args: {operation: spawnagent, model: gpt-5.5, prompt: sum 1..100}}
+  - {fact: SubagentStarted, thread: thread_child, parent_call_id: call_spawn}
+- id: an all-zero rollout generation with no blocks is nothing
+  lines:
+  - {method: item/completed, params: {item: {type: collabAgentToolCall, id: call_spawn, tool: spawnAgent, model: gpt-5.5, prompt: sum 1..100, status: completed, receiver_thread_ids: [thread_child], agents_states: {}}}}
+  - {method: coder_eval/rollout, params: {thread_id: thread_child, items: [], tokens: {input_tokens: 0, cached_input_tokens: 0, output_tokens: 0, reasoning_output_tokens: 0, cache_write_input_tokens: 0}}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, call_id: call_spawn, canonical: Agent, native: collabAgentToolCall, args: {operation: spawnagent, model: gpt-5.5, prompt: sum 1..100}}
+  - {fact: ToolEnded, call_id: call_spawn, status: success, output: collab spawnagent, args: {operation: spawnagent, model: gpt-5.5, prompt: sum 1..100}}
+  - {fact: SubagentStarted, thread: thread_child, parent_call_id: call_spawn}
+- id: a rollout generation no token count closed is unmeasured on the child
+  note: parse_rollout_generations flushes trailing items with no tokens; that is no measurement.
+  lines:
+  - {method: item/completed, params: {item: {type: collabAgentToolCall, id: call_spawn, tool: spawnAgent, model: gpt-5.5, prompt: sum 1..100, status: completed, receiver_thread_ids: [thread_child], agents_states: {}}}}
+  - {method: coder_eval/rollout, params: {thread_id: thread_child, items: [{kind: text, text: tail}], tokens: null}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, call_id: call_spawn, canonical: Agent, native: collabAgentToolCall, args: {operation: spawnagent, model: gpt-5.5, prompt: sum 1..100}}
+  - {fact: ToolEnded, call_id: call_spawn, status: success, output: collab spawnagent, args: {operation: spawnagent, model: gpt-5.5, prompt: sum 1..100}}
+  - {fact: SubagentStarted, thread: thread_child, parent_call_id: call_spawn}
+  - {fact: GenerationEnded, line: 2, message_id: codex-1-subagent-0, blocks: [{block: {kind: text, sequence: 0}, text: tail}], thread: thread_child}
+- id: a rollout notification that names no thread says nothing
+  lines:
+  - {method: coder_eval/rollout, params: {items: [{kind: text, text: x}]}}
+  facts: []
+- id: the code unauthorized names the kind, never a substring of the message
+  lines:
+  - {method: error, params: {error: {message: went wrong, codex_error_info: unauthorized}, will_retry: false}}
+  facts:
+  - {fact: HarnessError, kind: agent_auth_error, message: went wrong}
+- id: the code usageLimitExceeded names the kind, never a substring of the message
+  lines:
+  - {method: error, params: {error: {message: went wrong, codex_error_info: usageLimitExceeded}, will_retry: false}}
+  facts:
+  - {fact: HarnessError, kind: agent_rate_limit, message: went wrong}
+- id: the code serverOverloaded names the kind, never a substring of the message
+  lines:
+  - {method: error, params: {error: {message: went wrong, codex_error_info: serverOverloaded}, will_retry: false}}
+  facts:
+  - {fact: HarnessError, kind: agent_rate_limit, message: went wrong}
+- id: the code rateLimitExceeded names the kind, never a substring of the message
+  lines:
+  - {method: error, params: {error: {message: went wrong, codex_error_info: rateLimitExceeded}, will_retry: false}}
+  facts:
+  - {fact: HarnessError, kind: agent_rate_limit, message: went wrong}
+- id: a context-window error is a context limit
+  lines:
+  - {method: error, params: {error: {message: went wrong, codex_error_info: contextWindowExceeded}}}
+  facts:
+  - {fact: HarnessError, kind: agent_context_limit, message: went wrong}
+- id: the code internalServerError names the kind, never a substring of the message
+  lines:
+  - {method: error, params: {error: {message: went wrong, codex_error_info: internalServerError}, will_retry: false}}
+  facts:
+  - {fact: HarnessError, kind: agent_crash, message: went wrong}
+- id: the code other names the kind, never a substring of the message
+  lines:
+  - {method: error, params: {error: {message: went wrong, codex_error_info: other}, will_retry: false}}
+  facts:
+  - {fact: HarnessError, kind: agent_crash, message: went wrong}
+- id: an HTTP 429 after too many failed attempts is a rate limit
+  lines:
+  - {method: error, params: {error: {message: exceeded retry limit, codex_error_info: {response_too_many_failed_attempts: {http_status_code: 429}}}, will_retry: false}}
+  facts:
+  - {fact: HarnessError, kind: agent_rate_limit, message: exceeded retry limit}
+- id: an HTTP 429 on a failed connection is a rate limit
+  lines:
+  - {method: error, params: {error: {message: exceeded retry limit, codex_error_info: {http_connection_failed: {http_status_code: 429}}}, will_retry: false}}
+  facts:
+  - {fact: HarnessError, kind: agent_rate_limit, message: exceeded retry limit}
+- id: an HTTP 401 is an auth error
+  lines:
+  - {method: error, params: {error: {message: exceeded retry limit, codex_error_info: {response_too_many_failed_attempts: {http_status_code: 401}}}, will_retry: false}}
+  facts:
+  - {fact: HarnessError, kind: agent_auth_error, message: exceeded retry limit}
+- id: an HTTP 402 is a billing error
+  lines:
+  - {method: error, params: {error: {message: exceeded retry limit, codex_error_info: {response_too_many_failed_attempts: {http_status_code: 402}}}, will_retry: false}}
+  facts:
+  - {fact: HarnessError, kind: agent_billing_error, message: exceeded retry limit}
+- id: an HTTP 403 on a failed connection is an auth error
+  lines:
+  - {method: error, params: {error: {message: forbidden, codex_error_info: {http_connection_failed: {http_status_code: 403}}}, will_retry: false}}
+  facts:
+  - {fact: HarnessError, kind: agent_auth_error, message: forbidden}
+- id: an HTTP 500 after too many failed attempts is a crash
+  lines:
+  - {method: error, params: {error: {message: exceeded retry limit, codex_error_info: {response_too_many_failed_attempts: {http_status_code: 500}}}, will_retry: false}}
+  facts:
+  - {fact: HarnessError, kind: agent_crash, message: exceeded retry limit}
+- id: a rate-limit code with an HTTP 402 stays a rate limit
+  note: The code is read before the status, so usageLimitExceeded stays a rate limit whatever status it carries.
+  lines:
+  - {method: error, params: {error: {message: limit, codex_error_info: {usageLimitExceeded: {http_status_code: 402}}}, will_retry: false}}
+  facts:
+  - {fact: HarnessError, kind: agent_rate_limit, message: limit}
+- id: a context-window code with an HTTP 429 stays a context limit
+  note: The code is read before the status, so contextWindowExceeded stays a context limit whatever status it carries.
+  lines:
+  - {method: error, params: {error: {message: full, codex_error_info: {contextWindowExceeded: {http_status_code: 429}}}, will_retry: false}}
+  facts:
+  - {fact: HarnessError, kind: agent_context_limit, message: full}
+- id: a failed turn with an HTTP 401 is an auth error
+  lines:
+  - {method: turn/completed, params: {turn: {id: t, status: failed, items: [], error: {message: '401', codex_error_info: {response_too_many_failed_attempts: {http_status_code: 401}}}}}}
+  facts:
+  - {fact: HarnessError, kind: agent_auth_error, message: '401'}
+  - {fact: TurnEnded, result_subtype: failed, is_error: true}
+- id: a retried error keeps its HTTP 403 as an auth error
+  lines:
+  - {method: error, params: {error: {message: x, codex_error_info: {response_stream_disconnected: {http_status_code: 403}}}, will_retry: true}}
+  facts:
+  - {fact: ProviderRetried, retry: {kind: agent_auth_error, code: response_stream_disconnected, message: x, http_status: 403}}
+- id: an HTTP 503 after too many failed attempts is a crash
+  lines:
+  - {method: error, params: {error: {message: exceeded retry limit, codex_error_info: {response_too_many_failed_attempts: {http_status_code: 503}}}, will_retry: false}}
+  facts:
+  - {fact: HarnessError, kind: agent_crash, message: exceeded retry limit}
+- id: a status code that is a string is a crash
+  lines:
+  - {method: error, params: {error: {message: exceeded retry limit, codex_error_info: {response_too_many_failed_attempts: {http_status_code: '429'}}}, will_retry: false}}
+  facts:
+  - {fact: HarnessError, kind: agent_crash, message: exceeded retry limit}
+- id: a null status code is a crash
+  lines:
+  - {method: error, params: {error: {message: exceeded retry limit, codex_error_info: {response_too_many_failed_attempts: {http_status_code: null}}}, will_retry: false}}
+  facts:
+  - {fact: HarnessError, kind: agent_crash, message: exceeded retry limit}
+- id: a negative status code is a crash
+  lines:
+  - {method: error, params: {error: {message: exceeded retry limit, codex_error_info: {response_too_many_failed_attempts: {http_status_code: -429}}}, will_retry: false}}
+  facts:
+  - {fact: HarnessError, kind: agent_crash, message: exceeded retry limit}
+- id: an object-form code with no status is a crash
+  lines:
+  - {method: error, params: {error: {message: exceeded retry limit, codex_error_info: {response_too_many_failed_attempts: {}}}, will_retry: false}}
+  facts:
+  - {fact: HarnessError, kind: agent_crash, message: exceeded retry limit}
+- id: a connection failure arrives as an object and is still read
+  lines:
+  - {method: error, params: {error: {message: no route, codex_error_info: {http_connection_failed: {http_status_code: 502}}}}}
+  facts:
+  - {fact: HarnessError, kind: agent_crash, message: no route}
+- id: an error with no message says so in words
+  lines:
+  - {method: error, params: {error: {}}}
+  facts:
+  - {fact: HarnessError, kind: agent_crash, message: codex reported an error with no message}
+- id: an error Codex retries itself is a provider retry
+  lines:
+  - {method: error, params: {error: {message: stream disconnected, codex_error_info: {response_stream_disconnected: {http_status_code: 504}}}, will_retry: true}}
+  facts:
+  - {fact: ProviderRetried, retry: {kind: agent_crash, code: response_stream_disconnected, message: stream disconnected, http_status: 504}}
+- id: a retried error with no error object is a crash with the unknown-error message
+  lines:
+  - {method: error, params: {will_retry: true}}
+  facts:
+  - {fact: ProviderRetried, retry: {kind: agent_crash, message: codex reported an error with no message}}
+- id: a retried error keeps its bare code and the kind it names
+  lines:
+  - {method: error, params: {error: {message: slow down, codex_error_info: rateLimitExceeded}, will_retry: true}}
+  facts:
+  - {fact: ProviderRetried, retry: {kind: agent_rate_limit, code: rateLimitExceeded, message: slow down}}
+- id: a retried error with a null status keeps its code and no status
+  lines:
+  - {method: error, params: {error: {message: gone, codex_error_info: {response_stream_disconnected: {http_status_code: null}}}, will_retry: true}}
+  facts:
+  - {fact: ProviderRetried, retry: {kind: agent_crash, code: response_stream_disconnected, message: gone}}
+- id: a retried error keeps its HTTP 429 as a rate limit
+  lines:
+  - {method: error, params: {error: {message: x, codex_error_info: {response_too_many_failed_attempts: {http_status_code: 429}}}, will_retry: true}}
+  facts:
+  - {fact: ProviderRetried, retry: {kind: agent_rate_limit, code: response_too_many_failed_attempts, message: x, http_status: 429}}
+- id: an error with no will_retry field still crashes
+  note: Only the literal true says Codex retries; an absent or other value is today's crash.
+  lines:
+  - {method: error, params: {error: {message: went wrong, codex_error_info: other}}}
+  facts:
+  - {fact: HarnessError, kind: agent_crash, message: went wrong}
+- id: an error with will_retry the string true still crashes
+  lines:
+  - {method: error, params: {error: {message: went wrong, codex_error_info: other}, will_retry: 'true'}}
+  facts:
+  - {fact: HarnessError, kind: agent_crash, message: went wrong}
+- id: an error with will_retry 1 still crashes
+  lines:
+  - {method: error, params: {error: {message: went wrong, codex_error_info: other}, will_retry: 1}}
+  facts:
+  - {fact: HarnessError, kind: agent_crash, message: went wrong}
+- id: an image view is recorded with its path
+  note: Every item type that is not a command or a file change routes through one generic reader.
+  lines:
+  - {method: item/started, params: {item: {type: imageView, id: v1, path: /w/a.png}, started_at_ms: 1800000000000}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, call_id: v1, canonical: ImageView, native: imageView, args: {path: /w/a.png}, started_at: '2027-01-15T08:00:00'}
+- id: an image generation is recorded with its revised prompt
+  lines:
+  - {method: item/started, params: {item: {type: imageGeneration, id: g1, revised_prompt: a cat}, started_at_ms: 1800000000000}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, call_id: g1, canonical: ImageGeneration, native: imageGeneration, args: {prompt: a cat}, started_at: '2027-01-15T08:00:00'}
+- id: an MCP call is recorded with its tool, server and arguments
+  lines:
+  - {method: item/started, params: {item: {type: mcpToolCall, id: m1, tool: search, server: docs, arguments: {q: x}}, started_at_ms: 1800000000000}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, call_id: m1, canonical: Mcp, native: mcpToolCall, args: {tool: search, server: docs, arguments: {q: x}}, started_at: '2027-01-15T08:00:00'}
+- id: a dynamic tool call is recorded with its namespace as the server
+  lines:
+  - {method: item/started, params: {item: {type: dynamicToolCall, id: d1, tool: run, namespace: ns}, started_at_ms: 1800000000000}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, call_id: d1, canonical: Tool, native: dynamicToolCall, args: {tool: run, server: ns}, started_at: '2027-01-15T08:00:00'}
+- id: an unknown item kind is recorded with no arguments
+  lines:
+  - {method: item/started, params: {item: {type: someNewKind, id: n1}, started_at_ms: 1800000000000}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, call_id: n1, canonical: someNewKind, native: someNewKind, started_at: '2027-01-15T08:00:00'}
+- id: a web search opens when it completes
+  lines:
+  - {method: item/started, params: {item: {type: webSearch, id: w1, query: kimi k3}, started_at_ms: 1800000000000}}
+  - {method: item/completed, params: {item: {type: webSearch, id: w1, query: kimi k3}, completed_at_ms: 1800000000050}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, line: 2, call_id: w1, canonical: WebSearch, native: webSearch, args: {query: kimi k3}, started_at: '2027-01-15T08:00:00'}
+  - {fact: ToolEnded, line: 2, call_id: w1, status: success, output: 'query: kimi k3', completed_at: '2027-01-15T08:00:00.050000', started_at: '2027-01-15T08:00:00', args: {query: kimi k3}}
+- id: an openPage action is a WebFetch of its URL
+  lines:
+  - {method: item/started, params: {item: {type: webSearch, id: w1, query: '', action: null}, started_at_ms: 1800000000000}}
+  - {method: item/completed, params: {item: {type: webSearch, id: w1, query: '', action: {type: openPage, url: 'https://example.com/docs'}}, completed_at_ms: 1800000000050}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, line: 2, call_id: w1, canonical: WebFetch, native: webSearch, args: {query: '', url: 'https://example.com/docs'}, started_at: '2027-01-15T08:00:00'}
+  - {fact: ToolEnded, line: 2, call_id: w1, status: success, output: 'open https://example.com/docs', completed_at: '2027-01-15T08:00:00.050000', started_at: '2027-01-15T08:00:00', args: {query: '', url: 'https://example.com/docs'}}
+- id: a findInPage action is a WebFetch of its URL and pattern
+  lines:
+  - {method: item/started, params: {item: {type: webSearch, id: w1, query: '', action: null}, started_at_ms: 1800000000000}}
+  - {method: item/completed, params: {item: {type: webSearch, id: w1, query: '', action: {type: findInPage, url: 'https://e.com', pattern: guardrails}}, completed_at_ms: 1800000000050}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, line: 2, call_id: w1, canonical: WebFetch, native: webSearch, args: {query: '', url: 'https://e.com', pattern: guardrails}, started_at: '2027-01-15T08:00:00'}
+  - {fact: ToolEnded, line: 2, call_id: w1, status: success, output: 'find ''guardrails'' in https://e.com', completed_at: '2027-01-15T08:00:00.050000', started_at: '2027-01-15T08:00:00', args: {query: '', url: 'https://e.com', pattern: guardrails}}
+- id: a search action stays a WebSearch
+  lines:
+  - {method: item/started, params: {item: {type: webSearch, id: w1, query: q, action: null}, started_at_ms: 1800000000000}}
+  - {method: item/completed, params: {item: {type: webSearch, id: w1, query: q, action: {type: search, query: q, queries: [q]}}, completed_at_ms: 1800000000050}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, line: 2, call_id: w1, canonical: WebSearch, native: webSearch, args: {query: q}, started_at: '2027-01-15T08:00:00'}
+  - {fact: ToolEnded, line: 2, call_id: w1, status: success, output: 'query: q', completed_at: '2027-01-15T08:00:00.050000', started_at: '2027-01-15T08:00:00', args: {query: q}}
+- id: an action of another type stays a WebSearch
+  lines:
+  - {method: item/started, params: {item: {type: webSearch, id: w1, query: '', action: null}, started_at_ms: 1800000000000}}
+  - {method: item/completed, params: {item: {type: webSearch, id: w1, query: '', action: {type: other}}, completed_at_ms: 1800000000050}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, line: 2, call_id: w1, canonical: WebSearch, native: webSearch, args: {query: ''}, started_at: '2027-01-15T08:00:00'}
+  - {fact: ToolEnded, line: 2, call_id: w1, status: success, output: 'query: ', completed_at: '2027-01-15T08:00:00.050000', started_at: '2027-01-15T08:00:00', args: {query: ''}}
+- id: a web search with no action stays a WebSearch
+  lines:
+  - {method: item/started, params: {item: {type: webSearch, id: w1, query: q, action: null}, started_at_ms: 1800000000000}}
+  - {method: item/completed, params: {item: {type: webSearch, id: w1, query: q, action: null}, completed_at_ms: 1800000000050}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, line: 2, call_id: w1, canonical: WebSearch, native: webSearch, args: {query: q}, started_at: '2027-01-15T08:00:00'}
+  - {fact: ToolEnded, line: 2, call_id: w1, status: success, output: 'query: q', completed_at: '2027-01-15T08:00:00.050000', started_at: '2027-01-15T08:00:00', args: {query: q}}
+- id: an action that is a bare string stays a WebSearch
+  lines:
+  - {method: item/started, params: {item: {type: webSearch, id: w1, query: q, action: null}, started_at_ms: 1800000000000}}
+  - {method: item/completed, params: {item: {type: webSearch, id: w1, query: q, action: openPage}, completed_at_ms: 1800000000050}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, line: 2, call_id: w1, canonical: WebSearch, native: webSearch, args: {query: q}, started_at: '2027-01-15T08:00:00'}
+  - {fact: ToolEnded, line: 2, call_id: w1, status: success, output: 'query: q', completed_at: '2027-01-15T08:00:00.050000', started_at: '2027-01-15T08:00:00', args: {query: q}}
+- id: an id-less web search is one unmeasured call and leaves nothing pending
+  lines:
+  - {method: item/started, params: {item: {type: webSearch, query: q, action: null}, started_at_ms: 1800000000000}}
+  - {method: item/completed, params: {item: {type: webSearch, query: q, action: null}}}
+  - {method: item/completed, params: {item: {type: webSearch, query: q, action: null}}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, line: 2, call_id: webSearch_0, canonical: WebSearch, native: webSearch, args: {query: q}}
+  - {fact: ToolEnded, line: 2, call_id: webSearch_0, status: success, output: 'query: q', args: {query: q}}
+  - {fact: ToolStarted, line: 3, call_id: webSearch_1, canonical: WebSearch, native: webSearch, args: {query: q}}
+  - {fact: ToolEnded, line: 3, call_id: webSearch_1, status: success, output: 'query: q', args: {query: q}}
+- id: a web search that never completes records no call
+  lines:
+  - {method: item/started, params: {item: {type: webSearch, id: w1, query: '', action: {type: openPage, url: 'https://e.com'}}, started_at_ms: 1800000000000}}
+  - {method: turn/completed, params: {turn: {id: t, status: completed, items: []}}}
+  finish: COMPLETED
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: TurnEnded, line: 2, result_subtype: completed, is_error: false}
+  finished: []
+- id: an unknown item type keeps its own name
+  note: A new Codex tool kind surfaces under its own type rather than being dropped.
+  lines:
+  - {method: item/started, params: {item: {type: someNewKind, id: n1}}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, call_id: n1, canonical: someNewKind, native: someNewKind}
+- id: a web search is summarised by its query
+  lines:
+  - {method: item/completed, params: {item: {type: webSearch, id: w1, query: kimi}}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, call_id: w1, canonical: WebSearch, native: webSearch, args: {query: kimi}}
+  - {fact: ToolEnded, call_id: w1, status: success, output: 'query: kimi', args: {query: kimi}}
+- id: an MCP call is summarised as server:tool
+  lines:
+  - {method: item/completed, params: {item: {type: mcpToolCall, id: m1, tool: search, server: docs}}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, call_id: m1, canonical: Mcp, native: mcpToolCall, args: {tool: search, server: docs}}
+  - {fact: ToolEnded, call_id: m1, status: success, output: 'docs:search', args: {tool: search, server: docs}}
+- id: an unknown item is summarised by its status
+  lines:
+  - {method: item/completed, params: {item: {type: someNewKind, id: n1, status: completed}}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, call_id: n1, canonical: someNewKind, native: someNewKind}
+  - {fact: ToolEnded, call_id: n1, status: success, output: completed, args: {}}
+- id: an unknown item with no status is summarised by its type
+  lines:
+  - {method: item/completed, params: {item: {type: someNewKind, id: n2}}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, call_id: n2, canonical: someNewKind, native: someNewKind}
+  - {fact: ToolEnded, call_id: n2, status: success, output: someNewKind, args: {}}
+- id: a collab call carrying a child reply says so in its summary
+  lines:
+  - {method: item/completed, params: {item: {type: collabAgentToolCall, id: call_wait, tool: wait, status: completed, receiver_thread_ids: [thread_child], agents_states: {thread_child: {message: '5050', status: completed}}}}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, call_id: call_wait, canonical: Agent, native: collabAgentToolCall, args: {operation: wait}}
+  - {fact: ToolEnded, call_id: call_wait, status: success, output: 'collab wait: 5050', args: {operation: wait}}
+- id: a command whose output is JSON keeps it as data too
+  lines:
+  - {method: item/completed, params: {item: {type: commandExecution, id: cmd_1, command: echo hi, exit_code: 0, aggregated_output: '{"ok": true}'}}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, call_id: cmd_1, canonical: Bash, native: commandExecution, args: {command: echo hi}}
+  - {fact: ToolEnded, call_id: cmd_1, status: success, output: 'Exit code: 0 | Output: {"ok": true}', result_data: {ok: true}, args: {command: echo hi}}
+- id: a command that printed nothing says only its exit code
+  lines:
+  - {method: item/completed, params: {item: {type: commandExecution, id: cmd_1, command: echo hi, exit_code: 0, aggregated_output: ''}}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, call_id: cmd_1, canonical: Bash, native: commandExecution, args: {command: echo hi}}
+  - {fact: ToolEnded, call_id: cmd_1, status: success, output: 'Exit code: 0', args: {command: echo hi}}
+- id: a file change that applied counts its files
+  lines:
+  - {method: item/started, params: {item: {type: fileChange, id: f1, changes: [{path: a.py}, {path: b.py}], status: completed}}}
+  - {method: item/completed, params: {item: {type: fileChange, id: f1, changes: [{path: a.py}, {path: b.py}], status: completed}}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, call_id: f1, canonical: Write, native: fileChange, args: {path: a.py}}
+  - {fact: ToolEnded, line: 2, call_id: f1, status: success, output: 2 file(s) changed, args: {paths: [a.py, b.py]}}
+- id: a file change that names no file still opens a call
+  lines:
+  - {method: item/started, params: {item: {type: fileChange, id: f1, changes: [], status: completed}}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
+  - {fact: ToolStarted, call_id: f1, canonical: Write, native: fileChange, args: {path: '?'}}

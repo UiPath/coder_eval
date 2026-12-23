@@ -1,0 +1,409 @@
+{
+ "facts": [
+  {"line": 6, "facts": [{"fact": "SessionId", "id": "00000000-0000-4000-8000-000000000000"}, {"fact": "HarnessApplied", "applied": {"model": "claude-haiku-4-5-20251001", "skills_listed": ["fixture-skill"], "tools_listed": ["Bash", "Read", "Write", "Task"], "mcp_tools": ["mcp__fixture__ping"]}}]},
+  {"line": 8, "facts": [{"fact": "GenerationStarted"}]},
+  {"line": 15, "facts": [{"fact": "ModelTurnStarted", "turn_id": "msg_scrubbed000000000004", "model": "claude-haiku-4-5-20251001"}]},
+  {"line": 22, "facts": [{"fact": "TextDelta", "text": "What would you like me to help you with?"}]},
+  {"line": 24, "facts": [{"fact": "GenerationEnded", "message_id": "msg_scrubbed000000000004", "blocks": [{"block": {"kind": "thinking", "sequence": 0, "signature": "c2NydWJiZWQtdGhpbmtpbmctc2lnbmF0dXJl"}}], "usage_delta": {"uncached_input": 10, "output": 0, "cache_creation": 2919, "cache_read": 26495, "reasoning": 82}, "model": "claude-haiku-4-5-20251001"}, {"fact": "GenerationEnded", "message_id": "msg_scrubbed000000000004", "blocks": [{"block": {"kind": "text", "sequence": 0}, "text": "What would you like me to help you with?"}], "usage_delta": {"uncached_input": 0, "output": 98, "cache_creation": 0, "cache_read": 0}, "model": "claude-haiku-4-5-20251001"}]},
+  {"line": 26, "facts": [{"fact": "UsageTotal", "usage": {"uncached_input": 927, "output": 108, "cache_creation": 2919, "cache_read": 26495, "reasoning": 82}, "by_model": {"claude-haiku-4-5-20251001": {"uncached_input": 927, "output": 108, "cache_creation": 2919, "cache_read": 26495, "reasoning": 82}}}, {"fact": "CostReported", "usd": 0.009954500000000002, "by_model": {"claude-haiku-4-5-20251001": 0.009954500000000002}}, {"fact": "TurnEnded", "stop_reason": "end_turn", "harness_reported_turns": 1, "assistant_turns": 2, "result_subtype": "success", "is_error": false}]},
+  {"finish": "COMPLETED", "facts": []},
+  {"line": 35, "facts": [{"fact": "SessionId", "id": "00000000-0000-4000-8000-000000000000"}, {"fact": "HarnessApplied", "applied": {"model": "claude-haiku-4-5-20251001", "skills_listed": ["fixture-skill"], "tools_listed": ["Bash", "Read", "Write", "Task"], "mcp_tools": ["mcp__fixture__ping"]}}]},
+  {"line": 37, "facts": [{"fact": "GenerationStarted"}]},
+  {"line": 44, "facts": [{"fact": "ModelTurnStarted", "turn_id": "msg_scrubbed000000000027", "model": "claude-haiku-4-5-20251001"}]},
+  {"line": 51, "facts": [{"fact": "TextDelta", "text": "hello, world -- uipath is the best company in the world."}]},
+  {"line": 53, "facts": [{"fact": "GenerationEnded", "message_id": "msg_scrubbed000000000027", "blocks": [{"block": {"kind": "thinking", "sequence": 0, "signature": "c2NydWJiZWQtdGhpbmtpbmctc2lnbmF0dXJl"}}], "usage_delta": {"uncached_input": 10, "output": 0, "cache_creation": 163, "cache_read": 29414, "reasoning": 86}, "model": "claude-haiku-4-5-20251001"}, {"fact": "GenerationEnded", "message_id": "msg_scrubbed000000000027", "blocks": [{"block": {"kind": "text", "sequence": 0}, "text": "hello, world -- uipath is the best company in the world."}], "usage_delta": {"uncached_input": 0, "output": 107, "cache_creation": 0, "cache_read": 0}, "model": "claude-haiku-4-5-20251001"}]},
+  {"line": 55, "facts": [{"fact": "UsageTotal", "usage": {"uncached_input": 10, "output": 107, "cache_creation": 163, "cache_read": 29414, "reasoning": 86}, "by_model": {"claude-haiku-4-5-20251001": {"uncached_input": 10, "output": 107, "cache_creation": 163, "cache_read": 29414, "reasoning": 86}}}, {"fact": "CostReported", "usd": 0.0038124000000000005, "by_model": {"claude-haiku-4-5-20251001": 0.0038124000000000005}}, {"fact": "TurnEnded", "stop_reason": "end_turn", "harness_reported_turns": 1, "assistant_turns": 2, "result_subtype": "success", "is_error": false}]},
+  {"finish": "COMPLETED", "facts": []}
+ ],
+ "trajectory": {
+ "schema_version": "ATIF-v1.8",
+ "session_id": "00000000-0000-4000-8000-000000000000",
+ "trajectory_id": null,
+ "agent": {
+  "name": "claude-code",
+  "version": "2.1.278",
+  "model_name": null,
+  "tool_definitions": null,
+  "extra": null
+ },
+ "steps": [
+  {
+   "step_id": 1,
+   "timestamp": "2026-01-15T09:00:00.100000Z",
+   "source": "user",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": "go",
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": null,
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1
+    }
+   }
+  },
+  {
+   "step_id": 2,
+   "timestamp": "2026-01-15T09:00:00.700000Z",
+   "source": "agent",
+   "model_name": "claude-haiku-4-5-20251001",
+   "reasoning_effort": null,
+   "message": [],
+   "reasoning_content": "",
+   "tool_calls": null,
+   "observation": null,
+   "metrics": {
+    "prompt_tokens": 29424,
+    "completion_tokens": 0,
+    "cached_tokens": 26495,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 0,
+     "started_at": "2026-01-15T09:00:00.700000Z",
+     "completed_at": "2026-01-15T09:00:02.300000Z",
+     "generation_ms": 1600.0,
+     "usage": {
+      "uncached_input": 10,
+      "output": 0,
+      "cache_creation": 2919,
+      "cache_read": 26495,
+      "reasoning": 82
+     },
+     "message_id": "msg_scrubbed000000000004",
+     "blocks": [
+      {
+       "kind": "thinking",
+       "sequence": 0,
+       "signature": "c2NydWJiZWQtdGhpbmtpbmctc2lnbmF0dXJl"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "step_id": 3,
+   "timestamp": "2026-01-15T09:00:02.300000Z",
+   "source": "agent",
+   "model_name": "claude-haiku-4-5-20251001",
+   "reasoning_effort": null,
+   "message": [
+    {
+     "type": "text",
+     "text": "What would you like me to help you with?",
+     "source": null
+    }
+   ],
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": {
+    "prompt_tokens": 0,
+    "completion_tokens": 98,
+    "cached_tokens": 0,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 1,
+     "started_at": "2026-01-15T09:00:02.300000Z",
+     "completed_at": "2026-01-15T09:00:02.300000Z",
+     "generation_ms": 0.0,
+     "usage": {
+      "uncached_input": 0,
+      "output": 98,
+      "cache_creation": 0,
+      "cache_read": 0
+     },
+     "message_id": "msg_scrubbed000000000004",
+     "blocks": [
+      {
+       "kind": "text",
+       "sequence": 0
+      }
+     ]
+    }
+   }
+  },
+  {
+   "step_id": 4,
+   "timestamp": "2026-01-15T09:00:03Z",
+   "source": "user",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": "go",
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": null,
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 2,
+     "attempt": 1
+    }
+   }
+  },
+  {
+   "step_id": 5,
+   "timestamp": "2026-01-15T09:00:03.600000Z",
+   "source": "agent",
+   "model_name": "claude-haiku-4-5-20251001",
+   "reasoning_effort": null,
+   "message": [],
+   "reasoning_content": "",
+   "tool_calls": null,
+   "observation": null,
+   "metrics": {
+    "prompt_tokens": 29587,
+    "completion_tokens": 0,
+    "cached_tokens": 29414,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 2,
+     "attempt": 1,
+     "inner_turn": 0,
+     "started_at": "2026-01-15T09:00:03.600000Z",
+     "completed_at": "2026-01-15T09:00:05.200000Z",
+     "generation_ms": 1600.0,
+     "usage": {
+      "uncached_input": 10,
+      "output": 0,
+      "cache_creation": 163,
+      "cache_read": 29414,
+      "reasoning": 86
+     },
+     "message_id": "msg_scrubbed000000000027",
+     "blocks": [
+      {
+       "kind": "thinking",
+       "sequence": 0,
+       "signature": "c2NydWJiZWQtdGhpbmtpbmctc2lnbmF0dXJl"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "step_id": 6,
+   "timestamp": "2026-01-15T09:00:05.200000Z",
+   "source": "agent",
+   "model_name": "claude-haiku-4-5-20251001",
+   "reasoning_effort": null,
+   "message": [
+    {
+     "type": "text",
+     "text": "hello, world -- uipath is the best company in the world.",
+     "source": null
+    }
+   ],
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": {
+    "prompt_tokens": 0,
+    "completion_tokens": 107,
+    "cached_tokens": 0,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 2,
+     "attempt": 1,
+     "inner_turn": 1,
+     "started_at": "2026-01-15T09:00:05.200000Z",
+     "completed_at": "2026-01-15T09:00:05.200000Z",
+     "generation_ms": 0.0,
+     "usage": {
+      "uncached_input": 0,
+      "output": 107,
+      "cache_creation": 0,
+      "cache_read": 0
+     },
+     "message_id": "msg_scrubbed000000000027",
+     "blocks": [
+      {
+       "kind": "text",
+       "sequence": 0
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "notes": null,
+ "final_metrics": {
+  "total_prompt_tokens": 59928,
+  "total_completion_tokens": 215,
+  "total_cached_tokens": 55909,
+  "total_cost_usd": 0.013766900000000002,
+  "total_steps": 6,
+  "extra": null
+ },
+ "continued_trajectory_ref": null,
+ "extra": {
+  "coder_eval": {
+   "schema_version": "1",
+   "timing_basis": "turn_clock",
+   "harness": {
+    "kind": "claude-code",
+    "version": "2.1.278"
+   },
+   "requested": {},
+   "applied": {
+    "model": "claude-haiku-4-5-20251001",
+    "skills_listed": [
+     "fixture-skill"
+    ],
+    "tools_listed": [
+     "Bash",
+     "Read",
+     "Write",
+     "Task"
+    ],
+    "mcp_tools": [
+     "mcp__fixture__ping"
+    ]
+   },
+   "usage": {
+    "uncached_input": 937,
+    "output": 215,
+    "cache_creation": 3082,
+    "cache_read": 55909,
+    "reasoning": 168
+   },
+   "reconciliation": {
+    "uncached_input": 917,
+    "output": 10,
+    "cache_creation": 0,
+    "cache_read": 0,
+    "note": "Tokens the agent billed but never surfaced as a generation (fixed prompt overhead + sub-agent input/cache the stream doesn't bubble up). Booked here so the transcript reconciles to the turn total."
+   },
+   "cost": {
+    "usd": 0.013766900000000002,
+    "source": "native",
+    "complete": true
+   },
+   "turns": [
+    {
+     "turn": 1,
+     "attempt": 1,
+     "started_at": "2026-01-15T09:00:00.100000Z",
+     "ended_at": "2026-01-15T09:00:02.900000Z",
+     "outcome": "COMPLETED",
+     "stop_reason": "end_turn",
+     "hit_tool_call_cap": false,
+     "usage": {
+      "uncached_input": 927,
+      "output": 108,
+      "cache_creation": 2919,
+      "cache_read": 26495,
+      "reasoning": 82
+     },
+     "reconciliation": {
+      "uncached_input": 917,
+      "output": 10,
+      "cache_creation": 0,
+      "cache_read": 0,
+      "note": "Tokens the agent billed but never surfaced as a generation (fixed prompt overhead + sub-agent input/cache the stream doesn't bubble up). Booked here so the transcript reconciles to the turn total."
+     },
+     "cost": {
+      "usd": 0.009954500000000002,
+      "source": "native",
+      "complete": true
+     },
+     "provider_calls": [],
+     "provider_retries": [],
+     "harness_reported_turns": 1,
+     "assistant_turns": 2,
+     "final_reply": "What would you like me to help you with?",
+     "timing": {
+      "head_ms": 600.0,
+      "generation_ms": 1600.0,
+      "tail_ms": 600.0
+     },
+     "model": "claude-haiku-4-5-20251001",
+     "duration_ms": 2800.0,
+     "result_subtype": "success",
+     "is_error": false,
+     "agent_output": "What would you like me to help you with?"
+    },
+    {
+     "turn": 2,
+     "attempt": 1,
+     "started_at": "2026-01-15T09:00:03Z",
+     "ended_at": "2026-01-15T09:00:05.800000Z",
+     "outcome": "COMPLETED",
+     "stop_reason": "end_turn",
+     "hit_tool_call_cap": false,
+     "usage": {
+      "uncached_input": 10,
+      "output": 107,
+      "cache_creation": 163,
+      "cache_read": 29414,
+      "reasoning": 86
+     },
+     "cost": {
+      "usd": 0.0038124000000000005,
+      "source": "native",
+      "complete": true
+     },
+     "provider_calls": [],
+     "provider_retries": [],
+     "harness_reported_turns": 1,
+     "assistant_turns": 2,
+     "final_reply": "hello, world -- uipath is the best company in the world.",
+     "timing": {
+      "head_ms": 600.0,
+      "generation_ms": 1600.0,
+      "tail_ms": 600.0
+     },
+     "model": "claude-haiku-4-5-20251001",
+     "duration_ms": 2800.0,
+     "result_subtype": "success",
+     "is_error": false,
+     "agent_output": "hello, world -- uipath is the best company in the world."
+    }
+   ]
+  }
+ },
+ "subagent_trajectories": null
+}
+}

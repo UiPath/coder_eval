@@ -1,0 +1,29 @@
+2026-03-11 01:09:34 [WARNING] coder_eval.orchestrator: [python-echo-simulated-judged] run_limits.task_timeout (900s) exceeds run_limits.turn_timeout (120s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+2026-03-11 01:09:34 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js
+2026-03-11 01:09:34 [INFO] coder_eval.orchestrator: API routing: aws_bedrock
+2026-03-11 01:09:34 [DEBUG] coder_eval.criteria: Criteria already discovered, skipping
+2026-03-11 01:09:34 [DEBUG] coder_eval.criteria: Validated 16 criterion checkers
+2026-03-11 01:09:34 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js
+2026-03-11 01:09:34 [INFO] coder_eval.simulation.user_simulator: User simulator: Claude Code agent backend (route=BedrockRoute, model=us.anthropic.claude-sonnet-4-6)
+2026-03-11 01:09:34 [INFO] coder_eval.orchestrator: Simulation turn 1/4
+2026-03-11 01:09:34 [DEBUG] coder_eval.agents.claude_code_agent: [coder] Starting agent query stream...
+2026-03-11 01:09:39 [DEBUG] coder_eval.agents.claude_code_agent: [coder] session_id changed: None -> 2156f0eb-4c11-4fba-9aaa-7b342be3acde
+2026-03-11 01:09:39 [DEBUG] coder_eval.agents.claude_code_agent: [coder] Agent query stream ended
+2026-03-11 01:09:39 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js
+2026-03-11 01:09:39 [DEBUG] coder_eval.agents.claude_code_agent: [simulator] Starting agent query stream...
+2026-03-11 01:09:43 [DEBUG] coder_eval.agents.claude_code_agent: [simulator] session_id changed: None -> b37ed530-5d7f-4d69-934f-6dc97aa54e11
+2026-03-11 01:09:43 [DEBUG] coder_eval.agents.claude_code_agent: [simulator] Agent query stream ended
+2026-03-11 01:09:43 [INFO] coder_eval.orchestrator: Simulation turn 2/4
+2026-03-11 01:09:43 [DEBUG] coder_eval.agents.claude_code_agent: [coder] Starting agent query stream...
+2026-03-11 01:09:47 [DEBUG] coder_eval.agents.claude_code_agent: [coder] Agent query stream ended
+2026-03-11 01:09:47 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js
+2026-03-11 01:09:47 [DEBUG] coder_eval.agents.claude_code_agent: [simulator] Starting agent query stream...
+2026-03-11 01:09:51 [DEBUG] coder_eval.agents.claude_code_agent: [simulator] Agent query stream ended
+2026-03-11 01:09:51 [DEBUG] coder_eval.evaluation.judge_context: judge_context: include_reference=True but reference not set
+2026-03-11 01:09:56 [DEBUG] coder_eval.evaluation.checker: Criterion 'llm_judge' score: 1.00
+2026-03-11 01:09:56 [INFO] coder_eval.orchestrator: Simulation dialog ended: stop_reason=stop_token turns=2 criteria_passed=True
+2026-03-11 01:09:56 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js
+2026-03-11 01:09:56 [INFO] coder_eval.orchestrator: Running post-run command: rm -rf node_modules .npm-prefix
+2026-03-11 01:09:56 [INFO] coder_eval.orchestrator: Sandbox preserved to: /Users/runner/src/coder_eval/tmp/parity/pt-v2/ce-claude-code/old/default/python-echo-simulated-judged/02/artifacts/python-echo-simulated-judged
+2026-03-11 01:09:56 [INFO] coder_eval.orchestrator: Task finished: status=SUCCESS duration=21.3s score=1.000 iterations=2
+2026-03-11 01:09:56 [DEBUG] coder_eval.evaluation.judge_persistence: spilled 1 judge transcript(s) to /Users/runner/src/coder_eval/tmp/parity/pt-v2/ce-claude-code/old/default/python-echo-simulated-judged/02

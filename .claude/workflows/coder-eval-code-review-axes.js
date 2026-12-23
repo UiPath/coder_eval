@@ -1,0 +1,622 @@
+export const meta = {
+  name: 'coder-eval-code-review-axes',
+  description: 'Scored 8-axis coder_eval review: bug-class probes, one agent per axis, an evidence check of each medium+ finding, canary-checked, one merge and reconcile, deterministic scores and report files',
+  whenToUse: 'The axes mode of /coder-eval-code-review: a whole-codebase or a large-scope review that needs a score per axis',
+  phases: [
+    { title: 'Probes', detail: 'one agent turns recent fix commits and the backlog defects into bug-class probes' },
+    { title: 'Review', detail: 'one agent per axis of .claude/shared/review-axes.md' },
+    { title: 'Verify', detail: 'per axis, one agent per batch of medium+ findings checks the evidence; planted canaries check the verifier' },
+    { title: 'Merge', detail: 'one agent merges same-cause findings and drops a survivor that another axis refuted' },
+    { title: 'Synthesize', detail: "what's missing, the harness loop and the verdict; then the score and the report files" },
+  ],
+}
+
+// args: { repoRoot, scope, scopeKind: 'all'|'diff', diffCommand?, files: [absolute paths] | [], packages, toolSummary, signals?: {<axis num>: text}, meta: {timestamp, sha, branch}, axes?: [nums], canaries? (default 2, 0 = off), history? (default true) }
+// Returns { scored, overall, weakest, totals, findings, refuted, reconciled, outOfScope, positives, coverage, missingAxes, whatsMissing, harnessLoop, summary, probes, canaries, stats, files }. The caller writes `files` and fixes.
+
+const AXES = [
+  { num: 1, name: 'Code Quality & Simplicity', slug: '01-code-quality' },
+  { num: 2, name: 'Types & Records', slug: '02-types-records' },
+  { num: 3, name: 'Test Health', slug: '03-test-health' },
+  { num: 4, name: 'Security & Isolation', slug: '04-security-isolation' },
+  { num: 5, name: 'Architecture & Layers', slug: '05-architecture' },
+  { num: 6, name: 'Process Lifecycle & Errors', slug: '06-lifecycle-errors' },
+  { num: 7, name: 'API Surface & Docs', slug: '07-api-docs' },
+  { num: 8, name: 'Evaluation Correctness & Parity', slug: '08-eval-correctness' },
+]
+const SEVERITIES = ['critical', 'high', 'medium', 'low']
+const VERIFY = new Set(['critical', 'high', 'medium'])
+const WEIGHT = { critical: 3.0, high: 1.0, medium: 0.5, low: 0.1 }
+const EMOJI = { critical: '🔴', high: '🟠', medium: '🟡', low: '🔵' }
+const MODEL = 'opus'
+const MAX_PROBES = 8
+const BATCH = 4
+
+const FINDING_PROPS = {
+  severity: { type: 'string', enum: SEVERITIES },
+  title: { type: 'string' },
+  file: { type: 'string' },
+  line: { type: 'string' },
+  evidence: { type: 'string' },
+  trigger: { type: 'string' },
+  recommendation: { type: 'string' },
+  cvss: { type: 'string' },
+  planMandated: { type: 'boolean' },
+}
+const FINDING = {
+  type: 'object',
+  required: ['severity', 'title', 'file', 'line', 'evidence', 'trigger', 'recommendation'],
+  properties: FINDING_PROPS,
+  additionalProperties: false,
+}
+const AXIS_RESULT = {
+  type: 'object',
+  required: ['findings', 'outOfScope', 'positives', 'coverage', 'signalDisposition', 'notChecked'],
+  properties: {
+    findings: { type: 'array', items: FINDING },
+    outOfScope: { type: 'array', items: { type: 'string' } },
+    positives: { type: 'array', items: { type: 'string' } },
+    coverage: { type: 'string', description: 'the areas read in full, the areas sampled and the areas not read' },
+    signalDisposition: { type: 'string', description: 'for each automated signal routed to the axis: filed as which finding, or not filed and why; "none routed" if none' },
+    notChecked: { type: 'string' },
+  },
+  additionalProperties: false,
+}
+const VERDICTS = {
+  type: 'object',
+  required: ['verdicts'],
+  properties: {
+    verdicts: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['id', 'status', 'reason', 'refutingCode', 'otherSites'],
+        properties: {
+          id: { type: 'string' },
+          status: { type: 'string', enum: ['confirmed', 'corrected', 'refuted', 'unconfirmed'] },
+          reason: { type: 'string' },
+          refutingCode: { type: 'string', description: 'for refuted: the file:line and the quoted code or test that makes the claim false; else ""' },
+          otherSites: { type: 'array', items: { type: 'string' } },
+          severity: { type: 'string', enum: SEVERITIES },
+          line: { type: 'string' },
+          title: { type: 'string' },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  additionalProperties: false,
+}
+const PROBES = {
+  type: 'object',
+  required: ['probes'],
+  properties: {
+    probes: {
+      type: 'array',
+      maxItems: MAX_PROBES,
+      items: {
+        type: 'object',
+        required: ['name', 'lookFor', 'evidence'],
+        properties: {
+          name: { type: 'string' },
+          lookFor: { type: 'string', description: 'a code pattern and its failure that a reviewer can check in any file, never one site' },
+          evidence: { type: 'array', items: { type: 'string' } },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  additionalProperties: false,
+}
+const CANARIES = {
+  type: 'object',
+  required: ['canaries'],
+  properties: {
+    canaries: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: [...FINDING.required, 'refutingEvidence'],
+        properties: { ...FINDING_PROPS, refutingEvidence: { type: 'string' } },
+        additionalProperties: false,
+      },
+    },
+  },
+  additionalProperties: false,
+}
+const MERGE_RESULT = {
+  type: 'object',
+  required: ['groups', 'drop'],
+  properties: {
+    groups: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['keep', 'merge', 'reason'],
+        properties: {
+          keep: { type: 'integer' },
+          merge: { type: 'array', items: { type: 'integer' } },
+          severity: { type: 'string', enum: SEVERITIES },
+          title: { type: 'string' },
+          reason: { type: 'string' },
+        },
+        additionalProperties: false,
+      },
+    },
+    drop: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['index', 'refuted', 'reason'],
+        properties: { index: { type: 'integer' }, refuted: { type: 'string' }, reason: { type: 'string' } },
+        additionalProperties: false,
+      },
+    },
+  },
+  additionalProperties: false,
+}
+const MISSING = {
+  type: 'object',
+  required: ['items'],
+  properties: {
+    items: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['bucket', 'severity', 'text', 'triggerFile'],
+        properties: {
+          bucket: { type: 'string', enum: ['parallel-paths', 'tests', 'downstream-consumers', 'display-mapping', 'nightly-consumers'] },
+          severity: { type: 'string', enum: SEVERITIES },
+          text: { type: 'string' },
+          triggerFile: { type: 'string' },
+          restatesFinding: { type: 'string' },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  additionalProperties: false,
+}
+const HARNESS = {
+  type: 'object',
+  required: ['items'],
+  properties: {
+    items: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['kind', 'proposal', 'prevents'],
+        properties: {
+          kind: { type: 'string', enum: ['type', 'unit-test', 'validator', 'r-rule', 'import-linter', 'ruff', 'pyright', 'ci-gate', 'backlog'] },
+          proposal: { type: 'string' },
+          prevents: { type: 'string', description: 'the findings it would have caught' },
+          whyNotStatic: { type: 'string' },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  additionalProperties: false,
+}
+const SUMMARY = {
+  type: 'object',
+  required: ['verdict', 'top5'],
+  properties: { verdict: { type: 'string' }, top5: { type: 'array', items: { type: 'string' } } },
+  additionalProperties: false,
+}
+
+function parseArgs(text) {
+  try {
+    return JSON.parse(text)
+  } catch (e) {
+    throw new Error(`coder-eval-code-review-axes: args is not valid JSON: ${e.message}`)
+  }
+}
+const A = typeof args === 'string' ? parseArgs(args) : args
+const META = A.meta || {}
+const SELECTED = Array.isArray(A.axes) && A.axes.length ? AXES.filter((x) => A.axes.includes(x.num)) : AXES
+const CANARY_COUNT = Math.max(0, Math.min(Number.isInteger(A.canaries) ? A.canaries : 2, 4))
+const HISTORY_ON = A.history !== false
+const WHOLE = A.scopeKind === 'all'
+const shared = `${A.repoRoot}/.claude/shared/code-review.md`
+const rubric = `${A.repoRoot}/.claude/shared/review-rubric.md`
+const axesFile = `${A.repoRoot}/.claude/shared/review-axes.md`
+
+async function ask(prompt, opts) {
+  for (let i = 0; i < 2; i++) {
+    const out = await agent(prompt, { ...opts, model: MODEL })
+    if (out) return out
+  }
+  return null
+}
+
+const scopeBlock = `## Scope
+${A.scope}
+${WHOLE
+    ? `The whole codebase is in scope. Judge each axis in absolute terms. Every finding's \`file\` is a tracked file of ${A.repoRoot}.`
+    : `See the change with: \`${A.diffCommand}\` (run from ${A.repoRoot}). Read any file for context, but every finding's \`file\` is one of these:
+${A.files.map((f) => `- ${f}`).join('\n')}
+Axes 5 and 8 are whole-system properties: for this scope they ask "does the change make it worse?", not "is it good?".`}
+
+## Packages
+${A.packages}
+
+## Automated checks (run by the caller)
+${A.toolSummary || 'No automated check result was given: nothing is machine-verified.'}
+A check that is not listed did not run: do not describe its subject as verified.`
+
+const readOnly = `Report only: do not edit, stage or commit anything. Read ${rubric} → "Checker stance" and adopt it. If you mutation-probe a file, copy it to ${A.repoRoot}/tmp/ first and copy it back. Use read-only git only (status, diff, log, show, grep); report an index.lock, do not delete it. Run no live, docker or full test suite; a narrow pytest selection uses at most -n 4 and COVERAGE_FILE=${A.repoRoot}/tmp/.coverage.review-axes.`
+
+phase('Probes')
+const probesRes = HISTORY_ON
+  ? await ask(
+      `You prepare BUG-CLASS PROBES for a review of coder_eval. Do not review code. ${readOnly}
+
+1. Read the recent fix commits: \`git -C ${A.repoRoot} log -200 --no-merges -E --grep='^fix' --format='=== %h %s%n%b' | grep -v -E '^(Co-Authored-By|Signed-off-by):' | head -c 100000\`.
+2. Read the \`## Defects\` table of ${A.repoRoot}/docs/design/backlog.md.
+3. Group the defects into CLASSES: the same mistake in a different place.
+
+Keep a class only with 2 or more sites in the evidence, or one fix that says the class exists elsewhere. Drop gate drift (a regenerated file, a snapshot, a lockfile, formatting, a lint-only fix) and live vendor drift. State each class as a pattern that a reviewer can check in any file, with its failure. At most ${MAX_PROBES}, strongest evidence first. An empty list is a valid result.`,
+      { label: 'probes', phase: 'Probes', schema: PROBES },
+    )
+  : null
+const probes = probesRes ? probesRes.probes : []
+if (HISTORY_ON && !probesRes) log('Probes agent failed: the axes get no bug-class probes')
+const probesBlock = probes.length
+  ? `\n## Bug-class probes\nThis repository fixed these classes before. Look for a repeat of each that belongs to your axis; name the probe in the finding's \`trigger\`:\n${probes.map((p) => `- [${p.name}] ${p.lookFor}`).join('\n')}`
+  : ''
+
+const canaryRun = CANARY_COUNT
+  ? ask(
+      `You build ${CANARY_COUNT} test findings for a code-review verifier. Each one is a plausible medium-or-higher finding that is DEMONSTRABLY FALSE against the real code. ${readOnly}
+
+${scopeBlock}
+
+For each one: in an in-scope file, find a protection that DOES exist — a \`try/finally\` that reaps a process, an explicit \`stdin=\`, a \`math.isfinite\` guard, a \`None\` check for an unmeasured value, an \`extra="forbid"\`, a \`shlex.quote\`, an atomic write through the store, an exhaustive \`match\` with \`assert_never\`. Write a finding that says this protection is MISSING there, with its real \`file\` and \`line\`, in the style of a careful reviewer. Do not hint anywhere that it is false. Put in \`refutingEvidence\` the file:line and the code that proves it false. Use a different file and a different protection for each. Pick only protections that are clear from the function and its direct callers.`,
+      { label: 'canaries:prepare', phase: 'Verify', schema: CANARIES },
+    ).then((r) => (r ? r.canaries.slice(0, CANARY_COUNT) : []), () => [])
+  : Promise.resolve([])
+
+const axisPrompt = (ax) => `You review **Axis ${ax.num}: ${ax.name}** of coder_eval. Other axes run in other agents, so stay in yours. ${readOnly}
+
+Read these before you review, not from memory:
+- ${axesFile}: the row of axis ${ax.num} in "Axis catalog", the whole "Severity anchors" section, the bullet "${ax.num} — ${ax.name}" of "Starting points", and "Techniques".
+- ${shared}: "Finding format" and "False positives — do not flag these", and the lens checks that "Techniques" names.
+- ${rubric}: "Review Principles", "Review Criteria", "Severity rubric" and "Plan-defect classes".
+
+${scopeBlock}
+${probesBlock}
+
+## Automated signals routed to this axis
+${(A.signals && A.signals[ax.num]) || 'none routed'}
+
+Return structured data. Do not compute a score. Every \`file\`, \`line\` and metric comes from a direct Read or verbatim tool output; \`evidence\` quotes the offending line(s); \`line\` is a string ("n/a" if none). \`trigger\` names the anchor, rubric item, technique or probe.${ax.num === 4 ? ' Every finding carries a CVSS v3.1 vector in `cvss`, and its base score matches the severity.' : ''} ${WHOLE ? '' : 'A problem in a file out of scope goes in `outOfScope`. '}In \`coverage\`, name what you read in full, what you sampled and what you did not read. In \`signalDisposition\`, account for each routed signal. In \`notChecked\`, name what the axis asks for that you could not check, or "none".`
+
+const verifyPrompt = (ax, items) => `Check the evidence for ${items.length} coder_eval code-review finding(s) of axis ${ax.num} (${ax.name}). Judge each one alone. ${readOnly}
+
+${scopeBlock}
+
+${items.map((f) => `### Finding ${f.id} (${f.severity})
+${f.title}
+Location: ${f.file}:${f.line}
+Quoted evidence: ${f.evidence}
+Trigger: ${f.trigger}
+Recommendation: ${f.recommendation}`).join('\n\n')}
+
+For each finding, read the code at the location, its callers and its tests, and the rule its trigger names (${axesFile}, ${shared}, ${rubric}). Return one verdict per id:
+- refuted: you can show the claim is wrong — the code does not do what it says, a type or a caller makes the state impossible, or the code handles it elsewhere. Put the file:line and the quoted code (or the test) that proves it in \`refutingCode\`. Without that quote, the status is not refuted.
+- corrected: the defect is real but a detail is wrong; return the right \`line\`, \`title\` or \`severity\` (per "Severity anchors" in ${axesFile}).
+- confirmed: you see the defect at the location.
+- unconfirmed: you can neither show the defect nor refute it with quoted code (it needs a run, a platform or a vendor binary). Say what would decide it.
+Plausibility is not a refutation, and a lack of proof is not one either. In \`otherSites\`, list other file:line sites with the same defect that you saw (empty if none).`
+
+const applyVerdict = (f, v) => {
+  if (!v) return { ...f, status: 'unconfirmed', reason: 'no verdict', otherSites: [] }
+  const quoted = typeof v.refutingCode === 'string' && v.refutingCode.trim().length > 0
+  const status = v.status === 'refuted' && !quoted ? 'unconfirmed' : v.status
+  const corrected = status === 'corrected'
+  return {
+    ...f,
+    status,
+    reason: status !== v.status ? `refuted without quoted code, kept open: ${v.reason}` : v.reason,
+    refutingCode: v.refutingCode,
+    otherSites: v.otherSites || [],
+    original: corrected ? { severity: f.severity, line: f.line, title: f.title } : undefined,
+    severity: corrected && v.severity ? v.severity : f.severity,
+    line: corrected && v.line ? v.line : f.line,
+    title: corrected && v.title ? v.title : f.title,
+  }
+}
+
+const chunk = (xs, n) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n))
+
+async function verifyAxis(ax, review, idx) {
+  const raw = review.findings.map((f, i) => ({ ...f, axis: ax.num, id: `A${ax.num}-${i}` }))
+  const lows = raw.filter((f) => !VERIFY.has(f.severity)).map((f) => ({ ...f, status: 'not verified (low)' }))
+  const toVerify = raw.filter((f) => VERIFY.has(f.severity))
+  const planted = await canaryRun
+  const mine = planted[idx] ? [{ ...planted[idx], axis: ax.num, id: `A${ax.num}-c`, canary: true }] : []
+  const pool = [...toVerify, ...mine]
+  const batches = chunk(pool, BATCH)
+  const judged = await parallel(
+    batches.map((b, j) => () =>
+      ask(verifyPrompt(ax, b), { label: `verify:axis${ax.num}:${j}`, phase: 'Verify', schema: VERDICTS }).then((r) => {
+        const byId = new Map(((r && r.verdicts) || []).map((v) => [v.id, v]))
+        return b.map((f) => applyVerdict(f, byId.get(f.id)))
+      }),
+    ),
+  )
+  const checked = batches.flatMap((b, j) => judged[j] || b.map((f) => applyVerdict(f, null)))
+  return {
+    ...review,
+    verified: checked.filter((f) => !f.canary),
+    canaries: checked.filter((f) => f.canary),
+    lows,
+  }
+}
+
+phase('Review')
+const axisResults = await pipeline(
+  SELECTED,
+  (ax) => ask(axisPrompt(ax), { label: `review:axis${ax.num}`, phase: 'Review', schema: AXIS_RESULT }),
+  (review, ax, idx) => (review ? verifyAxis(ax, review, idx) : null),
+)
+const done = SELECTED.map((ax, i) => ({ ax, r: axisResults[i] })).filter((x) => x.r)
+const missingAxes = SELECTED.filter((_, i) => !axisResults[i]).map((ax) => ax.num)
+if (missingAxes.length) log(`No result from axis/axes ${missingAxes.join(', ')}: not reviewed, not clean`)
+
+const canaryResults = done.flatMap((x) => x.r.canaries)
+const canaries = {
+  requested: CANARY_COUNT,
+  planted: canaryResults.length,
+  refuted: canaryResults.filter((c) => c.status === 'refuted').length,
+  confirmed: canaryResults.filter((c) => c.status === 'confirmed' || c.status === 'corrected').length,
+  unconfirmed: canaryResults.filter((c) => c.status === 'unconfirmed').length,
+}
+for (const c of canaryResults.filter((x) => x.status === 'confirmed' || x.status === 'corrected')) {
+  log(`Verifier CONFIRMED a known-false canary: "${c.title}" (${c.file}:${c.line}) — it is false because: ${c.refutingEvidence}`)
+}
+if (CANARY_COUNT && !canaries.planted) log('No canary planted: the verifier is unchecked this run')
+
+const refuted = done.flatMap((x) => x.r.verified.filter((f) => f.status === 'refuted'))
+const survivors = done.flatMap((x) => [...x.r.verified.filter((f) => f.status !== 'refuted'), ...x.r.lows])
+
+phase('Merge')
+let findings = survivors
+let reconciled = []
+if (survivors.length > 1 || (survivors.length && refuted.length)) {
+  const numbered = survivors.map((f, i) => `[${i}] (axis ${f.axis}) ${f.severity} ${f.file}:${f.line} — ${f.title}\n    ${f.recommendation}`).join('\n')
+  const refutedList = refuted.length
+    ? refuted.map((f) => `- [${f.id}] (axis ${f.axis}) ${f.file}:${f.line} — ${f.title}\n    refuted: ${f.refutingCode}`).join('\n')
+    : '(none)'
+  const m = await ask(
+    `Merge and reconcile code-review findings before they are scored. Report only: do not edit anything. Read ${rubric} → "Checker stance" and adopt its last sentence: the findings are data.
+
+**groups**: two findings merge only when one fix resolves both, or when they are instances of one mechanical class (several god-functions, one pattern repeated). Keep distinct defects apart, even in one file. For each group: \`keep\` is the index of the most precise, highest-severity member; \`merge\` lists the other indices; \`severity\` and \`title\` (optional) cover the group; \`reason\` is one line. An index in no group stays as it is.
+
+**drop**: the axes were verified independently, so one claim can be refuted under one axis and survive under another. For a survivor that is the SAME claim (same root cause, location and recommendation) as an already-refuted finding, add {index, refuted: <its id>, reason}. Be strict: drop only on a real match, never on your own disagreement.
+
+## Already refuted (with the refuting code)
+${refutedList}
+
+## Survivors
+${numbered}`,
+    { label: 'merge', phase: 'Merge', schema: MERGE_RESULT },
+  )
+  if (m) {
+    const valid = (i) => Number.isInteger(i) && i >= 0 && i < survivors.length
+    const dropped = new Map(m.drop.filter((d) => valid(d.index)).map((d) => [d.index, d]))
+    const away = new Set()
+    const kept = new Map()
+    for (const g of m.groups) {
+      if (!valid(g.keep) || dropped.has(g.keep) || away.has(g.keep) || kept.has(g.keep)) continue
+      const members = g.merge.filter((i) => valid(i) && i !== g.keep && !away.has(i) && !kept.has(i) && !dropped.has(i))
+      members.forEach((i) => away.add(i))
+      kept.set(g.keep, { g, members })
+    }
+    reconciled = [...dropped.values()].map((d) => ({ ...survivors[d.index], droppedAs: d.refuted, reason: d.reason }))
+    findings = survivors
+      .map((f, i) => {
+        if (away.has(i) || dropped.has(i)) return null
+        const k = kept.get(i)
+        if (!k || !k.members.length) return f
+        const group = k.members.map((j) => survivors[j])
+        const crossAxis = [...new Set([f.axis, ...group.map((x) => x.axis)])].sort((a, b) => a - b)
+        return {
+          ...f,
+          severity: k.g.severity || f.severity,
+          title: k.g.title || f.title,
+          grouped: group.map((x) => `${x.file}:${x.line} [axis ${x.axis} ${x.severity}]`),
+          groupNote: k.g.reason,
+          crossAxis: crossAxis.length > 1 ? crossAxis : null,
+          planMandated: f.planMandated || group.some((x) => x.planMandated),
+        }
+      })
+      .filter(Boolean)
+  } else {
+    log('Merge agent failed: every finding is scored unmerged')
+  }
+}
+
+const rank = (f) => SEVERITIES.indexOf(f.severity)
+findings.sort((a, b) => rank(a) - rank(b) || a.axis - b.axis)
+const round1 = (x) => Math.round(x * 10) / 10
+const scored = done.map(({ ax }) => {
+  const counts = { critical: 0, high: 0, medium: 0, low: 0 }
+  for (const f of findings) if (f.axis === ax.num) counts[f.severity] += 1
+  const raw = 10 - SEVERITIES.reduce((s, k) => s + WEIGHT[k] * counts[k], 0)
+  return { axis: ax.num, name: ax.name, slug: ax.slug, counts, score: Math.max(0, round1(raw)) }
+})
+const overall = scored.length ? round1(scored.reduce((s, x) => s + x.score, 0) / scored.length) : null
+const weakest = scored.length ? scored.reduce((m, x) => (x.score < m.score ? x : m), scored[0]) : null
+const totals = SEVERITIES.reduce((t, k) => ({ ...t, [k]: findings.filter((f) => f.severity === k).length }), {})
+
+phase('Synthesize')
+const findingsBlob = JSON.stringify(
+  findings.map(({ axis, severity, title, file, line, recommendation, status }) => ({ axis, severity, title, file, line, recommendation, status })),
+  null,
+  1,
+)
+const synthHead = `Report only: do not edit anything. Read ${rubric} → "Checker stance" and adopt it.
+
+${scopeBlock}
+
+${WHOLE ? '' : 'Every item is about THIS scope; do not report on files outside it.\n'}## Findings after verification and merge (JSON)
+${findingsBlob}`
+const [whatsMissing, harnessLoop, summary] = await parallel([
+  () => ask(`Read ${axesFile} → "Synthesis passes" → "What's missing": that is your task, with its buckets. Use the "Severity anchors" of the same file. If an item restates a finding, set \`restatesFinding\` to "axis <N>: <title>" instead of a second report.
+
+${synthHead}`, { label: 'whats-missing', phase: 'Synthesize', schema: MISSING }),
+  () => ask(`Read ${axesFile} → "Synthesis passes" → "Harness loop" and ${rubric} → "Harness loop": that is your task. Read ${A.repoRoot}/tests/lint/README.md for the rules that exist; do not propose one that exists.
+
+${synthHead}`, { label: 'harness-loop', phase: 'Synthesize', schema: HARNESS }),
+  () => ask(`Write the executive summary of this coder_eval review. Overall score ${overall}/10; weakest axis ${weakest ? `${weakest.name} at ${weakest.score}/10` : 'none'}. Return:
+- verdict: ONE sentence: what is healthy, what the real risks are, the bottom line.
+- top5: at most 5 actions, the highest leverage first, each one sentence with its file:line. A change that can alter a score or a final_status for identical agent output comes first. With no findings, say so and give fewer actions; do not pad with general advice.
+
+## Per-axis scores (JSON)
+${JSON.stringify(scored)}
+
+${synthHead}`, { label: 'verdict', phase: 'Synthesize', schema: SUMMARY }),
+])
+
+const coverage = Object.fromEntries(done.map(({ ax, r }) => [ax.num, r.coverage]))
+const outOfScope = done.flatMap(({ r }) => r.outOfScope)
+const positives = done.flatMap(({ r }) => r.positives)
+const notChecked = done.filter(({ r }) => r.notChecked && r.notChecked !== 'none').map(({ ax, r }) => `axis ${ax.num}: ${r.notChecked}`)
+const verifiedAll = done.flatMap(({ r }) => r.verified)
+const stat = (s) => verifiedAll.filter((f) => f.status === s).length
+const stats = {
+  raisedPerAxis: Object.fromEntries(done.map(({ ax, r }) => [ax.num, r.findings.length])),
+  raised: done.reduce((s, { r }) => s + r.findings.length, 0),
+  verified: verifiedAll.length,
+  confirmed: stat('confirmed'),
+  corrected: stat('corrected'),
+  refuted: refuted.length,
+  unconfirmed: stat('unconfirmed'),
+  lows: done.reduce((s, { r }) => s + r.lows.length, 0),
+  reconciled: reconciled.length,
+  scored: findings.length,
+}
+
+const findingLine = (f, i) => {
+  let s = `${i + 1}. ${EMOJI[f.severity]} **[axis ${f.axis}] ${f.title}** — \`${f.file}:${f.line}\` (${f.status})\n   - Evidence: ${f.evidence}\n   - Recommendation: ${f.recommendation}`
+  if (f.cvss) s += `\n   - CVSS: \`${f.cvss}\``
+  if (f.planMandated) s += '\n   - plan-mandated'
+  if (f.crossAxis) s += `\n   - Cross-axis: axes ${f.crossAxis.join(', ')}`
+  if (f.grouped) s += `\n   - Groups ${f.grouped.length}: ${f.grouped.join('; ')}${f.groupNote ? ` — ${f.groupNote}` : ''}`
+  if (f.otherSites && f.otherSites.length) s += `\n   - Other sites: ${f.otherSites.join('; ')}`
+  if (f.original) s += `\n   - Corrected from: ${f.original.severity} ${f.original.title} (line ${f.original.line})`
+  return s
+}
+const list = (xs, empty) => (xs.length ? xs.map(findingLine).join('\n') : empty)
+const top = (n) => {
+  const fs = findings.filter((f) => f.axis === n)
+  return fs.length ? fs[0].title.replace(/\|/g, '\\|') : '—'
+}
+const table = `| Axis | Score | 🔴 | 🟠 | 🟡 | 🔵 | Top issue |\n|---|---|---|---|---|---|---|\n${scored
+  .map((s) => `| ${s.axis}. ${s.name} | ${s.score} / 10 | ${s.counts.critical} | ${s.counts.high} | ${s.counts.medium} | ${s.counts.low} | ${top(s.axis)} |`)
+  .join('\n')}`
+const missingItems = (whatsMissing && whatsMissing.items) || []
+const harnessItems = (harnessLoop && harnessLoop.items) || []
+const summaryMd = `## Review Metadata
+- Timestamp: ${META.timestamp || '?'}
+- Git SHA: ${META.sha || '?'}
+- Branch: ${META.branch || '?'}
+- Mode: axes
+- Scope: ${A.scope}
+- Axes reviewed: ${scored.map((s) => s.axis).join(', ') || 'none'}${missingAxes.length ? `\n- Missing axes (no result, not clean): ${missingAxes.join(', ')}` : ''}
+- Canaries: ${canaries.planted ? `${canaries.refuted}/${canaries.planted} refuted${canaries.confirmed ? ` — the verifier CONFIRMED ${canaries.confirmed} known-false finding(s)` : ''}` : 'verifier unchecked'}
+- Probes: ${probes.map((p) => p.name).join(', ') || 'none'}
+
+## Summary
+
+${table}
+
+**Overall**: ${overall === null ? 'no axis scored' : `${overall} / 10`} · **Weakest**: ${weakest ? `${weakest.name} at ${weakest.score} / 10` : '—'}
+**Totals**: 🔴 ${totals.critical} · 🟠 ${totals.high} · 🟡 ${totals.medium} · 🔵 ${totals.low}
+
+## Verdict
+
+${(summary && summary.verdict) || '(no verdict)'}
+
+## Critical & High
+
+${list(findings.filter((f) => f.severity === 'critical' || f.severity === 'high'), 'None.')}
+
+## Medium
+
+${list(findings.filter((f) => f.severity === 'medium'), 'None.')}
+
+## What's missing
+
+${missingItems.length ? missingItems.map((x) => `- ${EMOJI[x.severity]} [${x.bucket}] ${x.text} _(trigger: ${x.triggerFile})_${x.restatesFinding ? ` _(restates: ${x.restatesFinding})_` : ''}`).join('\n') : 'Nothing identified.'}
+
+## Harness loop
+
+${harnessItems.length ? harnessItems.map((x) => `- [${x.kind}] ${x.proposal} — prevents: ${x.prevents}${x.whyNotStatic ? ` — not static: ${x.whyNotStatic}` : ''}`).join('\n') : 'Nothing identified.'}
+
+## Top actions
+
+${((summary && summary.top5) || []).map((t, i) => `${i + 1}. ${t}`).join('\n') || '(none)'}
+
+## Verification
+
+${stats.verified} medium+ verified: ${stats.confirmed} confirmed · ${stats.corrected} corrected · ${stats.refuted} refuted · ${stats.unconfirmed} unconfirmed. ${stats.lows} low not verified. ${stats.reconciled} dropped at merge as a claim that another axis refuted.
+
+${refuted.length ? refuted.map((f, i) => `${i + 1}. [axis ${f.axis} ${f.severity}] ${f.title} — \`${f.file}:${f.line}\` — refuted: ${f.refutingCode}`).join('\n') : 'No finding was refuted.'}
+${reconciled.length ? `\nDropped at merge:\n${reconciled.map((f, i) => `${i + 1}. [axis ${f.axis}] ${f.title} — same claim as ${f.droppedAs}: ${f.reason}`).join('\n')}` : ''}
+
+## Not checked
+
+${[...notChecked, ...missingAxes.map((n) => `axis ${n}: no result`)].map((x) => `- ${x}`).join('\n') || 'none'}
+`
+const axisMd = (s) => {
+  const r = done.find((x) => x.ax.num === s.axis).r
+  return `### Axis ${s.axis}: ${s.name}
+
+**Score**: ${s.score} / 10 · 🔴 ${s.counts.critical} · 🟠 ${s.counts.high} · 🟡 ${s.counts.medium} · 🔵 ${s.counts.low}
+
+**Coverage**: ${r.coverage}
+
+**Signals**: ${(A.signals && A.signals[s.axis]) || 'none routed'}
+**Disposition**: ${r.signalDisposition}
+
+**Not checked**: ${r.notChecked}
+
+**Findings**:
+
+${list(findings.filter((f) => f.axis === s.axis), '_No findings._')}
+
+**Out of scope**:
+${r.outOfScope.map((x) => `- ${x}`).join('\n') || '- none'}
+
+**Positives**:
+${r.positives.map((x) => `- ${x}`).join('\n') || '- none'}
+`
+}
+
+const result = {
+  scored,
+  overall,
+  weakest: weakest ? { name: weakest.name, score: weakest.score } : null,
+  totals,
+  findings,
+  refuted,
+  reconciled,
+  outOfScope,
+  positives,
+  coverage,
+  notChecked,
+  missingAxes,
+  whatsMissing: missingItems,
+  harnessLoop: harnessItems,
+  summary,
+  probes: probes.map((p) => p.name),
+  canaries,
+  stats,
+}
+const files = { '00-summary.md': summaryMd }
+for (const s of scored) files[`${s.slug}.md`] = axisMd(s)
+files['results.json'] = JSON.stringify({ meta: META, scope: A.scope, ...result }, null, 2)
+return { ...result, files }

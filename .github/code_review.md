@@ -1,7 +1,7 @@
 # Code Review Guidelines
 
 Review this PR focusing on:
-- **Architecture**: Does new code live in the right layer? Flag leaky abstractions and reversed dependencies
+- **Architecture**: Does new code live in the right layer (the `[tool.importlinter]` layer contract in `pyproject.toml`; imports point down only)? Flag leaky abstractions and reversed dependencies
 - **Correctness**: Logic errors, edge cases, off-by-one, truthiness traps, None misuse
 - **Security**: Injection, credential exposure, unsafe inputs, ReDoS
 - **Performance**: Unnecessary allocations, blocking I/O in async, missing pagination
@@ -10,7 +10,7 @@ Review this PR focusing on:
 - **Test coverage**: New logic without tests, bug fixes without regression tests
 - **DRY**: Duplicated logic to consolidate — but also premature abstraction
 - **Simplicity**: No unnecessary abstractions or speculative features
-- **Alignment**: Adherence to CLAUDE.md guidelines and project conventions
+- **Alignment**: Adherence to `CLAUDE.md` and to the Review Criteria of `.claude/shared/review-rubric.md` (the seven rules of `docs/design/architecture.md`, record integrity, ripple completeness)
 
 Be concise. Only flag issues that matter. Skip style nits.
 
@@ -29,14 +29,14 @@ Be concise. Only flag issues that matter. Skip style nits.
 ### Cross-file consistency checks
 
 When a field, type, or enum is added or changed:
-1. **Grep the full codebase** (`src/` and `tests/`) for all usages of the old pattern. Flag any that weren't updated.
-2. **Compare parallel models**: If the same field exists on multiple models (e.g., `RunSummary` and `VariantAggregate`), verify the type, default, and validation are consistent. Flag mismatches.
+1. **Grep the full codebase** (`src/`, `tests/`, `harnesses/`, `plugins/`, `vendors/`, `tasks/`, `experiments/`) for all usages of the old pattern. Flag any that weren't updated.
+2. **Compare parallel models**: If the same field exists on multiple models (e.g., a record in `src/coder_eval/schema/` and its `task.json` view), verify the type, default, and validation are consistent. Flag mismatches.
 3. **Check exhaustiveness**: If an enum, Literal, or status set changed, verify all `dict` lookups, `if/match` chains, and display mappings handle every value. Flag any that fall through to a generic default like `"?"`.
 
 ### "What's missing" analysis
 
 After reviewing what changed, explicitly ask: **what should have changed but didn't?**
-- **Parallel code paths**: If `batch.py` was updated, was `experiment.py` also updated (and vice versa)?
+- **Parallel code paths**: If one harness under `harnesses/` was updated, do the other harnesses need the same change?
 - **Tests**: Is there a test for every new code path, display element, and edge case? If a report row was added, is there a test with non-zero values?
 - **Downstream consumers**: If a counting/classification formula changed, were all places that compute rates, averages, or percentages from those counts also updated?
 - **Display/icon/mapping dicts**: If new enum values were added, do all rendering dicts cover them?
@@ -71,7 +71,7 @@ Post review as a SINGLE PR comment (not inline comments) using this structure:
 <List anything that should have been changed/added but wasn't. If nothing, write "Nothing identified.">
 - Missing tests for X
 - Y dict/mapping not updated for new enum value Z
-- Parallel code path in A.py not updated to match B.py
+- Parallel code path in one module not updated to match another
 
 ## Area Ratings
 

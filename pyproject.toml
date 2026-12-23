@@ -1,342 +1,411 @@
 [project]
 name = "coder-eval"
-version = "0.12.20"
-description = "Evaluate, benchmark, and A/B-test AI coding agents (Claude Code, Codex, Gemini/Antigravity, OpenCode, Pi, Grok Build, Delegate) with sandboxed, reproducible YAML task suites."
+version = "0.20.0"
+description = "Evaluate, benchmark, and A/B-test AI coding agents (Claude Code, Codex, Antigravity, OpenCode, Pi, Grok Build, Freehand, Delegate) with sandboxed, reproducible YAML task suites."
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.13"
 authors = [{ name = "UiPath", email = "coder-eval@uipath.com" }]
-keywords = [
-    "ai", "llm", "agent", "coding-agent", "evaluation", "eval", "evals",
-    "benchmark", "swe-bench", "claude", "claude-code", "codex", "anthropic",
-    "gemini", "antigravity", "opencode", "pi", "grok", "grok-build", "delegate", "uipath", "sandbox", "code-generation", "agent-evaluation",
-    "llm-evaluation", "llm-eval", "ai-evaluation", "skills-evaluation",
-    "claude-skills", "claude-code-skills", "agent-skills", "skillsbench",
-    "agent-testing", "llmops",
-]
 classifiers = [
-    "Development Status :: 4 - Beta",
-    "Intended Audience :: Developers",
-    "Intended Audience :: Science/Research",
+    "Development Status :: 2 - Pre-Alpha",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.13",
-    "Topic :: Software Development :: Testing",
-    "Topic :: Software Development :: Quality Assurance",
-    "Topic :: Scientific/Engineering :: Artificial Intelligence",
-    "Environment :: Console",
     "Typing :: Typed",
 ]
 dependencies = [
+    "typer>=0.24.1",
+    "rich>=14.3.3",
     "pydantic>=2.12.5",
     "pydantic-settings>=2.14.2",
     "pyyaml>=6.0.3",
-    "tomli-w>=1.0.0",
-    # 0.29 vendors its own click and drops Option(click_type=...), which the CLI's choice options use.
-    "typer>=0.24.1,<0.29",
-    "click>=8.3.3",
-    "rich>=14.3.3",
     "python-dotenv>=1.2.2",
-    # Cap the major: 1.0.0 already proved a major can drop call kwargs
-    # (temperature/top_p/top_k off messages.create — see judge_anthropic.py).
-    "anthropic>=1.0.0,<2.0.0",
-    # anthropic>=1.0.0 migrated its HTTP layer from httpx to httpx2 (its own
-    # exceptions, e.g. APIConnectionError, now carry an httpx2.Request). Declared
-    # explicitly since our code/tests construct httpx2 types directly. Capped to
-    # mirror anthropic's own bound on it (`httpx2<3,>=2.0.0`).
-    "httpx2>=2.12.0,<3.0.0",
-    "claude-agent-sdk>=0.2.157",
-    "anyio>=4.14.2",
-    "radon>=6.0.1",
-    "tqdm>=4.67.3",
     "jmespath>=1.1.0",
     "jsonschema>=4.26.0",
-    "starlette>=1.3.1",
-    # Telemetry: the OTel logs SDK lives under the (canonical, only) module
-    # opentelemetry.sdk._logs and uses the deprecated-but-functional LoggingHandler.
-    # Cap the major to guard against a 2.0 moving/removing either; the Azure exporter
-    # is a beta, so cap the minor since betas can break compatibility between releases.
+    "jinja2>=3.1.6",
     "opentelemetry-sdk>=1.30.0,<2.0.0",
-    "azure-monitor-opentelemetry-exporter>=1.0.0b30,<1.1.0",
-]
-
-[project.urls]
-Homepage = "https://coder-eval.com"
-Repository = "https://github.com/UiPath/coder_eval"
-Documentation = "https://coder-eval.com/docs"
-Issues = "https://github.com/UiPath/coder_eval/issues"
-Changelog = "https://github.com/UiPath/coder_eval/blob/main/CHANGELOG.md"
-
-[project.optional-dependencies]
-dev = [
-    "pypdf[crypto]>=7.0.1",
-    "pytest-asyncio>=1.3.0",
-    "pytest>=9.0.2",
-    "pytest-mock>=3.15.1",
-    "pytest-cov>=7.1.0",
-    "pytest-xdist[psutil]>=3.0.0",
-    "mcp>=1.30.0",  # >=1.30.0 clears CVE-2026-52869/52870 (1.27.2) + CVE-2026-59950 (1.28.1) + CVE-2026-59951 (1.30.0)
-    "ruff>=0.15.7",
-    "pyright>=1.1.408",
-    "pip-audit>=2.10.0",
-    "bandit[toml]>=1.9.4",
-    "pre-commit>=4.5.1",
-    "defusedxml>=0.7.1",  # test-side JUnit XML round-trip parsing (defense-in-depth; production code never parses XML)
-]
-# Optional extra that enables UiPath-specific features:
-#   - the `uipath` Python SDK on the host (handy for local sandbox parity with
-#     tasks that invoke `uv run uipath eval ...`)
-#   - the Delegate agent's home in the packaging metadata (`agent.type: delegate`).
-#     Like `opencode`/`pi` below, its real prerequisite is a Node package
-#     (`npm install -g @uipath/delegate-stdio`, public — no token needed),
-#     so nothing new is added to THIS list; it just shares this extra's name.
-# Without this extra, the framework still installs and runs; UiPath-dependent
-# code paths fail at dispatch with a clear hint pointing back here.
-# NOTE: the LLM judge and the prompt `rephrase` mutation route through the
-# run's backend (Bedrock / Anthropic); they need no UiPath packages.
-uipath = [
-    "uipath>=2.10.31",
-]
-# Optional extra that enables the `checker_context.api_route.route: litellm`
-# judge backend (llm_judge only) via the `litellm` library's `acompletion` —
-# it normalizes provider-specific quirks (Azure AI's api_base/api_key shape,
-# max_tokens vs max_completion_tokens naming, unsupported-param drops, ...)
-# so the judge transport doesn't hand-roll per-provider HTTP. NOT the same
-# thing as the LiteLLM PROXY (litellm/start-litellm.sh) the AGENT's own
-# `route: litellm` points at over HTTP — this extra calls the library
-# in-process. Without this extra, the framework still installs and runs;
-# the litellm-route judge path fails at dispatch with a clear hint pointing
-# back here.
-litellm = [
-    "litellm>=1.103.1,<2.0.0",
-]
-# Optional extra that enables Codex agent support:
-#   - CodexAgent implementation using official openai-codex SDK
-# Without this extra, the framework still installs and runs; Codex-dependent
-# code paths fail at dispatch with a clear hint pointing back here.
-codex = [
-    "openai-codex>=0.155.1",
-]
-# Optional extra that enables Antigravity agent support:
-#   - AntigravityAgent implementation using Google's official google-antigravity SDK
-#     (drives the bundled `localharness` binary, authenticated via GEMINI_API_KEY).
-# Pinned exactly: the harness binary is a dominant non-model driver of eval results,
-# so it travels with the coder_eval release tag and is bumped deliberately (mirrors
-# the claude-code CLI / codex cli-bin pins).
-# glibc note — verify before bumping: the wheel's manylinux_2_17 tag is NOT a
-# reliable floor; the bundled `localharness` ELF can require a newer glibc than the
-# tag advertises. Eval agents run on Ubuntu 22.04 (glibc 2.35), so the pinned build
-# must load there. 0.1.8 links without DT_RELR (max required symbol GLIBC_2.26, and
-# the same DT_NEEDED set as 0.1.7) and loads on 2.35+; confirm any future pin does
-# too (readelf -d | grep RELR must be empty / max GLIBC symbol <= the oldest
-# target's glibc). Note 0.1.16+ ships a fully STATIC localharness (no PT_INTERP, no
-# DT_NEEDED — hence its added musllinux tag), which retires this check entirely.
-# Without this extra the framework still installs and runs; Antigravity-dependent
-# code paths fail at start() with a clear hint pointing back here.
-antigravity = [
-    "google-antigravity==0.1.24",
-]
-# Optional extra that enables OpenCode agent support.
-#
-# Deliberately EMPTY, and that is not an oversight. OpenCode ships as a Node CLI
-# (`npm install -g opencode-ai`), and OpenCodeAgent drives that binary over a
-# subprocess reading `opencode run --format json` — it imports no third-party
-# Python package, so there is nothing for a Python extra to install. The extra
-# exists to keep the opt-in surface uniform across harnesses (`--extra opencode`
-# is a real, documented step) and to give the prerequisite a single home in the
-# packaging metadata.
-#
-# NOTE: the `opencode-ai` package on PyPI is an HTTP client for `opencode serve`,
-# a DIFFERENT integration surface than the CLI this harness drives. Do not add it
-# here to make the list non-empty: nothing imports it, and listing it would imply
-# a dependency that does not exist.
-#
-# Without the CLI on PATH the framework still installs and runs; OpenCode tasks
-# fail at start() with a clear hint pointing back here.
-# See docs/agents/OPENCODE.md.
-opencode = []
-# Optional extra that enables Pi agent support.
-#
-# Deliberately EMPTY, exactly like `opencode` above. Pi ships as a Node CLI
-# (`npm install -g @earendil-works/pi-coding-agent`), and PiAgent drives that
-# binary over a subprocess reading `pi -p --mode json` — it imports no
-# third-party Python package. The extra exists to keep the opt-in surface
-# uniform across harnesses and to give the `npm install` prerequisite a single
-# home in the packaging metadata. On `--driver docker` the pinned Pi CLI is baked
-# into docker/Dockerfile (like claude-code), so no host install is needed there;
-# on `tempdir`/host the `npm install` prerequisite above still applies. Without
-# the CLI on PATH the framework still installs and runs; Pi tasks fail at start()
-# with a clear hint pointing here. See docs/agents/PI.md.
-pi = []
-# Optional extra that enables Grok Build agent support.
-#
-# Deliberately EMPTY, like `pi` above. Grok Build ships as a single Rust binary
-# (`curl -fsSL https://x.ai/cli/install.sh | bash`), and GrokBuildAgent drives it
-# over a subprocess reading `grok --output-format streaming-json` — it imports no
-# third-party Python package. On `--driver docker` the pinned, checksummed binary
-# is baked into docker/Dockerfile. Without the CLI on PATH, Grok Build tasks fail
-# at start() with a clear hint. See docs/agents/GROK_BUILD.md.
-grok-build = []
-# Optional extra for the Harbor-interop direction: coder-eval AS a Harbor agent
-# (`coder_eval.harbor.agent:CoderEvalAgent`, a `harbor.agents.installed.base.BaseInstalledAgent`
-# subclass) run via `harbor run -a coder_eval.harbor.agent:CoderEvalAgent`. `harbor` itself
-# is never imported by anything OUTSIDE `coder_eval.harbor` (the export/packager side of
-# the integration reads/writes Harbor's task.toml directly and needs no `harbor` import at
-# all), so this extra exists only to satisfy that one module -- a task-image author (or a CI
-# job driving `hb run`) installs it with `pip install 'coder-eval[harbor]'` into the SAME
-# interpreter that also has `coder_eval`, since Harbor resolves the agent class on the host
-# process (see harbor/agent.py's module docstring). Pinned exactly, mirroring the other
-# harness pins: Harbor's own trial/environment/agent-context models are a load-bearing
-# runtime contract for this class, not a loose API. Without this extra the framework still
-# installs and runs; `coder_eval.harbor.agent` fails to import with a clear hint pointing
-# back here (it is not needed to EXPORT a task to Harbor format, only to run coder-eval
-# itself as Harbor's agent).
-harbor = [
-    "harbor==0.23.0",
+    "azure-monitor-opentelemetry-exporter>=1.0.0b58,<1.1.0",
+    "coder-eval-none==0.20.0",
+    "coder-eval-claude==0.20.0",
 ]
 
 [project.scripts]
-coder-eval = "coder_eval.cli:app"
+coder-eval = "coder_eval.cli:main"
 
-# Built-in agents register through the same entry-point group third-party
-# plugins use, so the BYOA discovery path is exercised by core itself.
-[project.entry-points."coder_eval.plugins"]
-coder_eval = "coder_eval.agents:register_builtins"
+[project.optional-dependencies]
+dev = [
+    "pytest>=9.0.2",
+    "pytest-asyncio>=1.3.0",
+    "pytest-cov>=7.1.0",
+    "pytest-xdist[psutil]>=3.0.0",
+    "ruff>=0.15.7",
+    "pyright>=1.1.408",
+    "import-linter>=2.15",
+    "mutmut>=3.2",
+    "types-pyyaml",
+    "defusedxml>=0.7.1",
+    "distlib>=0.4.4",
+    "litellm>=1.111.0,<2.0.0",
+    "mkdocs==1.6.1",
+    "mkdocs-material==9.7.7",
+    "pip-audit>=2.10.0",
+    "bandit[toml]>=1.9.4",
+    "pre-commit>=4.5.1",
+]
+litellm = ["litellm>=1.111.0,<2.0.0"]
+codex = ["coder-eval-codex==0.20.0"]
+antigravity = ["coder-eval-antigravity==0.20.0"]
+opencode = ["coder-eval-opencode==0.20.0"]
+pi = ["coder-eval-pi==0.20.0"]
+grok-build = ["coder-eval-grok==0.20.0"]
+freehand = ["coder-eval-freehand==0.20.0"]
+uipath = ["coder-eval-uipath==0.20.0"]
+harbor = ["coder-eval-harbor==0.20.0"]
+all = [
+    "coder-eval-codex==0.20.0",
+    "coder-eval-antigravity==0.20.0",
+    "coder-eval-opencode==0.20.0",
+    "coder-eval-pi==0.20.0",
+    "coder-eval-grok==0.20.0",
+    "coder-eval-freehand==0.20.0",
+    "coder-eval-uipath==0.20.0",
+]
+
+[tool.uv]
+# openai-codex 0.156.1 hardpins the cli-bin; naming it holds the harness binary with the release.
+override-dependencies = ["openai-codex-cli-bin==0.156.1"]
+# Floors that keep transitive dependencies above their published advisories: multidict (coder_eval
+# #218), mcp (#228), virtualenv (#232, #240), msgpack and oauthlib (#240), filelock
+# (CVE-2026-144333 to CVE-2026-144405), and opentelemetry-api (GHSA-mf5v-w3w3-f6cg).
+constraint-dependencies = [
+    "filelock>=4.3.0",
+    "opentelemetry-api>=1.45.2",
+    "msgpack>=1.2.3",
+    "oauthlib>=4.0.1",
+    "virtualenv>=21.14.13",
+    "mcp>=1.30.0",
+    "multidict>=6.9.1",
+]
+
+[tool.uv.workspace]
+members = ["harnesses/*", "vendors/*"]
+
+[tool.uv.sources]
+coder-eval-none = { workspace = true }
+coder-eval-claude = { workspace = true }
+coder-eval-codex = { workspace = true }
+coder-eval-antigravity = { workspace = true }
+coder-eval-opencode = { workspace = true }
+coder-eval-pi = { workspace = true }
+coder-eval-grok = { workspace = true }
+coder-eval-freehand = { workspace = true }
+coder-eval-uipath = { workspace = true }
+coder-eval-harbor = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/coder_eval"]
+packages = ["src/coder_eval", "src/coder_eval_adapter"]
 
 [tool.hatch.build.targets.wheel.force-include]
-# `packages = ["src/coder_eval"]` above already maps `src/coder_eval/resources/`
-# into the wheel as `coder_eval/resources/`, so a `force-include` for the same
-# directory is a duplicate file path. Newer hatchling raises `ValueError: A
-# second file is being added to the wheel archive at the same path:
-# coder_eval/resources/__init__.py` and aborts the build. Only force-include
-# files that live OUTSIDE the package tree (experiments/default.yaml is at the
-# repo root and needs to ship inside the wheel as default_experiment.yaml).
-"experiments/default.yaml" = "coder_eval/resources/default_experiment.yaml"
+"experiments/default.yaml" = "coder_eval/resolve/default_experiment.yaml"
 
-[tool.hatch.metadata]
-allow-direct-references = true
+[tool.hatch.build.targets.sdist]
+exclude = ["/fixtures"]
 
-[tool.uv]
-# openai-codex 0.156.1 hardpins `openai-codex-cli-bin==0.156.1` (a stable
-# release; the SDK version now tracks the codex CLI version line). Naming it
-# here documents and holds the pinned cli-bin build — the harness binary is a
-# dominant non-model driver of eval results, so it travels with the coder_eval
-# release tag and is bumped deliberately (mirrors the antigravity localharness
-# and claude-code CLI pins). 0.156.1 publishes manylinux wheels (x86_64 +
-# aarch64), so CI/Linux installs work.
-override-dependencies = ["openai-codex-cli-bin==0.156.1"]
+[tool.mutmut]
+# `make test-mutate` only. Opt-in and slow, so it never runs under `make test` or `make verify`.
+# The WHOLE package is copied into `mutants/` so every import resolves there; which modules are
+# actually mutated is the name filter the make target passes.
+source_paths = ["src/coder_eval/"]
+pytest_add_cli_args_test_selection = ["tests/unit/kernel/", "tests/contract/"]
+debug = false
 
-constraint-dependencies = [
-    # Fix known CVEs in transitive dependencies
-    "cryptography>=48.0.1",
-    "filelock>=4.2.1",
-    "langgraph>=1.0.10",
-    "langsmith>=0.6.3",
-    "msgpack>=1.2.3",
-    "oauthlib>=4.0.1",
-    "orjson>=3.11.6",
-    "pyjwt>=2.14.0",
-    "python-multipart>=0.0.31",
-    "requests>=2.33.0",
-    "starlette>=1.3.1",
-    "urllib3>=2.6.3",
-    "virtualenv>=21.14.13",
+[tool.importlinter]
+root_packages = [
+    "coder_eval",
+    "coder_eval_adapter",
+    "tools",
+    "tests",
+    "coder_eval_claude",
+    "coder_eval_codex",
+    "coder_eval_antigravity",
+    "coder_eval_opencode",
+    "coder_eval_pi",
+    "coder_eval_grok",
+    "coder_eval_freehand",
+    "coder_eval_none",
+    "coder_eval_uipath",
+    "coder_eval_harbor",
+]
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Layers point down"
+type = "layers"
+layers = [
+    "coder_eval.cli",
+    "coder_eval.reports",
+    "coder_eval.pipeline",
+    "coder_eval.resolve",
+    "coder_eval.grading",
+    "coder_eval.harness",
+    "coder_eval.env",
+    "coder_eval.kernel",
+    "coder_eval.schema",
+]
+
+[[tool.importlinter.contracts]]
+name = "Only publish and migrate import the legacy code"
+type = "protected"
+protected_modules = ["coder_eval.pipeline.legacy"]
+allowed_importers = ["coder_eval.reports.publish", "coder_eval.cli.migrate_command", "tests", "tools"]
+
+[[tool.importlinter.contracts]]
+name = "schema imports nothing from the package"
+type = "forbidden"
+source_modules = ["coder_eval.schema"]
+forbidden_modules = [
+    "coder_eval.cli",
+    "coder_eval.reports",
+    "coder_eval.pipeline",
+    "coder_eval.resolve",
+    "coder_eval.harness",
+    "coder_eval.env",
+    "coder_eval.grading",
+    "coder_eval.kernel",
+]
+
+[[tool.importlinter.contracts]]
+name = "No core layer imports the test kit or the SPI"
+type = "forbidden"
+source_modules = [
+    "coder_eval.schema",
+    "coder_eval.kernel",
+    "coder_eval.env",
+    "coder_eval.harness",
+    "coder_eval.grading",
+    "coder_eval.resolve",
+    "coder_eval.pipeline",
+    "coder_eval.reports",
+    "coder_eval.cli",
+]
+forbidden_modules = ["coder_eval.testing", "coder_eval.spi"]
+
+[[tool.importlinter.contracts]]
+name = "The SPI does not import the test kit"
+type = "forbidden"
+source_modules = ["coder_eval.spi"]
+forbidden_modules = ["coder_eval.testing"]
+
+[[tool.importlinter.contracts]]
+name = "Tools do not import tests"
+type = "forbidden"
+source_modules = ["tools"]
+forbidden_modules = ["tests"]
+
+[[tool.importlinter.contracts]]
+name = "No CLI framework below cli"
+type = "forbidden"
+source_modules = [
+    "coder_eval.schema",
+    "coder_eval.kernel",
+    "coder_eval.env",
+    "coder_eval.harness",
+    "coder_eval.grading",
+    "coder_eval.resolve",
+    "coder_eval.pipeline",
+    "coder_eval.reports",
+]
+forbidden_modules = ["typer", "rich"]
+
+[[tool.importlinter.contracts]]
+name = "A plugin imports only the SPI"
+type = "forbidden"
+source_modules = [
+    "coder_eval_claude",
+    "coder_eval_codex",
+    "coder_eval_antigravity",
+    "coder_eval_opencode",
+    "coder_eval_pi",
+    "coder_eval_grok",
+    "coder_eval_freehand",
+    "coder_eval_none",
+    "coder_eval_uipath",
+    "coder_eval_harbor",
+]
+forbidden_modules = [
+    "coder_eval.schema",
+    "coder_eval.kernel",
+    "coder_eval.env",
+    "coder_eval.harness",
+    "coder_eval.grading",
+    "coder_eval.resolve",
+    "coder_eval.pipeline",
+    "coder_eval.reports",
+    "coder_eval.cli",
+    "coder_eval.testing",
+]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "Vendor SDKs only in adapters"
+type = "forbidden"
+source_modules = [
+    "coder_eval",
+    "coder_eval_claude",
+    "coder_eval_codex",
+    "coder_eval_antigravity",
+    "coder_eval_opencode",
+    "coder_eval_pi",
+    "coder_eval_grok",
+    "coder_eval_freehand",
+    "coder_eval_none",
+    "coder_eval_uipath",
+    "coder_eval_harbor",
+]
+forbidden_modules = ["claude_agent_sdk", "openai_codex", "google"]
+ignore_imports = [
+    "coder_eval_claude.adapter -> claude_agent_sdk",
+    "coder_eval_codex.adapter -> openai_codex",
+    "coder_eval_antigravity.adapter -> google",
 ]
 
 [tool.ruff]
 line-length = 120
 target-version = "py313"
-# Vendored third-party sample tasks (benchflow-ai/skillsbench) include local
-# verifier patches documented in their README. Keep them outside framework formatting.
-extend-exclude = ["tasks/samples"]
+# The only lint scope (ADR 0020): vendored samples, recorded fixtures, task trees, docs and the copied
+# CI scripts are kept verbatim. `force-exclude` holds it for a path passed by name, too.
+extend-exclude = ["fixtures/*", "templates/*", "tasks/*", "docs/*", "plugins/*", ".github/*"]
+force-exclude = true
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "N", "W", "UP", "B", "SIM", "RUF", "PLR0915", "PLR0912"]
+# The lint-ladder ids, so RUF102 accepts a `# noqa: Rnn` ruff does not own.
 external = [
-    "CE001",
-    "CE002",
-    "CE003",
-    "CE004",
-    "CE005",
-    "CE006",
-    "CE007",
-    "CE008",
-    "CE009",
-    "CE010",
-    "CE011",
-    "CE012",
-    "CE013",
-    "CE014",
-    "CE015",
-    "CE016",
-    "CE017",
-    "CE018",
-    "CE019",
-    "CE020",
-    "CE021",
-    "CE022",
-    "CE024",
-    "CE025",
-    "CE026",
-    "CE027",
-    "CE028",
-    "CE029",
-    "CE030",
-    "CE031",
-    "CE032",
-    "CE033",
-    "CE034",
-    "CE035",
-    "CE036",
-    "CE037",
-    "CE038",
-    "CE039",
-    "CE043",
-    "CE044",
-    "CE045",
-    "CE046",
-    "CE047",
-    "CE048",
-    "CE049",
-    "CE050",
-    "CE051",
-    "CE052",
-    "CE053",
-    "CE054",
-    "CE055",
-    "CE056",
-    "CE057",
-    "CE058",
-    "CE059",
-    "CE060",
-    "CE061",
-    "CE063",
-    "CE064",
-    "CE065",
-    "CE066",
-    "CE068",
-    "CE071",
-    "CE072",
-]  # custom architectural lint rules (tests/lint/)
+    "R00",
+    "R01",
+    "R02",
+    "R03",
+    "R04",
+    "R05",
+    "R06",
+    "R07",
+    "R08",
+    "R09",
+    "R10",
+    "R11",
+    "R12",
+    "R13",
+    "R14",
+    "R15",
+    "R16",
+    "R17",
+    "R18",
+    "R19",
+]
+preview = true
+explicit-preview-rules = true
+select = [
+    "E",
+    "F",
+    "I",
+    "N",
+    "W",
+    "UP",
+    "B",
+    "SIM",
+    "RUF",
+    "ASYNC",
+    "BLE",
+    "S",
+    "A",
+    "C4",
+    "DTZ",
+    "ERA",
+    "EXE",
+    "FLY",
+    "G",
+    "ICN",
+    "INP",
+    "INT",
+    "LOG",
+    "PGH",
+    "PIE",
+    "PT",
+    "PTH",
+    "PYI",
+    "RET",
+    "RSE",
+    "SLOT",
+    "T20",
+    "TID",
+    "YTT",
+    "ARG",
+    "SLF",
+    "C901",
+    "PLR0912",
+    "PLR0915",
+    "PLW1510",
+    "PLW1514",
+    "ANN001",
+    "ANN002",
+    "ANN003",
+    "ANN201",
+    "ANN202",
+    "ANN204",
+    "ANN205",
+    "ANN206",
+]
 
 [tool.ruff.lint.pylint]
-# Function-size ceiling: gates NEW growth past these bounds (a god-function must
-# carry a visible `# noqa: PLR0915`/`PLR0912` debt marker). Existing offenders are
-# tracked, not auto-decomposed (decomposition is separate out-of-scope work).
-max-statements = 80
+max-statements = 50
 max-branches = 25
 
+[tool.ruff.lint.mccabe]
+max-complexity = 12
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"coder_eval.schema".msg = "a harness test imports coder_eval.spi and coder_eval.testing only (ADR 0020#one-contract-holds-eight)"
+"coder_eval.kernel".msg = "a harness test imports coder_eval.spi and coder_eval.testing only (ADR 0020#one-contract-holds-eight)"
+"coder_eval.env".msg = "a harness test imports coder_eval.spi and coder_eval.testing only (ADR 0020#one-contract-holds-eight)"
+"coder_eval.harness".msg = "a harness test imports coder_eval.spi and coder_eval.testing only (ADR 0020#one-contract-holds-eight)"
+"coder_eval.grading".msg = "a harness test imports coder_eval.spi and coder_eval.testing only (ADR 0020#one-contract-holds-eight)"
+"coder_eval.resolve".msg = "a harness test imports coder_eval.spi and coder_eval.testing only (ADR 0020#one-contract-holds-eight)"
+"coder_eval.pipeline".msg = "a harness test imports coder_eval.spi and coder_eval.testing only (ADR 0020#one-contract-holds-eight)"
+"coder_eval.reports".msg = "a harness test imports coder_eval.spi and coder_eval.testing only (ADR 0020#one-contract-holds-eight)"
+"coder_eval.cli".msg = "a harness test imports coder_eval.spi and coder_eval.testing only (ADR 0020#one-contract-holds-eight)"
+
 [tool.ruff.lint.per-file-ignores]
-"tests/lint/**" = ["N802"]  # visit_* methods must match AST node class names (PascalCase required by ast.NodeVisitor)
+"tests/**" = ["S101", "S603", "ARG", "SLF", "ANN"]
+"harnesses/*/tests/**" = ["S101", "S603", "ARG", "SLF", "INP001", "ANN"]
+"vendors/*/tests/**" = ["S101", "S603", "ARG", "SLF", "INP001", "ANN"]
+"tests/lint/rules/*.py" = ["S101", "S603", "N802", "ARG", "SLF", "ANN"]
+"spikes/**" = ["S", "BLE", "T20", "ERA", "INP", "ARG", "SLF", "PT", "PLW1510", "ANN"]
+# A criterion fixture's tree is data a checker reads, never a package the suite imports.
+"tests/contract/grading/fixtures/**" = ["INP001"]
+# An out-of-tree plugin the live suite installs with `uv pip install -e`; never a package the suite imports.
+"tests/fixtures/byoa_demo_plugin/*.py" = ["INP001"]
+# The repository tools are command lines: they print, and they spawn a CLI from an argument list.
+"tools/**" = ["T20", "S603"]
+# The banned-api list holds only the harness tests to the SPI and the kit; nowhere else is it on.
+"!harnesses/*/tests/**" = ["TID251"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["coder_eval"]
+known-first-party = [
+    "coder_eval",
+    "coder_eval_adapter",
+    "coder_eval_antigravity",
+    "coder_eval_claude",
+    "coder_eval_codex",
+    "coder_eval_freehand",
+    "coder_eval_grok",
+    "coder_eval_harbor",
+    "coder_eval_none",
+    "coder_eval_opencode",
+    "coder_eval_pi",
+    "coder_eval_uipath",
+]
 force-single-line = false
 lines-after-imports = 2
 
@@ -348,166 +417,68 @@ line-ending = "auto"
 
 [tool.pyright]
 pythonVersion = "3.13"
-include = ["src/coder_eval", ".github/scripts"]
+pythonPlatform = "Linux"
+include = ["src/coder_eval", "src/coder_eval_adapter", "harnesses", "vendors", "tools", "tests/live"]
 exclude = [
-    "data",
     "tmp",
     "**/__pycache__",
     "**/.pytest_cache",
-    "tests",
+    "tests/unit",
+    "tests/contract",
+    "tests/e2e",
+    "tests/lint",
+    "tests/*.py",
+    "harnesses/*/tests",
+    "vendors/*/tests",
+    "spikes",
     ".venv",
-    "ref",
 ]
 venvPath = "."
 venv = ".venv"
-
-# Global baseline
-typeCheckingMode = "standard"
+typeCheckingMode = "strict"
 useLibraryCodeForTypes = true
-
-# Keep "unknown type" noise off
 reportUnknownParameterType = "none"
 reportUnknownArgumentType = "none"
 reportUnknownLambdaType = "none"
 reportUnknownVariableType = "none"
 reportUnknownMemberType = "none"
-
-# Import/runtime hygiene (useful, low-noise)
 reportMissingImports = "error"
 reportImportCycles = "error"
-reportDuplicateImport = "information"
-
-# Catch real logic bugs with minimal churn
-reportUnboundVariable = "error"
-reportPossiblyUnboundVariable = "warning"
-
-# None-safety (very helpful; tune as warnings)
-reportOptionalMemberAccess = "warning"
-reportOptionalCall = "warning"
-reportOptionalSubscript = "warning"
-reportOptionalOperand = "warning"
-
-# Generics hygiene (helps with List/Dict/etc. without demanding full typing)
 reportMissingTypeArgument = "error"
-reportInvalidTypeVarUse = "warning"
-
-# OO correctness, but not too strict
-reportIncompatibleMethodOverride = "warning"
-reportInconsistentConstructor = "warning"
-
-# Small quality-of-life checks that catch slip-ups
 reportImplicitStringConcatenation = "error"
 
-# Keep these quiet unless you want more discipline later
-reportPrivateUsage = "none"
-reportConstantRedefinition = "none"
-reportUntypedFunctionDecorator = "none"
-reportUntypedClassDecorator = "none"
-reportUntypedBaseClass = "none"
-reportUntypedNamedTuple = "none"
-
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "harnesses", "vendors"]
 pythonpath = ["src"]
-
-# Exclude specific directories from test discovery
-norecursedirs = [
-    ".*",
-    "build",
-    "dist",
-    "*.egg",
-    "venv",
-    ".venv",
-    "node_modules",
-    "ref",
-]
-
-# Default pytest options
-addopts = [
-    "-n", "auto",       # Parallel execution across all CPU cores
-    "-v",               # Verbose output
-    "--strict-markers", # Fail on undefined markers
-    "--strict-config",  # Fail on config errors
-    "--tb=short",       # Shorter traceback format
-    "-ra",              # Show summary of all test outcomes
-    "--showlocals",     # Show local variables in tracebacks
-    "--color=yes",      # Force colored output
-]
-
-# Asyncio configuration
+norecursedirs = [".*", "build", "dist", "*.egg", "venv", ".venv", "node_modules", "fixtures"]
+addopts = ["--strict-markers", "--strict-config", "--tb=short", "-ra", "--color=yes"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
-
-# Test markers (define all custom markers here)
+faulthandler_timeout = 600
 markers = [
-    "slow: marks tests as slow (deselect with '-m \"not slow\"')",
-    "integration: marks tests as integration tests",
-    "unit: marks tests as unit tests",
-    "e2e: marks tests as end-to-end tests",
-    "requires_api_key: marks tests that need real API keys",
-    "live: marks tests that hit real external services (Anthropic API, AWS Bedrock, etc.)",
-    "lint: marks tests that enforce custom architectural lint rules",
-    "divergence: pins a layer-4-vs-layer-5 merge divergence (or crash) that the declarative-merge refactor intentionally flips; see tests/test_merge_characterization.py",
+    "live: marks tests that hit real external services (Anthropic API, vendor CLIs, etc.)",
+    "lint: marks tests that enforce the lint ladder (the R rules) and the size budget",
+    "docker: needs a docker daemon",
 ]
-
-# Test discovery patterns
-python_files = ["test_*.py", "*_test.py"]
-python_classes = ["Test*"]
-python_functions = ["test_*"]
-
-# Warnings configuration
+# On Windows an unclosed pipe or subprocess transport cannot even format its ResourceWarning: the
+# Proactor pipe's __repr__ reads a closed pipe and raises, so the ignored warning becomes an
+# unraisable exception that fails the next test.
 filterwarnings = [
-    "error",                             # Turn warnings into errors
-    "ignore::DeprecationWarning",        # Ignore deprecation warnings from dependencies
+    "error",
+    "ignore::DeprecationWarning",
     "ignore::PendingDeprecationWarning",
-    "ignore::ResourceWarning",           # Ignore unclosed resources (handled by cleanup)
-    # litellm>=1.102 TypedDicts mark fields ReadOnly; pydantic warns when it builds their schema
-    "ignore:Item '.*' on TypedDict class '.*' is using the `ReadOnly` qualifier:UserWarning",
+    "ignore::ResourceWarning",
+    "ignore:Exception ignored in. <function _ProactorBasePipeTransport.__del__:pytest.PytestUnraisableExceptionWarning",
+    "ignore:Exception ignored in. <function BaseSubprocessTransport.__del__:pytest.PytestUnraisableExceptionWarning",
+    "ignore:Items? '.*' on TypedDict class '.*' (is|are) using the `ReadOnly` qualifier:UserWarning",
 ]
 
-# Coverage integration (when using --cov)
 [tool.coverage.run]
-source = ["src/coder_eval"]
-omit = ["*/tests/*", "*/__pycache__/*", "*/.venv/*", "*/test_*.py"]
-branch = true                                                       # Measure branch coverage
+source = ["src/coder_eval", "src/coder_eval_adapter", "harnesses", "vendors", "tools"]
+omit = ["*/tests/*", "*/__pycache__/*", "*/.venv/*"]
+branch = true
 
 [tool.coverage.report]
 precision = 2
 show_missing = true
-skip_covered = false
-exclude_lines = [
-    "pragma: no cover",
-    "def __repr__",
-    "def __str__",
-    "raise AssertionError",
-    "raise NotImplementedError",
-    "if __name__ == .__main__.:",
-    "if TYPE_CHECKING:",
-    "@abstractmethod",
-    "@abc.abstractmethod",
-]
-
-[tool.coverage.html]
-directory = "htmlcov"
-
-[tool.semantic_release]
-# Conventional Commits → automatic version bumps on push to main.
-#   feat:           → minor bump
-#   fix: / perf:    → patch bump
-#   BREAKING CHANGE → major bump (also `feat!:` / `fix!:`)
-# Both files below are kept in sync; pyproject is the canonical source.
-version_toml = ["pyproject.toml:project.version"]
-version_variables = ["src/coder_eval/__init__.py:__version__"]
-build_command = "uv build"
-commit_parser = "conventional"
-commit_message = "chore(release): {version} [skip ci]"
-tag_format = "v{version}"
-major_on_zero = false  # while 0.x, breaking changes still bump minor (typical pre-1.0 behavior)
-allow_zero_version = true
-
-[tool.semantic_release.branches.main]
-match = "main"
-prerelease = false
-
-[tool.semantic_release.changelog]
-default_templates = { changelog_file = "CHANGELOG.md" }
+exclude_lines = ["pragma: no cover", "if TYPE_CHECKING:", "@abstractmethod"]

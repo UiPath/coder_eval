@@ -1,0 +1,437 @@
+{
+  "task_id": "timing-orphan-sleep",
+  "task_description": "A `sleep 300` under a short turn_timeout — probes the unresolved-orphan record.",
+  "variant_id": "default",
+  "agent_type": "antigravity",
+  "model_used": "gemini-3.5-flash",
+  "started_at": "2026-02-26T08:21:52.398955",
+  "completed_at": "2026-02-26T08:22:19.102781",
+  "duration_seconds": 26.703834056854248,
+  "setup_ms": 1621.8036250211298,
+  "grading_ms": 1.379542052745819,
+  "final_status": "ERROR",
+  "max_turns_exhausted": false,
+  "weighted_score": 0.0,
+  "iteration_count": 1,
+  "success_criteria_results": [],
+  "post_failure_criteria_results": [
+    {
+      "result_kind": "basic",
+      "criterion_type": "file_exists",
+      "description": "never.txt must exist",
+      "score": 0.0,
+      "details": "File 'never.txt' does not exist",
+      "error": null,
+      "evaluation_status": "evaluated",
+      "pass_threshold": 0.9,
+      "gating": true
+    }
+  ],
+  "iterations": [
+    {
+      "iteration": 1,
+      "user_input": "Your working directory is: /private/var/folders/3l/fabricatedtokennothostof0000gn/T/coder_eval_timing-orphan-sleep_qjhqmv6t\n\nRun exactly this command with Bash and wait for it: sleep 300\nDo nothing else.\n",
+      "agent_output": "Your working directory is: /private/var/folders/3l/fabricatedtokennothostof0000gn/T/coder_eval_timing-orphan-sleep_qjhqmv6t\n\nRun exactly this command with Bash and wait for it: sleep 300\nDo nothing else.\nI have started the command `sleep 300` using Bash in the requested directory. \n\nThe command is currently running as a background task. I will now wait for it to complete.",
+      "commands": [
+        {
+          "tool_name": "Bash",
+          "tool_id": "d24773d4ae5e4b08ce536752ec3fb5d1:2",
+          "assistant_turn_index": null,
+          "timestamp": "2026-02-26T08:21:59.672200",
+          "duration_ms": null,
+          "generation_completed_at": null,
+          "execution_started_at": "2026-02-26T08:21:59.672200",
+          "execution_completed_at": "2026-02-26T08:22:19.028580",
+          "parameters": {
+            "command": "bash -c \"sleep 300\"",
+            "working_dir": "/private/var/folders/3l/fabricatedtokennothostof0000gn/T/coder_eval_timing-orphan-sleep_qjhqmv6t"
+          },
+          "result_status": "unknown",
+          "result_summary": null,
+          "error_message": null,
+          "result_data": null,
+          "sequence_number": 0,
+          "result_tokens": 0
+        }
+      ],
+      "timestamp": "2026-02-26T08:22:19.035540",
+      "duration_seconds": 25.006580291083083,
+      "harness_startup_ms": 2176.352,
+      "harness_teardown_ms": 0.24600000000100408,
+      "tool_union_ms": 19356.38,
+      "token_usage": {
+        "uncached_input_tokens": 7797,
+        "output_tokens": 1259,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 20652,
+        "total_cost_usd": 0.0261243,
+        "input_tokens": 28449
+      },
+      "model_used": "gemini-3.5-flash",
+      "assistant_turn_count": 2,
+      "messages": [
+        {
+          "role": "assistant",
+          "started_at": "2026-02-26T08:21:56.198662",
+          "completed_at": "2026-02-26T08:21:59.673152",
+          "generation_duration_ms": 3473.5379999999996,
+          "content_blocks": [
+            {
+              "block_type": "text",
+              "sequence": 0,
+              "text": "Your working directory is: /private/var/folders/3l/fabricatedtokennothostof0000gn/T/coder_eval_timing-orphan-sleep_qjhqmv6t\n\nRun exactly this command with Bash and wait for it: sleep 300\nDo nothing else.\n",
+              "thinking": null,
+              "signature": null,
+              "tool_use_id": null,
+              "is_error": false
+            },
+            {
+              "block_type": "thinking",
+              "sequence": 1,
+              "text": null,
+              "thinking": "**Initiating Command Execution**\n\nOkay, I've got it. My primary focus is executing the specified `sleep 300` command within the designated directory, `/private/var/folders/3l/fabricatedtokennothostof0000gn/T/coder_eval_timing-orphan-sleep_qjhqmv6t`, using Bash. The only action is to run that command and wait; no additional tasks are involved. I'm ensuring this is the sole operation.\n\n\n**Analyzing Command Execution Details**\n\nOkay, I've got it. My primary focus is executing the specified `sleep 300` command within the designated directory, `/private/var/folders/3l/fabricatedtokennothostof0000gn/T/coder_eval_timing-orphan-sleep_qjhqmv6t`, using Bash. The only action is to run that command and wait; no additional tasks are involved. I'm ensuring this is the sole operation.\n\nI've reviewed the parameters for the run_command tool. The `WaitMsBeforeAsync` is set to 10000ms, aligning with background processing as anticipated. I'm now certain this background command execution is the correct approach and matches the user's instructions.\n\n\n**Clarifying Command Execution**\n\nOkay, the focus is getting the command execution precise. I've re-evaluated the requirement; it emphasizes running `sleep 300` using Bash. While zsh is the default shell, the instruction means to run the `sleep` command, period, with Bash implied. To be totally safe, I'm leaning toward using `bash -c 'sleep 300'` over just `sleep 300`, as that is the closest interpretation.\n\n\n",
+              "signature": null,
+              "tool_use_id": null,
+              "is_error": false
+            }
+          ],
+          "tool_use_ids": [],
+          "input_tokens": 5283,
+          "output_tokens": 1094,
+          "cache_creation_tokens": 0,
+          "cache_read_tokens": 8126,
+          "reasoning_tokens": 977,
+          "stop_reason": null,
+          "model": "gemini-3.5-flash",
+          "message_id": "antigravity-1-msg-0",
+          "parent_tool_use_id": null
+        },
+        {
+          "role": "assistant",
+          "started_at": "2026-02-26T08:21:59.673152",
+          "completed_at": "2026-02-26T08:22:06.421794",
+          "generation_duration_ms": 0.0,
+          "content_blocks": [
+            {
+              "block_type": "text",
+              "sequence": 0,
+              "text": "I have started the command `sleep 300` using Bash in the requested directory. \n\nThe command is currently running as a background task. I will now wait for it to complete.",
+              "thinking": null,
+              "signature": null,
+              "tool_use_id": null,
+              "is_error": false
+            }
+          ],
+          "tool_use_ids": [],
+          "input_tokens": 2514,
+          "output_tokens": 165,
+          "cache_creation_tokens": 0,
+          "cache_read_tokens": 12526,
+          "reasoning_tokens": 125,
+          "stop_reason": null,
+          "model": "gemini-3.5-flash",
+          "message_id": "antigravity-1-msg-1",
+          "parent_tool_use_id": null
+        }
+      ],
+      "num_turns": 2,
+      "max_turns_exhausted": false,
+      "result_summary": null,
+      "provider_call_costs": [],
+      "crashed": true,
+      "crash_reason": "Agent turn timed out after 25s"
+    }
+  ],
+  "error_message": "Agent turn timed out after 25s (iteration 1)",
+  "error_details": {
+    "error_category": "agent_timeout",
+    "error_message": "Agent turn timed out after 25s (iteration 1)",
+    "stack_trace": "Traceback (most recent call last):\n  File \"/Users/runner/src/coder_eval/src/coder_eval/agents/antigravity_agent.py\", line 633, in communicate\n    await self._drain(conversation, state, should_stop)\n  File \"/Users/runner/src/coder_eval/src/coder_eval/agents/antigravity_agent.py\", line 492, in _drain\n    async for step in steps:\n    ...<15 lines>...\n            break\n  File \"/Users/runner/src/coder_eval/.venv/lib/python3.13/site-packages/google/antigravity/conversation/conversation.py\", line 148, in receive_steps\n    async for step in self._connection.receive_steps():\n    ...<6 lines>...\n      yield step\n  File \"/Users/runner/src/coder_eval/.venv/lib/python3.13/site-packages/google/antigravity/connections/local/local_connection.py\", line 308, in receive_steps\n    step_obj = await self._processor.step_queue.get()\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/opt/homebrew/Cellar/python@3.13/3.13.11/Frameworks/Python.framework/Versions/3.13/lib/python3.13/asyncio/queues.py\", line 186, in get\n    await getter\nasyncio.exceptions.CancelledError\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/Users/runner/src/coder_eval/src/coder_eval/orchestrator.py\", line 717, in run\n    success = await self._run_evaluation_with_failure_evidence(\n              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n    ...<3 lines>...\n    )\n    ^\n  File \"/Users/runner/src/coder_eval/src/coder_eval/orchestrator.py\", line 951, in _run_evaluation_with_failure_evidence\n    return await self._evaluation_loop()\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Users/runner/src/coder_eval/src/coder_eval/orchestrator.py\", line 2492, in _evaluation_loop\n    turn_record = await self._communicate_with_retry(\n                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n    ...<3 lines>...\n    )\n    ^\n  File \"/Users/runner/src/coder_eval/src/coder_eval/orchestrator.py\", line 2244, in _communicate_with_retry\n    turn_record = await execute_with_retry(\n                  ^^^^^^^^^^^^^^^^^^^^^^^^^\n    ...<8 lines>...\n    )\n    ^\n  File \"/Users/runner/src/coder_eval/src/coder_eval/errors/executor.py\", line 71, in execute_with_retry\n    return await operation()\n           ^^^^^^^^^^^^^^^^^\n  File \"/Users/runner/src/coder_eval/src/coder_eval/orchestrator.py\", line 2201, in _communicate_attempt\n    return await asyncio.wait_for(coro, timeout=outer_timeout)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/opt/homebrew/Cellar/python@3.13/3.13.11/Frameworks/Python.framework/Versions/3.13/lib/python3.13/asyncio/tasks.py\", line 507, in wait_for\n    return await fut\n           ^^^^^^^^^\n  File \"/Users/runner/src/coder_eval/src/coder_eval/agents/antigravity_agent.py\", line 703, in communicate\n    self._finalize_and_raise_timeout(state.finalize, timeout or 0)\n    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Users/runner/src/coder_eval/src/coder_eval/agent.py\", line 147, in _finalize_and_raise_timeout\n    raise TurnTimeoutError(timeout, iteration=self._iteration)\ncoder_eval.errors.timeout.TurnTimeoutError: Agent turn timed out after 25s (iteration 1)\n",
+    "task_id": "timing-orphan-sleep",
+    "component": "orchestrator.iteration_1",
+    "agent_name": "antigravity",
+    "attempt_number": 1,
+    "is_retryable": false,
+    "retry_delay_seconds": 0.0,
+    "disk_usage_gb": null,
+    "memory_usage_gb": null,
+    "agent_stdout": null,
+    "agent_stderr": null,
+    "timestamp": "2026-02-26T08:22:19.047796",
+    "error_tip": "Agent or task timed out. Consider increasing the limit (-D run_limits.turn_timeout=… or -D run_limits.task_timeout=…), or simplifying the task to require fewer iterations."
+  },
+  "error_log_tail": "2026-02-26 08:21:53 [WARNING] coder_eval.orchestrator: [timing-orphan-sleep] run_limits.task_timeout (120s) exceeds run_limits.turn_timeout (25s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.\n2026-02-26 08:21:53 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js\n2026-02-26 08:21:53 [INFO] coder_eval.orchestrator: API routing: anthropic_direct (judge transport: none)\n2026-02-26 08:21:53 [DEBUG] coder_eval.criteria: Discovered 15 criterion checkers\n2026-02-26 08:21:53 [DEBUG] coder_eval.criteria: Validated 15 criterion checkers\n2026-02-26 08:21:53 [WARNING] coder_eval.agents.antigravity_agent: [antigravity] 0 skills discovered under ['/opt/homebrew/lib/node_modules/@uipath']; check the plugin path points at a skills repo root\n2026-02-26 08:21:53 [DEBUG] coder_eval.agents.antigravity_agent: [antigravity] Antigravity local harness started (model=gemini-3.5-flash)\n2026-02-26 08:21:53 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js\n2026-02-26 08:21:54 [DEBUG] coder_eval.orchestrator: Sending prompt: Run exactly this command with Bash and wait for it: sleep 300\nDo nothing else.\n...\n2026-02-26 08:22:19 [DEBUG] coder_eval.orchestrator: [timing-orphan-sleep] Drained partial turn record (attempt 1, iteration 1): 1 commands\n2026-02-26 08:22:19 [ERROR] coder_eval.errors.executor: [timing-orphan-sleep] Agent communication failed (non-retryable): agent_timeout - Agent turn timed out after 25s (iteration 1)\n2026-02-26 08:22:19 [DEBUG] coder_eval.evaluation.checker: Criterion 'file_exists' score: 0.00\n2026-02-26 08:22:19 [INFO] coder_eval.evaluation.checker: Criterion 'file_exists' FAILED (score=0.00, threshold=0.90): File 'never.txt' does not exist\n2026-02-26 08:22:19 [ERROR] coder_eval.orchestrator: Evaluation failed: Agent turn timed out after 25s (iteration 1)\nTraceback (most recent call last):\n  File \"/Users/runner/src/coder_eval/src/coder_eval/agents/antigravity_agent.py\", line 633, in communicate\n    await self._drain(conversation, state, should_stop)\n  File \"/Users/runner/src/coder_eval/src/coder_eval/agents/antigravity_agent.py\", line 492, in _drain\n    async for step in steps:\n    ...<15 lines>...\n            break\n  File \"/Users/runner/src/coder_eval/.venv/lib/python3.13/site-packages/google/antigravity/conversation/conversation.py\", line 148, in receive_steps\n    async for step in self._connection.receive_steps():\n    ...<6 lines>...\n      yield step\n  File \"/Users/runner/src/coder_eval/.venv/lib/python3.13/site-packages/google/antigravity/connections/local/local_connection.py\", line 308, in receive_steps\n    step_obj = await self._processor.step_queue.get()\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/opt/homebrew/Cellar/python@3.13/3.13.11/Frameworks/Python.framework/Versions/3.13/lib/python3.13/asyncio/queues.py\", line 186, in get\n    await getter\nasyncio.exceptions.CancelledError\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/Users/runner/src/coder_eval/src/coder_eval/orchestrator.py\", line 717, in run\n    success = await self._run_evaluation_with_failure_evidence(\n              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n    ...<3 lines>...\n    )\n    ^\n  File \"/Users/runner/src/coder_eval/src/coder_eval/orchestrator.py\", line 951, in _run_evaluation_with_failure_evidence\n    return await self._evaluation_loop()\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Users/runner/src/coder_eval/src/coder_eval/orchestrator.py\", line 2492, in _evaluation_loop\n    turn_record = await self._communicate_with_retry(\n                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n    ...<3 lines>...\n    )\n    ^\n  File \"/Users/runner/src/coder_eval/src/coder_eval/orchestrator.py\", line 2244, in _communicate_with_retry\n    turn_record = await execute_with_retry(\n                  ^^^^^^^^^^^^^^^^^^^^^^^^^\n    ...<8 lines>...\n    )\n    ^\n  File \"/Users/runner/src/coder_eval/src/coder_eval/errors/executor.py\", line 71, in execute_with_retry\n    return await operation()\n           ^^^^^^^^^^^^^^^^^\n  File \"/Users/runner/src/coder_eval/src/coder_eval/orchestrator.py\", line 2201, in _communicate_attempt\n    return await asyncio.wait_for(coro, timeout=outer_timeout)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/opt/homebrew/Cellar/python@3.13/3.13.11/Frameworks/Python.framework/Versions/3.13/lib/python3.13/asyncio/tasks.py\", line 507, in wait_for\n    return await fut\n           ^^^^^^^^^\n  File \"/Users/runner/src/coder_eval/src/coder_eval/agents/antigravity_agent.py\", line 703, in communicate\n    self._finalize_and_raise_timeout(state.finalize, timeout or 0)\n    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Users/runner/src/coder_eval/src/coder_eval/agent.py\", line 147, in _finalize_and_raise_timeout\n    raise TurnTimeoutError(timeout, iteration=self._iteration)\ncoder_eval.errors.timeout.TurnTimeoutError: Agent turn timed out after 25s (iteration 1)\n2026-02-26 08:22:19 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js\n2026-02-26 08:22:19 [INFO] coder_eval.orchestrator: Running post-run command: rm -rf node_modules .npm-prefix\n2026-02-26 08:22:19 [INFO] coder_eval.orchestrator: Sandbox preserved to: runs/timing-ag-orph/default/timing-orphan-sleep/00/artifacts/timing-orphan-sleep\n",
+  "environment_info": {
+    "git_commit": "130ff534",
+    "skills_git_commit": "8594a09f6",
+    "cli_version": "1.201.0",
+    "tool_plugins": {},
+    "coder_eval": "0.12.0",
+    "claude_code_cli": "2.1.270 (Claude Code)",
+    "uv": "uv 0.9.9 (Homebrew 2025-11-12)",
+    "anthropic": "1.0.0",
+    "openai": "2.54.0",
+    "pydantic": "2.12.5",
+    "api_routing": "anthropic_direct",
+    "eval_routing": "anthropic_direct",
+    "simulator_routing": "anthropic_direct",
+    "judge_transport": "none",
+    "system_prompt_semantics": "append",
+    "antigravity_model": "gemini-3.5-flash",
+    "antigravity_thinking_level": "medium"
+  },
+  "agent_config": {
+    "type": "antigravity",
+    "model": "gemini-3.5-flash",
+    "permission_mode": "bypassPermissions",
+    "allowed_tools": [
+      "Bash",
+      "Read",
+      "Write",
+      "Edit",
+      "Glob",
+      "Grep",
+      "Skill"
+    ],
+    "disallowed_tools": null,
+    "plugins": null,
+    "system_prompt": null,
+    "system_prompt_file": null,
+    "ignore_patterns": [],
+    "thinking_level": "medium"
+  },
+  "sdk_options": null,
+  "sandbox_path": "runs/timing-ag-orph/default/timing-orphan-sleep/00/artifacts/timing-orphan-sleep",
+  "task_config": {
+    "resolved": {
+      "task_id": "timing-orphan-sleep",
+      "description": "A `sleep 300` under a short turn_timeout — probes the unresolved-orphan record.",
+      "initial_prompt": "Run exactly this command with Bash and wait for it: sleep 300\nDo nothing else.\n",
+      "initial_prompt_file": null,
+      "tags": [
+        "timing-probe"
+      ],
+      "skip": false,
+      "agent": {
+        "type": "antigravity",
+        "model": "gemini-3.5-flash",
+        "permission_mode": "bypassPermissions",
+        "allowed_tools": [
+          "Bash",
+          "Read",
+          "Write",
+          "Edit",
+          "Glob",
+          "Grep",
+          "Skill"
+        ],
+        "disallowed_tools": null,
+        "plugins": null,
+        "system_prompt": null,
+        "system_prompt_file": null,
+        "ignore_patterns": [],
+        "thinking_level": "medium"
+      },
+      "sandbox": {
+        "driver": "tempdir",
+        "docker": {
+          "image": "coder-eval-agent:0.12.0",
+          "dockerfile_path": null,
+          "build": {
+            "buildkit": null,
+            "args": {},
+            "secrets": [],
+            "extra_args": []
+          },
+          "network": "bridge",
+          "working_dir": null,
+          "env_passthrough": [
+            "ANTHROPIC_API_KEY",
+            "API_BACKEND",
+            "UIPATH_LLM_BACKEND",
+            "UIPATH_ACCESS_TOKEN",
+            "UIPATH_URL",
+            "UIPATH_TENANT_ID",
+            "UIPATH_ORGANIZATION_ID",
+            "UIPATH_CLI_DISABLE_VERSION_SYNC",
+            "AWS_BEARER_TOKEN_BEDROCK",
+            "AWS_REGION",
+            "BEDROCK_MODEL",
+            "CLAUDE_CODE_USE_BEDROCK",
+            "ANTHROPIC_MODEL",
+            "LITELLM_BASE_URL",
+            "LITELLM_AUTH_TOKEN",
+            "LITELLM_MODEL",
+            "LITELLM_SMALL_MODEL",
+            "LITELLM_COST_LOG",
+            "CODEX_API_KEY",
+            "CODEX_BASE_URL",
+            "CODEX_MODEL",
+            "GEMINI_API_KEY",
+            "ANTIGRAVITY_MODEL",
+            "OPENROUTER_API_KEY",
+            "HOME"
+          ],
+          "env_passthrough_extra": [],
+          "extra_mounts": []
+        },
+        "python": {
+          "env_packages": []
+        },
+        "node": null,
+        "limits": {
+          "timeout": 300,
+          "max_memory_mb": null,
+          "max_cpus": null,
+          "max_pids": null,
+          "max_disk_mb": null
+        },
+        "template_sources": null,
+        "mock_path_dirs": null,
+        "record_cli": null,
+        "ignore_patterns": []
+      },
+      "success_criteria": [
+        {
+          "type": "file_exists",
+          "description": "never.txt must exist",
+          "weight": 1.0,
+          "pass_threshold": 0.9,
+          "suite_thresholds": null,
+          "path": "never.txt"
+        }
+      ],
+      "checker_context": {
+        "api_route": null
+      },
+      "run_limits": {
+        "max_turns": 2,
+        "expected_turns": null,
+        "task_timeout": 120,
+        "turn_timeout": 25,
+        "max_input_tokens": null,
+        "max_output_tokens": null,
+        "max_total_tokens": null,
+        "max_usd": null,
+        "count_cached_input": false,
+        "count_cache_creation": false,
+        "stop_early": null,
+        "stop_early_gate_threshold": 1.0
+      },
+      "reference": null,
+      "expected_commands": null,
+      "pre_run": [],
+      "post_run": [
+        {
+          "command": "rm -rf node_modules .npm-prefix",
+          "timeout": 30
+        }
+      ],
+      "dataset": null,
+      "suite_id": null,
+      "row_id": null,
+      "simulation": null
+    },
+    "source_yaml": "task_id: \"timing-orphan-sleep\"\ndescription: \"A `sleep 300` under a short turn_timeout — probes the unresolved-orphan record.\"\ninitial_prompt: |\n  Run exactly this command with Bash and wait for it: sleep 300\n  Do nothing else.\ntags: [timing-probe]\n\nagent:\n  type: \"claude-code\"\n  permission_mode: \"bypassPermissions\"\n\nrun_limits:\n  max_turns: 2\n  turn_timeout: 25\n  task_timeout: 120\n\nsuccess_criteria:\n  - type: \"file_exists\"\n    path: \"never.txt\"\n    description: \"never.txt must exist\"\n",
+    "source_file": "tmp/timing/orphan_sleep.yaml",
+    "lineage": {
+      "agent.type": {
+        "value": "antigravity",
+        "source": "cli",
+        "source_detail": "-D agent.type"
+      },
+      "agent.permission_mode": {
+        "value": "bypassPermissions",
+        "source": "task",
+        "source_detail": null
+      },
+      "agent.model": {
+        "value": "gemini-3.5-flash",
+        "source": "cli",
+        "source_detail": "-D agent.model"
+      },
+      "agent.allowed_tools": {
+        "value": [
+          "Bash",
+          "Read",
+          "Write",
+          "Edit",
+          "Glob",
+          "Grep",
+          "Skill"
+        ],
+        "source": "experiment-defaults",
+        "source_detail": null
+      },
+      "agent.plugins": {
+        "value": null,
+        "source": "experiment-defaults",
+        "source_detail": null
+      },
+      "agent.ignore_patterns": {
+        "value": [],
+        "source": "experiment-defaults",
+        "source_detail": null
+      },
+      "run_limits.max_turns": {
+        "value": 2,
+        "source": "task",
+        "source_detail": null
+      },
+      "run_limits.task_timeout": {
+        "value": 120,
+        "source": "task",
+        "source_detail": null
+      },
+      "run_limits.turn_timeout": {
+        "value": 25,
+        "source": "task",
+        "source_detail": null
+      },
+      "repeats": {
+        "value": 1,
+        "source": "default",
+        "source_detail": null
+      }
+    }
+  },
+  "command_stats": {
+    "total_commands": 1,
+    "commands_by_tool": {
+      "Bash": 1
+    },
+    "total_command_time_ms": 0.0,
+    "avg_command_time_ms": null,
+    "slowest_commands": [],
+    "successful_commands": 0,
+    "failed_commands": 0,
+    "unknown_commands": 1,
+    "success_rate": 0.0,
+    "most_common_sequence": null
+  },
+  "total_token_usage": {
+    "uncached_input_tokens": 7797,
+    "output_tokens": 1259,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 20652,
+    "total_cost_usd": 0.0261243,
+    "input_tokens": 28449
+  },
+  "total_assistant_turns": 2,
+  "expected_commands": null,
+  "actual_commands": 1,
+  "commands_efficiency": null,
+  "pre_run_results": [],
+  "post_run_results": [
+    {
+      "command": "rm -rf node_modules .npm-prefix",
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": "",
+      "duration_seconds": 0.03864598274230957,
+      "error": null
+    }
+  ],
+  "simulation": null,
+  "early_stop": null
+}

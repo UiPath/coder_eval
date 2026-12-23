@@ -1,0 +1,212 @@
+{
+  "id": "35f3d878-586a-42ed-8f5f-1f1cac59d674",
+  "version": "1.9",
+  "name": "FormClassifier",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "core.trigger.manual",
+      "typeVersion": "1.0",
+      "display": {
+        "label": "Manual trigger"
+      },
+      "inputs": {
+        "entryPointId": "6267c7e1-840e-4283-b57a-eee8d5d70e8c",
+        "isDefaultEntryPoint": true
+      }
+    },
+    {
+      "id": "extractPdf",
+      "type": "uipath.ixp.vendor-invoices-5a097334-85ca9496-ixp.f90be26a-413a-8051-8a3e-fb00194b8974-c4359cde-55f0-4f0e-9322-c6cdce74ab4c",
+      "typeVersion": "1.0",
+      "display": {
+        "label": "Extract PDF Form"
+      },
+      "inputs": {
+        "detail": "=jsonString:{\"documentPath\":\"=js:$vars.start.output.documentPath\",\"documentType\":\"pdf\"}"
+      }
+    },
+    {
+      "id": "routingDecision",
+      "type": "core.logic.decision",
+      "typeVersion": "1.0",
+      "display": {
+        "label": "Route Form"
+      },
+      "inputs": {
+        "condition": "=js:$vars.extractPdf.output.formType === 'invoice'"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge_start_output_extractPdf_input",
+      "source": "start",
+      "sourcePort": "output",
+      "target": "extractPdf",
+      "targetPort": "input"
+    },
+    {
+      "id": "edge_extractPdf_output_routingDecision_input",
+      "source": "extractPdf",
+      "sourcePort": "output",
+      "target": "routingDecision",
+      "targetPort": "input"
+    }
+  ],
+  "definitions": [
+    {
+      "nodeType": "core.trigger.manual",
+      "version": "1.0",
+      "category": "trigger",
+      "description": "Start the process manually",
+      "tags": [
+        "trigger",
+        "start",
+        "manual"
+      ],
+      "sortOrder": 80,
+      "display": {
+        "label": "Manual trigger",
+        "icon": "play",
+        "shape": "circle"
+      },
+      "handleConfiguration": [
+        {
+          "position": "right",
+          "handles": [
+            {
+              "id": "output",
+              "type": "source",
+              "handleType": "output",
+              "showButton": true,
+              "constraints": {
+                "forbiddenTargetCategories": [
+                  "trigger"
+                ]
+              }
+            }
+          ],
+          "visible": true
+        }
+      ],
+      "model": {
+        "type": "bpmn:StartEvent",
+        "entryPointId": true
+      },
+      "outputDefinition": {
+        "output": {
+          "type": "object",
+          "description": "Data passed when manually triggering the process.",
+          "source": "null",
+          "var": "output"
+        }
+      },
+      "toolbarExtensions": {
+        "design": {
+          "actions": [
+            {
+              "id": "change-trigger-type",
+              "icon": "square-mouse-pointer",
+              "label": "Change trigger type"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nodeType": "uipath.ixp.vendor-invoices-5a097334-85ca9496-ixp.f90be26a-413a-8051-8a3e-fb00194b8974-c4359cde-55f0-4f0e-9322-c6cdce74ab4c",
+      "version": "1.0",
+      "category": "action",
+      "display": {
+        "label": "Extract PDF Form",
+        "icon": "document-text"
+      },
+      "model": {
+        "type": "bpmn:Task"
+      },
+      "handleConfiguration": [
+        {
+          "position": "left",
+          "handles": [
+            {
+              "id": "input",
+              "type": "target",
+              "handleType": "input"
+            }
+          ],
+          "visible": true
+        },
+        {
+          "position": "right",
+          "handles": [
+            {
+              "id": "output",
+              "type": "source",
+              "handleType": "output"
+            }
+          ],
+          "visible": true
+        }
+      ]
+    },
+    {
+      "nodeType": "core.logic.decision",
+      "version": "1.0",
+      "category": "logic",
+      "display": {
+        "label": "Route Form",
+        "icon": "fork"
+      },
+      "model": {
+        "type": "bpmn:ExclusiveGateway"
+      },
+      "handleConfiguration": [
+        {
+          "position": "left",
+          "handles": [
+            {
+              "id": "input",
+              "type": "target",
+              "handleType": "input"
+            }
+          ],
+          "visible": true
+        },
+        {
+          "position": "right",
+          "handles": [
+            {
+              "id": "output",
+              "type": "source",
+              "handleType": "output"
+            }
+          ],
+          "visible": true
+        }
+      ]
+    }
+  ],
+  "layout": {
+    "nodes": {
+      "start": {
+        "position": {
+          "x": 256,
+          "y": 144
+        }
+      },
+      "extractPdf": {
+        "position": {
+          "x": 480,
+          "y": 144
+        }
+      },
+      "routingDecision": {
+        "position": {
+          "x": 700,
+          "y": 144
+        }
+      }
+    }
+  }
+}

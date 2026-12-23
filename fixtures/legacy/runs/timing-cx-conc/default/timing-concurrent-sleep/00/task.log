@@ -1,0 +1,29 @@
+2026-02-26 08:20:06 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js
+2026-02-26 08:20:06 [INFO] coder_eval.orchestrator: API routing: anthropic_direct (judge transport: none)
+2026-02-26 08:20:06 [DEBUG] coder_eval.criteria: Discovered 15 criterion checkers
+2026-02-26 08:20:06 [DEBUG] coder_eval.criteria: Validated 15 criterion checkers
+2026-02-26 08:20:06 [DEBUG] coder_eval.agents.codex_agent: [codex] CODEX_API_KEY configured
+2026-02-26 08:20:07 [DEBUG] coder_eval.agents.codex_agent: [codex] Codex client initialized
+2026-02-26 08:20:07 [DEBUG] coder_eval.agents.codex_agent: [codex] Found skills from plugin_tools_dir: /opt/homebrew/lib/node_modules/@uipath
+2026-02-26 08:20:07 [WARNING] coder_eval.agents.codex_agent: [codex] 0 skills linked into /var/folders/3l/fabricatedtokennothostof0000gn/T/coder_eval_timing-concurrent-sleep_gj5a_ows/.agents/skills despite 1 plugin source(s): ['/opt/homebrew/lib/node_modules/@uipath']; check the plugin path points at a skills repo root
+2026-02-26 08:20:07 [DEBUG] coder_eval.agents.codex_agent: [codex] Allowed tools: Bash, Read, Write, Edit, Glob, Grep, Skill
+2026-02-26 08:20:07 [DEBUG] coder_eval.agents.codex_agent: [codex] Permission mode: bypassPermissions
+2026-02-26 08:20:07 [WARNING] coder_eval.agents.codex_agent: [codex] [SECURITY] Codex runs full-access on every permission_mode (configured: bypassPermissions); permission_mode does not confine it. OS-level isolation of untrusted code is the docker driver's job — use it for adversarial or untrusted evals; the tempdir/host driver is not a confinement boundary.
+2026-02-26 08:20:07 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js
+2026-02-26 08:20:07 [DEBUG] coder_eval.orchestrator: Sending prompt: Run these three commands, ALL THREE IN PARALLEL in a single message (issue three
+separate Bash tool ...
+2026-02-26 08:20:07 [DEBUG] coder_eval.agents.codex_agent: [codex] Codex model pinned to gpt-5.4
+2026-02-26 08:20:07 [DEBUG] coder_eval.agents.codex_agent: [codex] Permission mode bypassPermissions → sandbox=full_access, approval_mode=deny_all
+2026-02-26 08:20:07 [DEBUG] coder_eval.agents.codex_agent: [codex] Allowed tools (normalized): shell, shell, apply_patch, apply_patch, shell, shell, Skill
+2026-02-26 08:20:07 [DEBUG] coder_eval.agents.codex_agent: [codex] Codex routed via custom provider (host=example-eastus2-aif-resource.openai.azure.com, api_version=unset)
+2026-02-26 08:20:07 [DEBUG] coder_eval.agents.codex_agent: [codex] Starting Codex turn...
+2026-02-26 08:20:23 [DEBUG] coder_eval.orchestrator: Agent response received (4 chars)
+2026-02-26 08:20:23 [DEBUG] coder_eval.orchestrator: Checking success criteria
+2026-02-26 08:20:23 [DEBUG] coder_eval.evaluation.checker: Criterion 'file_exists' score: 1.00
+2026-02-26 08:20:23 [DEBUG] coder_eval.evaluation.checker: Criterion 'file_exists' score: 1.00
+2026-02-26 08:20:23 [DEBUG] coder_eval.evaluation.checker: Criterion 'file_exists' score: 1.00
+2026-02-26 08:20:23 [INFO] coder_eval.orchestrator: Success criteria: 3/3 passed, weighted score: 1.000
+2026-02-26 08:20:23 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js
+2026-02-26 08:20:23 [INFO] coder_eval.orchestrator: Running post-run command: rm -rf node_modules .npm-prefix
+2026-02-26 08:20:23 [INFO] coder_eval.orchestrator: Sandbox preserved to: runs/timing-cx-conc/default/timing-concurrent-sleep/00/artifacts/timing-concurrent-sleep
+2026-02-26 08:20:23 [INFO] coder_eval.orchestrator: Task finished: status=SUCCESS duration=17.2s score=1.000 iterations=1

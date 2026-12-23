@@ -1,0 +1,489 @@
+{
+  "task_id": "smoke_budget_exceeded",
+  "task_description": "Smoke task exercising run_limits enforcement end-to-end. The agent is\ngiven a trivial prompt with max_input_tokens=1, which is unsatisfiable\nby any real prompt (the working-directory prefix alone exceeds it).\nThe orchestrator must classify the run as TOKEN_BUDGET_EXCEEDED\n(which maps to tasks_failed via FinalStatus.category). A regression\nthat silently disabled run_limits would let the task pass criteria and\nland in tasks_succeeded.\n",
+  "variant_id": "default",
+  "agent_type": "claude-code",
+  "model_used": "claude-haiku-4-5-20251001",
+  "started_at": "2026-02-27T20:19:11.877511",
+  "completed_at": "2026-02-27T20:19:15.706417",
+  "duration_seconds": 3.8289101123809814,
+  "setup_ms": 774.4078750256449,
+  "grading_ms": 0.6092078983783722,
+  "final_status": "TOKEN_BUDGET_EXCEEDED",
+  "tool_calls_exhausted": false,
+  "weighted_score": 0.0,
+  "iteration_count": 1,
+  "success_criteria_results": [
+    {
+      "result_kind": "basic",
+      "criterion_type": "file_exists",
+      "description": "Placeholder; budget cap fires after the single turn.",
+      "score": 0.0,
+      "details": "File 'should_never_be_checked.txt' does not exist",
+      "error": null,
+      "evaluation_status": "evaluated",
+      "pass_threshold": 0.9,
+      "gating": true
+    }
+  ],
+  "post_failure_criteria_results": [],
+  "iterations": [
+    {
+      "iteration": 1,
+      "user_input": "Your working directory is: /private/var/folders/3l/fabricatedtokennothostof0000gn/T/coder_eval_smoke_budget_exceeded_ymdzohlm\n\nPrint the word \"ok\".\n",
+      "agent_output": "[ASSISTANT] ok\n[RESULT - SUCCESS] ok",
+      "commands": [],
+      "timestamp": "2026-02-27T20:19:15.655690",
+      "duration_seconds": 3.002516,
+      "harness_startup_ms": 1965.1989999999998,
+      "harness_teardown_ms": 403.89599999999996,
+      "tool_union_ms": null,
+      "token_usage": {
+        "uncached_input_tokens": 586,
+        "output_tokens": 76,
+        "cache_creation_input_tokens": 2722,
+        "cache_read_input_tokens": 34697,
+        "total_cost_usd": 0.0098797,
+        "input_tokens": 38005
+      },
+      "model_used": "claude-haiku-4-5-20251001",
+      "assistant_turn_count": 2,
+      "messages": [
+        {
+          "role": "assistant",
+          "started_at": "2026-02-27T20:19:14.618166",
+          "completed_at": "2026-02-27T20:19:15.229344",
+          "generation_duration_ms": 611.178,
+          "content_blocks": [
+            {
+              "block_type": "thinking",
+              "sequence": 0,
+              "text": null,
+              "thinking": "The user is asking me to print the word \"ok\". This is a very simple request - they just want me to output \"ok\" to the screen.\n\nI don't need to use any tools for this. I can just write the text directly.",
+              "signature": "EuADCrIBCBEYAipAGXcrXZB/IB49tf0wod+lQY013Lfr4h7Gj8Lv3oBTMSma1rAv7Pxteh+k0q6OfUMsPPROhBY48dlMmWfd1k4BmjIZY2xhdWRlLWhhaWt1LTQtNS0yMDI1MTAwMTgAQgh0aGlua2luZ1okMTYwNWEyZTgtYjAwMy00NzE3LWEzOWQtZDZjNzFmMzBjZGIychAbnKcAIWp7qDNXIUvv0VoriAEBqAGzuK3VBrABAhIM/ObwzFUHAeUYzh0GGgydLuoQJdd5VrfJBHsiMAhOhDC0D9i+Ubv2n0NeslMEQRCilNoIAZWJ5Hga6NBepAop1Np+C8y7kvgJ7WpBUyraAcDww9SBoa7K3QoCABUJ5dbvFlBcyv3pERWdk4nshkYZDz30mkJJj3QmHAodlKFz2cSjx+c380Y9gOurZT/oSJzkK3dbN6tiO0YFF/isQ2yZ1UgHFh8B0WKexi1gx+HouTi5RacL1VbHMW77T01bumikzUNSBQwCk0bqes+uB+VwtC9qybe7S90ATdT/XJddoNhfW2beoqFP6TvOt4lFWNNkdoJ5FdouEfGezkPPDrdZAKpNwktE9eCw6Gl7FdCD2g1OJiGu77FTHjqfyvMw2ik+6K4D17t3TfYXGAE=",
+              "tool_use_id": null,
+              "is_error": false
+            }
+          ],
+          "tool_use_ids": [],
+          "input_tokens": 9,
+          "output_tokens": 63,
+          "cache_creation_tokens": 2722,
+          "cache_read_tokens": 34697,
+          "reasoning_tokens": 0,
+          "stop_reason": null,
+          "model": "claude-haiku-4-5-20251001",
+          "message_id": "msg_011Cf8HkVTycedH4DsugBTHc",
+          "parent_tool_use_id": null
+        },
+        {
+          "role": "assistant",
+          "started_at": "2026-02-27T20:19:15.229344",
+          "completed_at": "2026-02-27T20:19:15.251587",
+          "generation_duration_ms": 22.243,
+          "content_blocks": [
+            {
+              "block_type": "text",
+              "sequence": 0,
+              "text": "ok",
+              "thinking": null,
+              "signature": null,
+              "tool_use_id": null,
+              "is_error": false
+            }
+          ],
+          "tool_use_ids": [],
+          "input_tokens": 0,
+          "output_tokens": 1,
+          "cache_creation_tokens": 0,
+          "cache_read_tokens": 0,
+          "reasoning_tokens": 0,
+          "stop_reason": null,
+          "model": "claude-haiku-4-5-20251001",
+          "message_id": "msg_011Cf8HkVTycedH4DsugBTHc",
+          "parent_tool_use_id": null
+        },
+        {
+          "role": "reconciliation",
+          "input_tokens": 577,
+          "output_tokens": 12,
+          "cache_creation_tokens": 0,
+          "cache_read_tokens": 0,
+          "note": "Tokens the agent billed but never surfaced as a generation (fixed prompt overhead + sub-agent input/cache the stream doesn't bubble up). Booked here so the transcript reconciles to the turn total."
+        }
+      ],
+      "num_turns": 1,
+      "tool_calls_exhausted": false,
+      "result_summary": {
+        "is_error": false,
+        "subtype": "success",
+        "stop_reason": "end_turn",
+        "result": "ok"
+      },
+      "provider_call_costs": [],
+      "crashed": false,
+      "crash_reason": null
+    }
+  ],
+  "error_message": "input_tokens budget exceeded: 9 > 1 (iteration 1)",
+  "error_details": {
+    "error_category": "budget_exceeded",
+    "error_message": "input_tokens budget exceeded: 9 > 1 (iteration 1)",
+    "stack_trace": "Traceback (most recent call last):\n  File \"/Users/runner/src/coder_eval/src/coder_eval/orchestrator.py\", line 634, in run\n    success = await self._run_evaluation_with_failure_evidence(\n              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n    ...<3 lines>...\n    )\n    ^\n  File \"/Users/runner/src/coder_eval/src/coder_eval/orchestrator.py\", line 826, in _run_evaluation_with_failure_evidence\n    return await self._evaluation_loop()\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Users/runner/src/coder_eval/src/coder_eval/orchestrator.py\", line 2198, in _evaluation_loop\n    monitor.raise_if_over_budget(iteration=iteration)\n    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^\n  File \"/Users/runner/src/coder_eval/src/coder_eval/orchestration/turn_monitor.py\", line 295, in raise_if_over_budget\n    raise BudgetExceededError(name, actual=actual, limit=limit, task_id=self._task_id, iteration=iteration)\ncoder_eval.errors.budget.BudgetExceededError: input_tokens budget exceeded: 9 > 1 (iteration 1)\n",
+    "task_id": "smoke_budget_exceeded",
+    "component": "orchestrator.run_limits.tokens",
+    "agent_name": "claude-code",
+    "attempt_number": 1,
+    "is_retryable": false,
+    "retry_delay_seconds": 0.0,
+    "disk_usage_gb": null,
+    "memory_usage_gb": null,
+    "agent_stdout": null,
+    "agent_stderr": null,
+    "timestamp": "2026-02-27T20:19:15.660026",
+    "error_tip": "RunLimits budget exceeded. Raise the cap in the task's run_limits block, or simplify the prompt to use fewer tokens."
+  },
+  "error_log_tail": "2026-02-27 20:19:12 [WARNING] coder_eval.orchestrator: [smoke_budget_exceeded] run_limits.task_timeout (600s) exceeds run_limits.turn_timeout (300s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.\n2026-02-27 20:19:12 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js\n2026-02-27 20:19:12 [INFO] coder_eval.orchestrator: API routing: anthropic_direct (judge transport: none)\n2026-02-27 20:19:12 [DEBUG] coder_eval.criteria: Criteria already discovered, skipping\n2026-02-27 20:19:12 [DEBUG] coder_eval.criteria: Validated 15 criterion checkers\n2026-02-27 20:19:12 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js\n2026-02-27 20:19:12 [DEBUG] coder_eval.orchestrator: Sending prompt: Print the word \"ok\".\n...\n2026-02-27 20:19:12 [DEBUG] coder_eval.agents.claude_code_agent: [coder] Starting agent query stream...\n2026-02-27 20:19:15 [DEBUG] coder_eval.agents.claude_code_agent: [coder] session_id changed: None -> 6477f1eb-e95f-49cc-8388-11ca101ac5a0\n2026-02-27 20:19:15 [DEBUG] coder_eval.agents.claude_code_agent: [coder] Agent query stream ended\n2026-02-27 20:19:15 [INFO] coder_eval.orchestration.turn_monitor: [smoke_budget_exceeded] input_tokens budget reached: 9 > 1\n2026-02-27 20:19:15 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js\n2026-02-27 20:19:15 [DEBUG] coder_eval.orchestrator: Agent response received (36 chars)\n2026-02-27 20:19:15 [DEBUG] coder_eval.orchestrator: Checking success criteria\n2026-02-27 20:19:15 [DEBUG] coder_eval.evaluation.checker: Criterion 'file_exists' score: 0.00\n2026-02-27 20:19:15 [INFO] coder_eval.evaluation.checker: Criterion 'file_exists' FAILED (score=0.00, threshold=0.90): File 'should_never_be_checked.txt' does not exist\n2026-02-27 20:19:15 [INFO] coder_eval.orchestrator: Success criteria: 0/1 passed, weighted score: 0.000\n2026-02-27 20:19:15 [WARNING] coder_eval.orchestrator: Run limit exceeded: input_tokens budget exceeded: 9 > 1 (iteration 1)\n2026-02-27 20:19:15 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js\n2026-02-27 20:19:15 [INFO] coder_eval.orchestrator: Running post-run command: rm -rf node_modules .npm-prefix\n2026-02-27 20:19:15 [INFO] coder_eval.orchestrator: Sandbox preserved to: runs/2026-02-27_20-19-03/default/smoke_budget_exceeded/00/artifacts/smoke_budget_exceeded\n",
+  "environment_info": {
+    "git_commit": "726a961b",
+    "skills_git_commit": "4070fa003",
+    "cli_version": "1.201.0",
+    "tool_plugins": {
+      "maestro-tool": "1.201.0",
+      "orchestrator-tool": "1.201.0"
+    },
+    "coder_eval": "0.12.1",
+    "claude_code_cli": "2.1.274 (Claude Code)",
+    "uv": "uv 0.9.9 (Homebrew 2025-11-12)",
+    "anthropic": "1.0.0",
+    "openai": "2.54.0",
+    "pydantic": "2.12.5",
+    "api_routing": "anthropic_direct",
+    "eval_routing": "anthropic_direct",
+    "simulator_routing": "anthropic_direct",
+    "judge_transport": "none",
+    "system_prompt_semantics": "append",
+    "harness_contract": {
+      "system_prompt": "enforced",
+      "system_prompt_semantics": "append",
+      "plugin_skills": "enforced",
+      "permission_mode": "enforced",
+      "allowed_tools": "enforced",
+      "disallowed_tools": "enforced",
+      "cooperative_stop": true,
+      "usage_granularity": "generation",
+      "timing_basis": "turn_clock",
+      "permission_modes": [
+        "acceptEdits",
+        "bypassPermissions",
+        "default",
+        "plan"
+      ]
+    },
+    "command_base_path": "/Users/runner/src/coder_eval/.venv/bin:/Users/runner/.bun/bin:/Users/runner/Downloads/google-cloud-sdk/bin:/Users/runner/Library/pnpm:/Users/runner/.local/bin:/Users/runner/bin;/Users/runner/.local/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/System/Cryptexes/App/usr/bin:/usr/bin:/bin:/usr/sbin:/sbin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/local/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/appleinternal/bin:/pkg/env/global/bin:/usr/local/share/dotnet:~/.dotnet/tools:/Library/Frameworks/Mono.framework/Versions/Current/Commands:/Users/runner/.claude/plugins/cache/claude-code-lsps/pyright/1.0.0/bin:/Users/runner/.claude/plugins/cache/anthropic-agent-skills/example-skills/34040c9c5685/bin:/Users/runner/.claude/plugins/cache/claude-plugins-official/claude-code-setup/1.0.0/bin:/Users/runner/.claude/plugins/cache/claude-plugins-official/security-guidance/2.0.8/bin:/Users/runner/.claude/plugins/cache/uipath-claude-marketplace/security/1.6.2/bin"
+  },
+  "agent_config": {
+    "type": "claude-code",
+    "model": "claude-haiku-4-5-20251001",
+    "permission_mode": "acceptEdits",
+    "allowed_tools": [
+      "Bash"
+    ],
+    "disallowed_tools": null,
+    "plugins": null,
+    "system_prompt": null,
+    "system_prompt_file": null,
+    "ignore_patterns": [],
+    "system_prompt_mode": "append",
+    "claude_settings": null,
+    "sdk_options": {},
+    "setting_sources": null
+  },
+  "sdk_options": {
+    "tools": null,
+    "allowed_tools": [
+      "Bash"
+    ],
+    "system_prompt": {
+      "type": "preset",
+      "preset": "claude_code",
+      "exclude_dynamic_sections": true
+    },
+    "mcp_servers": {},
+    "strict_mcp_config": false,
+    "permission_mode": "acceptEdits",
+    "continue_conversation": false,
+    "resume": null,
+    "session_id": null,
+    "max_turns": null,
+    "max_budget_usd": null,
+    "disallowed_tools": [
+      "ToolSearch"
+    ],
+    "model": "claude-haiku-4-5-20251001",
+    "fallback_model": null,
+    "betas": [],
+    "permission_prompt_tool_name": null,
+    "cwd": "/var/folders/3l/fabricatedtokennothostof0000gn/T/coder_eval_smoke_budget_exceeded_ymdzohlm",
+    "cli_path": null,
+    "settings": null,
+    "add_dirs": [],
+    "env": {
+      "PATH": "/Users/runner/src/coder_eval/.venv/bin:/Users/runner/.bun/bin:/Users/runner/Downloads/google-cloud-sdk/bin:/Users/runner/Library/pnpm:/Users/runner/.local/bin:/Users/runner/bin;/Users/runner/.local/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/System/Cryptexes/App/usr/bin:/usr/bin:/bin:/usr/sbin:/sbin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/local/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/appleinternal/bin:/pkg/env/global/bin:/usr/local/share/dotnet:~/.dotnet/tools:/Library/Frameworks/Mono.framework/Versions/Current/Commands:/Users/runner/.claude/plugins/cache/claude-code-lsps/pyright/1.0.0/bin:/Users/runner/.claude/plugins/cache/anthropic-agent-skills/example-skills/34040c9c5685/bin:/Users/runner/.claude/plugins/cache/claude-plugins-official/claude-code-setup/1.0.0/bin:/Users/runner/.claude/plugins/cache/claude-plugins-official/security-guidance/2.0.8/bin:/Users/runner/.claude/plugins/cache/uipath-claude-marketplace/security/1.6.2/bin",
+      "PLUGIN_TOOLS_DIR": "/opt/homebrew/lib/node_modules/@uipath",
+      "AWS_BEARER_TOKEN_BEDROCK": "***REDACTED***",
+      "CLAUDE_CODE_USE_BEDROCK": ""
+    },
+    "extra_args": {},
+    "max_buffer_size": null,
+    "can_use_tool": null,
+    "hooks": null,
+    "user": null,
+    "include_partial_messages": true,
+    "include_hook_events": false,
+    "fork_session": false,
+    "agents": null,
+    "setting_sources": [
+      "project"
+    ],
+    "skills": null,
+    "sandbox": null,
+    "plugins": [],
+    "max_thinking_tokens": null,
+    "thinking": null,
+    "effort": null,
+    "output_format": null,
+    "enable_file_checkpointing": false,
+    "session_store": null,
+    "session_store_flush": "batched",
+    "load_timeout_ms": 60000,
+    "task_budget": null
+  },
+  "sandbox_path": "runs/2026-02-27_20-19-03/default/smoke_budget_exceeded/00/artifacts/smoke_budget_exceeded",
+  "task_config": {
+    "resolved": {
+      "task_id": "smoke_budget_exceeded",
+      "description": "Smoke task exercising run_limits enforcement end-to-end. The agent is\ngiven a trivial prompt with max_input_tokens=1, which is unsatisfiable\nby any real prompt (the working-directory prefix alone exceeds it).\nThe orchestrator must classify the run as TOKEN_BUDGET_EXCEEDED\n(which maps to tasks_failed via FinalStatus.category). A regression\nthat silently disabled run_limits would let the task pass criteria and\nland in tasks_succeeded.\n",
+      "initial_prompt": "Print the word \"ok\".\n",
+      "initial_prompt_file": null,
+      "tags": [
+        "smoke-fail"
+      ],
+      "skip": false,
+      "agent": {
+        "type": "claude-code",
+        "model": "claude-haiku-4-5-20251001",
+        "permission_mode": "acceptEdits",
+        "allowed_tools": [
+          "Bash"
+        ],
+        "disallowed_tools": null,
+        "plugins": null,
+        "system_prompt": null,
+        "system_prompt_file": null,
+        "ignore_patterns": [],
+        "system_prompt_mode": "append",
+        "claude_settings": null,
+        "sdk_options": {},
+        "setting_sources": null
+      },
+      "sandbox": {
+        "driver": "tempdir",
+        "docker": {
+          "image": "coder-eval-agent:0.12.1",
+          "dockerfile_path": null,
+          "build": {
+            "buildkit": null,
+            "args": {},
+            "secrets": [],
+            "extra_args": []
+          },
+          "network": "bridge",
+          "working_dir": null,
+          "env_passthrough": [
+            "ANTHROPIC_API_KEY",
+            "API_BACKEND",
+            "UIPATH_LLM_BACKEND",
+            "UIPATH_ACCESS_TOKEN",
+            "UIPATH_URL",
+            "UIPATH_TENANT_ID",
+            "UIPATH_ORGANIZATION_ID",
+            "UIPATH_CLI_DISABLE_VERSION_SYNC",
+            "AWS_BEARER_TOKEN_BEDROCK",
+            "AWS_REGION",
+            "BEDROCK_MODEL",
+            "CLAUDE_CODE_USE_BEDROCK",
+            "ANTHROPIC_MODEL",
+            "LITELLM_BASE_URL",
+            "LITELLM_AUTH_TOKEN",
+            "LITELLM_MODEL",
+            "LITELLM_SMALL_MODEL",
+            "LITELLM_COST_LOG",
+            "CODEX_API_KEY",
+            "CODEX_BASE_URL",
+            "CODEX_MODEL",
+            "GEMINI_API_KEY",
+            "ANTIGRAVITY_MODEL",
+            "OPENROUTER_API_KEY",
+            "HOME"
+          ],
+          "env_passthrough_extra": [],
+          "extra_mounts": []
+        },
+        "python": {
+          "env_packages": []
+        },
+        "node": null,
+        "limits": {
+          "timeout": 300,
+          "max_memory_mb": null,
+          "max_cpus": null,
+          "max_pids": null,
+          "max_disk_mb": null
+        },
+        "template_sources": null,
+        "mock_path_dirs": null,
+        "record_cli": null,
+        "ignore_patterns": []
+      },
+      "success_criteria": [
+        {
+          "type": "file_exists",
+          "description": "Placeholder; budget cap fires after the single turn.",
+          "weight": 1.0,
+          "pass_threshold": 0.9,
+          "suite_thresholds": null,
+          "path": "should_never_be_checked.txt"
+        }
+      ],
+      "checker_context": {
+        "api_route": null
+      },
+      "run_limits": {
+        "max_tool_calls": 2,
+        "expected_tool_calls": null,
+        "task_timeout": 600,
+        "turn_timeout": 300,
+        "max_input_tokens": 1,
+        "max_output_tokens": null,
+        "max_total_tokens": null,
+        "max_usd": null,
+        "count_cached_input": false,
+        "count_cache_creation": false,
+        "stop_early": null,
+        "stop_early_gate_threshold": 1.0
+      },
+      "reference": null,
+      "expected_commands": null,
+      "pre_run": [],
+      "post_run": [
+        {
+          "command": "rm -rf node_modules .npm-prefix",
+          "timeout": 30
+        }
+      ],
+      "dataset": null,
+      "suite_id": null,
+      "row_id": null,
+      "simulation": null
+    },
+    "source_yaml": "task_id: \"smoke_budget_exceeded\"\ndescription: |\n  Smoke task exercising run_limits enforcement end-to-end. The agent is\n  given a trivial prompt with max_input_tokens=1, which is unsatisfiable\n  by any real prompt (the working-directory prefix alone exceeds it).\n  The orchestrator must classify the run as TOKEN_BUDGET_EXCEEDED\n  (which maps to tasks_failed via FinalStatus.category). A regression\n  that silently disabled run_limits would let the task pass criteria and\n  land in tasks_succeeded.\ninitial_prompt: |\n  Print the word \"ok\".\n\n# Unsatisfiable budget — any real prompt blows this in a single turn.\nrun_limits:\n  max_input_tokens: 1\n  max_tool_calls: 2\n\n\ntags: [smoke-fail]\n\nagent:\n  type: \"claude-code\"\n  permission_mode: \"acceptEdits\"\n  allowed_tools: [\"Bash\"]\n\nsuccess_criteria:\n  # The single turn runs, criteria check returns FAIL, then the budget gate\n  # short-circuits the run to TOKEN_BUDGET_EXCEEDED (a \"failed\"-category status).\n  - type: \"file_exists\"\n    path: \"should_never_be_checked.txt\"\n    description: \"Placeholder; budget cap fires after the single turn.\"\n",
+    "source_file": "tasks/smoke_budget_exceeded.yaml",
+    "lineage": {
+      "agent.type": {
+        "value": "claude-code",
+        "source": "task",
+        "source_detail": null
+      },
+      "agent.plugins": {
+        "value": null,
+        "source": "experiment-defaults",
+        "source_detail": null
+      },
+      "agent.ignore_patterns": {
+        "value": [],
+        "source": "experiment-defaults",
+        "source_detail": null
+      },
+      "agent.permission_mode": {
+        "value": "acceptEdits",
+        "source": "task",
+        "source_detail": null
+      },
+      "agent.model": {
+        "value": "claude-haiku-4-5-20251001",
+        "source": "cli",
+        "source_detail": "-D agent.model"
+      },
+      "agent.allowed_tools": {
+        "value": [
+          "Bash"
+        ],
+        "source": "task",
+        "source_detail": null
+      },
+      "run_limits.max_tool_calls": {
+        "value": 2,
+        "source": "task",
+        "source_detail": null
+      },
+      "run_limits.task_timeout": {
+        "value": 600,
+        "source": "experiment-defaults",
+        "source_detail": null
+      },
+      "run_limits.turn_timeout": {
+        "value": 300,
+        "source": "experiment-defaults",
+        "source_detail": null
+      },
+      "run_limits.max_input_tokens": {
+        "value": 1,
+        "source": "task",
+        "source_detail": null
+      },
+      "repeats": {
+        "value": 1,
+        "source": "default",
+        "source_detail": null
+      }
+    }
+  },
+  "command_stats": {
+    "total_commands": 0,
+    "commands_by_tool": {},
+    "total_command_time_ms": 0.0,
+    "avg_command_time_ms": null,
+    "slowest_commands": [],
+    "successful_commands": 0,
+    "failed_commands": 0,
+    "unknown_commands": 0,
+    "success_rate": 0.0,
+    "most_common_sequence": null
+  },
+  "total_token_usage": {
+    "uncached_input_tokens": 586,
+    "output_tokens": 76,
+    "cache_creation_input_tokens": 2722,
+    "cache_read_input_tokens": 34697,
+    "total_cost_usd": 0.0098797,
+    "input_tokens": 38005
+  },
+  "total_assistant_turns": 2,
+  "expected_commands": null,
+  "actual_commands": 0,
+  "commands_efficiency": null,
+  "pre_run_results": [],
+  "post_run_results": [
+    {
+      "command": "rm -rf node_modules .npm-prefix",
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": "",
+      "duration_seconds": 0.0425870418548584,
+      "error": null
+    }
+  ],
+  "simulation": null,
+  "early_stop": null
+}

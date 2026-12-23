@@ -1,0 +1,12 @@
+task_id: win
+description: "Agentless: passes only when the label is positive."
+agent:
+  type: none
+sandbox:
+  driver: tempdir
+  python: null
+success_criteria:
+  - type: file_check
+    description: "positive"
+    path: label.txt
+    includes: ["positive"]

@@ -1,36 +1,40 @@
-# Vendored flow-v2 toolchain — never touched by hooks; refresh via
-# templates/flow-v2-shared/sync-tools.sh.
-exclude: ^templates/flow-v2-shared/tools/
-
 default_install_hook_types: [pre-commit, commit-msg]
 
 repos:
-  # Ruff for formatting and linting
-  - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.15.2
+  # Ruff for formatting and linting: the ruff of uv.lock, as make check runs it, so uv.lock is the
+  # one ruff pin.
+  - repo: local
     hooks:
       # Run formatter first (auto-fixes)
       - id: ruff-format
+        name: ruff format
+        entry: uv run --frozen ruff format
+        language: system
         types_or: [python, pyi]
 
       # Then run linter (auto-fixes when possible)
       - id: ruff
+        name: ruff check
+        entry: uv run --frozen ruff check --fix --exit-non-zero-on-fix
+        language: system
         types_or: [python, pyi]
-        args: [--fix, --exit-non-zero-on-fix]
 
   # Pre-commit built-in hooks
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v4.5.0
     hooks:
       - id: trailing-whitespace
+        exclude: ^(fixtures/|tasks/samples/|vendors/harbor/tests/fixtures/vnext_trajectory\.json$)  # recorded evidence and verbatim copies, byte-exact
       - id: end-of-file-fixer
+        exclude: ^(fixtures/|tasks/samples/|vendors/harbor/tests/fixtures/vnext_trajectory\.json$)  # recorded evidence and verbatim copies, byte-exact
       - id: check-yaml
         exclude: ^tasks/|^mkdocs\.yml$  # tasks/: YAML templates with variables; mkdocs.yml: Material's !ENV tag
       - id: check-added-large-files
         args: ['--maxkb=500']
-        exclude: ^docs/assets/hero\.gif$  # README hero media
+        exclude: ^docs/assets/hero\.gif$
       - id: check-merge-conflict
       - id: detect-private-key
+        exclude: ^tests/unit/(pipeline/test_redact|testing/test_scrub)\.py$  # fake keys a redaction test feeds
       - id: check-case-conflict
 
   # Type checking (slower, optional via --hook-stage manual)
@@ -44,11 +48,21 @@ repos:
         pass_filenames: false
         stages: [manual]  # Run only with: pre-commit run --hook-stage manual pyright
 
+      # The commit gate (ADR 0020). A git hook runs inside an approved `git commit`, never before
+      # the agent's permission prompt. The PASSED lines are dropped so the agent reads the failures.
+      - id: make-check-lint
+        name: make check lint
+        entry: bash -c 'test -x .venv/bin/ruff || { echo "This tree has no dev venv. Run make sync, then commit again."; exit 1; }; make check lint 2>&1 | grep -v " PASSED"; exit "${PIPESTATUS[0]}"'
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-commit]
+
       # Mirrors .github/workflows/conventional-commits.yml's commit-message check.
       # (The PR-title half of that workflow can't be checked locally — GitHub
       # only knows the PR title once the PR exists.)
       - id: conventional-commit-msg
         name: conventional commit message
-        entry: scripts/check_commit_msg.sh
+        entry: tools/check_commit_msg.sh
         language: script
         stages: [commit-msg]

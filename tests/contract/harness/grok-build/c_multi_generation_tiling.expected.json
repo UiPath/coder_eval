@@ -1,0 +1,344 @@
+{
+ "facts": [
+  {"line": 4, "facts": [{"fact": "HarnessApplied", "applied": {"tools_listed": ["run_terminal_command", "read_file", "search_replace", "list_dir", "grep", "kill_command_or_subagent", "todo_write", "get_command_or_subagent_output", "spawn_subagent", "scheduler_create", "scheduler_delete", "scheduler_list", "monitor", "search_tool", "use_tool", "workflow", "enter_plan_mode", "exit_plan_mode", "ask_user_question", "image_edit", "write"]}}]},
+  {"line": 6, "facts": [{"fact": "ModelTurnStarted", "turn_id": "gen_1"}, {"fact": "GenerationStarted"}]},
+  {"line": 9, "facts": [{"fact": "ToolStarted", "call_id": "call_0b74dffceef859ddb086155c4cbdb1d1", "canonical": "Write", "native": "write", "args": {"file_path": "/workspace/hello.txt", "content": "hi\n"}}]},
+  {"line": 11, "facts": [{"fact": "ToolStarted", "call_id": "call_43344bc542fa5786a875b3befe438f6f", "canonical": "Bash", "native": "run_terminal_command", "args": {"command": "wc -c hello.txt", "description": "Count bytes in hello.txt"}}]},
+  {"line": 14, "facts": [{"fact": "ToolEnded", "call_id": "call_0b74dffceef859ddb086155c4cbdb1d1", "status": "success"}]},
+  {"line": 16, "facts": [{"fact": "ToolEnded", "call_id": "call_43344bc542fa5786a875b3befe438f6f", "status": "success", "output": "       3 hello.txt\n"}]},
+  {"line": 17, "facts": [{"fact": "GenerationEnded", "blocks": [{"block": {"kind": "tool_use", "sequence": 0, "tool_use_id": "call_0b74dffceef859ddb086155c4cbdb1d1"}}, {"block": {"kind": "tool_use", "sequence": 1, "tool_use_id": "call_43344bc542fa5786a875b3befe438f6f"}}], "usage_delta": {"uncached_input": 8650, "output": 94, "cache_creation": 0, "cache_read": 0, "reasoning": 29}}, {"fact": "ModelTurnStarted", "turn_id": "gen_2"}, {"fact": "GenerationStarted"}]},
+  {"line": 18, "facts": [{"fact": "TextDelta", "text": "**"}]},
+  {"line": 19, "facts": [{"fact": "TextDelta", "text": "3"}]},
+  {"line": 20, "facts": [{"fact": "TextDelta", "text": "**"}]},
+  {"line": 21, "facts": [{"fact": "TextDelta", "text": "\n\n"}]},
+  {"line": 22, "facts": [{"fact": "TextDelta", "text": "`"}]},
+  {"line": 23, "facts": [{"fact": "TextDelta", "text": "hello"}]},
+  {"line": 24, "facts": [{"fact": "TextDelta", "text": ".txt"}]},
+  {"line": 25, "facts": [{"fact": "TextDelta", "text": "`"}]},
+  {"line": 26, "facts": [{"fact": "TextDelta", "text": " contains"}]},
+  {"line": 27, "facts": [{"fact": "TextDelta", "text": " `"}]},
+  {"line": 28, "facts": [{"fact": "TextDelta", "text": "hi"}]},
+  {"line": 29, "facts": [{"fact": "TextDelta", "text": "`"}]},
+  {"line": 30, "facts": [{"fact": "TextDelta", "text": " followed"}]},
+  {"line": 31, "facts": [{"fact": "TextDelta", "text": " by"}]},
+  {"line": 32, "facts": [{"fact": "TextDelta", "text": " a"}]},
+  {"line": 33, "facts": [{"fact": "TextDelta", "text": " newline"}]},
+  {"line": 34, "facts": [{"fact": "TextDelta", "text": ","}]},
+  {"line": 35, "facts": [{"fact": "TextDelta", "text": " and"}]},
+  {"line": 36, "facts": [{"fact": "TextDelta", "text": " `"}]},
+  {"line": 37, "facts": [{"fact": "TextDelta", "text": "wc"}]},
+  {"line": 38, "facts": [{"fact": "TextDelta", "text": " -"}]},
+  {"line": 39, "facts": [{"fact": "TextDelta", "text": "c"}]},
+  {"line": 40, "facts": [{"fact": "TextDelta", "text": " hello"}]},
+  {"line": 41, "facts": [{"fact": "TextDelta", "text": ".txt"}]},
+  {"line": 42, "facts": [{"fact": "TextDelta", "text": "`"}]},
+  {"line": 43, "facts": [{"fact": "TextDelta", "text": " reports"}]},
+  {"line": 44, "facts": [{"fact": "TextDelta", "text": " "}]},
+  {"line": 45, "facts": [{"fact": "TextDelta", "text": "3"}]},
+  {"line": 46, "facts": [{"fact": "TextDelta", "text": " bytes"}]},
+  {"line": 47, "facts": [{"fact": "TextDelta", "text": "."}]},
+  {"line": 50, "facts": [{"fact": "GenerationEnded", "blocks": [{"block": {"kind": "text", "sequence": 0}, "text": "**3**\n\n`hello.txt` contains `hi` followed by a newline, and `wc -c hello.txt` reports 3 bytes."}], "usage_delta": {"uncached_input": 262, "output": 50, "cache_creation": 0, "cache_read": 8529, "reasoning": 13}}, {"fact": "SessionId", "id": "00000000-0000-4000-8000-000000000001"}, {"fact": "HarnessApplied", "applied": {"model": "us.xai.grok-4.7"}}]},
+  {"finish": "COMPLETED", "facts": [{"fact": "TurnEnded", "stop_reason": "end_turn", "harness_reported_turns": 2, "assistant_turns": 2, "result_subtype": "completed", "is_error": false}]}
+ ],
+ "trajectory": {
+ "schema_version": "ATIF-v1.8",
+ "session_id": "00000000-0000-4000-8000-000000000001",
+ "trajectory_id": null,
+ "agent": {
+  "name": "grok-build",
+  "version": "1.0.112",
+  "model_name": null,
+  "tool_definitions": null,
+  "extra": null
+ },
+ "steps": [
+  {
+   "step_id": 1,
+   "timestamp": "2026-01-15T08:59:59.900000Z",
+   "source": "user",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": "go",
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": null,
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1
+    }
+   }
+  },
+  {
+   "step_id": 2,
+   "timestamp": "2026-01-15T09:00:00.200000Z",
+   "source": "agent",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": [],
+   "reasoning_content": null,
+   "tool_calls": [
+    {
+     "tool_call_id": "call_0b74dffceef859ddb086155c4cbdb1d1",
+     "function_name": "Write",
+     "arguments": {
+      "file_path": "/workspace/hello.txt",
+      "content": "hi\n"
+     },
+     "extra": {
+      "coder_eval": {
+       "canonical_name": "Write",
+       "assistant_turn_index": 0,
+       "native_name": "write",
+       "sequence": 0,
+       "issued_at": "2026-01-15T09:00:00.500000Z"
+      }
+     }
+    },
+    {
+     "tool_call_id": "call_43344bc542fa5786a875b3befe438f6f",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "wc -c hello.txt",
+      "description": "Count bytes in hello.txt"
+     },
+     "extra": {
+      "coder_eval": {
+       "canonical_name": "Bash",
+       "assistant_turn_index": 0,
+       "native_name": "run_terminal_command",
+       "sequence": 1,
+       "issued_at": "2026-01-15T09:00:00.700000Z"
+      }
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "call_0b74dffceef859ddb086155c4cbdb1d1",
+      "content": null,
+      "subagent_trajectory_ref": null,
+      "extra": {
+       "coder_eval": {
+        "status": "success",
+        "execution_started_at": "2026-01-15T09:00:00.500000Z",
+        "execution_completed_at": "2026-01-15T09:00:01Z",
+        "duration_ms": 500.0
+       }
+      }
+     },
+     {
+      "source_call_id": "call_43344bc542fa5786a875b3befe438f6f",
+      "content": "       3 hello.txt\n",
+      "subagent_trajectory_ref": null,
+      "extra": {
+       "coder_eval": {
+        "status": "success",
+        "execution_started_at": "2026-01-15T09:00:00.700000Z",
+        "execution_completed_at": "2026-01-15T09:00:01.200000Z",
+        "duration_ms": 500.0
+       }
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 8650,
+    "completion_tokens": 94,
+    "cached_tokens": 0,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 0,
+     "started_at": "2026-01-15T09:00:00.200000Z",
+     "completed_at": "2026-01-15T09:00:01.300000Z",
+     "generation_ms": 400.0,
+     "usage": {
+      "uncached_input": 8650,
+      "output": 94,
+      "cache_creation": 0,
+      "cache_read": 0,
+      "reasoning": 29
+     },
+     "blocks": [
+      {
+       "kind": "tool_use",
+       "sequence": 0,
+       "tool_use_id": "call_0b74dffceef859ddb086155c4cbdb1d1"
+      },
+      {
+       "kind": "tool_use",
+       "sequence": 1,
+       "tool_use_id": "call_43344bc542fa5786a875b3befe438f6f"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "step_id": 3,
+   "timestamp": "2026-01-15T09:00:01.300000Z",
+   "source": "agent",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": [
+    {
+     "type": "text",
+     "text": "**3**\n\n`hello.txt` contains `hi` followed by a newline, and `wc -c hello.txt` reports 3 bytes.",
+     "source": null
+    }
+   ],
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": {
+    "prompt_tokens": 8791,
+    "completion_tokens": 50,
+    "cached_tokens": 8529,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 1,
+     "started_at": "2026-01-15T09:00:01.300000Z",
+     "completed_at": "2026-01-15T09:00:04.600000Z",
+     "generation_ms": 3300.0,
+     "usage": {
+      "uncached_input": 262,
+      "output": 50,
+      "cache_creation": 0,
+      "cache_read": 8529,
+      "reasoning": 13
+     },
+     "blocks": [
+      {
+       "kind": "text",
+       "sequence": 0
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "notes": null,
+ "final_metrics": {
+  "total_prompt_tokens": 17441,
+  "total_completion_tokens": 144,
+  "total_cached_tokens": 8529,
+  "total_cost_usd": 0.0229525,
+  "total_steps": 3,
+  "extra": null
+ },
+ "continued_trajectory_ref": null,
+ "extra": {
+  "coder_eval": {
+   "schema_version": "1",
+   "timing_basis": "turn_clock",
+   "harness": {
+    "kind": "grok-build",
+    "version": "1.0.112"
+   },
+   "requested": {},
+   "applied": {
+    "model": "us.xai.grok-4.7",
+    "tools_listed": [
+     "run_terminal_command",
+     "read_file",
+     "search_replace",
+     "list_dir",
+     "grep",
+     "kill_command_or_subagent",
+     "todo_write",
+     "get_command_or_subagent_output",
+     "spawn_subagent",
+     "scheduler_create",
+     "scheduler_delete",
+     "scheduler_list",
+     "monitor",
+     "search_tool",
+     "use_tool",
+     "workflow",
+     "enter_plan_mode",
+     "exit_plan_mode",
+     "ask_user_question",
+     "image_edit",
+     "write"
+    ]
+   },
+   "usage": {
+    "uncached_input": 8912,
+    "output": 144,
+    "cache_creation": 0,
+    "cache_read": 8529,
+    "reasoning": 42
+   },
+   "cost": {
+    "usd": 0.0229525,
+    "source": "rate_card",
+    "complete": false
+   },
+   "turns": [
+    {
+     "turn": 1,
+     "attempt": 1,
+     "started_at": "2026-01-15T08:59:59.900000Z",
+     "ended_at": "2026-01-15T09:00:04.700000Z",
+     "outcome": "COMPLETED",
+     "stop_reason": "end_turn",
+     "hit_tool_call_cap": false,
+     "usage": {
+      "uncached_input": 8912,
+      "output": 144,
+      "cache_creation": 0,
+      "cache_read": 8529,
+      "reasoning": 42
+     },
+     "cost": {
+      "usd": 0.0229525,
+      "source": "rate_card",
+      "complete": false
+     },
+     "provider_calls": [],
+     "provider_retries": [],
+     "harness_reported_turns": 2,
+     "assistant_turns": 2,
+     "final_reply": "**3**\n\n`hello.txt` contains `hi` followed by a newline, and `wc -c hello.txt` reports 3 bytes.",
+     "timing": {
+      "head_ms": 300.0,
+      "generation_ms": 3700.0,
+      "tool_ms": 700.0,
+      "tail_ms": 100.0
+     },
+     "model": "us.xai.grok-4.7",
+     "duration_ms": 4800.0,
+     "result_subtype": "completed",
+     "is_error": false,
+     "agent_output": "**3**\n\n`hello.txt` contains `hi` followed by a newline, and `wc -c hello.txt` reports 3 bytes."
+    }
+   ]
+  }
+ },
+ "subagent_trajectories": null
+}
+}
