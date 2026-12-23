@@ -16,14 +16,17 @@ For the complete reference, see [Docker Isolation](../DOCKER_ISOLATION.md).
 
 ## Why
 
-- **Isolation** — agent-generated code can't touch files or the network outside
-  the sandbox.
-- **Reproducibility** — the image bakes in Python 3.13, Node 22 LTS, the Claude
-  and Pi CLIs, the codex/antigravity/litellm agent SDKs, `uv`, and the matching
-  `coder_eval` version, so results don't drift with host upgrades.
+- **Isolation** — the agent's commands cannot reach host files outside the
+  mounts that the run makes. Set `network: none` to seal the network too.
+- **Reproducibility** — the image holds Node, python3, git and the vendor CLIs
+  (Claude Code, Pi, OpenCode, Codex) at pinned versions, so results don't drift
+  with host upgrades.
+- **A grading boundary** — the grading material is not in the container while
+  the agent runs.
 
-Aggregation (scores, reports, evalboard) still happens on the host — each
-container is a sealed "run one task → emit one `task.json`" worker.
+The image holds nothing of coder-eval. The host runs coder-eval: it starts the
+container, runs every command in it with `docker exec`, and keeps the plan, the
+caps, the grade and the records on the host.
 
 ## Prerequisites
 
@@ -107,25 +110,14 @@ inside a WSL 2 Linux distro (the framework targets Linux/macOS):
 make docker-image
 ```
 
-This builds `coder-eval-agent:<version>` (also tagged `:latest`) with both
-built-in agents (claude-code + Codex) and **needs no credentials**. `<version>`
-is your installed `coder_eval` version (find it with `coder-eval --version`).
-Rebuild only when you upgrade `coder_eval` or the pinned toolchain. It's all you
-need for the common case (steps 2–5 below).
+This builds `coder-eval-agent:<version>` (also tagged `:latest`) and **needs no
+credentials**. `<version>` is your installed `coder_eval` version (find it with
+`coder-eval --version`). Rebuild only when you upgrade `coder_eval` or the pinned
+toolchain. It's all you need for the common case (steps 2–5 below).
 
-Related build targets:
-
-| Target | Builds | When you need it |
-| --- | --- | --- |
-| `make docker-image` | `coder-eval-agent` (rebase base) | The default — the base image from which task Dockerfile should inherit `FROM coder-eval-agent` (step 5). |
-| `make docker-images` | **both** `coder-eval-agent` **and** `coder-eval-runtime` | coder-eval-runtime is used when a task Dockerfile brings its own base image.|
-| `make docker-image-full` | `coder-eval-agent` **+ the `uipath` extra** | Tasks that shell out to the `uipath` CLI. The `uipath` SDK resolves from public PyPI — no credentials needed. |
-
-> `make docker-images` is just `make docker-image` + `make coder-eval-runtime`.
-> Both base images are independent and persistent — build once, run any mix of
-> rebase and inject tasks. See
-> [Docker Isolation](../DOCKER_ISOLATION.md#tasks-that-bring-their-own-base-image-the-runtime-kit-coder-eval-runtime)
-> for inject-mode details.
+For a task whose Dockerfile brings its own base image (for example Fedora with
+`dnf`), also build the relocatable runtime kit with `make docker-runtime`. See
+[Docker Isolation](../DOCKER_ISOLATION.md#tasks-that-bring-their-own-base-image-the-runtime-kit-coder-eval-runtime).
 
 ## 2. Run any task in a container
 
@@ -140,12 +132,11 @@ uv run coder-eval run tasks/hello_date.yaml --driver docker
 
 ## 3. Confirm it ran in Docker
 
-The tell-tale sign is a **`docker.log`** in the task dir (the container's
-stdout/stderr) — the tempdir driver never produces one:
-
-```bash
-find runs/latest -name docker.log
-```
+The run's resolved plan, `runs/latest/plan.json`, names the driver and the image of
+each replicate (`driver` and `image` on each task plan; see the
+[record format](../RECORD_FORMAT.md#taskplan)). For a task that sets
+`sandbox.driver: docker` in its YAML (step 4), `coder-eval plan` prints the image
+before the run.
 
 And if you `docker ps` *during* a run you'll see one `coder-eval-<task>-…`
 container per in-flight task; they're removed (`--rm`) when the task finishes.
@@ -160,7 +151,7 @@ Rather than passing the flag every time, set it in the task YAML:
 sandbox:
   driver: docker
   docker:
-    network: bridge        # or "llm_only" (model APIs only) or "none" (no network)
+    network: bridge        # or "none" for a fully sealed run (no network)
     image: my-custom:tag # optional: override the default framework image
 ```
 
@@ -178,7 +169,7 @@ sandbox:
 
 ```dockerfile
 # environment/Dockerfile
-FROM coder-eval-agent:latest        # REQUIRED — inherits the runtime + entrypoint
+FROM coder-eval-agent:latest        # the vendor CLIs the agent runs
 RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils
 RUN pip install --no-cache-dir PyMuPDF==1.24.10
 COPY input/ /root/input/            # build context = this Dockerfile's parent dir
@@ -189,19 +180,18 @@ COPY input/ /root/input/            # build context = this Dockerfile's parent d
   rebuild.
 - `dockerfile_path` takes precedence over any `image:` value.
 
-> **⚠️ The `FROM coder-eval-agent:<version>` line is mandatory.** The container
-> runs the coder-eval orchestrator via the framework image's `ENTRYPOINT`; a bare
-> base (e.g. `FROM ubuntu:24.04`) has no entrypoint and the run fails with
-> `exec: "--output": executable file not found in $PATH`. coder-eval detects this
-> after the build and aborts with a hint. (`:latest` and `:<version>` are both
-> tagged by `make docker-image`, so either works in the `FROM`.) Tasks whose
-> Dockerfile brings its own base — e.g. Fedora/`dnf` — use
-> inject-mode instead; see
+> **Start from `coder-eval-agent`.** The container runs the agent's CLI, so the
+> image must hold it. A bare base (e.g. `FROM ubuntu:24.04`) has no Claude Code
+> CLI, so the replicate fails when the harness probes its CLI version. (`:latest` and `:<version>` are both
+> tagged by `make docker-image`, so either works in the `FROM`.) A `CMD` or
+> `ENTRYPOINT` in the task Dockerfile has no effect: the container always starts
+> as a bounded `sleep`. A task whose Dockerfile brings its own base — e.g.
+> Fedora/`dnf` — copies in the runtime kit instead; see
 > [Docker Isolation](../DOCKER_ISOLATION.md#tasks-that-bring-their-own-base-image-the-runtime-kit-coder-eval-runtime).
 
 ## Next steps
 
-- **Full Docker reference** (network modes, runtime kit, cleanup) →
+- **Full Docker reference** (network modes, runtime kit, the grading boundary) →
   [Docker Isolation](../DOCKER_ISOLATION.md)
 - **Task-file schema** → [Task Definition Guide](../TASK_DEFINITION_GUIDE.md)
 - **Full CLI & config reference** → [User Guide](../USER_GUIDE.md)

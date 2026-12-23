@@ -1,0 +1,12 @@
+# rejects: TaskResolutionError x2
+task_id: two-checks
+description: a cli_called with no record_cli shim, and a task-level agent.ignore_patterns
+initial_prompt: do it
+agent:
+  type: claude-code
+  ignore_patterns: ["*.log"]
+success_criteria:
+  - type: cli_called
+    description: the cli ran
+    verb: deploy
+    max_count: 1

@@ -12,7 +12,7 @@ initial_prompt: |
 tags: [smoke, smoke-pass, judge]
 
 run_limits:
-  max_turns: 2
+  max_tool_calls: 2
 
 agent:
   type: "claude-code"
@@ -27,7 +27,7 @@ success_criteria:
   - type: "llm_judge"
     files: ["poem.txt"]
     # No model: override — falls back to DEFAULT_JUDGE_MODEL
-    # (anthropic.claude-sonnet-4-6). The judge routes through the run's backend
+    # (anthropic.claude-sonnet-4-6). The judge routes through the run's evaluation backend
     # (Bedrock / Anthropic-direct), and this vendor-prefixed id is
     # auto-translated per backend — on Bedrock it's qualified to the region's
     # cross-region inference profile (see LLMJudgeCriterion.model in

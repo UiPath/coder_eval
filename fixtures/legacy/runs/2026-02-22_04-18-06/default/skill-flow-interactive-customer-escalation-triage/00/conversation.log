@@ -1,0 +1,38 @@
+=== USER (turn 1) — simulator-generated opener ===
+Hi — I need your help building a UiPath Maestro Flow project. The project and solution should both be named **CustomerEscalationTriage**. Before we can sign off, the flow needs to pass validation in UiPath Maestro.
+
+Here's the business context: we handle customer escalations and need to triage them automatically based on a few factors. The policy I need encoded is:
+
+- An **Enterprise** customer whose production environment is completely unavailable and has no viable workaround is our most critical case — top severity.
+- On the other end, anything that's purely informational or a routine follow-up with no production impact is low severity.
+- Engineering gets pulled into the critical cases but not the routine ones.
+- We **never** send customer acknowledgements automatically — they always go to a human reviewer first, so the response mode should always be **Draft**.
+- The incoming correlation ID from the upstream system must be passed straight through as the case key so our downstream systems can link everything up.
+
+One important note: the **businessImpact** field comes in as free-form text — it's whatever the requester types, like "customers can't process orders" or "team is blocked on releases." It's not a code or fixed keyword, so the flow shouldn't try to match exact strings on that field.
+
+**The input/output contract is strict** — downstream systems consume these by name and the names cannot change:
+
+- **Inputs:** `customerTier`, `productionDown`, `workaroundAvailable`, `businessImpact`, `correlationId`
+- **Outputs:** `severity`, `engineeringNeeded`, `responseMode`, `caseKey`
+
+Please use those exact identifiers, verbatim, for the flow's declared inputs and outputs.
+
+Happy to answer any questions you have before you start building. What do you need from me?
+
+=== AGENT (turn 1) — 166.5s, in=53884 out=6809, 14 tool calls ===
+I’ll build the Maestro Flow and its matching solution, preserving the exact contract names and validating it before handoff. I’m using the UiPath Flow and Solution workflows because this requires both a `.flow` artifact and a deployable solution package.The solution and flow project are now scaffolded and registered under the requested name. I’m encoding the policy as a small local script: only the structured tier/outage/workaround fields drive the decision; `businessImpact` remains an unconstrained free-text input and is never keyword-matched.Structural validation has passed with strict expression checking, and the JavaScript parses successfully. I’ll now run one isolated debug execution using a critical-case sample to confirm the runtime path and outputs; this flow has no external notifications or service calls.The debug service returned a transient HTTP 503 while polling the instance, before it reported a flow result. I’ll follow its prescribed single retry after the brief wait.Built the matching UiPath project and solution:
+
+- [Flow](</work/output/artifacts/skill-flow-interactive-customer-escalation-triage/CustomerEscalationTriage/CustomerEscalationTriage/CustomerEscalationTriage.flow>)
+- [Solution manifest](</work/output/artifacts/skill-flow-interactive-customer-escalation-triage/CustomerEscalationTriage/CustomerEscalationTriage.uipx>)
+
+Validation passed with strict expression checks.
+
+The flow uses the exact required inputs/outputs, assigns `Critical` only for Enterprise + production down + no workaround, keeps no-production-impact cases `Low`, sets `engineeringNeeded` only for critical cases, always returns `Draft`, and passes `correlationId` through as `caseKey`. `businessImpact` is accepted as free text and never matched.
+
+A cloud debug attempt encountered a transient UiPath HTTP 503; local runtime samples produced the expected Critical and Low results.
+
+=== USER (turn 2) — stop token — dialog ending ===
+[ASSISTANT] 
+[RESULT - SUCCESS]
+

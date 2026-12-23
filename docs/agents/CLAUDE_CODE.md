@@ -1,32 +1,48 @@
 ---
 description: >-
-  Configure and run the default Claude Code agent in Coder Eval — the full
-  agent-config surface, direct vs. Bedrock authentication, permission modes,
-  sandbox isolation, skills/plugins, early stop, and token telemetry.
+  Configure and run the default Claude Code agent in Coder Eval: its agent
+  fields, direct, Bedrock and LiteLLM routing, permission modes, host-setting
+  isolation, skills, early stop and token telemetry.
 ---
 
 # Running Claude Code in Coder Eval
 
 ## Overview
 
-**Claude Code is the default agent** in Coder Eval — `agent.type: claude-code`. It
-ships in the base install (no extra needed; the `claude-agent-sdk` is a core
-dependency), and most tasks and tutorials assume it. This guide is the reference
-for its config surface, authentication, and telemetry; for the agent-agnostic task
-schema see the [Task Definition Guide](../TASK_DEFINITION_GUIDE.md).
+**Claude Code is the default agent** in Coder Eval: `agent.type: claude-code`. The [harness](../GLOSSARY.md#harness)
+package `coder_eval_claude` is part of the base install, and it pins `claude-agent-sdk`. Most
+tasks and tutorials assume it. This page is the reference for its fields, its authentication
+and its telemetry. For the task schema that every agent shares, see the
+[Task Definition Guide](../TASK_DEFINITION_GUIDE.md) and the
+[task reference](../TASK_REFERENCE.md).
 
-Because `agent.type` defaults to `claude-code` in `experiments/default.yaml`, you can
-omit the `type` field entirely.
+`experiments/default.yaml` sets `agent.type: claude-code`, so a task can omit `type`. The same
+file gives Claude Code a default model under `agent.by_type.claude-code`, and no
+`allowed_tools` list, so a task that sets none is offered the CLI's own tools, with `Glob` and
+`Grep` pre-approved inside the workspace. It sets no
+`permission_mode`, so a task that sets none runs with `bypassPermissions`.
 
 ## Setup
 
-Nothing beyond the base install:
+Install coder-eval and the Claude Code CLI:
 
 ```bash
 uv tool install coder-eval        # or: pip install coder-eval
+npm install -g @anthropic-ai/claude-code
 ```
 
-Provide model credentials (see [Authentication](#authentication)) and you're ready:
+The harness runs the `claude` CLI that it finds on the environment's `PATH`. It never runs the
+CLI bundled in the Python SDK by itself: on a host that has only the SDK wheel, put the directory
+of `claude_agent_sdk/_bundled/claude` on `PATH`. Under `driver: docker`, the image supplies a
+pinned CLI. The contract accepts Claude Code 2.0.0 and later (see
+[Run-Limit Parity](HARNESS_PARITY.md#how-each-harness-reports)).
+
+On a host that runs as root, the CLI refuses `bypassPermissions` outside a container unless
+`IS_SANDBOX` is `1` or `CLAUDE_CODE_BUBBLEWRAP` is `1`, `true`, `yes` or `on`, so the first turn of
+a `driver: tempdir` run fails with a config error: export `IS_SANDBOX=1` on a disposable host, or
+set `agent.permission_mode: acceptEdits`.
+
+Give model credentials (see [Authentication](#authentication)), then run:
 
 ```bash
 coder-eval run tasks/hello_date.yaml     # claude-code is the default
@@ -34,223 +50,245 @@ coder-eval run tasks/hello_date.yaml     # claude-code is the default
 
 ## Authentication
 
-Claude Code routing follows the `--backend` flag (or `API_BACKEND` env var):
+The route follows the `--backend` flag, or the `API_BACKEND` variable: `direct` (the default),
+`bedrock` or `litellm`.
 
 ### Direct (default)
 
-`--backend direct` calls the Anthropic API. The SDK picks its own credential, in
-order:
+`--backend direct` calls the Anthropic API. The CLI finds its own credential. It accepts:
 
-1. `ANTHROPIC_API_KEY` in the environment / `.env`, or
-2. a cached `claude login` (subscription) session.
+- `ANTHROPIC_API_KEY` in the environment or in `.env`;
+- `CLAUDE_CODE_OAUTH_TOKEN`, a subscription token;
+- `ANTHROPIC_AUTH_TOKEN`, a bearer token for the gateway that `ANTHROPIC_BASE_URL` names;
+- a cached `claude login` session. A local run (`driver: tempdir`) uses your own HOME, so a
+  keychain login works as in your own shell.
 
-No key is validated at startup — the SDK fails with a clear error if none is found.
-The `llm_judge` / `agent_judge` criteria also need `ANTHROPIC_API_KEY` under the
-direct backend (they call `api.anthropic.com`).
+A container cannot reach the keychain. Under `driver: docker`, set `ANTHROPIC_API_KEY`,
+`CLAUDE_CODE_OAUTH_TOKEN`, or `ANTHROPIC_AUTH_TOKEN` with `ANTHROPIC_BASE_URL` (see
+[Docker Isolation](../DOCKER_ISOLATION.md#authentication)).
+
+When more than one credential is set, the agent uses `ANTHROPIC_AUTH_TOKEN`, then
+`CLAUDE_CODE_OAUTH_TOKEN`, then `ANTHROPIC_API_KEY`. Its launch sets the others to `""`, so
+the agent does not use them. The start line of each replicate names the one it uses
+(`auth <NAME>`).
+
+On the direct evaluation backend (see [API Routing](../USER_GUIDE.md#api-routing--benchmarking)),
+the `llm_judge` criterion calls the Anthropic API and needs `ANTHROPIC_API_KEY`. The `agent_judge`
+criterion runs Claude Code on the first Claude credential that is set.
 
 ### AWS Bedrock
 
-`--backend bedrock` routes through Bedrock with bearer-token auth. Set in `.env`:
+`--backend bedrock` routes through Bedrock with bearer-token authentication. Set these in
+`.env`:
 
-| Variable | Purpose |
-| --- | --- |
-| `AWS_BEARER_TOKEN_BEDROCK` | Bedrock bearer token (required) |
-| `AWS_REGION` | Bedrock region, e.g. `eu-north-1` (required) |
-| `BEDROCK_MODEL` | Cross-region model id, e.g. `eu.anthropic.claude-sonnet-5` (required) |
-| `BEDROCK_SMALL_MODEL` | Small/fast model id (falls back to the main model) |
+- `AWS_BEARER_TOKEN_BEDROCK`: the Bedrock bearer token. Required.
+- `AWS_REGION`: the Bedrock region, for example `eu-north-1`. Required.
+- `BEDROCK_MODEL`: the default model for the route. Required.
+- `BEDROCK_SMALL_MODEL`: the small, fast model. When it is not set, the main model is used.
 
-The agent sets `CLAUDE_CODE_USE_BEDROCK=1` and forwards these into the SDK
-subprocess. `BEDROCK_MODEL` is the route-level default; an explicit `--model` /
-`-D agent.model=…` / task `agent.model` always wins over it, and bare aliases are
-auto-qualified to a regional inference profile (`eu.` / `us.` / `apac.` / `global.`).
+`plan` refuses the route and names each missing variable. The harness sets
+`CLAUDE_CODE_USE_BEDROCK=1` for the CLI. `agent.model`, `--model` or `-D agent.model=…` wins over
+`BEDROCK_MODEL`. A bare alias becomes the regional inference profile (`eu.`, `us.`, `apac.`,
+`global.`) of its Bedrock id: a dated alias such as `claude-haiku-4-5-20251001` takes `-v1:0`, and
+`schema/inputs/routing.py::BEDROCK_MODEL_IDS` lists the aliases that the date rule cannot give
+(`claude-haiku-4-5`, `claude-opus-4-6`). An id with a region prefix is used as it is.
 
-On Bedrock, `model_used` (per iteration and on the task) records that resolved
-inference-profile id, e.g. `eu.anthropic.claude-sonnet-5`. The SDK reports a friendly
-alias (`claude-sonnet-5`) instead; that raw value stays on each `messages[].model`.
-See [Report Schema → TurnRecord](../REPORT_SCHEMA.md#turnrecord) for the per-route contract.
+### LiteLLM
 
-> **For official benchmarking use the direct API** — the SDK reports accurate
-> token/cost there. See [User Guide → API Routing](../USER_GUIDE.md#api-routing--benchmarking).
+`--backend litellm` sends the CLI's requests to a LiteLLM proxy. Set `LITELLM_BASE_URL` (an
+`http` or `https` URL), `LITELLM_AUTH_TOKEN` and `LITELLM_MODEL`. `LITELLM_SMALL_MODEL` is
+optional. Under the direct and LiteLLM routes, the harness blanks an inherited
+`AWS_BEARER_TOKEN_BEDROCK`, so a stray token cannot select Bedrock.
 
-## Agent config surface
+> **For benchmarks, use the direct API.** The CLI reports accurate tokens and cost there.
 
-All fields live under `agent:` in a task (or an experiment variant). Only `type` is
-required; everything else has a default.
+<a id="agent-config-surface"></a>
+
+## Agent fields
+
+A task sets these fields under `agent:`, or an experiment [variant](../GLOSSARY.md#variant) sets them. The fields that
+every harness accepts (`model`, `permission_mode`, `allowed_tools`, `disallowed_tools`,
+`plugins`, `system_prompt`, `ignore_patterns`) are in the generated
+[`BaseAgentConfig`](../TASK_REFERENCE.md#baseagentconfig) reference. What each harness does with
+them is in [Run-Limit Parity](HARNESS_PARITY.md#what-each-harness-honours). Claude Code enforces
+all of them, and it accepts all four permission modes: `default`, `acceptEdits`, `plan` and
+`bypassPermissions`. Only the `agent:` block of an `agent_judge` [criterion](../GLOSSARY.md#criterion) reads
+`ignore_patterns`. `plan` refuses a non-empty task-level value. For the template copy, use
+`sandbox.ignore_patterns`.
 
 ```yaml
 agent:
   type: claude-code
-  model: claude-sonnet-5                 # optional; omit to use the route default
-  permission_mode: acceptEdits           # default | acceptEdits | plan | bypassPermissions
-  allowed_tools: ["Read", "Write", "Bash"]
+  model: claude-haiku-5-5      # optional; omit to use the route's default
+  permission_mode: acceptEdits
+  allowed_tools: ["Read", "Write", "Bash", "Skill"] # the tools offered; Skill loads the plugins
   disallowed_tools: ["WebSearch"]
-  setting_sources: []                     # [] = fully isolated (recommended, see below)
+  setting_sources: []                   # [] = no host settings (see below)
   plugins:
     - type: local
       path: "$SKILLS_PLUGIN_PATH"
-  system_prompt: "You are a careful engineer."   # or system_prompt_file
+  system_prompt: "You are a careful engineer."
   claude_settings:
     permissions:
-      deny: ["Read(/etc/**)"]
+      deny: ["Read(//etc/**)"]
   sdk_options:
     effort: high
 ```
 
-| Field | Type / default | Meaning |
-| --- | --- | --- |
-| `type` | `"claude-code"` | Agent kind (the default). |
-| `model` | `str \| null` | Specific model id. Omit to use the backend/route default. |
-| `permission_mode` | default **`acceptEdits`** | `default` / `acceptEdits` / `plan` / `bypassPermissions` — semantics come from the Claude Code SDK. `plan` is read-only; `bypassPermissions` grants full autonomy. |
-| `allowed_tools` | `list[str] \| null` | Tool allowlist. Unset ⇒ all tools allowed. The SDK only pre-approves these tools, so a web tool (`WebSearch`, `WebFetch`) that the list leaves out is also appended to `disallowed_tools`, which removes it under every permission mode. See [Harness parity](HARNESS_PARITY.md#web-tools-follow-the-tool-allowlists-on-every-harness-that-has-a-switch). |
-| `disallowed_tools` | `list[str] \| null` | Tool denylist. (`ToolSearch` is always appended for Bedrock parity.) |
-| `plugins` | `list[{type: local, path}]` | Local plugin roots; `$VAR` in `path` is expanded and resolved to an absolute path. **`path` must hold a `skills/` subdirectory** — a bare directory of skill directories loads nothing here, though Codex and Antigravity accept it. See [Harness parity](HARNESS_PARITY.md#agentpluginspath-accepts-different-depths-per-harness). |
-| `system_prompt` | `str \| null` | **Appended** to the default Claude Code system prompt (via the SDK's `claude_code` preset) — the default's behavioral guidance is kept unless `system_prompt_mode: replace` opts out. Mutually exclusive with `system_prompt_file`. An empty or whitespace-only value is treated as unset. |
-| `system_prompt_mode` | `"append"` (default) / `"replace"` | `replace` sends `system_prompt` as the **entire** system prompt (no preset) and requires a non-blank `system_prompt` / `system_prompt_file` (validated at load). Used by judge sub-agents and the user simulator, which must not carry the coding-agent persona; rarely needed in tasks — see [the migration note](#migrating-tasks-that-set-system_prompt). |
-| `system_prompt_file` | `str \| null` | Path (relative to the task YAML) loaded into `system_prompt` at resolution. Works with either `system_prompt_mode`. |
-| `setting_sources` | `list["user"\|"project"\|"local"] \| null` | Which host setting sources the SDK reads. Default resolves to `["project"]`. See [Sandbox isolation](#sandbox-isolation). |
-| `claude_settings` | `str \| dict \| null` | Passed to the SDK `--settings`. A dict is JSON-serialized; a str is a settings file path. Use `permissions.deny` to block tools/paths. |
-| `context_window` | `int \| null` (100000-1000000) | Auto-compact window, in tokens, sent as `CLAUDE_CODE_AUTO_COMPACT_WINDOW`. It outranks `--autocompact` and every settings scope, and is capped to the model's window. Setting `claude_settings.autoCompactWindow` too is a load error. See [Harness parity](HARNESS_PARITY.md#the-context-window-cap-per-harness). |
-| `sdk_options` | `dict` (default `{}`) | Pass-through for `ClaudeAgentOptions` fields Coder Eval doesn't own (e.g. `effort`). Validated at load — an unknown or framework-owned key is a hard error. |
-| `ignore_patterns` | `list[str] \| null` | Gitignore-style overrides for the workspace copy used by judge sub-agents (supports `!` negation). |
+Claude Code adds these fields of its own:
 
-> `sdk_options` is a deliberate escape hatch. Framework-owned keys (`model`,
-> `permission_mode`, `allowed_tools`, `mcp_servers`, `resume`, `max_turns`,
-> `setting_sources`, `include_partial_messages`, …) are rejected there — set those
-> through their typed fields or `-D run_limits.*`. MCP servers are not a YAML field.
+- **`system_prompt_mode`**: `append` (default) or `replace`. `append` puts `system_prompt` after
+  the SDK's `claude_code` preset, so the default guidance stays. `replace` sends
+  `system_prompt` as the **whole** system prompt, with no preset. `replace` needs a
+  `system_prompt`; the config refuses it without one. Judge
+  sub-agents use `replace`, so the grader never carries the coding-agent persona.
+- **`claude_settings`**: the value passed to the CLI's `--settings`. A mapping is sent as JSON.
+  A string is a settings file path that the CLI reads. Use `permissions.deny` to block tools or
+  paths. Mappings merge deeply across config layers.
+- **`sdk_options`**: `ClaudeAgentOptions` fields that coder-eval does not own, for example
+  `effort`. `plan` refuses a key that is not a `ClaudeAgentOptions` field, and the config
+  refuses a key that coder-eval owns (`model`, `permission_mode`, the tool lists, `plugins`,
+  `system_prompt`, `settings`, `cwd`, `env`, `resume` and others). Set those through their own
+  fields. The config also refuses `client_app`, `user` and `max_buffer_size`: only the SDK's own
+  transport reads them, and coder-eval replaces that transport.
+- **`setting_sources`**: which host setting sources the CLI reads (`user`, `project`, `local`).
+  When it is not set, it becomes `["project"]`, so `.mcp.json` is found. See
+  [Host-setting isolation](#host-setting-isolation).
 
-> **System-prompt reproducibility.** In `append` mode the preset's *dynamic
-> sections* (working directory, git status, auto-memory) are excluded so the system
-> prompt stays identical across runs — the per-run sandbox tempdir path would
-> otherwise be baked into it, breaking prompt caching and run comparability. The
-> SDK re-injects the stripped content into the first user message, so the agent
-> loses nothing. Note the default-prompt baseline tracks the installed Claude Code
-> CLI version; `environment_info.claude_code_cli` in `run.json` records which
-> version a run used, and `environment_info.system_prompt_semantics`
-> (`append` / `replace`) records the prompt regime — runs predating that marker
-> used replace-on-set / empty-on-unset semantics and are not score-comparable.
+**`allowed_tools` restricts and pre-approves.** It names the built-in tools the CLI offers
+(`--tools`), and those tools run without a prompt. A permission rule such as `Bash(git:*)`
+offers its tool (`Bash`) and limits which commands run without a prompt. An `mcp__` name is
+pre-approved, and MCP tools stay offered by their server. A list of only `mcp__` names offers no
+built-in tool. Unset or `[]` offers the CLI's own set, and the launch pre-approves `Glob(./**)` and
+`Grep(./**)`: the CLI offers both tools only when they are pre-approved, and the rule approves a
+search inside the workspace only. Under `default` or `acceptEdits` a search outside the workspace is refused. A
+name the headless CLI does not have, such as `TodoWrite`, is
+dropped. A call to a tool that the CLI does not offer is refused and recorded as
+`permission_denied`. `permission_mode: plan` denies `Write`, `Edit` and `Bash` whatever the list says. To remove
+one tool from the CLI's own set, use `disallowed_tools`. A task that stages skills
+(`agent.plugins`) with a set list must name `Skill` in it, and must not name `Skill` in
+`disallowed_tools`, or `coder-eval plan` refuses the task.
+
+The harness always adds `ToolSearch` and `Monitor` to `disallowed_tools`: `ToolSearch` so the
+Bedrock backend offers the same tools as the others, and `Monitor` because it runs its command in
+the background, and the turn would end at the agent's first reply.
+
+> **A deny rule in `claude_settings` needs the CLI's absolute-path form.** Write
+> `Read(//abs/path/**)`, with two slashes. The CLI reads a single leading slash as relative to
+> the settings file, and an inline `--settings` JSON has no file, so such a rule matches
+> nothing. A deny rule wins over `allowed_tools`: a `Read` deny also blocks a pre-approved `Grep`
+> of that path.
+
+> **System-prompt reproducibility.** In `append` mode the preset leaves out its dynamic
+> sections (the working directory, git status, auto-memory). The system prompt then stays the
+> same across runs, which keeps prompt caching and run comparison intact. The CLI puts that
+> content in the first user message instead, so the agent loses nothing. The default prompt
+> still depends on the CLI version, and each record keeps the version that ran (see
+> [the record format](../RECORD_FORMAT.md#harnessinfo)).
 
 ### Migrating tasks that set `system_prompt`
 
-`system_prompt` used to **replace** Claude Code's default system prompt. It now
-appends to it. If your task or experiment sets `system_prompt`, the agent gains back
-every default behavioral instruction it was previously running without — parallel
-tool-call batching, conciseness rules, the `Read`/`Grep`/`Glob` tool preferences, and
-the default security guardrails.
-
-That is a genuine behavior change, so **scores are not comparable across this
-boundary**. Pick one:
-
-- **Keep the repair (recommended).** Do nothing. Re-baseline any threshold or
-  reference score the task gates on, and expect turn counts to drop on tasks that
-  depend on batched tool calls.
-- **Preserve the old behavior.** Add `system_prompt_mode: replace` to the `agent:`
-  block. The configured prompt again becomes the entire system prompt. Only do this
-  if the task *intends* to run without the default guidance — a prompt that merely
-  adds sandbox policy or a persona does not.
-
-Segment dashboards on `environment_info.system_prompt_semantics` to keep the two
-regimes in separate cohorts. Note the append-mode baseline also tracks the installed
-CLI version, so a `CLAUDE_CODE_VERSION` bump becomes a score-affecting change
-(attributable via `environment_info.claude_code_cli`).
-
-> **Consumers reading `sdk_options.system_prompt`.** The persisted value changed
-> shape: a plain `str` in the old regime, a `SystemPromptPreset` dict
-> (`{type, preset, exclude_dynamic_sections, append}`) in append mode. Code that
-> string-handles that field needs to branch on the type — see
-> [Report schema](../REPORT_SCHEMA.md).
+`system_prompt` appends to the Claude Code default prompt, because the default
+`system_prompt_mode` is `append`. The agent keeps the default's static guidance, for example
+parallel tool calls and the tool preferences. A task that must run with its own prompt as the
+whole system prompt sets `system_prompt_mode: replace`. The two modes can change the agent's
+behaviour, so do not compare scores across them.
 
 ### Setting fields from the CLI
 
-Any of these merge-resolve through `-D` / `--set` (see
-[User Guide → CLI overrides](../USER_GUIDE.md#cli-commands)):
+Each of these fields merges through `-D` (`--set`):
 
 ```bash
 coder-eval run tasks/hello_date.yaml \
-  -D agent.model=claude-opus-5 \
+  -D agent.model=claude-haiku-5-5 \
   -D agent.permission_mode=plan \
   -D agent.sdk_options.effort=high
 ```
 
-## Sandbox isolation
+<a id="sandbox-isolation"></a>
 
-`setting_sources` controls whether the host project's settings leak into the run.
-The default (`["project"]`) lets the SDK discover `.mcp.json` — but it also pulls in
-the host project's `CLAUDE.md`, settings, and hooks, which for this repo is 20 KB+
-injected into every API call (inflating cache-creation tokens and cost).
+## Host-setting isolation
 
-**For tasks that don't need host MCP servers, set `setting_sources: []`** for full
-isolation from the host `CLAUDE.md`/settings/hooks. (Judge sub-agents and the user
-simulator force `[]` for the same reason.)
+`setting_sources` controls whether the host project's settings reach the run. The default
+(`["project"]`) lets the CLI find `.mcp.json`. It also loads the project's `CLAUDE.md`, settings
+and hooks, which can add many kilobytes to every API call and raise cache-creation tokens and
+cost.
 
-## Skills & plugins
+**For a task that needs no host MCP server, set `setting_sources: []`.** The run is then
+isolated from the host's `CLAUDE.md`, settings and hooks. Judge sub-agents and the user
+simulator always use `[]`.
 
-- **Skills** are engaged via Claude's explicit `Skill` tool call; the
-  [`skill_triggered`](../TASK_DEFINITION_GUIDE.md#skill_triggered) criterion detects
-  that call and scores skill-activation suites.
-- **Plugins** are supplied as `plugins: [{type: local, path: …}]`; the path is
-  env-expanded and resolved to an absolute path before being handed to the SDK.
-  It must name a **plugin root** — a directory holding `skills/`, so the skill
-  resolves at `<path>/skills/<name>/SKILL.md`. One level deeper loads nothing, with
-  no error: every positive row of an activation suite then scores 0 and the suite
-  reports recall 0.0, which reads exactly like a skill that never triggers. Codex
-  and Antigravity scan both depths, so this is claude-code-only — see
-  [Harness parity](HARNESS_PARITY.md#agentpluginspath-accepts-different-depths-per-harness).
-- A plugin root loads **everything** the plugin declares, not only `skills/`: an
-  `agents/`, `commands/` or `hooks/` directory beside it becomes visible to the
-  evaluated agent too. Point at a minimal root when the suite must measure one
-  skill in isolation.
-- **`PLUGIN_TOOLS_DIR`** pins the canonical `node_modules/@uipath` directory for
-  UiPath CLI plugin discovery; when unset the sandbox derives it from the resolved
-  `uip` binary. See [User Guide → Environment Variables](../USER_GUIDE.md#environment-variables).
+<a id="skills--plugins"></a>
 
-## Early stop
+## Skills and plugins
 
-Claude Code supports the cooperative early-stop seam, as do the
-[Codex](CODEX.md) and [Antigravity](ANTIGRAVITY.md) agents. When a criterion
-carries a `stop_early:` block, a single-shot run ends cleanly at the next
-tool-call boundary once its **armed** criteria (those carrying a
-`stop_early:` block) are
-decided — so a raised `max_turns` isn't wasted on a smoke run. Early stop errors at
-resolution for any agent that does not declare `supports_cooperative_stop`. See the
-[Task Definition Guide](../TASK_DEFINITION_GUIDE.md) for the full contract.
+- **Skills.** Claude Code engages a skill with an explicit `Skill` tool call. The
+  [`skill_triggered`](../CRITERIA.md#skill_triggered) criterion finds that call and scores
+  skill-activation suites.
+- **Plugins.** Give `plugins: [{type: local, path: …}]`. `path` names a plugin root
+  (`<path>/skills/<name>/SKILL.md`) or a bare skills directory (`<path>/<name>/SKILL.md`), and
+  `$VAR` in it is expanded. `plan` refuses a path that offers no skill, and it records a digest
+  of each skill. The builder copies **only the skill directories** into the environment, and
+  the CLI gets one local plugin per entry. A plugin's agents, commands, hooks and MCP servers do
+  not travel.
+
+<a id="early-stop"></a>
+
+## Early stop and run limits
+
+Claude Code declares `cooperative_stop`. When a live criterion carries a `stop_early:` block,
+a single-shot run ends at the next boundary once its armed criteria are decided. The runner
+also stops the turn at `run_limits.max_tool_calls`, `max_turns` and the token and USD budgets.
+To stop the turn, the runner sends SIGINT to the CLI's process group and then reaps it. See
+[`RunLimits`](../TASK_REFERENCE.md#runlimits) and
+[the criteria reference](../CRITERIA.md#live-observable-criteria-only).
+
+`run_limits.max_turns` counts main-thread model responses across the whole task. A sub-agent's
+responses do not count.
 
 ## Telemetry
 
-Claude Code produces the richest telemetry of the agents:
+The harness reads the CLI's `stream-json` lines. Every line is kept in the [replicate](../GLOSSARY.md#replicate)'s
+`stream.jsonl`, and `trajectory.json` is built from those lines, so the record can always be
+rebuilt (`coder-eval aggregate --rederive`).
 
-- **Authoritative billing** comes from the SDK's `model_usage` on the
-  terminal result message and reconciles to `total_cost_usd` — this already includes
-  sub-agent consumption that the per-message stream under-reports. Both count the
-  whole session, so a resumed turn books only what changed since the session's
-  previous result message.
-- **Sub-agent accounting** is derived by grouping `parent_tool_use_id`-tagged
-  assistant messages; there is no separate per-sub-agent field. The terminal
-  sub-agent generation (delivered as the Agent tool result, never streamed) is
-  synthesized into one message.
-- **Reconciliation message.** Because the per-message stream slightly under-reports
-  the turn total (a fixed ~512-token input slice is billed on no streamed message,
-  and sub-agent input/cache only partially bubbles up), each turn carries one
-  synthetic `role="reconciliation"` entry holding the per-bucket residual. The
-  invariant: summing the token buckets across `TurnRecord.messages` equals the turn
-  total exactly. It carries no cost and is excluded from turn/generation counts.
+- **Tokens per generation.** The CLI writes several lines for one API message. The decoder
+  waits until the message settles, books the input buckets once, and splits the message's real
+  output count over its lines. The steps therefore add up to what the API billed.
+- **The turn total.** The authoritative total comes from the CLI's cumulative `modelUsage`,
+  which includes sub-agent use that the per-message lines under-report. The turn's cost is the
+  sum of the `costUSD` values in it when each model that burned tokens has one; else it is the
+  line's `total_cost_usd`. A resumed CLI reports the totals of its whole session, so
+  the decoder subtracts what the same session reported at the end of the previous turn.
+- **Sub-agents.** A sub-agent's generations are nested under the tool call that started them,
+  on their own thread.
+- **A stopped turn.** A turn that the runner stops ends before the CLI's final result line.
+  Its usage then comes from the per-message lines and the rate card, and it can be a little
+  lower than the bill.
 
-Set the `CODER_EVAL_RAW_SDK_LOG` environment variable to `1` to dump every raw SDK
-event to the task log.
+The record format is in [RECORD_FORMAT](../RECORD_FORMAT.md):
+`trajectory.json` for the steps and the attempts, `execution.json` for the harness version,
+`grades.jsonl` for the grade.
 
-## Lifecycle & robustness
+<a id="lifecycle--robustness"></a>
 
-- **Session resume** across turns via the SDK `resume` option; the session id only
-  advances on clean (non-error) turns.
-- **Timeouts** are enforced by a `ThreadedWatchdog` (an OS-thread timer immune to
-  event-loop stalls) plus an in-loop wall-clock guard; on breach it SIGKILLs the CLI
-  subprocess and raises `TurnTimeoutError` with a partial `TurnRecord` preserved.
-- **Crashes** raise `AgentCrashError` with assembled stderr; the orchestrator drains
-  the partial turn and rolls back. Cost is backfilled from the rate card when a run
-  is killed before a terminal result message arrives.
+## Lifecycle
+
+- **Session resume.** A later turn of the same replicate starts a new CLI process with
+  `resume` set to the session id that the earlier turn reported.
+- **Timeouts.** The runner owns `turn_timeout` and `task_timeout`. At a deadline it interrupts
+  the CLI, reaps its process group, and ends the turn as `timeout`.
+- **Crashes.** A CLI that dies during a turn ends the turn as `crashed`. The runner
+  retries an attempt only when the failed one made no tool call.
+- **Retried requests.** A request that the CLI retries by itself (a rate limit, an overloaded
+  API, a server error) does not end the turn. The turn record keeps each retry of the main
+  agent's requests under `provider_retries`, and the log shows one WARNING for it. A sub-agent's
+  retries are not recorded.
 
 ## References
 
-- [Task Definition Guide](../TASK_DEFINITION_GUIDE.md) — the full task/criterion schema
-- [User Guide](../USER_GUIDE.md) — CLI, backends, environment variables
-- [Codex Agent Guide](CODEX.md) · [Antigravity (Gemini) Agent Guide](ANTIGRAVITY.md)
-- [Extending Coder Eval](../EXTENDING.md) — how agents register via the plugin SPI
+- [Task Definition Guide](../TASK_DEFINITION_GUIDE.md): the task schema.
+- [User Guide](../USER_GUIDE.md): the CLI, the backends and the environment variables.
+- [Codex](CODEX.md), [Antigravity](ANTIGRAVITY.md), [OpenCode](OPENCODE.md), [Pi](PI.md),
+  [Grok Build](GROK_BUILD.md) and [Freehand](FREEHAND.md): the other harnesses.
+- [Extending Coder Eval](../EXTENDING.md): how a harness registers through the SPI.

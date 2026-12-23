@@ -54,19 +54,23 @@ pre_run:
     timeout: 30
 
 run_limits:
-  max_turns: 50
+  max_tool_calls: 50
   task_timeout: 1200
   turn_timeout: 300
 
+reference:
+  directory: reference
+
 success_criteria:
-  # Run the skillsbench verifier verbatim: copy it from the task dir into a
-  # writable /verifier, run its test.sh (writes /logs/verifier/reward.txt), and
-  # emit that reward (0.0–1.0) as the criterion score.
+  # Run the skillsbench verifier (patched locally; see ../README.md): copy it from the reference into
+  # /verifier, run its test.sh (writes /logs/verifier/reward.txt), and emit
+  # that reward (0.0–1.0) as the criterion score.
   - type: run_command
     command: |
       set -e
-      rm -rf /verifier && cp -r "$TASK_DIR/verifier" /verifier
-      mkdir -p /logs/verifier
+      export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+      find /verifier /logs/verifier -mindepth 1 -delete
+      cp -r "$REFERENCE_DIR/verifier/." /verifier/
       bash /verifier/test.sh > /logs/verifier/console.log 2>&1 || true
       cat /logs/verifier/reward.txt 2>/dev/null || echo 0
     score_from_stdout: true

@@ -2,7 +2,7 @@
 #
 # Tasks that omit the `agent` field inherit these defaults via the
 # 4-layer merge chain: default.yaml → experiment defaults → task YAML → variant.
-# All agent properties are listed explicitly so users know the baseline.
+# All agent properties are listed explicitly so users see every default.
 
 experiment_id: default
 description: "Default experiment - provides baseline agent configuration"
@@ -13,24 +13,30 @@ defaults:
   # Overridable per-variant or via --repeats on the CLI.
   # repeats: 1
 
-  # Run-time caps (turns, wall-clock, tokens, USD). Override per-variant or per-task via
-  # field-merge — a task or variant can set a single key without replacing the whole block.
+  # Run-time caps (tool calls, model turns, wall-clock, tokens, USD). Override per-variant or
+  # per-task via field-merge — a task or variant can set a single key without replacing the
+  # whole block.
   # Per-row dataset multiplication: a 100-row task with max_usd: 0.10 permits up to
   # $10 cumulative spend.
   run_limits:
-    # Hard safety ceiling on agent inner-loop turns per iteration (null = SDK
-    # default). Set well above the typical 3-18 turns a task needs so it only
-    # trips on runaway loops; task_timeout / turn_timeout below are the practical
-    # guards. Override per-task when a task legitimately needs more.
-    max_turns: 100
-    # Soft target: when cumulative SDK turns across all iterations of a task
-    # exceed this, the orchestrator logs a one-shot warning and the report
-    # surfaces a badge. Does NOT abort the run (max_turns is the hard cap).
-    # expected_turns: 15
+    # Hard safety ceiling on resolved tool calls per task, cumulative across every
+    # retry and dialog turn, in the tool-call unit, the same on every harness.
+    # Each resolved tool call counts 1. A multi-step suite makes many tool calls
+    # in one task, so 1000 trips only on runaway loops; task_timeout / turn_timeout
+    # below are the practical guards. Override per-task when a task legitimately
+    # needs more.
+    max_tool_calls: 1000
+    # Soft target: when cumulative visible tool calls across all iterations of a
+    # task exceed this, the overage is recorded on the row and noted in the
+    # report. Does NOT abort the run.
+    # expected_tool_calls: 15
     # Maximum total seconds for the entire task evaluation (all iterations combined).
     task_timeout: 600
     # Maximum seconds per agent turn / communicate call (null = no limit).
     turn_timeout: 300
+    # Max retries of a crashed turn; lowers the built-in count, never raises it
+    # (0 = the runner never relaunches a turn).
+    # max_turn_retries: 0
     # Optional token / cost caps (leave commented to disable).
     # max_input_tokens: 100000
     # max_output_tokens: 20000
@@ -40,52 +46,30 @@ defaults:
 
   agent:
     # Agent type. Built-in kinds: claude-code, codex, antigravity, opencode, pi,
-    # grok-build (Grok Build), delegate, none (plus any plugin-registered kind). claude-code is the run-wide default.
+    # grok-build, freehand, none (plus any plugin-registered kind). claude-code is the run-wide default.
     type: claude-code
 
-    # Permission mode for agent actions:
-    #   default        - ask for confirmation on each action
-    #   acceptEdits    - auto-accept file edits, confirm other actions
-    #   plan           - read-only, no file modifications allowed
-    #   bypassPermissions - auto-accept all actions (use with caution)
-    permission_mode: acceptEdits
-
-    # Specific model to use (null = defer to Claude Code CLI default)
-    # Examples: claude-sonnet-4-6, claude-opus-4-6
-    model: claude-sonnet-4-6
-
-    # Allowed tools — restrict which tools the agent can use (null = all tools)
-    # Most tasks use ["Bash"] or ["Bash", "Read", "Write"]. This default
-    # provides the common set needed for general-purpose coding tasks.
-    allowed_tools: ["Bash", "Read", "Write", "Edit", "Glob", "Grep", "Skill"]
-
     # Claude Code plugins to load (null = none)
-    # `path` must be a PLUGIN ROOT: a directory holding skills/, so the skill sits at
-    # <path>/skills/<name>/SKILL.md. One level deeper loads nothing on claude-code.
+    # `path` names a plugin root (<path>/skills/<name>/SKILL.md) or a bare skills
+    # directory (<path>/<name>/SKILL.md). Both are staged; a path with no skill fails `plan`.
     # Example: [{"type": "local", "path": "/path/to/plugin-root"}]
     plugins: null
 
-    # Additional patterns to ignore during file change detection (beyond defaults)
-    # Example: ["*.log", "__pycache__"]
-    ignore_patterns: []
-
-    # Claude Code SDK pass-through options — anything coder_eval doesn't own
-    # directly (e.g. `effort`, `max_thinking_tokens`). Other agent types take
-    # their own keys (see docs/TASK_DEFINITION_GUIDE.md). Here keys must be
-    # ClaudeAgentOptions fields and must not be framework-managed (model,
-    # allowed_tools, permission_mode, hooks, mcp_servers, ...). Deep-merged
-    # across experiment / task / variant / --sdk-option layers, so a higher
-    # layer adding one key doesn't wipe the rest.
-    # Example: sdk_options: {effort: high}
-    # sdk_options: {}
-
-  # Sandbox-internal cleanup appended after each task's own post_run (MST-9674).
-  # PR #250 sandbox-scopes Node/npm installs to <sandbox>/{node_modules,.npm-prefix};
-  # removing them keeps preserved-sandbox artifacts small and is a no-op in normal
-  # (non-preserved) runs where the tempdir is rmtree'd anyway.
-  post_run:
-    - command: "rm -rf node_modules .npm-prefix"
-      timeout: 30
+    # Per-kind defaults. Applied only when the resolved `type` matches, BELOW the
+    # task, so `--type pi` does not inherit Claude-only values.
+    by_type:
+      claude-code:
+        # Specific model to use (null = defer to Claude Code CLI default)
+        # Examples: claude-sonnet-4-6, claude-opus-4-6
+        model: claude-sonnet-5-5
+        # Claude Code SDK pass-through options — anything coder_eval doesn't own
+        # directly (e.g. `effort`, `max_thinking_tokens`). Keys must be
+        # ClaudeAgentOptions fields and must not be framework-managed (model,
+        # allowed_tools, permission_mode, hooks, mcp_servers, ...). Deep-merged
+        # across experiment / task / variant / -D agent.sdk_options.<key> layers,
+        # so a higher layer adding one key doesn't wipe the rest.
+        # Example: sdk_options: {effort: high}
+        # sdk_options: {}
 
 variants:
   - variant_id: default

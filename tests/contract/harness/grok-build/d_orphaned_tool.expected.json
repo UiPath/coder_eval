@@ -1,0 +1,237 @@
+{
+ "facts": [
+  {"line": 4, "facts": [{"fact": "HarnessApplied", "applied": {"tools_listed": ["run_terminal_command", "read_file", "search_replace", "list_dir", "grep", "kill_command_or_subagent", "todo_write", "get_command_or_subagent_output", "spawn_subagent", "scheduler_create", "scheduler_delete", "scheduler_list", "monitor", "search_tool", "use_tool", "workflow", "enter_plan_mode", "exit_plan_mode", "ask_user_question", "image_edit", "write"]}}]},
+  {"line": 6, "facts": [{"fact": "ModelTurnStarted", "turn_id": "gen_1"}, {"fact": "GenerationStarted"}, {"fact": "TextDelta", "text": "I'll"}]},
+  {"line": 7, "facts": [{"fact": "TextDelta", "text": " run"}]},
+  {"line": 8, "facts": [{"fact": "TextDelta", "text": " `"}]},
+  {"line": 9, "facts": [{"fact": "TextDelta", "text": "sleep"}]},
+  {"line": 10, "facts": [{"fact": "TextDelta", "text": " "}]},
+  {"line": 11, "facts": [{"fact": "TextDelta", "text": "40"}]},
+  {"line": 12, "facts": [{"fact": "TextDelta", "text": "`"}]},
+  {"line": 13, "facts": [{"fact": "TextDelta", "text": " and"}]},
+  {"line": 14, "facts": [{"fact": "TextDelta", "text": " reply"}]},
+  {"line": 15, "facts": [{"fact": "TextDelta", "text": " when"}]},
+  {"line": 16, "facts": [{"fact": "TextDelta", "text": " it"}]},
+  {"line": 17, "facts": [{"fact": "TextDelta", "text": " finishes"}]},
+  {"line": 18, "facts": [{"fact": "TextDelta", "text": "."}]},
+  {"line": 21, "facts": [{"fact": "ToolStarted", "call_id": "call-00000000-0000-4000-8000-000000000001-0", "canonical": "Bash", "native": "run_terminal_command", "args": {"command": "sleep 40", "description": "Sleep for 40 seconds", "block_until_ms": 50000}}]},
+  {"line": 26, "facts": [{"fact": "GenerationEnded", "blocks": [{"block": {"kind": "text", "sequence": 0}, "text": "I'll run `sleep 40` and reply when it finishes."}, {"block": {"kind": "tool_use", "sequence": 1, "tool_use_id": "call-00000000-0000-4000-8000-000000000001-0"}}], "usage_delta": {"uncached_input": 2899, "output": 138, "cache_creation": 0, "cache_read": 7990, "reasoning": 89}}, {"fact": "SessionId", "id": "00000000-0000-4000-8000-000000000002"}]},
+  {"finish": "TIMEOUT", "facts": [{"fact": "TurnEnded", "stop_reason": "cancelled", "harness_reported_turns": 1, "assistant_turns": 1}]}
+ ],
+ "trajectory": {
+ "schema_version": "ATIF-v1.8",
+ "session_id": "00000000-0000-4000-8000-000000000002",
+ "trajectory_id": null,
+ "agent": {
+  "name": "grok-build",
+  "version": "1.0.112",
+  "model_name": null,
+  "tool_definitions": null,
+  "extra": null
+ },
+ "steps": [
+  {
+   "step_id": 1,
+   "timestamp": "2026-01-15T08:59:59.900000Z",
+   "source": "user",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": "go",
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": null,
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1
+    }
+   }
+  },
+  {
+   "step_id": 2,
+   "timestamp": "2026-01-15T09:00:00.200000Z",
+   "source": "agent",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": [
+    {
+     "type": "text",
+     "text": "I'll run `sleep 40` and reply when it finishes.",
+     "source": null
+    }
+   ],
+   "reasoning_content": null,
+   "tool_calls": [
+    {
+     "tool_call_id": "call-00000000-0000-4000-8000-000000000001-0",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "sleep 40",
+      "description": "Sleep for 40 seconds",
+      "block_until_ms": 50000
+     },
+     "extra": {
+      "coder_eval": {
+       "canonical_name": "Bash",
+       "assistant_turn_index": 0,
+       "native_name": "run_terminal_command",
+       "sequence": 0,
+       "issued_at": "2026-01-15T09:00:01.700000Z"
+      }
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "call-00000000-0000-4000-8000-000000000001-0",
+      "content": null,
+      "subagent_trajectory_ref": null,
+      "extra": {
+       "coder_eval": {
+        "status": "unknown",
+        "execution_started_at": "2026-01-15T09:00:01.700000Z"
+       }
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 10889,
+    "completion_tokens": 138,
+    "cached_tokens": 7990,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 0,
+     "started_at": "2026-01-15T09:00:00.200000Z",
+     "completed_at": "2026-01-15T09:00:02.200000Z",
+     "generation_ms": 2000.0,
+     "usage": {
+      "uncached_input": 2899,
+      "output": 138,
+      "cache_creation": 0,
+      "cache_read": 7990,
+      "reasoning": 89
+     },
+     "blocks": [
+      {
+       "kind": "text",
+       "sequence": 0
+      },
+      {
+       "kind": "tool_use",
+       "sequence": 1,
+       "tool_use_id": "call-00000000-0000-4000-8000-000000000001-0"
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "notes": null,
+ "final_metrics": {
+  "total_prompt_tokens": 10889,
+  "total_completion_tokens": 138,
+  "total_cached_tokens": 7990,
+  "total_cost_usd": null,
+  "total_steps": 2,
+  "extra": null
+ },
+ "continued_trajectory_ref": null,
+ "extra": {
+  "coder_eval": {
+   "schema_version": "1",
+   "timing_basis": "turn_clock",
+   "harness": {
+    "kind": "grok-build",
+    "version": "1.0.112"
+   },
+   "requested": {},
+   "applied": {
+    "tools_listed": [
+     "run_terminal_command",
+     "read_file",
+     "search_replace",
+     "list_dir",
+     "grep",
+     "kill_command_or_subagent",
+     "todo_write",
+     "get_command_or_subagent_output",
+     "spawn_subagent",
+     "scheduler_create",
+     "scheduler_delete",
+     "scheduler_list",
+     "monitor",
+     "search_tool",
+     "use_tool",
+     "workflow",
+     "enter_plan_mode",
+     "exit_plan_mode",
+     "ask_user_question",
+     "image_edit",
+     "write"
+    ]
+   },
+   "usage": {
+    "uncached_input": 2899,
+    "output": 138,
+    "cache_creation": 0,
+    "cache_read": 7990,
+    "reasoning": 89
+   },
+   "cost": {
+    "source": "none",
+    "complete": false
+   },
+   "turns": [
+    {
+     "turn": 1,
+     "attempt": 1,
+     "started_at": "2026-01-15T08:59:59.900000Z",
+     "ended_at": "2026-01-15T09:00:02.500000Z",
+     "outcome": "TIMEOUT",
+     "stop_reason": "cancelled",
+     "hit_tool_call_cap": false,
+     "error": "Agent turn timed out after 12s",
+     "usage": {
+      "uncached_input": 2899,
+      "output": 138,
+      "cache_creation": 0,
+      "cache_read": 7990,
+      "reasoning": 89
+     },
+     "cost": {
+      "source": "none",
+      "complete": false
+     },
+     "provider_calls": [],
+     "provider_retries": [],
+     "harness_reported_turns": 1,
+     "assistant_turns": 1,
+     "timing": {
+      "head_ms": 300.0,
+      "generation_ms": 2000.0,
+      "tail_ms": 300.0
+     },
+     "duration_ms": 2600.0,
+     "agent_output": "I'll run `sleep 40` and reply when it finishes."
+    }
+   ]
+  }
+ },
+ "subagent_trajectories": null
+}
+}

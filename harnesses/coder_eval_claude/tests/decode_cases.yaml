@@ -1,0 +1,1420 @@
+- id: it ignores a line the CLI wrote on another pipe
+  src: stderr
+  lines:
+  - {type: result, subtype: success, is_error: false, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: DONE, duration_ms: 3690, api_error_status: null}
+  facts: []
+- id: it ignores a line that is not a JSON object
+  lines:
+  - '[SandboxDebug] starting'
+  - '{not json'
+  - '[1, 2]'
+  facts: []
+- id: whitespace before the brace is no reason to skip a line
+  note: The reader is coder_eval.spi.json_object, which json.loads decides alone (ADR 0003#stored-line-readers-written).
+  lines:
+  - '  {"type": "system", "subtype": "init", "session_id": "ad1269b5-dac6-4404-8d02-1c674f48f05c"}'
+  facts:
+  - {fact: SessionId, id: ad1269b5-dac6-4404-8d02-1c674f48f05c}
+  - {fact: HarnessApplied, applied: {}}
+- id: it ignores a system line of subtype hook_started
+  lines:
+  - {type: system, subtype: hook_started, usage: {total_tokens: 9}}
+  facts: []
+- id: it ignores a system line of subtype hook_response
+  lines:
+  - {type: system, subtype: hook_response, usage: {total_tokens: 9}}
+  facts: []
+- id: it ignores a system line of subtype hook_progress
+  lines:
+  - {type: system, subtype: hook_progress, usage: {total_tokens: 9}}
+  facts: []
+- id: it ignores a system line of subtype status
+  lines:
+  - {type: system, subtype: status, usage: {total_tokens: 9}}
+  facts: []
+- id: it ignores a system line of subtype thinking_tokens
+  lines:
+  - {type: system, subtype: thinking_tokens, usage: {total_tokens: 9}}
+  facts: []
+- id: it ignores a system line of subtype task_started
+  lines:
+  - {type: system, subtype: task_started, usage: {total_tokens: 9}}
+  facts: []
+- id: it ignores a system line of subtype task_progress
+  lines:
+  - {type: system, subtype: task_progress, usage: {total_tokens: 9}}
+  facts: []
+- id: it ignores a system line of subtype task_updated
+  lines:
+  - {type: system, subtype: task_updated, usage: {total_tokens: 9}}
+  facts: []
+- id: it ignores a system line of subtype task_notification
+  note: task_notification carries a lossy sub-agent total the Agent result reports exactly.
+  lines:
+  - {type: system, subtype: task_notification, usage: {total_tokens: 9}}
+  facts: []
+- id: it ignores a content_block_start stream event, which the assistant line repeats
+  lines:
+  - {type: stream_event, event: {type: content_block_start}}
+  facts: []
+- id: it ignores a content_block_delta stream event, which the assistant line repeats
+  lines:
+  - {type: stream_event, event: {type: content_block_delta}}
+  facts: []
+- id: it ignores a content_block_stop stream event, which the assistant line repeats
+  lines:
+  - {type: stream_event, event: {type: content_block_stop}}
+  facts: []
+- id: it ignores a message_stop stream event, which the assistant line repeats
+  lines:
+  - {type: stream_event, event: {type: message_stop}}
+  facts: []
+- id: it ignores a rate limit event and an unknown type
+  lines:
+  - {type: rate_limit_event, rate_limit_info: {}}
+  - {type: something_new}
+  facts: []
+- id: it ignores a stream event that carries no event object
+  lines:
+  - {type: stream_event, event: null}
+  facts: []
+- id: it ignores a message start that names no message
+  lines:
+  - {type: stream_event, event: {type: message_start}}
+  - {type: stream_event, event: {type: message_start, message: {id: '', usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}}}, parent_tool_use_id: null}
+  facts: []
+- id: it ignores assistant content that is not a list, and still books the emission
+  lines:
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: just text, stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null}
+  - {type: result, subtype: success, is_error: false, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: DONE, duration_ms: 3690, api_error_status: null}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: claude-haiku-4-5-20251001}
+  - {fact: GenerationEnded, line: 2, message_id: msg_011CfEmrg6trJiid2MWP7qma, usage_delta: {uncached_input: 10, output: 3, cache_creation: 10156, cache_read: 13689}, model: claude-haiku-4-5-20251001}
+  - {fact: TurnEnded, line: 2, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 1, result_subtype: success, is_error: false}
+- id: it ignores a content item that is not an object
+  lines:
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [loose, {type: text, text: kept}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null}
+  - {type: result, subtype: success, is_error: false, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: DONE, duration_ms: 3690, api_error_status: null}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: claude-haiku-4-5-20251001}
+  - {fact: TextDelta, text: kept}
+  - {fact: GenerationEnded, line: 2, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: text, sequence: 0}, text: kept}], usage_delta: {uncached_input: 10, output: 3, cache_creation: 10156, cache_read: 13689}, model: claude-haiku-4-5-20251001}
+  - {fact: TurnEnded, line: 2, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 1, result_subtype: success, is_error: false}
+- id: it ignores a user line with no content list
+  lines:
+  - {type: user, message: {role: user}}
+  facts: []
+- id: it ignores a user content item that is not a tool result
+  lines:
+  - {type: user, message: {role: user, content: [{type: text, text: hi}]}}
+  facts: []
+- id: a nested assistant line that names no model takes the main thread's model
+  lines:
+  - {type: assistant, message: {model: main-model, type: message, role: assistant, content: [{type: text, text: main}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null}
+  - {type: assistant, message: {model: null, type: message, role: assistant, content: [{type: text, text: nested}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_sub}, parent_tool_use_id: toolu_018uULqG9GwfQzeGH9bfKa4g}
+  - {type: result, subtype: success, is_error: false, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: DONE, duration_ms: 3690, api_error_status: null}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: main-model}
+  - {fact: TextDelta, text: main}
+  - {fact: SubagentStarted, line: 2, thread: toolu_018uULqG9GwfQzeGH9bfKa4g, parent_call_id: toolu_018uULqG9GwfQzeGH9bfKa4g}
+  - {fact: ModelTurnStarted, line: 2, turn_id: msg_sub, model: main-model, thread: toolu_018uULqG9GwfQzeGH9bfKa4g}
+  - {fact: TextDelta, line: 2, text: nested, thread: toolu_018uULqG9GwfQzeGH9bfKa4g}
+  - {fact: GenerationEnded, line: 3, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: text, sequence: 0}, text: main}], usage_delta: {uncached_input: 10, output: 3, cache_creation: 10156, cache_read: 13689}, model: main-model}
+  - {fact: GenerationEnded, line: 3, message_id: msg_sub, blocks: [{block: {kind: text, sequence: 0}, text: nested}], usage_delta: {uncached_input: 10, output: 3, cache_creation: 10156, cache_read: 13689}, model: main-model, thread: toolu_018uULqG9GwfQzeGH9bfKa4g}
+  - {fact: TurnEnded, line: 3, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 1, result_subtype: success, is_error: false}
+- id: init reports the session and what the CLI applied
+  lines:
+  - {type: system, subtype: init, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, model: claude-haiku-4-5-20251001, skills: [dataviz, run], tools: [Bash, mcp__live__ping, mcp__other__go], permissionMode: acceptEdits}
+  facts:
+  - {fact: SessionId, id: ad1269b5-dac6-4404-8d02-1c674f48f05c}
+  - {fact: HarnessApplied, applied: {model: claude-haiku-4-5-20251001, skills_listed: [dataviz, run], tools_listed: [Bash], mcp_tools: [mcp__live__ping, mcp__other__go]}}
+- id: an init that lists only MCP tools reports no built-in tool as an empty list
+  lines:
+  - {type: system, subtype: init, tools: [mcp__live__ping]}
+  facts:
+  - {fact: HarnessApplied, applied: {tools_listed: [], mcp_tools: [mcp__live__ping]}}
+- id: an init that lists nothing reports nothing rather than an empty list
+  lines:
+  - {type: system, subtype: init}
+  facts:
+  - {fact: HarnessApplied, applied: {}}
+- id: a compact boundary becomes a compaction fact
+  note: The line Claude Code 2.1.x writes on a /compact turn; the dropped tokens and the duration are not kept.
+  lines:
+  - {type: system, subtype: compact_boundary, session_id: fa8a9302-59af-4448-9e8d-b6bbae251175, compact_metadata: {trigger: manual, pre_tokens: 42170, post_tokens: 3798, cumulative_dropped_tokens: 38372, duration_ms: 10851}}
+  facts:
+  - {fact: ContextCompacted, trigger: manual, pre_tokens: 42170, post_tokens: 3798}
+- id: a compact boundary with no metadata has no counts
+  lines:
+  - {type: system, subtype: compact_boundary}
+  facts:
+  - {fact: ContextCompacted}
+- id: a negative token count is unmeasured
+  note: A whole-number float is the count it names; a negative one is no count (R04).
+  lines:
+  - {type: system, subtype: compact_boundary, compact_metadata: {trigger: auto, pre_tokens: -1, post_tokens: 3798.0}}
+  facts:
+  - {fact: ContextCompacted, trigger: auto, post_tokens: 3798}
+- id: a sub-agent's first line is its compact boundary
+  lines:
+  - {type: system, subtype: compact_boundary, compact_metadata: {trigger: auto, pre_tokens: 900, post_tokens: 40}, parent_tool_use_id: toolu_x}
+  facts:
+  - {fact: SubagentStarted, thread: toolu_x, parent_call_id: toolu_x}
+  - {fact: ContextCompacted, trigger: auto, pre_tokens: 900, post_tokens: 40, thread: toolu_x}
+- id: a compact boundary after an unannounced assistant line
+  note: No message_start promised the message a delta, so it settles before the compaction.
+  lines:
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: text, text: hi}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null}
+  - {type: system, subtype: compact_boundary, compact_metadata: {trigger: auto, pre_tokens: 900, post_tokens: 40}}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: claude-haiku-4-5-20251001}
+  - {fact: TextDelta, text: hi}
+  - {fact: GenerationEnded, line: 2, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: text, sequence: 0}, text: hi}], usage_delta: {uncached_input: 10, output: 3, cache_creation: 10156, cache_read: 13689}, model: claude-haiku-4-5-20251001}
+  - {fact: ContextCompacted, line: 2, trigger: auto, pre_tokens: 900, post_tokens: 40}
+- id: a compact boundary between an announced assistant line and its message_delta
+  note: The announced message waits for its own delta, which still books the real output count.
+  lines:
+  - {type: stream_event, event: {type: message_start, message: {id: msg_011CfEmrg6trJiid2MWP7qma, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}}}, parent_tool_use_id: null}
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: text, text: hi}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null}
+  - {type: system, subtype: compact_boundary, compact_metadata: {trigger: auto, pre_tokens: 900, post_tokens: 40}}
+  - {type: stream_event, event: {type: message_delta, delta: {stop_reason: end_turn}, usage: {output_tokens: 132, output_tokens_details: {thinking_tokens: 56}}}, parent_tool_use_id: null}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, line: 2, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: claude-haiku-4-5-20251001}
+  - {fact: TextDelta, line: 2, text: hi}
+  - {fact: ContextCompacted, line: 3, trigger: auto, pre_tokens: 900, post_tokens: 40}
+  - {fact: GenerationEnded, line: 4, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: text, sequence: 0}, text: hi}], usage_delta: {uncached_input: 10, output: 132, cache_creation: 10156, cache_read: 13689, reasoning: 56}, model: claude-haiku-4-5-20251001}
+- id: message start opens a generation window
+  lines:
+  - {type: stream_event, event: {type: message_start, message: {id: msg_011CfEmrg6trJiid2MWP7qma, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}}}, parent_tool_use_id: null}
+  facts:
+  - {fact: GenerationStarted}
+- id: an assistant line opens the turn and streams its blocks
+  note: The emission is buffered until its message settles, so no GenerationEnded yet.
+  lines:
+  - {type: stream_event, event: {type: message_start, message: {id: msg_011CfEmrg6trJiid2MWP7qma, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}}}, parent_tool_use_id: null}
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: text, text: hello}, {type: tool_use, id: toolu_01UP6dnenq1H84Bjdo5x4Pow, name: Bash, input: {command: echo hi}}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, line: 2, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: claude-haiku-4-5-20251001}
+  - {fact: TextDelta, line: 2, text: hello}
+  - {fact: ToolStarted, line: 2, call_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, canonical: Bash, native: Bash, args: {command: echo hi}, generation_completed: true}
+- id: the blocks keep their order and a thinking signature
+  lines:
+  - {type: stream_event, event: {type: message_start, message: {id: msg_011CfEmrg6trJiid2MWP7qma, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}}}, parent_tool_use_id: null}
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: thinking, thinking: let me look, signature: Es4DCrIB}, {type: text, text: done}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null}
+  - {type: stream_event, event: {type: message_delta, delta: {stop_reason: tool_use}, usage: {output_tokens: 132, output_tokens_details: {thinking_tokens: 56}}}, parent_tool_use_id: null}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, line: 2, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: claude-haiku-4-5-20251001}
+  - {fact: TextDelta, line: 2, text: done}
+  - {fact: GenerationEnded, line: 3, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: thinking, sequence: 0, signature: Es4DCrIB, content: let me look}}, {block: {kind: text, sequence: 1}, text: done}], usage_delta: {uncached_input: 10, output: 132, cache_creation: 10156, cache_read: 13689, reasoning: 56}, model: claude-haiku-4-5-20251001}
+- id: an unknown block kind is skipped
+  lines:
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: server_tool_use}, {type: text, text: hi}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null}
+  - {type: result, subtype: success, is_error: false, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: DONE, duration_ms: 3690, api_error_status: null}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: claude-haiku-4-5-20251001}
+  - {fact: TextDelta, text: hi}
+  - {fact: GenerationEnded, line: 2, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: text, sequence: 0}, text: hi}], usage_delta: {uncached_input: 10, output: 3, cache_creation: 10156, cache_read: 13689}, model: claude-haiku-4-5-20251001}
+  - {fact: TurnEnded, line: 2, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 1, result_subtype: success, is_error: false}
+- id: an empty content list still books the emission
+  lines:
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null}
+  - {type: result, subtype: success, is_error: false, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: DONE, duration_ms: 3690, api_error_status: null}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: claude-haiku-4-5-20251001}
+  - {fact: GenerationEnded, line: 2, message_id: msg_011CfEmrg6trJiid2MWP7qma, usage_delta: {uncached_input: 10, output: 3, cache_creation: 10156, cache_read: 13689}, model: claude-haiku-4-5-20251001}
+  - {fact: TurnEnded, line: 2, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 1, result_subtype: success, is_error: false}
+- id: its own message delta settles a message
+  lines:
+  - {type: stream_event, event: {type: message_start, message: {id: msg_011CfEmrg6trJiid2MWP7qma, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}}}, parent_tool_use_id: null}
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: text, text: hi}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null}
+  - {type: stream_event, event: {type: message_delta, delta: {stop_reason: tool_use}, usage: {output_tokens: 132, output_tokens_details: {thinking_tokens: 56}}}, parent_tool_use_id: null}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, line: 2, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: claude-haiku-4-5-20251001}
+  - {fact: TextDelta, line: 2, text: hi}
+  - {fact: GenerationEnded, line: 3, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: text, sequence: 0}, text: hi}], usage_delta: {uncached_input: 10, output: 132, cache_creation: 10156, cache_read: 13689, reasoning: 56}, model: claude-haiku-4-5-20251001}
+- id: a user line settles a message nothing announced
+  note: A CLI that sent no partial messages closes the message when its tool answers, before the tool ends.
+  lines:
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: tool_use, id: toolu_01UP6dnenq1H84Bjdo5x4Pow, name: Bash, input: {command: echo hi}}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null}
+  - {type: user, message: {role: user, content: [{tool_use_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, type: tool_result, content: hi, is_error: false}]}, parent_tool_use_id: null}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: claude-haiku-4-5-20251001}
+  - {fact: ToolStarted, call_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, canonical: Bash, native: Bash, args: {command: echo hi}, generation_completed: true}
+  - {fact: GenerationEnded, line: 2, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: toolu_01UP6dnenq1H84Bjdo5x4Pow}}], usage_delta: {uncached_input: 10, output: 3, cache_creation: 10156, cache_read: 13689}, model: claude-haiku-4-5-20251001}
+  - {fact: ToolEnded, line: 2, call_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, status: success, output: hi}
+- id: an announced message waits for its own delta past a user line
+  note: 'The order a real in-process tool produces: emission, tool result, then the delta. The snapshot every emission repeats undercounts output roughly tenfold, so a user line that settled an announced message would throw away the only true count the turn sends.'
+  lines:
+  - {type: stream_event, event: {type: message_start, message: {id: msg_011CfEmrg6trJiid2MWP7qma, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}}}, parent_tool_use_id: null}
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: tool_use, id: toolu_01UP6dnenq1H84Bjdo5x4Pow, name: Bash, input: {command: echo hi}}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 8}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null}
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: text, text: and now the answer}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 8}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null}
+  - {type: user, message: {role: user, content: [{tool_use_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, type: tool_result, content: hi, is_error: false}]}, parent_tool_use_id: null}
+  - {type: stream_event, event: {type: message_delta, delta: {stop_reason: tool_use}, usage: {output_tokens: 175, output_tokens_details: {thinking_tokens: 97}}}, parent_tool_use_id: null}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, line: 2, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: claude-haiku-4-5-20251001}
+  - {fact: ToolStarted, line: 2, call_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, canonical: Bash, native: Bash, args: {command: echo hi}, generation_completed: true}
+  - {fact: TextDelta, line: 3, text: and now the answer}
+  - {fact: ToolEnded, line: 4, call_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, status: success, output: hi}
+  - {fact: GenerationEnded, line: 5, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: toolu_01UP6dnenq1H84Bjdo5x4Pow}}], usage_delta: {uncached_input: 10, output: 103, cache_creation: 10156, cache_read: 13689, reasoning: 97}, model: claude-haiku-4-5-20251001}
+  - {fact: GenerationEnded, line: 5, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: text, sequence: 0}, text: and now the answer}], usage_delta: {uncached_input: 0, output: 72, cache_creation: 0, cache_read: 0}, model: claude-haiku-4-5-20251001}
+- id: a different id on the thread settles a message
+  lines:
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: text, text: one}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null}
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: text, text: two}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_second}, parent_tool_use_id: null}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: claude-haiku-4-5-20251001}
+  - {fact: TextDelta, text: one}
+  - {fact: GenerationEnded, line: 2, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: text, sequence: 0}, text: one}], usage_delta: {uncached_input: 10, output: 3, cache_creation: 10156, cache_read: 13689}, model: claude-haiku-4-5-20251001}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: ModelTurnStarted, line: 2, turn_id: msg_second, model: claude-haiku-4-5-20251001}
+  - {fact: TextDelta, line: 2, text: two}
+- id: the result settles a message
+  lines:
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: text, text: hi}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null}
+  - {type: result, subtype: success, is_error: false, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: DONE, duration_ms: 3690, api_error_status: null}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: claude-haiku-4-5-20251001}
+  - {fact: TextDelta, text: hi}
+  - {fact: GenerationEnded, line: 2, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: text, sequence: 0}, text: hi}], usage_delta: {uncached_input: 10, output: 3, cache_creation: 10156, cache_read: 13689}, model: claude-haiku-4-5-20251001}
+  - {fact: TurnEnded, line: 2, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 1, result_subtype: success, is_error: false}
+- id: finish settles a message whatever ended the turn
+  lines:
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: text, text: hi}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null}
+  finish: TIMEOUT
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: claude-haiku-4-5-20251001}
+  - {fact: TextDelta, text: hi}
+  finished:
+  - {fact: GenerationEnded, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: text, sequence: 0}, text: hi}], usage_delta: {uncached_input: 10, output: 3, cache_creation: 10156, cache_read: 13689}, model: claude-haiku-4-5-20251001}
+- id: a delta for a message that never arrived is dropped
+  lines:
+  - {type: stream_event, event: {type: message_start, message: {id: msg_011CfEmrg6trJiid2MWP7qma, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}}}, parent_tool_use_id: null}
+  - {type: stream_event, event: {type: message_delta, delta: {stop_reason: tool_use}, usage: {output_tokens: 132, output_tokens_details: {thinking_tokens: 56}}}, parent_tool_use_id: null}
+  - {type: result, subtype: success, is_error: false, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: DONE, duration_ms: 3690, api_error_status: null}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: TurnEnded, line: 3, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 0, result_subtype: success, is_error: false}
+- id: a delta with no message start before it is dropped
+  lines:
+  - {type: stream_event, event: {type: message_delta, delta: {stop_reason: tool_use}, usage: {output_tokens: 132, output_tokens_details: {thinking_tokens: 56}}}, parent_tool_use_id: null}
+  facts: []
+- id: the delta is split over the emissions by content
+  note: The API bills per message; the CLI surfaces one message as several emissions.
+  lines:
+  - {type: stream_event, event: {type: message_start, message: {id: msg_011CfEmrg6trJiid2MWP7qma, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}}}, parent_tool_use_id: null}
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: text, text: brief plan}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null}
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: tool_use, id: toolu_01UP6dnenq1H84Bjdo5x4Pow, name: Bash, input: {command: sleep 1}}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null}
+  - {type: stream_event, event: {type: message_delta, delta: {stop_reason: tool_use}, usage: {output_tokens: 179}}, parent_tool_use_id: null}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, line: 2, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: claude-haiku-4-5-20251001}
+  - {fact: TextDelta, line: 2, text: brief plan}
+  - {fact: ToolStarted, line: 3, call_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, canonical: Bash, native: Bash, args: {command: sleep 1}, generation_completed: true}
+  - {fact: GenerationEnded, line: 4, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: text, sequence: 0}, text: brief plan}], usage_delta: {uncached_input: 10, output: 50, cache_creation: 10156, cache_read: 13689}, model: claude-haiku-4-5-20251001}
+  - {fact: GenerationEnded, line: 4, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: toolu_01UP6dnenq1H84Bjdo5x4Pow}}], usage_delta: {uncached_input: 0, output: 129, cache_creation: 0, cache_read: 0}, model: claude-haiku-4-5-20251001}
+- id: the input buckets are booked once per message id
+  note: Every emission repeats the same snapshot, so summing them would double-count.
+  lines:
+  - {type: stream_event, event: {type: message_start, message: {id: msg_011CfEmrg6trJiid2MWP7qma, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}}}, parent_tool_use_id: null}
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: text, text: one}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null}
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: text, text: two}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null}
+  - {type: stream_event, event: {type: message_delta, delta: {stop_reason: tool_use}, usage: {output_tokens: 132, output_tokens_details: {thinking_tokens: 56}}}, parent_tool_use_id: null}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, line: 2, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: claude-haiku-4-5-20251001}
+  - {fact: TextDelta, line: 2, text: one}
+  - {fact: TextDelta, line: 3, text: two}
+  - {fact: GenerationEnded, line: 4, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: text, sequence: 0}, text: one}], usage_delta: {uncached_input: 10, output: 66, cache_creation: 10156, cache_read: 13689, reasoning: 56}, model: claude-haiku-4-5-20251001}
+  - {fact: GenerationEnded, line: 4, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: text, sequence: 0}, text: two}], usage_delta: {uncached_input: 0, output: 66, cache_creation: 0, cache_read: 0}, model: claude-haiku-4-5-20251001}
+- id: the thinking count is booked on the first emission
+  lines:
+  - {type: stream_event, event: {type: message_start, message: {id: msg_011CfEmrg6trJiid2MWP7qma, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}}}, parent_tool_use_id: null}
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: text, text: one}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null}
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: text, text: two}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null}
+  - {type: stream_event, event: {type: message_delta, delta: {stop_reason: tool_use}, usage: {output_tokens: 132, output_tokens_details: {thinking_tokens: 56}}}, parent_tool_use_id: null}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, line: 2, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: claude-haiku-4-5-20251001}
+  - {fact: TextDelta, line: 2, text: one}
+  - {fact: TextDelta, line: 3, text: two}
+  - {fact: GenerationEnded, line: 4, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: text, sequence: 0}, text: one}], usage_delta: {uncached_input: 10, output: 66, cache_creation: 10156, cache_read: 13689, reasoning: 56}, model: claude-haiku-4-5-20251001}
+  - {fact: GenerationEnded, line: 4, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: text, sequence: 0}, text: two}], usage_delta: {uncached_input: 0, output: 66, cache_creation: 0, cache_read: 0}, model: claude-haiku-4-5-20251001}
+- id: the delta is split over three emissions of one id
+  lines:
+  - {type: stream_event, event: {type: message_start, message: {id: msg_011CfEmrg6trJiid2MWP7qma, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}}}, parent_tool_use_id: null}
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: text, text: aaaaaaaaaa}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null}
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: text, text: bbbbbbbbbbbbbbbbbbbb}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null}
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: text, text: cccccccccccccccccccccccccccccc}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null}
+  - {type: stream_event, event: {type: message_delta, delta: {stop_reason: tool_use}, usage: {output_tokens: 179}}, parent_tool_use_id: null}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, line: 2, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: claude-haiku-4-5-20251001}
+  - {fact: TextDelta, line: 2, text: aaaaaaaaaa}
+  - {fact: TextDelta, line: 3, text: bbbbbbbbbbbbbbbbbbbb}
+  - {fact: TextDelta, line: 4, text: cccccccccccccccccccccccccccccc}
+  - {fact: GenerationEnded, line: 5, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: text, sequence: 0}, text: aaaaaaaaaa}], usage_delta: {uncached_input: 10, output: 30, cache_creation: 10156, cache_read: 13689}, model: claude-haiku-4-5-20251001}
+  - {fact: GenerationEnded, line: 5, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: text, sequence: 0}, text: bbbbbbbbbbbbbbbbbbbb}], usage_delta: {uncached_input: 0, output: 60, cache_creation: 0, cache_read: 0}, model: claude-haiku-4-5-20251001}
+  - {fact: GenerationEnded, line: 5, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: text, sequence: 0}, text: cccccccccccccccccccccccccccccc}], usage_delta: {uncached_input: 0, output: 89, cache_creation: 0, cache_read: 0}, model: claude-haiku-4-5-20251001}
+- id: without a delta the snapshot stands
+  lines:
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: text, text: hi}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 7}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null}
+  - {type: result, subtype: success, is_error: false, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: DONE, duration_ms: 3690, api_error_status: null}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: claude-haiku-4-5-20251001}
+  - {fact: TextDelta, text: hi}
+  - {fact: GenerationEnded, line: 2, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: text, sequence: 0}, text: hi}], usage_delta: {uncached_input: 10, output: 7, cache_creation: 10156, cache_read: 13689}, model: claude-haiku-4-5-20251001}
+  - {fact: TurnEnded, line: 2, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 1, result_subtype: success, is_error: false}
+- id: without a delta the snapshot is booked once like the input buckets
+  note: Every emission repeats one message-level figure; the message billed it once.
+  lines:
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: text, text: one}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 8}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null}
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: text, text: two}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 8}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null}
+  - {type: result, subtype: success, is_error: false, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: DONE, duration_ms: 3690, api_error_status: null}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: claude-haiku-4-5-20251001}
+  - {fact: TextDelta, text: one}
+  - {fact: TextDelta, line: 2, text: two}
+  - {fact: GenerationEnded, line: 3, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: text, sequence: 0}, text: one}], usage_delta: {uncached_input: 10, output: 8, cache_creation: 10156, cache_read: 13689}, model: claude-haiku-4-5-20251001}
+  - {fact: GenerationEnded, line: 3, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: text, sequence: 0}, text: two}], usage_delta: {uncached_input: 0, output: 0, cache_creation: 0, cache_read: 0}, model: claude-haiku-4-5-20251001}
+  - {fact: TurnEnded, line: 3, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 2, result_subtype: success, is_error: false}
+- id: a null bucket is zero and an absent one is unmeasured
+  note: A key the CLI names as null is the API saying zero; one it omits is unknown (R04).
+  lines:
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: text, text: hi}], stop_reason: null, usage: {input_tokens: 5, cache_read_input_tokens: null, output_tokens: 2}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null}
+  - {type: result, subtype: success, is_error: false, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: DONE, duration_ms: 3690, api_error_status: null}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: claude-haiku-4-5-20251001}
+  - {fact: TextDelta, text: hi}
+  - {fact: GenerationEnded, line: 2, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: text, sequence: 0}, text: hi}], usage_delta: {uncached_input: 5, output: 2, cache_read: 0}, model: claude-haiku-4-5-20251001}
+  - {fact: TurnEnded, line: 2, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 1, result_subtype: success, is_error: false}
+- id: an assistant line with no usage still delivers the two buckets the contract promises
+  note: An older CLI's stream must still fold; assert_buckets is what senses the loss. GENERATION granularity promises a budget can be enforced on every generation, so the two buckets it is enforced on book a measured zero. The cache pair stays unmeasured (R04).
+  lines:
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: text, text: hi}], stop_reason: null, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null}
+  - {type: result, subtype: success}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: claude-haiku-4-5-20251001}
+  - {fact: TextDelta, text: hi}
+  - {fact: GenerationEnded, line: 2, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: text, sequence: 0}, text: hi}], usage_delta: {uncached_input: 0, output: 0}, model: claude-haiku-4-5-20251001}
+  - {fact: TurnEnded, line: 2, assistant_turns: 1, result_subtype: success}
+- id: a bucket the CLI wrote as something other than a whole number is unmeasured
+  lines:
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: text, text: hi}], stop_reason: null, usage: {input_tokens: 5, cache_creation_input_tokens: many, cache_read_input_tokens: 1.5}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null}
+  - {type: result, subtype: success, is_error: false, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: DONE, duration_ms: 3690, api_error_status: null}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: claude-haiku-4-5-20251001}
+  - {fact: TextDelta, text: hi}
+  - {fact: GenerationEnded, line: 2, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: text, sequence: 0}, text: hi}], usage_delta: {uncached_input: 5}, model: claude-haiku-4-5-20251001}
+  - {fact: TurnEnded, line: 2, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 1, result_subtype: success, is_error: false}
+- id: a negative bucket is unmeasured rather than a crash
+  note: No count is negative, and one such bucket must not crash the decode (ADR 0003).
+  lines:
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: text, text: hi}], stop_reason: null, usage: {input_tokens: 5, cache_creation_input_tokens: 10156, cache_read_input_tokens: -3, output_tokens: 2}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null}
+  - {type: result, subtype: success, is_error: false, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: DONE, duration_ms: 3690, api_error_status: null}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: claude-haiku-4-5-20251001}
+  - {fact: TextDelta, text: hi}
+  - {fact: GenerationEnded, line: 2, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: text, sequence: 0}, text: hi}], usage_delta: {uncached_input: 5, output: 2, cache_creation: 10156}, model: claude-haiku-4-5-20251001}
+  - {fact: TurnEnded, line: 2, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 1, result_subtype: success, is_error: false}
+- id: a tool result closes the call once
+  note: The first result stands.
+  lines:
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: tool_use, id: toolu_01UP6dnenq1H84Bjdo5x4Pow, name: Bash, input: {command: echo hi}}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null}
+  - {type: user, message: {role: user, content: [{tool_use_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, type: tool_result, content: hi, is_error: false}]}, parent_tool_use_id: null}
+  - {type: user, message: {role: user, content: [{tool_use_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, type: tool_result, content: hi, is_error: false}]}, parent_tool_use_id: null}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: claude-haiku-4-5-20251001}
+  - {fact: ToolStarted, call_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, canonical: Bash, native: Bash, args: {command: echo hi}, generation_completed: true}
+  - {fact: GenerationEnded, line: 2, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: toolu_01UP6dnenq1H84Bjdo5x4Pow}}], usage_delta: {uncached_input: 10, output: 3, cache_creation: 10156, cache_read: 13689}, model: claude-haiku-4-5-20251001}
+  - {fact: ToolEnded, line: 2, call_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, status: success, output: hi}
+- id: a failed tool result is an error
+  lines:
+  - {type: user, message: {role: user, content: [{tool_use_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, type: tool_result, content: boom, is_error: true}]}, parent_tool_use_id: null}
+  facts:
+  - {fact: ToolEnded, call_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, status: error, output: boom, error: boom}
+- id: a call that a deny rule refuses is a permission denial
+  note: CLI 2.1.346 and 2.1.356, a disallowedTools rule.
+  lines:
+  - {type: user, message: {role: user, content: [{tool_use_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, type: tool_result, content: 'Permission to use Bash with command rm -f a.txt has been denied.', is_error: true}]}, parent_tool_use_id: null}
+  facts:
+  - {fact: ToolEnded, call_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, status: permission_denied, output: 'Permission to use Bash with command rm -f a.txt has been denied.', error: 'Permission to use Bash with command rm -f a.txt has been denied.'}
+- id: a failed tool result that says 'this is not allowed' is a permission denial
+  lines:
+  - {type: user, message: {role: user, content: [{tool_use_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, type: tool_result, content: this is not allowed, is_error: true}]}, parent_tool_use_id: null}
+  facts:
+  - {fact: ToolEnded, call_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, status: permission_denied, output: this is not allowed, error: this is not allowed}
+- id: a failed tool result that says 'requires approval' is a permission denial
+  lines:
+  - {type: user, message: {role: user, content: [{tool_use_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, type: tool_result, content: requires approval, is_error: true}]}, parent_tool_use_id: null}
+  facts:
+  - {fact: ToolEnded, call_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, status: permission_denied, output: requires approval, error: requires approval}
+- id: a call to a tool the CLI does not offer is a permission denial
+  note: 'The refusal of CLI 2.1.281 when --tools leaves the tool out (ADR 0017#allowed-tools-restricts-pre).'
+  lines:
+  - {type: user, message: {role: user, content: [{tool_use_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, type: tool_result, content: 'Error: No such tool available: Write. Write is disabled for this session, in subagents as well as here.', is_error: true}]}, parent_tool_use_id: null}
+  facts:
+  - {fact: ToolEnded, call_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, status: permission_denied, output: 'Error: No such tool available: Write. Write is disabled for this session, in subagents as well as here.', error: 'Error: No such tool available: Write. Write is disabled for this session, in subagents as well as here.'}
+- id: a Bash read outside the working directories is a permission denial
+  note: CLI 2.1.356.
+  lines:
+  - {type: user, message: {role: user, content: [{tool_use_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, type: tool_result, content: "cat in '/w/x' was blocked. For security, Claude Code may only concatenate files from the allowed working directories for this session: '/w'.", is_error: true}]}, parent_tool_use_id: null}
+  facts:
+  - {fact: ToolEnded, call_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, status: permission_denied, output: "cat in '/w/x' was blocked. For security, Claude Code may only concatenate files from the allowed working directories for this session: '/w'.", error: "cat in '/w/x' was blocked. For security, Claude Code may only concatenate files from the allowed working directories for this session: '/w'."}
+- id: a tool call that is not granted is a permission denial
+  note: CLI 2.1.346 and 2.1.356.
+  lines:
+  - {type: user, message: {role: user, content: [{tool_use_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, type: tool_result, content: "Claude requested permissions to write to /w/c.txt, but you haven't granted it yet.", is_error: true}]}, parent_tool_use_id: null}
+  facts:
+  - {fact: ToolEnded, call_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, status: permission_denied, output: "Claude requested permissions to write to /w/c.txt, but you haven't granted it yet.", error: "Claude requested permissions to write to /w/c.txt, but you haven't granted it yet."}
+- id: a refusal whose command holds an error form is still a permission denial
+  note: The guard reads only the start of the text.
+  lines:
+  - {type: user, message: {role: user, content: [{tool_use_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, type: tool_result, content: "Permission to use Bash with command echo 'EACCES: x' has been denied.", is_error: true}]}, parent_tool_use_id: null}
+  facts:
+  - {fact: ToolEnded, call_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, status: permission_denied, output: "Permission to use Bash with command echo 'EACCES: x' has been denied.", error: "Permission to use Bash with command echo 'EACCES: x' has been denied."}
+- id: a failed Bash call whose output holds a permission word is an error
+  note: CLI 2.1.346 and 2.1.356.
+  lines:
+  - {type: user, message: {role: user, content: [{tool_use_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, type: tool_result, content: "Exit code 1\nhi\nAsk the user for permission. Permission denied.", is_error: true}]}, parent_tool_use_id: null}
+  facts:
+  - {fact: ToolEnded, call_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, status: error, output: "Exit code 1\nhi\nAsk the user for permission. Permission denied.", error: "Exit code 1\nhi\nAsk the user for permission. Permission denied."}
+- id: a failed Bash result given as a list of blocks is an error
+  lines:
+  - {type: user, message: {role: user, content: [{tool_use_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, type: tool_result, content: [{type: text, text: "Exit code 2\nnpm ERR! permission denied"}], is_error: true}]}, parent_tool_use_id: null}
+  facts:
+  - {fact: ToolEnded, call_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, status: error, output: "Exit code 2\nnpm ERR! permission denied", error: "Exit code 2\nnpm ERR! permission denied"}
+- id: a failed Bash call with no output is an error
+  lines:
+  - {type: user, message: {role: user, content: [{tool_use_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, type: tool_result, content: 'Exit code 1', is_error: true}]}, parent_tool_use_id: null}
+  facts:
+  - {fact: ToolEnded, call_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, status: error, output: 'Exit code 1', error: 'Exit code 1'}
+- id: a read that the operating system refuses is an error
+  note: 'CLI 2.1.346 and 2.1.356: the tool ran, and permission_denials is empty.'
+  lines:
+  - {type: user, message: {role: user, content: [{tool_use_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, type: tool_result, content: "EACCES: permission denied, open '/w/locked.txt'", is_error: true}]}, parent_tool_use_id: null}
+  facts:
+  - {fact: ToolEnded, call_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, status: error, output: "EACCES: permission denied, open '/w/locked.txt'", error: "EACCES: permission denied, open '/w/locked.txt'"}
+- id: a result for a call nobody opened is still reported
+  lines:
+  - {type: user, message: {role: user, content: [{tool_use_id: toolu_unknown, type: tool_result, content: hi, is_error: false}]}, parent_tool_use_id: null}
+  facts:
+  - {fact: ToolEnded, call_id: toolu_unknown, status: success, output: hi}
+- id: a list of text blocks is joined
+  lines:
+  - {type: user, message: {role: user, content: [{tool_use_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, type: tool_result, content: [{type: text, text: a}, {type: text, text: b}], is_error: false}]}, parent_tool_use_id: null}
+  facts:
+  - {fact: ToolEnded, call_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, status: success, output: ab}
+- id: a shape that is neither a string nor a list reads as no output
+  lines:
+  - {type: user, message: {role: user, content: [{tool_use_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, type: tool_result, content: {stdout: hi}, is_error: false}]}, parent_tool_use_id: null}
+  facts:
+  - {fact: ToolEnded, call_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, status: success}
+- id: a list of blocks that carry no text is still recorded
+  note: A real in-process tool answers with tool_reference blocks; a failure's text is the only account of why it failed, so the blocks are rendered rather than dropped.
+  lines:
+  - {type: user, message: {role: user, content: [{tool_use_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, type: tool_result, content: [{type: tool_reference, tool_name: Skill}], is_error: true}]}, parent_tool_use_id: null}
+  facts:
+  - {fact: ToolEnded, call_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, status: error, output: '[{''type'': ''tool_reference'', ''tool_name'': ''Skill''}]', error: '[{''type'': ''tool_reference'', ''tool_name'': ''Skill''}]'}
+- id: a JSON payload is parsed into result data
+  lines:
+  - {type: user, message: {role: user, content: [{tool_use_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, type: tool_result, content: "warning\n{\"ok\": true}", is_error: false}]}, parent_tool_use_id: null}
+  facts:
+  - {fact: ToolEnded, call_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, status: success, output: "warning\n{\"ok\": true}", result_data: {ok: true}}
+- id: a tool result of 'no json here' carries no result data
+  lines:
+  - {type: user, message: {role: user, content: [{tool_use_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, type: tool_result, content: no json here, is_error: false}]}, parent_tool_use_id: null}
+  facts:
+  - {fact: ToolEnded, call_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, status: success, output: no json here}
+- id: a tool result of '{}' carries no result data
+  lines:
+  - {type: user, message: {role: user, content: [{tool_use_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, type: tool_result, content: '{}', is_error: false}]}, parent_tool_use_id: null}
+  facts:
+  - {fact: ToolEnded, call_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, status: success, output: '{}'}
+- id: a tool result of 'a { brace mid-line }' carries no result data
+  lines:
+  - {type: user, message: {role: user, content: [{tool_use_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, type: tool_result, content: 'a { brace mid-line }', is_error: false}]}, parent_tool_use_id: null}
+  facts:
+  - {fact: ToolEnded, call_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, status: success, output: 'a { brace mid-line }'}
+- id: a tool result of '{broken' carries no result data
+  lines:
+  - {type: user, message: {role: user, content: [{tool_use_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, type: tool_result, content: '{broken', is_error: false}]}, parent_tool_use_id: null}
+  facts:
+  - {fact: ToolEnded, call_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, status: success, output: '{broken'}
+- id: a nested result belongs to its own thread
+  lines:
+  - {type: user, message: {role: user, content: [{tool_use_id: toolu_inner, type: tool_result, content: hi, is_error: false}]}, parent_tool_use_id: toolu_018uULqG9GwfQzeGH9bfKa4g}
+  facts:
+  - {fact: SubagentStarted, thread: toolu_018uULqG9GwfQzeGH9bfKa4g, parent_call_id: toolu_018uULqG9GwfQzeGH9bfKa4g}
+  - {fact: ToolEnded, call_id: toolu_inner, status: success, output: hi, thread: toolu_018uULqG9GwfQzeGH9bfKa4g}
+- id: a hand-back opens the thread and carries its own breakdown
+  lines:
+  - {type: user, message: {role: user, content: [{tool_use_id: toolu_018uULqG9GwfQzeGH9bfKa4g, type: tool_result, content: the sub-agent answer, is_error: false}]}, parent_tool_use_id: null, tool_use_result: {status: completed, agentId: a6e6c6beda1ad1dd9, agentType: general-purpose, usage: {input_tokens: 10, cache_creation_input_tokens: 200, cache_read_input_tokens: 1500, output_tokens: 50}, resolvedModel: sub-model}}
+  facts:
+  - {fact: SubagentStarted, thread: toolu_018uULqG9GwfQzeGH9bfKa4g, parent_call_id: toolu_018uULqG9GwfQzeGH9bfKa4g}
+  - {fact: GenerationEnded, message_id: subagent-toolu_018uULqG9GwfQzeGH9bfKa4g, blocks: [{block: {kind: text, sequence: 0}, text: the sub-agent answer}], usage_delta: {uncached_input: 10, output: 50, cache_creation: 200, cache_read: 1500}, model: sub-model, thread: toolu_018uULqG9GwfQzeGH9bfKa4g}
+  - {fact: ToolEnded, call_id: toolu_018uULqG9GwfQzeGH9bfKa4g, status: success, output: the sub-agent answer}
+- id: a hand-back takes the model its own thread streamed
+  lines:
+  - {type: assistant, message: {model: main-model, type: message, role: assistant, content: [{type: text, text: main}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null}
+  - {type: assistant, message: {model: sub-model, type: message, role: assistant, content: [{type: text, text: nested}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_sub}, parent_tool_use_id: toolu_018uULqG9GwfQzeGH9bfKa4g}
+  - {type: user, message: {role: user, content: [{tool_use_id: toolu_018uULqG9GwfQzeGH9bfKa4g, type: tool_result, content: the sub-agent answer, is_error: false}]}, parent_tool_use_id: null, tool_use_result: {status: completed, agentId: a6e6c6beda1ad1dd9, agentType: general-purpose, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}}}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: main-model}
+  - {fact: TextDelta, text: main}
+  - {fact: SubagentStarted, line: 2, thread: toolu_018uULqG9GwfQzeGH9bfKa4g, parent_call_id: toolu_018uULqG9GwfQzeGH9bfKa4g}
+  - {fact: ModelTurnStarted, line: 2, turn_id: msg_sub, model: sub-model, thread: toolu_018uULqG9GwfQzeGH9bfKa4g}
+  - {fact: TextDelta, line: 2, text: nested, thread: toolu_018uULqG9GwfQzeGH9bfKa4g}
+  - {fact: GenerationEnded, line: 3, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: text, sequence: 0}, text: main}], usage_delta: {uncached_input: 10, output: 3, cache_creation: 10156, cache_read: 13689}, model: main-model}
+  - {fact: GenerationEnded, line: 3, message_id: subagent-toolu_018uULqG9GwfQzeGH9bfKa4g, blocks: [{block: {kind: text, sequence: 0}, text: the sub-agent answer}], usage_delta: {uncached_input: 10, output: 3, cache_creation: 10156, cache_read: 13689}, model: sub-model, thread: toolu_018uULqG9GwfQzeGH9bfKa4g}
+  - {fact: ToolEnded, line: 3, call_id: toolu_018uULqG9GwfQzeGH9bfKa4g, status: success, output: the sub-agent answer}
+- id: a hand-back falls back to the main thread model
+  lines:
+  - {type: assistant, message: {model: main-model, type: message, role: assistant, content: [{type: text, text: main}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null}
+  - {type: user, message: {role: user, content: [{tool_use_id: toolu_018uULqG9GwfQzeGH9bfKa4g, type: tool_result, content: the sub-agent answer, is_error: false}]}, parent_tool_use_id: null, tool_use_result: {status: completed, agentId: a6e6c6beda1ad1dd9, agentType: general-purpose, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}}}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: main-model}
+  - {fact: TextDelta, text: main}
+  - {fact: GenerationEnded, line: 2, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: text, sequence: 0}, text: main}], usage_delta: {uncached_input: 10, output: 3, cache_creation: 10156, cache_read: 13689}, model: main-model}
+  - {fact: SubagentStarted, line: 2, thread: toolu_018uULqG9GwfQzeGH9bfKa4g, parent_call_id: toolu_018uULqG9GwfQzeGH9bfKa4g}
+  - {fact: GenerationEnded, line: 2, message_id: subagent-toolu_018uULqG9GwfQzeGH9bfKa4g, blocks: [{block: {kind: text, sequence: 0}, text: the sub-agent answer}], usage_delta: {uncached_input: 10, output: 3, cache_creation: 10156, cache_read: 13689}, model: main-model, thread: toolu_018uULqG9GwfQzeGH9bfKa4g}
+  - {fact: ToolEnded, line: 2, call_id: toolu_018uULqG9GwfQzeGH9bfKa4g, status: success, output: the sub-agent answer}
+- id: an empty sub-agent answer carries no block
+  lines:
+  - {type: user, message: {role: user, content: [{tool_use_id: toolu_018uULqG9GwfQzeGH9bfKa4g, type: tool_result, content: '', is_error: false}]}, parent_tool_use_id: null, tool_use_result: {status: completed, agentId: a6e6c6beda1ad1dd9, agentType: general-purpose, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 5}}}
+  facts:
+  - {fact: SubagentStarted, thread: toolu_018uULqG9GwfQzeGH9bfKa4g, parent_call_id: toolu_018uULqG9GwfQzeGH9bfKa4g}
+  - {fact: GenerationEnded, message_id: subagent-toolu_018uULqG9GwfQzeGH9bfKa4g, usage_delta: {uncached_input: 10, output: 5, cache_creation: 10156, cache_read: 13689}, thread: toolu_018uULqG9GwfQzeGH9bfKa4g}
+  - {fact: ToolEnded, call_id: toolu_018uULqG9GwfQzeGH9bfKa4g, status: success}
+- id: a tool result with no agent id is not a sub-agent
+  lines:
+  - {type: user, message: {role: user, content: [{tool_use_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, type: tool_result, content: hi, is_error: false}]}, parent_tool_use_id: null, tool_use_result: {stdout: hi, stderr: '', interrupted: false}}
+  facts:
+  - {fact: ToolEnded, call_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, status: success, output: hi}
+- id: a line with no tool use result is not a sub-agent
+  lines:
+  - {type: user, message: {role: user, content: [{tool_use_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, type: tool_result, content: hi, is_error: false}]}, parent_tool_use_id: null}
+  facts:
+  - {fact: ToolEnded, call_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, status: success, output: hi}
+- id: a string tool use result is not a sub-agent
+  lines:
+  - {type: user, message: {role: user, content: [{tool_use_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, type: tool_result, content: hi, is_error: false}]}, parent_tool_use_id: null, tool_use_result: plain text}
+  facts:
+  - {fact: ToolEnded, call_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, status: success, output: hi}
+- id: a hand-back without usage reports no generation
+  lines:
+  - {type: user, message: {role: user, content: [{tool_use_id: toolu_018uULqG9GwfQzeGH9bfKa4g, type: tool_result, content: the sub-agent answer, is_error: false}]}, parent_tool_use_id: null, tool_use_result: {status: completed, agentId: a6e6c6beda1ad1dd9, agentType: general-purpose}}
+  facts:
+  - {fact: ToolEnded, call_id: toolu_018uULqG9GwfQzeGH9bfKa4g, status: success, output: the sub-agent answer}
+- id: a turn whose only tokens came back from a sub-agent keeps the stream sum
+  note: 'result.usage is a main-thread snapshot; it would under-report the whole hand-back. modelUsage: {} is a shape a real turn writes, so the snapshot rung must stay shut for every generation whose tokens surfaced, wherever on the tree they surfaced.'
+  lines:
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: tool_use, id: toolu_018uULqG9GwfQzeGH9bfKa4g, name: Agent, input: {command: echo hi}}], stop_reason: null, usage: {input_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 0}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null}
+  - {type: user, message: {role: user, content: [{tool_use_id: toolu_018uULqG9GwfQzeGH9bfKa4g, type: tool_result, content: the sub-agent answer, is_error: false}]}, parent_tool_use_id: null, tool_use_result: {status: completed, agentId: a6e6c6beda1ad1dd9, agentType: general-purpose, usage: {input_tokens: 300, cache_creation_input_tokens: 40, cache_read_input_tokens: 60, output_tokens: 120}}}
+  - {type: result, subtype: success, is_error: false, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: DONE, duration_ms: 3690, api_error_status: null, modelUsage: {}, usage: {input_tokens: 5, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 2}}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: claude-haiku-4-5-20251001}
+  - {fact: ToolStarted, call_id: toolu_018uULqG9GwfQzeGH9bfKa4g, canonical: Agent, native: Agent, args: {command: echo hi}, generation_completed: true}
+  - {fact: GenerationEnded, line: 2, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: toolu_018uULqG9GwfQzeGH9bfKa4g}}], usage_delta: {uncached_input: 0, output: 0, cache_creation: 0, cache_read: 0}, model: claude-haiku-4-5-20251001}
+  - {fact: SubagentStarted, line: 2, thread: toolu_018uULqG9GwfQzeGH9bfKa4g, parent_call_id: toolu_018uULqG9GwfQzeGH9bfKa4g}
+  - {fact: GenerationEnded, line: 2, message_id: subagent-toolu_018uULqG9GwfQzeGH9bfKa4g, blocks: [{block: {kind: text, sequence: 0}, text: the sub-agent answer}], usage_delta: {uncached_input: 300, output: 120, cache_creation: 40, cache_read: 60}, model: claude-haiku-4-5-20251001, thread: toolu_018uULqG9GwfQzeGH9bfKa4g}
+  - {fact: ToolEnded, line: 2, call_id: toolu_018uULqG9GwfQzeGH9bfKa4g, status: success, output: the sub-agent answer}
+  - {fact: TurnEnded, line: 3, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 1, result_subtype: success, is_error: false}
+- id: a hand-back finds its tool result past other blocks
+  lines:
+  - {type: user, message: {role: user, content: [{type: text, text: a note}, {tool_use_id: toolu_018uULqG9GwfQzeGH9bfKa4g, type: tool_result, content: the sub-agent answer, is_error: false}]}, parent_tool_use_id: null, tool_use_result: {status: completed, agentId: a6e6c6beda1ad1dd9, agentType: general-purpose, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}}}
+  facts:
+  - {fact: SubagentStarted, thread: toolu_018uULqG9GwfQzeGH9bfKa4g, parent_call_id: toolu_018uULqG9GwfQzeGH9bfKa4g}
+  - {fact: GenerationEnded, message_id: subagent-toolu_018uULqG9GwfQzeGH9bfKa4g, blocks: [{block: {kind: text, sequence: 0}, text: the sub-agent answer}], usage_delta: {uncached_input: 10, output: 3, cache_creation: 10156, cache_read: 13689}, thread: toolu_018uULqG9GwfQzeGH9bfKa4g}
+  - {fact: ToolEnded, call_id: toolu_018uULqG9GwfQzeGH9bfKa4g, status: success, output: the sub-agent answer}
+- id: a hand-back whose message carries no content list reports no generation
+  lines:
+  - {type: user, message: {role: user}, tool_use_result: {agentId: a, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}}}
+  facts: []
+- id: a hand-back with no tool result block cannot be attributed
+  lines:
+  - {type: user, message: {role: user, content: []}, tool_use_result: {agentId: a, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}}}
+  facts: []
+- id: model usage is the authoritative total
+  note: It covers the sub-agent consumption the stream under-reports.
+  lines:
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: text, text: hi}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null}
+  - {type: result, subtype: success, is_error: false, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: DONE, duration_ms: 3690, api_error_status: null, modelUsage: {claude-haiku-4-5-20251001: {inputTokens: 18, outputTokens: 168, cacheReadInputTokens: 37534, cacheCreationInputTokens: 10338, thinkingTokens: 84, costUSD: 0.0252874}}, total_cost_usd: 0.0252874}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: claude-haiku-4-5-20251001}
+  - {fact: TextDelta, text: hi}
+  - {fact: GenerationEnded, line: 2, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: text, sequence: 0}, text: hi}], usage_delta: {uncached_input: 10, output: 3, cache_creation: 10156, cache_read: 13689}, model: claude-haiku-4-5-20251001}
+  - {fact: UsageTotal, line: 2, usage: {uncached_input: 18, output: 168, cache_creation: 10338, cache_read: 37534, reasoning: 84}, by_model: {claude-haiku-4-5-20251001: {uncached_input: 18, output: 168, cache_creation: 10338, cache_read: 37534, reasoning: 84}}}
+  - {fact: CostReported, line: 2, usd: 0.0252874, by_model: {claude-haiku-4-5-20251001: 0.0252874}}
+  - {fact: TurnEnded, line: 2, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 1, result_subtype: success, is_error: false}
+- id: a model usage entry that is not an object is skipped
+  lines:
+  - {type: result, subtype: success, is_error: false, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: DONE, duration_ms: 3690, api_error_status: null, modelUsage: {a: broken, b: {inputTokens: 4}}}
+  facts:
+  - {fact: UsageTotal, usage: {uncached_input: 4}, by_model: {b: {uncached_input: 4}}}
+  - {fact: TurnEnded, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 0, result_subtype: success, is_error: false}
+- id: model usage sums across models
+  lines:
+  - {type: result, subtype: success, is_error: false, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: DONE, duration_ms: 3690, api_error_status: null, modelUsage: {model-a: {inputTokens: 100, outputTokens: 200, costUSD: 0.01}, model-b: {inputTokens: 5, outputTokens: 7, cacheCreationInputTokens: 9, costUSD: 0.02}}}
+  facts:
+  - {fact: UsageTotal, usage: {uncached_input: 105, output: 207, cache_creation: 9}, by_model: {model-a: {uncached_input: 100, output: 200}, model-b: {uncached_input: 5, output: 7, cache_creation: 9}}}
+  - {fact: CostReported, usd: 0.03, by_model: {model-a: 0.01, model-b: 0.02}}
+  - {fact: TurnEnded, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 0, result_subtype: success, is_error: false}
+- id: two models give the split and their own costs
+  note: An entry that burned tokens and has no costUSD makes the per-model sum partial, so with no top line the turn reports no cost.
+  lines:
+  - {type: result, subtype: success, is_error: false, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: DONE, duration_ms: 3690, api_error_status: null, modelUsage: {model-a: {inputTokens: 100, outputTokens: 200, costUSD: 0.01}, model-b: {inputTokens: 5, outputTokens: 7, cacheCreationInputTokens: 9}}}
+  facts:
+  - {fact: UsageTotal, usage: {uncached_input: 105, output: 207, cache_creation: 9}, by_model: {model-a: {uncached_input: 100, output: 200}, model-b: {uncached_input: 5, output: 7, cache_creation: 9}}}
+  - {fact: TurnEnded, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 0, result_subtype: success, is_error: false}
+- id: a partial per-model cost falls back to the result total
+  note: An entry with no costUSD is absent from the cost split, and the turn's cost is the top line.
+  lines:
+  - {type: result, subtype: success, is_error: false, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: DONE, duration_ms: 3690, api_error_status: null, modelUsage: {model-a: {inputTokens: 100, outputTokens: 200, costUSD: 0.01}, model-b: {inputTokens: 5, outputTokens: 7, cacheCreationInputTokens: 9}}, total_cost_usd: 0.5}
+  facts:
+  - {fact: UsageTotal, usage: {uncached_input: 105, output: 207, cache_creation: 9}, by_model: {model-a: {uncached_input: 100, output: 200}, model-b: {uncached_input: 5, output: 7, cache_creation: 9}}}
+  - {fact: CostReported, usd: 0.5, by_model: {model-a: 0.01}}
+  - {fact: TurnEnded, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 0, result_subtype: success, is_error: false}
+- id: an entry that burned no tokens does not make the per-model cost partial
+  lines:
+  - {type: result, subtype: success, is_error: false, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: DONE, duration_ms: 3690, api_error_status: null, modelUsage: {model-a: {inputTokens: 100, outputTokens: 200, costUSD: 0.01}, model-b: {inputTokens: 0, outputTokens: 0}}, total_cost_usd: 0.5}
+  facts:
+  - {fact: UsageTotal, usage: {uncached_input: 100, output: 200}, by_model: {model-a: {uncached_input: 100, output: 200}, model-b: {uncached_input: 0, output: 0}}}
+  - {fact: CostReported, usd: 0.01, by_model: {model-a: 0.01}}
+  - {fact: TurnEnded, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 0, result_subtype: success, is_error: false}
+- id: each split entry keeps the R04 rule
+  note: null is a measured zero, an omitted key is unmeasured, and a non-object entry is left out.
+  lines:
+  - {type: result, subtype: success, is_error: false, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: DONE, duration_ms: 3690, api_error_status: null, modelUsage: {model-a: {inputTokens: 1, outputTokens: null, thinkingTokens: 4}, model-b: {inputTokens: 2, outputTokens: 3}, model-c: broken}}
+  facts:
+  - {fact: UsageTotal, usage: {uncached_input: 3, output: 3, reasoning: 4}, by_model: {model-a: {uncached_input: 1, output: 0, reasoning: 4}, model-b: {uncached_input: 2, output: 3}}}
+  - {fact: TurnEnded, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 0, result_subtype: success, is_error: false}
+- id: a result with no per-model cost carries no cost split
+  lines:
+  - {type: result, subtype: success, is_error: false, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: DONE, duration_ms: 3690, api_error_status: null, modelUsage: {m: {inputTokens: 10}}, total_cost_usd: 0.5}
+  facts:
+  - {fact: UsageTotal, usage: {uncached_input: 10}, by_model: {m: {uncached_input: 10}}}
+  - {fact: CostReported, usd: 0.5}
+  - {fact: TurnEnded, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 0, result_subtype: success, is_error: false}
+- id: a bucket no model entry names is unmeasured
+  note: int_value(...) or 0 fabricated a measured zero for a bucket nobody reported (R04). modelUsage is the turn's authoritative total, so a fabricated zero prices a real run.
+  lines:
+  - {type: result, subtype: success, is_error: false, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: DONE, duration_ms: 3690, api_error_status: null, modelUsage: {m: {inputTokens: 10, outputTokens: 20}}}
+  facts:
+  - {fact: UsageTotal, usage: {uncached_input: 10, output: 20}, by_model: {m: {uncached_input: 10, output: 20}}}
+  - {fact: TurnEnded, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 0, result_subtype: success, is_error: false}
+- id: a bucket every model entry measured as zero is zero
+  note: totals["thinking"] or None turned a real zero into unmeasured, the other way (R04).
+  lines:
+  - {type: result, subtype: success, is_error: false, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: DONE, duration_ms: 3690, api_error_status: null, modelUsage: {m: {inputTokens: 10, outputTokens: 20, thinkingTokens: 0, cacheReadInputTokens: 0}}}
+  facts:
+  - {fact: UsageTotal, usage: {uncached_input: 10, output: 20, cache_read: 0, reasoning: 0}, by_model: {m: {uncached_input: 10, output: 20, cache_read: 0, reasoning: 0}}}
+  - {fact: TurnEnded, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 0, result_subtype: success, is_error: false}
+- id: the cost falls back to the result total
+  lines:
+  - {type: result, subtype: success, is_error: false, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: DONE, duration_ms: 3690, api_error_status: null, modelUsage: {m: {inputTokens: 10, outputTokens: 20}}, total_cost_usd: 0.5}
+  facts:
+  - {fact: UsageTotal, usage: {uncached_input: 10, output: 20}, by_model: {m: {uncached_input: 10, output: 20}}}
+  - {fact: CostReported, usd: 0.5}
+  - {fact: TurnEnded, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 0, result_subtype: success, is_error: false}
+- id: a turn that cost nothing still reports it
+  lines:
+  - {type: result, subtype: success, is_error: false, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: DONE, duration_ms: 3690, api_error_status: null, total_cost_usd: 0}
+  facts:
+  - {fact: CostReported, usd: 0.0}
+  - {fact: TurnEnded, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 0, result_subtype: success, is_error: false}
+- id: an unpriced turn reports no cost
+  lines:
+  - {type: result, subtype: success, is_error: false, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: DONE, duration_ms: 3690, api_error_status: null}
+  facts:
+  - {fact: TurnEnded, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 0, result_subtype: success, is_error: false}
+- id: a NaN total cost is unmeasured and does not raise
+  note: json.loads reads a bare NaN; one such cost must not poison the total (ADR 0003).
+  lines:
+  - '{"type": "result", "subtype": "success", "is_error": false, "num_turns": 2, "session_id": "ad1269b5-dac6-4404-8d02-1c674f48f05c", "stop_reason": "end_turn", "result": "DONE", "duration_ms": 3690, "api_error_status": null, "total_cost_usd": NaN}'
+  facts:
+  - {fact: TurnEnded, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 0, result_subtype: success, is_error: false}
+- id: an infinite total cost is unmeasured and does not raise
+  lines:
+  - '{"type": "result", "subtype": "success", "is_error": false, "num_turns": 2, "session_id": "ad1269b5-dac6-4404-8d02-1c674f48f05c", "stop_reason": "end_turn", "result": "DONE", "duration_ms": 3690, "api_error_status": null, "total_cost_usd": Infinity}'
+  facts:
+  - {fact: TurnEnded, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 0, result_subtype: success, is_error: false}
+- id: a negative total cost is unmeasured and does not raise
+  lines:
+  - {type: result, subtype: success, is_error: false, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: DONE, duration_ms: 3690, api_error_status: null, total_cost_usd: -0.5}
+  facts:
+  - {fact: TurnEnded, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 0, result_subtype: success, is_error: false}
+- id: a per-model cost that is true falls through to the result total
+  note: True is an int in Python; both cost rungs refuse it the same way.
+  lines:
+  - {type: result, subtype: success, is_error: false, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: DONE, duration_ms: 3690, api_error_status: null, modelUsage: {m: {inputTokens: 10, costUSD: true}}, total_cost_usd: 0.5}
+  facts:
+  - {fact: UsageTotal, usage: {uncached_input: 10}, by_model: {m: {uncached_input: 10}}}
+  - {fact: CostReported, usd: 0.5}
+  - {fact: TurnEnded, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 0, result_subtype: success, is_error: false}
+- id: a per-model cost that is a string falls through to the result total
+  lines:
+  - {type: result, subtype: success, is_error: false, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: DONE, duration_ms: 3690, api_error_status: null, modelUsage: {m: {inputTokens: 10, costUSD: '0.5'}}, total_cost_usd: 0.5}
+  facts:
+  - {fact: UsageTotal, usage: {uncached_input: 10}, by_model: {m: {uncached_input: 10}}}
+  - {fact: CostReported, usd: 0.5}
+  - {fact: TurnEnded, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 0, result_subtype: success, is_error: false}
+- id: a per-model cost that is null falls through to the result total
+  lines:
+  - {type: result, subtype: success, is_error: false, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: DONE, duration_ms: 3690, api_error_status: null, modelUsage: {m: {inputTokens: 10, costUSD: null}}, total_cost_usd: 0.5}
+  facts:
+  - {fact: UsageTotal, usage: {uncached_input: 10}, by_model: {m: {uncached_input: 10}}}
+  - {fact: CostReported, usd: 0.5}
+  - {fact: TurnEnded, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 0, result_subtype: success, is_error: false}
+- id: a per-model cost that is NaN falls through to the result total
+  lines:
+  - '{"type": "result", "subtype": "success", "is_error": false, "num_turns": 2, "session_id": "ad1269b5-dac6-4404-8d02-1c674f48f05c", "stop_reason": "end_turn", "result": "DONE", "duration_ms": 3690, "api_error_status": null, "modelUsage": {"m": {"inputTokens": 10, "costUSD": NaN}}, "total_cost_usd": 0.5}'
+  facts:
+  - {fact: UsageTotal, usage: {uncached_input: 10}, by_model: {m: {uncached_input: 10}}}
+  - {fact: CostReported, usd: 0.5}
+  - {fact: TurnEnded, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 0, result_subtype: success, is_error: false}
+- id: a per-model cost that is infinite falls through to the result total
+  lines:
+  - '{"type": "result", "subtype": "success", "is_error": false, "num_turns": 2, "session_id": "ad1269b5-dac6-4404-8d02-1c674f48f05c", "stop_reason": "end_turn", "result": "DONE", "duration_ms": 3690, "api_error_status": null, "modelUsage": {"m": {"inputTokens": 10, "costUSD": Infinity}}, "total_cost_usd": 0.5}'
+  facts:
+  - {fact: UsageTotal, usage: {uncached_input: 10}, by_model: {m: {uncached_input: 10}}}
+  - {fact: CostReported, usd: 0.5}
+  - {fact: TurnEnded, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 0, result_subtype: success, is_error: false}
+- id: a per-model cost that is negative falls through to the result total
+  lines:
+  - {type: result, subtype: success, is_error: false, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: DONE, duration_ms: 3690, api_error_status: null, modelUsage: {m: {inputTokens: 10, costUSD: -0.01}}, total_cost_usd: 0.5}
+  facts:
+  - {fact: UsageTotal, usage: {uncached_input: 10}, by_model: {m: {uncached_input: 10}}}
+  - {fact: CostReported, usd: 0.5}
+  - {fact: TurnEnded, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 0, result_subtype: success, is_error: false}
+- id: an empty model usage leaves the total to the steps
+  note: A snapshot must not shadow what the emissions surfaced.
+  lines:
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: text, text: hi}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null}
+  - {type: result, subtype: success, is_error: false, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: DONE, duration_ms: 3690, api_error_status: null, modelUsage: {}, usage: {input_tokens: 1, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 1}}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: claude-haiku-4-5-20251001}
+  - {fact: TextDelta, text: hi}
+  - {fact: GenerationEnded, line: 2, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: text, sequence: 0}, text: hi}], usage_delta: {uncached_input: 10, output: 3, cache_creation: 10156, cache_read: 13689}, model: claude-haiku-4-5-20251001}
+  - {fact: TurnEnded, line: 2, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 1, result_subtype: success, is_error: false}
+- id: the snapshot stands when nothing surfaced a token
+  lines:
+  - {type: result, subtype: success, is_error: false, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: DONE, duration_ms: 3690, api_error_status: null, usage: {input_tokens: 1000, cache_creation_input_tokens: 200, cache_read_input_tokens: 100, output_tokens: 500}}
+  facts:
+  - {fact: UsageTotal, usage: {uncached_input: 1000, output: 500, cache_creation: 200, cache_read: 100}}
+  - {fact: TurnEnded, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 0, result_subtype: success, is_error: false}
+- id: the result reports the counts and the label
+  lines:
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: text, text: hi}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null}
+  - {type: result, subtype: success, is_error: false, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: DONE, duration_ms: 3690, api_error_status: null}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: claude-haiku-4-5-20251001}
+  - {fact: TextDelta, text: hi}
+  - {fact: GenerationEnded, line: 2, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: text, sequence: 0}, text: hi}], usage_delta: {uncached_input: 10, output: 3, cache_creation: 10156, cache_read: 13689}, model: claude-haiku-4-5-20251001}
+  - {fact: TurnEnded, line: 2, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 1, result_subtype: success, is_error: false}
+- id: the result counts every main-thread emission
+  lines:
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: text, text: one}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null}
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: tool_use, id: toolu_01UP6dnenq1H84Bjdo5x4Pow, name: Bash, input: {command: echo hi}}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null}
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: text, text: nested}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_sub}, parent_tool_use_id: toolu_018uULqG9GwfQzeGH9bfKa4g}
+  - {type: result, subtype: success, is_error: false, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: DONE, duration_ms: 3690, api_error_status: null}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: claude-haiku-4-5-20251001}
+  - {fact: TextDelta, text: one}
+  - {fact: ToolStarted, line: 2, call_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, canonical: Bash, native: Bash, args: {command: echo hi}, generation_completed: true}
+  - {fact: SubagentStarted, line: 3, thread: toolu_018uULqG9GwfQzeGH9bfKa4g, parent_call_id: toolu_018uULqG9GwfQzeGH9bfKa4g}
+  - {fact: ModelTurnStarted, line: 3, turn_id: msg_sub, model: claude-haiku-4-5-20251001, thread: toolu_018uULqG9GwfQzeGH9bfKa4g}
+  - {fact: TextDelta, line: 3, text: nested, thread: toolu_018uULqG9GwfQzeGH9bfKa4g}
+  - {fact: GenerationEnded, line: 4, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: text, sequence: 0}, text: one}], usage_delta: {uncached_input: 10, output: 3, cache_creation: 10156, cache_read: 13689}, model: claude-haiku-4-5-20251001}
+  - {fact: GenerationEnded, line: 4, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: toolu_01UP6dnenq1H84Bjdo5x4Pow}}], usage_delta: {uncached_input: 0, output: 0, cache_creation: 0, cache_read: 0}, model: claude-haiku-4-5-20251001}
+  - {fact: GenerationEnded, line: 4, message_id: msg_sub, blocks: [{block: {kind: text, sequence: 0}, text: nested}], usage_delta: {uncached_input: 10, output: 3, cache_creation: 10156, cache_read: 13689}, model: claude-haiku-4-5-20251001, thread: toolu_018uULqG9GwfQzeGH9bfKa4g}
+  - {fact: TurnEnded, line: 4, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 2, result_subtype: success, is_error: false}
+- id: a refusal is reported and the turn still completes
+  lines:
+  - {type: result, subtype: success, is_error: false, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: refusal, result: DONE, duration_ms: 3690, api_error_status: null}
+  facts:
+  - {fact: Refusal, reason: refusal}
+  - {fact: TurnEnded, stop_reason: refusal, harness_reported_turns: 2, assistant_turns: 0, result_subtype: success, is_error: false}
+- id: a message the CLI aborted is added to its total
+  note: The cap stopped the stream before the message's delta, and modelUsage left it out (ADR 0008). The CLI's cost leaves the message out, so no cost is reported; the rate card prices it.
+  lines:
+  - {type: stream_event, event: {type: message_start, message: {id: msg_011CfEmrg6trJiid2MWP7qma, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}}}, parent_tool_use_id: null}
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: tool_use, id: toolu_01UP6dnenq1H84Bjdo5x4Pow, name: Bash, input: {command: echo hi}}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null}
+  - {type: result, subtype: error_during_execution, is_error: true, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: null, result: DONE, duration_ms: 3690, api_error_status: null, terminal_reason: aborted_streaming, modelUsage: {claude-haiku-4-5-20251001: {inputTokens: 907, outputTokens: 14, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, thinkingTokens: 0, costUSD: 0.000977}}, total_cost_usd: 0.000977}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, line: 2, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: claude-haiku-4-5-20251001}
+  - {fact: ToolStarted, line: 2, call_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, canonical: Bash, native: Bash, args: {command: echo hi}, generation_completed: true}
+  - {fact: GenerationEnded, line: 3, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: toolu_01UP6dnenq1H84Bjdo5x4Pow}}], usage_delta: {uncached_input: 10, output: 3, cache_creation: 10156, cache_read: 13689}, model: claude-haiku-4-5-20251001}
+  - {fact: UsageTotal, line: 3, usage: {uncached_input: 917, output: 17, cache_creation: 10156, cache_read: 13689, reasoning: 0}, by_model: {claude-haiku-4-5-20251001: {uncached_input: 917, output: 17, cache_creation: 10156, cache_read: 13689, reasoning: 0}}}
+  - {fact: HarnessError, line: 3, kind: agent_invalid_output, message: DONE}
+  - {fact: TurnEnded, line: 3, harness_reported_turns: 2, assistant_turns: 1, result_subtype: error_during_execution, is_error: true}
+- id: a settled message leaves the total and the cost alone
+  lines:
+  - {type: stream_event, event: {type: message_start, message: {id: msg_011CfEmrg6trJiid2MWP7qma, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}}}, parent_tool_use_id: null}
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: tool_use, id: toolu_01UP6dnenq1H84Bjdo5x4Pow, name: Bash, input: {command: echo hi}}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null}
+  - {type: stream_event, event: {type: message_delta, delta: {stop_reason: tool_use}, usage: {output_tokens: 132, output_tokens_details: {thinking_tokens: 56}}}, parent_tool_use_id: null}
+  - {type: result, subtype: error_during_execution, is_error: true, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: null, result: DONE, duration_ms: 3690, api_error_status: null, terminal_reason: aborted_streaming, modelUsage: {claude-haiku-4-5-20251001: {inputTokens: 907, outputTokens: 14, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, thinkingTokens: 0, costUSD: 0.000977}}, total_cost_usd: 0.000977}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, line: 2, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: claude-haiku-4-5-20251001}
+  - {fact: ToolStarted, line: 2, call_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, canonical: Bash, native: Bash, args: {command: echo hi}, generation_completed: true}
+  - {fact: GenerationEnded, line: 3, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: toolu_01UP6dnenq1H84Bjdo5x4Pow}}], usage_delta: {uncached_input: 10, output: 132, cache_creation: 10156, cache_read: 13689, reasoning: 56}, model: claude-haiku-4-5-20251001}
+  - {fact: UsageTotal, line: 4, usage: {uncached_input: 907, output: 14, cache_creation: 0, cache_read: 0, reasoning: 0}, by_model: {claude-haiku-4-5-20251001: {uncached_input: 907, output: 14, cache_creation: 0, cache_read: 0, reasoning: 0}}}
+  - {fact: CostReported, line: 4, usd: 0.000977, by_model: {claude-haiku-4-5-20251001: 0.000977}}
+  - {fact: HarnessError, line: 4, kind: agent_invalid_output, message: DONE}
+  - {fact: TurnEnded, line: 4, harness_reported_turns: 2, assistant_turns: 1, result_subtype: error_during_execution, is_error: true}
+- id: an unannounced message is not taken for an aborted one
+  lines:
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: tool_use, id: toolu_01UP6dnenq1H84Bjdo5x4Pow, name: Bash, input: {command: echo hi}}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null}
+  - {type: result, subtype: error_during_execution, is_error: true, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: null, result: DONE, duration_ms: 3690, api_error_status: null, terminal_reason: aborted_streaming, modelUsage: {claude-haiku-4-5-20251001: {inputTokens: 907, outputTokens: 14, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, thinkingTokens: 0, costUSD: 0.000977}}, total_cost_usd: 0.000977}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: claude-haiku-4-5-20251001}
+  - {fact: ToolStarted, call_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, canonical: Bash, native: Bash, args: {command: echo hi}, generation_completed: true}
+  - {fact: GenerationEnded, line: 2, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: toolu_01UP6dnenq1H84Bjdo5x4Pow}}], usage_delta: {uncached_input: 10, output: 3, cache_creation: 10156, cache_read: 13689}, model: claude-haiku-4-5-20251001}
+  - {fact: UsageTotal, line: 2, usage: {uncached_input: 907, output: 14, cache_creation: 0, cache_read: 0, reasoning: 0}, by_model: {claude-haiku-4-5-20251001: {uncached_input: 907, output: 14, cache_creation: 0, cache_read: 0, reasoning: 0}}}
+  - {fact: CostReported, line: 2, usd: 0.000977, by_model: {claude-haiku-4-5-20251001: 0.000977}}
+  - {fact: HarnessError, line: 2, kind: agent_invalid_output, message: DONE}
+  - {fact: TurnEnded, line: 2, harness_reported_turns: 2, assistant_turns: 1, result_subtype: error_during_execution, is_error: true}
+- id: only the aborted message of two is added
+  lines:
+  - {type: stream_event, event: {type: message_start, message: {id: msg_011CfEmrg6trJiid2MWP7qma, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}}}, parent_tool_use_id: null}
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: tool_use, id: toolu_01UP6dnenq1H84Bjdo5x4Pow, name: Bash, input: {command: echo hi}}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null}
+  - {type: stream_event, event: {type: message_delta, delta: {stop_reason: tool_use}, usage: {output_tokens: 132, output_tokens_details: {thinking_tokens: 56}}}, parent_tool_use_id: null}
+  - {type: stream_event, event: {type: message_start, message: {id: msg_second, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}}}, parent_tool_use_id: null}
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: tool_use, id: toolu_second, name: Bash, input: {command: echo hi}}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_second}, parent_tool_use_id: null}
+  - {type: result, subtype: error_during_execution, is_error: true, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: null, result: DONE, duration_ms: 3690, api_error_status: null, terminal_reason: aborted_streaming, modelUsage: {claude-haiku-4-5-20251001: {inputTokens: 907, outputTokens: 14, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, thinkingTokens: 0, costUSD: 0.000977}}, total_cost_usd: 0.000977}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, line: 2, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: claude-haiku-4-5-20251001}
+  - {fact: ToolStarted, line: 2, call_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, canonical: Bash, native: Bash, args: {command: echo hi}, generation_completed: true}
+  - {fact: GenerationEnded, line: 3, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: toolu_01UP6dnenq1H84Bjdo5x4Pow}}], usage_delta: {uncached_input: 10, output: 132, cache_creation: 10156, cache_read: 13689, reasoning: 56}, model: claude-haiku-4-5-20251001}
+  - {fact: GenerationStarted, line: 4}
+  - {fact: ModelTurnStarted, line: 5, turn_id: msg_second, model: claude-haiku-4-5-20251001}
+  - {fact: ToolStarted, line: 5, call_id: toolu_second, canonical: Bash, native: Bash, args: {command: echo hi}, generation_completed: true}
+  - {fact: GenerationEnded, line: 6, message_id: msg_second, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: toolu_second}}], usage_delta: {uncached_input: 10, output: 3, cache_creation: 10156, cache_read: 13689}, model: claude-haiku-4-5-20251001}
+  - {fact: UsageTotal, line: 6, usage: {uncached_input: 917, output: 17, cache_creation: 10156, cache_read: 13689, reasoning: 0}, by_model: {claude-haiku-4-5-20251001: {uncached_input: 917, output: 17, cache_creation: 10156, cache_read: 13689, reasoning: 0}}}
+  - {fact: HarnessError, line: 6, kind: agent_invalid_output, message: DONE}
+  - {fact: TurnEnded, line: 6, harness_reported_turns: 2, assistant_turns: 2, result_subtype: error_during_execution, is_error: true}
+- id: a message aborted before its first emission is added
+  note: The stop can land while the message still streams its first block, before any assistant line.
+  lines:
+  - {type: stream_event, event: {type: message_start, message: {id: msg_011CfEmrg6trJiid2MWP7qma, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}}}, parent_tool_use_id: null}
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: tool_use, id: toolu_01UP6dnenq1H84Bjdo5x4Pow, name: Bash, input: {command: echo hi}}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null}
+  - {type: stream_event, event: {type: message_delta, delta: {stop_reason: tool_use}, usage: {output_tokens: 132, output_tokens_details: {thinking_tokens: 56}}}, parent_tool_use_id: null}
+  - {type: stream_event, event: {type: message_start, message: {id: msg_b, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}}}, parent_tool_use_id: null}
+  - {type: result, subtype: error_during_execution, is_error: true, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: null, result: DONE, duration_ms: 3690, api_error_status: null, terminal_reason: aborted_streaming, modelUsage: {claude-haiku-4-5-20251001: {inputTokens: 907, outputTokens: 14, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, thinkingTokens: 0, costUSD: 0.000977}}, total_cost_usd: 0.000977}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, line: 2, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: claude-haiku-4-5-20251001}
+  - {fact: ToolStarted, line: 2, call_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, canonical: Bash, native: Bash, args: {command: echo hi}, generation_completed: true}
+  - {fact: GenerationEnded, line: 3, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: toolu_01UP6dnenq1H84Bjdo5x4Pow}}], usage_delta: {uncached_input: 10, output: 132, cache_creation: 10156, cache_read: 13689, reasoning: 56}, model: claude-haiku-4-5-20251001}
+  - {fact: GenerationStarted, line: 4}
+  - {fact: UsageTotal, line: 5, usage: {uncached_input: 917, output: 17, cache_creation: 10156, cache_read: 13689, reasoning: 0}, by_model: {claude-haiku-4-5-20251001: {uncached_input: 917, output: 17, cache_creation: 10156, cache_read: 13689, reasoning: 0}}}
+  - {fact: HarnessError, line: 5, kind: agent_invalid_output, message: DONE}
+  - {fact: TurnEnded, line: 5, harness_reported_turns: 2, assistant_turns: 1, result_subtype: error_during_execution, is_error: true}
+- id: an aborted message is booked on the model its start names
+  note: A fallback model can take over mid-turn, so the start's own model wins over the thread's last one.
+  lines:
+  - {type: stream_event, event: {type: message_start, message: {id: msg_011CfEmrg6trJiid2MWP7qma, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}}}, parent_tool_use_id: null}
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: tool_use, id: toolu_01UP6dnenq1H84Bjdo5x4Pow, name: Bash, input: {command: echo hi}}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null}
+  - {type: stream_event, event: {type: message_delta, delta: {stop_reason: tool_use}, usage: {output_tokens: 132, output_tokens_details: {thinking_tokens: 56}}}, parent_tool_use_id: null}
+  - {type: stream_event, event: {type: message_start, message: {id: msg_b, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, model: model-b}}, parent_tool_use_id: null}
+  - {type: result, subtype: error_during_execution, is_error: false, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: null, result: DONE, duration_ms: 3690, api_error_status: null, modelUsage: {claude-haiku-4-5-20251001: {inputTokens: 100, outputTokens: 200}, model-b: {inputTokens: 5, outputTokens: 7}}}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, line: 2, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: claude-haiku-4-5-20251001}
+  - {fact: ToolStarted, line: 2, call_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, canonical: Bash, native: Bash, args: {command: echo hi}, generation_completed: true}
+  - {fact: GenerationEnded, line: 3, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: toolu_01UP6dnenq1H84Bjdo5x4Pow}}], usage_delta: {uncached_input: 10, output: 132, cache_creation: 10156, cache_read: 13689, reasoning: 56}, model: claude-haiku-4-5-20251001}
+  - {fact: GenerationStarted, line: 4}
+  - {fact: UsageTotal, line: 5, usage: {uncached_input: 115, output: 210}, by_model: {claude-haiku-4-5-20251001: {uncached_input: 100, output: 200}, model-b: {uncached_input: 15, output: 10}}}
+  - {fact: TurnEnded, line: 5, harness_reported_turns: 2, assistant_turns: 1, result_subtype: error_during_execution, is_error: false}
+- id: an aborted message adds nothing to a bucket the total does not measure
+  note: A bucket modelUsage omits stays unmeasured, so the steps' sum still stands for it (R04).
+  lines:
+  - {type: stream_event, event: {type: message_start, message: {id: msg_011CfEmrg6trJiid2MWP7qma, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}}}, parent_tool_use_id: null}
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: tool_use, id: toolu_01UP6dnenq1H84Bjdo5x4Pow, name: Bash, input: {command: echo hi}}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null}
+  - {type: result, subtype: error_during_execution, is_error: false, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: null, result: DONE, duration_ms: 3690, api_error_status: null, modelUsage: {claude-haiku-4-5-20251001: {inputTokens: 907, outputTokens: 14}}}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, line: 2, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: claude-haiku-4-5-20251001}
+  - {fact: ToolStarted, line: 2, call_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, canonical: Bash, native: Bash, args: {command: echo hi}, generation_completed: true}
+  - {fact: GenerationEnded, line: 3, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: toolu_01UP6dnenq1H84Bjdo5x4Pow}}], usage_delta: {uncached_input: 10, output: 3, cache_creation: 10156, cache_read: 13689}, model: claude-haiku-4-5-20251001}
+  - {fact: UsageTotal, line: 3, usage: {uncached_input: 917, output: 17}, by_model: {claude-haiku-4-5-20251001: {uncached_input: 917, output: 17}}}
+  - {fact: TurnEnded, line: 3, harness_reported_turns: 2, assistant_turns: 1, result_subtype: error_during_execution, is_error: false}
+- id: an aborted message of a model the split does not name drops the split
+  lines:
+  - {type: stream_event, event: {type: message_start, message: {id: msg_011CfEmrg6trJiid2MWP7qma, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}}}, parent_tool_use_id: null}
+  - {type: assistant, message: {model: claude-other, type: message, role: assistant, content: [{type: tool_use, id: toolu_01UP6dnenq1H84Bjdo5x4Pow, name: Bash, input: {command: echo hi}}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null}
+  - {type: result, subtype: error_during_execution, is_error: false, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: null, result: DONE, duration_ms: 3690, api_error_status: null, modelUsage: {model-a: {inputTokens: 100, outputTokens: 200, costUSD: 0.01}, model-b: {inputTokens: 5, outputTokens: 7, costUSD: 0.02}}}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, line: 2, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: claude-other}
+  - {fact: ToolStarted, line: 2, call_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, canonical: Bash, native: Bash, args: {command: echo hi}, generation_completed: true}
+  - {fact: GenerationEnded, line: 3, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: toolu_01UP6dnenq1H84Bjdo5x4Pow}}], usage_delta: {uncached_input: 10, output: 3, cache_creation: 10156, cache_read: 13689}, model: claude-other}
+  - {fact: UsageTotal, line: 3, usage: {uncached_input: 115, output: 210}}
+  - {fact: TurnEnded, line: 3, harness_reported_turns: 2, assistant_turns: 1, result_subtype: error_during_execution, is_error: false}
+- id: API error status 401 names its error kind
+  lines:
+  - {type: result, subtype: success, is_error: true, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: the model is unknown, duration_ms: 3690, api_error_status: 401}
+  facts:
+  - {fact: HarnessError, kind: agent_auth_error, message: the model is unknown}
+  - {fact: TurnEnded, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 0, result_subtype: success, is_error: true}
+- id: API error status 403 names its error kind
+  lines:
+  - {type: result, subtype: success, is_error: true, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: the model is unknown, duration_ms: 3690, api_error_status: 403}
+  facts:
+  - {fact: HarnessError, kind: agent_auth_error, message: the model is unknown}
+  - {fact: TurnEnded, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 0, result_subtype: success, is_error: true}
+- id: API error status 402 names its error kind
+  lines:
+  - {type: result, subtype: success, is_error: true, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: the model is unknown, duration_ms: 3690, api_error_status: 402}
+  facts:
+  - {fact: HarnessError, kind: agent_billing_error, message: the model is unknown}
+  - {fact: TurnEnded, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 0, result_subtype: success, is_error: true}
+- id: API error status 404 names its error kind
+  lines:
+  - {type: result, subtype: success, is_error: true, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: the model is unknown, duration_ms: 3690, api_error_status: 404}
+  facts:
+  - {fact: HarnessError, kind: agent_config_error, message: the model is unknown}
+  - {fact: TurnEnded, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 0, result_subtype: success, is_error: true}
+- id: API error status 429 names its error kind
+  lines:
+  - {type: result, subtype: success, is_error: true, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: the model is unknown, duration_ms: 3690, api_error_status: 429}
+  facts:
+  - {fact: HarnessError, kind: agent_rate_limit, message: the model is unknown}
+  - {fact: TurnEnded, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 0, result_subtype: success, is_error: true}
+- id: API error status 500 names its error kind
+  lines:
+  - {type: result, subtype: success, is_error: true, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: the model is unknown, duration_ms: 3690, api_error_status: 500}
+  facts:
+  - {fact: HarnessError, kind: agent_crash, message: the model is unknown}
+  - {fact: TurnEnded, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 0, result_subtype: success, is_error: true}
+- id: API error status 503 names its error kind
+  lines:
+  - {type: result, subtype: success, is_error: true, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: the model is unknown, duration_ms: 3690, api_error_status: 503}
+  facts:
+  - {fact: HarnessError, kind: agent_crash, message: the model is unknown}
+  - {fact: TurnEnded, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 0, result_subtype: success, is_error: true}
+- id: API error status 418 names its error kind
+  note: A status the table does not name is a crash, whether it is a 5xx or a 418 (ADR 0006).
+  lines:
+  - {type: result, subtype: success, is_error: true, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: the model is unknown, duration_ms: 3690, api_error_status: 418}
+  facts:
+  - {fact: HarnessError, kind: agent_crash, message: the model is unknown}
+  - {fact: TurnEnded, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 0, result_subtype: success, is_error: true}
+- id: the unrecognised-model shape the capture recorded is a config error
+  note: subtype success with is_error and a 404 is what an unknown model produces.
+  lines:
+  - {type: result, subtype: success, is_error: true, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: stop_sequence, result: There's an issue with the selected model (bogus-model-xyz)., duration_ms: 3690, api_error_status: 404, modelUsage: {}, total_cost_usd: 0}
+  facts:
+  - {fact: CostReported, usd: 0.0}
+  - {fact: HarnessError, kind: agent_config_error, message: There's an issue with the selected model (bogus-model-xyz).}
+  - {fact: TurnEnded, stop_reason: stop_sequence, harness_reported_turns: 2, assistant_turns: 0, result_subtype: success, is_error: true}
+- id: a failure with no status is a crash
+  lines:
+  - {type: result, subtype: error, is_error: true, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: null, duration_ms: 3690, api_error_status: null}
+  facts:
+  - {fact: HarnessError, kind: agent_crash, message: the harness reported an error result (error)}
+  - {fact: TurnEnded, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 0, result_subtype: error, is_error: true}
+- id: an error during execution is invalid output
+  lines:
+  - {type: result, subtype: error_during_execution, is_error: true, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: DONE, duration_ms: 3690, api_error_status: null}
+  facts:
+  - {fact: HarnessError, kind: agent_invalid_output, message: DONE}
+  - {fact: TurnEnded, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 0, result_subtype: error_during_execution, is_error: true}
+- id: a cap the SDK enforced (error_max_turns) completes the turn
+  lines:
+  - {type: result, subtype: error_max_turns, is_error: true, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: DONE, duration_ms: 3690, api_error_status: null}
+  facts:
+  - {fact: TurnEnded, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 0, result_subtype: error_max_turns, is_error: true}
+- id: a cap the SDK enforced (error_max_budget_usd) completes the turn
+  lines:
+  - {type: result, subtype: error_max_budget_usd, is_error: true, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: DONE, duration_ms: 3690, api_error_status: null}
+  facts:
+  - {fact: TurnEnded, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 0, result_subtype: error_max_budget_usd, is_error: true}
+- id: API error code authentication_failed names its error kind
+  note: The code names the kind, and it wins over a status the table does not name.
+  lines:
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: text, text: Credit balance is too low}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null, error: authentication_failed, is_api_error_message: true}
+  - {type: result, subtype: success, is_error: true, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: Credit balance is too low, duration_ms: 3690, api_error_status: 400}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: claude-haiku-4-5-20251001}
+  - {fact: TextDelta, text: Credit balance is too low}
+  - {fact: GenerationEnded, line: 2, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: text, sequence: 0}, text: Credit balance is too low}], usage_delta: {uncached_input: 10, output: 3, cache_creation: 10156, cache_read: 13689}, model: claude-haiku-4-5-20251001}
+  - {fact: HarnessError, line: 2, kind: agent_auth_error, message: Credit balance is too low}
+  - {fact: TurnEnded, line: 2, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 1, result_subtype: success, is_error: true}
+- id: API error code billing_error names its error kind
+  note: The code names the kind, and it wins over a status the table does not name.
+  lines:
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: text, text: Credit balance is too low}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null, error: billing_error, is_api_error_message: true}
+  - {type: result, subtype: success, is_error: true, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: Credit balance is too low, duration_ms: 3690, api_error_status: 400}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: claude-haiku-4-5-20251001}
+  - {fact: TextDelta, text: Credit balance is too low}
+  - {fact: GenerationEnded, line: 2, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: text, sequence: 0}, text: Credit balance is too low}], usage_delta: {uncached_input: 10, output: 3, cache_creation: 10156, cache_read: 13689}, model: claude-haiku-4-5-20251001}
+  - {fact: HarnessError, line: 2, kind: agent_billing_error, message: Credit balance is too low}
+  - {fact: TurnEnded, line: 2, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 1, result_subtype: success, is_error: true}
+- id: API error code rate_limit names its error kind
+  note: The code names the kind, and it wins over a status the table does not name.
+  lines:
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: text, text: Credit balance is too low}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null, error: rate_limit, is_api_error_message: true}
+  - {type: result, subtype: success, is_error: true, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: Credit balance is too low, duration_ms: 3690, api_error_status: 400}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: claude-haiku-4-5-20251001}
+  - {fact: TextDelta, text: Credit balance is too low}
+  - {fact: GenerationEnded, line: 2, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: text, sequence: 0}, text: Credit balance is too low}], usage_delta: {uncached_input: 10, output: 3, cache_creation: 10156, cache_read: 13689}, model: claude-haiku-4-5-20251001}
+  - {fact: HarnessError, line: 2, kind: agent_rate_limit, message: Credit balance is too low}
+  - {fact: TurnEnded, line: 2, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 1, result_subtype: success, is_error: true}
+- id: the billing refusal the evidence run recorded is a billing error
+  lines:
+  - {type: assistant, message: {model: <synthetic>, type: message, role: assistant, content: [{type: text, text: Credit balance is too low}], stop_reason: stop_sequence, usage: {input_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 0}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null, error: billing_error, is_api_error_message: true}
+  - {type: result, subtype: success, is_error: true, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: stop_sequence, result: Credit balance is too low, duration_ms: 3690, api_error_status: 400, terminal_reason: api_error, modelUsage: {}, total_cost_usd: 0}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: TextDelta, text: Credit balance is too low}
+  - {fact: GenerationEnded, line: 2, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: text, sequence: 0}, text: Credit balance is too low}], usage_delta: {uncached_input: 0, output: 0, cache_creation: 0, cache_read: 0}, stop_reason: stop_sequence, model: <synthetic>}
+  - {fact: CostReported, line: 2, usd: 0.0}
+  - {fact: HarnessError, line: 2, kind: agent_billing_error, message: Credit balance is too low}
+  - {fact: TurnEnded, line: 2, stop_reason: stop_sequence, harness_reported_turns: 2, assistant_turns: 1, result_subtype: success, is_error: true}
+- id: a Bedrock refusal of the model id is a config error and no model turn
+  lines:
+  - {type: assistant, message: {model: <synthetic>, type: message, role: assistant, content: [{type: text, text: 'API Error (us.anthropic.claude-haiku-4-5-20251001): 400 The provided model identifier is invalid..'}], stop_reason: stop_sequence, usage: {input_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 0}, id: a794e7e9-8fbf-4899-8a80-038647f304d9}, parent_tool_use_id: null, error: model_not_found, request_id: 7aaf808f-9ecc-4b8c-90ac-a05b6a9aae34, is_api_error_message: true, api_error_status: 400}
+  - {type: result, subtype: success, is_error: true, num_turns: 1, session_id: af337971-7fd4-4d49-9954-7a73c400215a, stop_reason: stop_sequence, result: 'API Error (us.anthropic.claude-haiku-4-5-20251001): 400 The provided model identifier is invalid..', duration_ms: 558, api_error_status: 400, terminal_reason: api_error, modelUsage: {}, total_cost_usd: 0}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: TextDelta, text: 'API Error (us.anthropic.claude-haiku-4-5-20251001): 400 The provided model identifier is invalid..'}
+  - {fact: GenerationEnded, line: 2, message_id: a794e7e9-8fbf-4899-8a80-038647f304d9, blocks: [{block: {kind: text, sequence: 0}, text: 'API Error (us.anthropic.claude-haiku-4-5-20251001): 400 The provided model identifier is invalid..'}], usage_delta: {uncached_input: 0, output: 0, cache_creation: 0, cache_read: 0}, stop_reason: stop_sequence, model: <synthetic>}
+  - {fact: CostReported, line: 2, usd: 0.0}
+  - {fact: HarnessError, line: 2, kind: agent_config_error, message: 'API Error (us.anthropic.claude-haiku-4-5-20251001): 400 The provided model identifier is invalid..', request_id: 7aaf808f-9ecc-4b8c-90ac-a05b6a9aae34}
+  - {fact: TurnEnded, line: 2, stop_reason: stop_sequence, harness_reported_turns: 1, assistant_turns: 1, result_subtype: success, is_error: true}
+- id: an unmapped code (invalid_request) falls back to the status
+  lines:
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: text, text: 'no'}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null, error: invalid_request, is_api_error_message: true}
+  - {type: result, subtype: success, is_error: true, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: 'no', duration_ms: 3690, api_error_status: 400}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: claude-haiku-4-5-20251001}
+  - {fact: TextDelta, text: 'no'}
+  - {fact: GenerationEnded, line: 2, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: text, sequence: 0}, text: 'no'}], usage_delta: {uncached_input: 10, output: 3, cache_creation: 10156, cache_read: 13689}, model: claude-haiku-4-5-20251001}
+  - {fact: HarnessError, line: 2, kind: agent_crash, message: 'no'}
+  - {fact: TurnEnded, line: 2, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 1, result_subtype: success, is_error: true}
+- id: an unmapped code (server_error) falls back to the status
+  lines:
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: text, text: 'no'}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null, error: server_error, is_api_error_message: true}
+  - {type: result, subtype: success, is_error: true, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: 'no', duration_ms: 3690, api_error_status: 400}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: claude-haiku-4-5-20251001}
+  - {fact: TextDelta, text: 'no'}
+  - {fact: GenerationEnded, line: 2, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: text, sequence: 0}, text: 'no'}], usage_delta: {uncached_input: 10, output: 3, cache_creation: 10156, cache_read: 13689}, model: claude-haiku-4-5-20251001}
+  - {fact: HarnessError, line: 2, kind: agent_crash, message: 'no'}
+  - {fact: TurnEnded, line: 2, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 1, result_subtype: success, is_error: true}
+- id: an unmapped code (unknown) falls back to the status
+  lines:
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: text, text: 'no'}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null, error: unknown, is_api_error_message: true}
+  - {type: result, subtype: success, is_error: true, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: 'no', duration_ms: 3690, api_error_status: 400}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: claude-haiku-4-5-20251001}
+  - {fact: TextDelta, text: 'no'}
+  - {fact: GenerationEnded, line: 2, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: text, sequence: 0}, text: 'no'}], usage_delta: {uncached_input: 10, output: 3, cache_creation: 10156, cache_read: 13689}, model: claude-haiku-4-5-20251001}
+  - {fact: HarnessError, line: 2, kind: agent_crash, message: 'no'}
+  - {fact: TurnEnded, line: 2, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 1, result_subtype: success, is_error: true}
+- id: an unmapped code keeps the status kind
+  lines:
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: text, text: 'no'}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null, error: invalid_request, is_api_error_message: true}
+  - {type: result, subtype: success, is_error: true, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: 'no', duration_ms: 3690, api_error_status: 404}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: claude-haiku-4-5-20251001}
+  - {fact: TextDelta, text: 'no'}
+  - {fact: GenerationEnded, line: 2, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: text, sequence: 0}, text: 'no'}], usage_delta: {uncached_input: 10, output: 3, cache_creation: 10156, cache_read: 13689}, model: claude-haiku-4-5-20251001}
+  - {fact: HarnessError, line: 2, kind: agent_config_error, message: 'no'}
+  - {fact: TurnEnded, line: 2, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 1, result_subtype: success, is_error: true}
+- id: an error field is ignored when the API error flag is absent
+  lines:
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: text, text: 'no'}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null, error: billing_error}
+  - {type: result, subtype: success, is_error: true, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: 'no', duration_ms: 3690, api_error_status: 400}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: claude-haiku-4-5-20251001}
+  - {fact: TextDelta, text: 'no'}
+  - {fact: GenerationEnded, line: 2, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: text, sequence: 0}, text: 'no'}], usage_delta: {uncached_input: 10, output: 3, cache_creation: 10156, cache_read: 13689}, model: claude-haiku-4-5-20251001}
+  - {fact: HarnessError, line: 2, kind: agent_crash, message: 'no'}
+  - {fact: TurnEnded, line: 2, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 1, result_subtype: success, is_error: true}
+- id: an error field is ignored when the API error flag is the string "true"
+  lines:
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: text, text: 'no'}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null, error: billing_error, is_api_error_message: 'true'}
+  - {type: result, subtype: success, is_error: true, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: 'no', duration_ms: 3690, api_error_status: 400}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: claude-haiku-4-5-20251001}
+  - {fact: TextDelta, text: 'no'}
+  - {fact: GenerationEnded, line: 2, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: text, sequence: 0}, text: 'no'}], usage_delta: {uncached_input: 10, output: 3, cache_creation: 10156, cache_read: 13689}, model: claude-haiku-4-5-20251001}
+  - {fact: HarnessError, line: 2, kind: agent_crash, message: 'no'}
+  - {fact: TurnEnded, line: 2, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 1, result_subtype: success, is_error: true}
+- id: an error field is ignored when the API error flag is false
+  lines:
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: text, text: 'no'}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null, error: billing_error, is_api_error_message: false}
+  - {type: result, subtype: success, is_error: true, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: 'no', duration_ms: 3690, api_error_status: 400}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: claude-haiku-4-5-20251001}
+  - {fact: TextDelta, text: 'no'}
+  - {fact: GenerationEnded, line: 2, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: text, sequence: 0}, text: 'no'}], usage_delta: {uncached_input: 10, output: 3, cache_creation: 10156, cache_read: 13689}, model: claude-haiku-4-5-20251001}
+  - {fact: HarnessError, line: 2, kind: agent_crash, message: 'no'}
+  - {fact: TurnEnded, line: 2, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 1, result_subtype: success, is_error: true}
+- id: the last code of the turn wins
+  lines:
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: text, text: a}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null, error: rate_limit, is_api_error_message: true}
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: text, text: b}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_2}, parent_tool_use_id: null, error: billing_error, is_api_error_message: true}
+  - {type: result, subtype: success, is_error: true, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: b, duration_ms: 3690, api_error_status: 400}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: claude-haiku-4-5-20251001}
+  - {fact: TextDelta, text: a}
+  - {fact: GenerationEnded, line: 2, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: text, sequence: 0}, text: a}], usage_delta: {uncached_input: 10, output: 3, cache_creation: 10156, cache_read: 13689}, model: claude-haiku-4-5-20251001}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: ModelTurnStarted, line: 2, turn_id: msg_2, model: claude-haiku-4-5-20251001}
+  - {fact: TextDelta, line: 2, text: b}
+  - {fact: GenerationEnded, line: 3, message_id: msg_2, blocks: [{block: {kind: text, sequence: 0}, text: b}], usage_delta: {uncached_input: 10, output: 3, cache_creation: 10156, cache_read: 13689}, model: claude-haiku-4-5-20251001}
+  - {fact: HarnessError, line: 3, kind: agent_billing_error, message: b}
+  - {fact: TurnEnded, line: 3, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 2, result_subtype: success, is_error: true}
+- id: a turn that recovered reports no failure whatever code it saw
+  lines:
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: text, text: 'no'}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null, error: billing_error, is_api_error_message: true}
+  - {type: result, subtype: success, is_error: false, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: DONE, duration_ms: 3690, api_error_status: null}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: claude-haiku-4-5-20251001}
+  - {fact: TextDelta, text: 'no'}
+  - {fact: GenerationEnded, line: 2, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: text, sequence: 0}, text: 'no'}], usage_delta: {uncached_input: 10, output: 3, cache_creation: 10156, cache_read: 13689}, model: claude-haiku-4-5-20251001}
+  - {fact: TurnEnded, line: 2, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 1, result_subtype: success, is_error: false}
+- id: a turn that stopped at a cap reports no failure whatever code it saw
+  lines:
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: text, text: 'no'}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null, error: billing_error, is_api_error_message: true}
+  - {type: result, subtype: error_max_turns, is_error: true, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: DONE, duration_ms: 3690, api_error_status: null}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: claude-haiku-4-5-20251001}
+  - {fact: TextDelta, text: 'no'}
+  - {fact: GenerationEnded, line: 2, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: text, sequence: 0}, text: 'no'}], usage_delta: {uncached_input: 10, output: 3, cache_creation: 10156, cache_read: 13689}, model: claude-haiku-4-5-20251001}
+  - {fact: TurnEnded, line: 2, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 1, result_subtype: error_max_turns, is_error: true}
+- id: a sub-agent API error counts
+  note: A sub-agent calls the API on the same account, so its refusal names the kind too.
+  lines:
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: text, text: 'no'}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: toolu_018uULqG9GwfQzeGH9bfKa4g, error: billing_error, is_api_error_message: true}
+  - {type: result, subtype: success, is_error: true, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: 'no', duration_ms: 3690, api_error_status: 400}
+  facts:
+  - {fact: SubagentStarted, thread: toolu_018uULqG9GwfQzeGH9bfKa4g, parent_call_id: toolu_018uULqG9GwfQzeGH9bfKa4g}
+  - {fact: ModelTurnStarted, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: claude-haiku-4-5-20251001, thread: toolu_018uULqG9GwfQzeGH9bfKa4g}
+  - {fact: TextDelta, text: 'no', thread: toolu_018uULqG9GwfQzeGH9bfKa4g}
+  - {fact: GenerationEnded, line: 2, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: text, sequence: 0}, text: 'no'}], usage_delta: {uncached_input: 10, output: 3, cache_creation: 10156, cache_read: 13689}, model: claude-haiku-4-5-20251001, thread: toolu_018uULqG9GwfQzeGH9bfKa4g}
+  - {fact: HarnessError, line: 2, kind: agent_billing_error, message: 'no'}
+  - {fact: TurnEnded, line: 2, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 0, result_subtype: success, is_error: true}
+- id: a later unmapped code clears the earlier one
+  note: The last API-error line of the attempt counts, also when its code names no kind.
+  lines:
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: text, text: a}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null, error: billing_error, is_api_error_message: true}
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: text, text: b}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_2}, parent_tool_use_id: null, error: server_error, is_api_error_message: true}
+  - {type: result, subtype: success, is_error: true, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: b, duration_ms: 3690, api_error_status: 500}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: claude-haiku-4-5-20251001}
+  - {fact: TextDelta, text: a}
+  - {fact: GenerationEnded, line: 2, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: text, sequence: 0}, text: a}], usage_delta: {uncached_input: 10, output: 3, cache_creation: 10156, cache_read: 13689}, model: claude-haiku-4-5-20251001}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: ModelTurnStarted, line: 2, turn_id: msg_2, model: claude-haiku-4-5-20251001}
+  - {fact: TextDelta, line: 2, text: b}
+  - {fact: GenerationEnded, line: 3, message_id: msg_2, blocks: [{block: {kind: text, sequence: 0}, text: b}], usage_delta: {uncached_input: 10, output: 3, cache_creation: 10156, cache_read: 13689}, model: claude-haiku-4-5-20251001}
+  - {fact: HarnessError, line: 3, kind: agent_crash, message: b}
+  - {fact: TurnEnded, line: 3, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 2, result_subtype: success, is_error: true}
+- id: the API error line's request id is on the error
+  note: The provider's request id of the last API-error line rides on the HarnessError (ADR 0006).
+  lines:
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: text, text: 'no'}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null, error: billing_error, is_api_error_message: true, request_id: req_1}
+  - {type: result, subtype: success, is_error: true, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: 'no', duration_ms: 3690, api_error_status: 400}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: claude-haiku-4-5-20251001}
+  - {fact: TextDelta, text: 'no'}
+  - {fact: GenerationEnded, line: 2, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: text, sequence: 0}, text: 'no'}], usage_delta: {uncached_input: 10, output: 3, cache_creation: 10156, cache_read: 13689}, model: claude-haiku-4-5-20251001}
+  - {fact: HarnessError, line: 2, kind: agent_billing_error, message: 'no', request_id: req_1}
+  - {fact: TurnEnded, line: 2, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 1, result_subtype: success, is_error: true}
+- id: the last API error line's request id wins
+  lines:
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: text, text: a}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null, error: rate_limit, is_api_error_message: true, request_id: req_1}
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: text, text: b}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_2}, parent_tool_use_id: null, error: server_error, is_api_error_message: true, request_id: req_2}
+  - {type: result, subtype: success, is_error: true, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: b, duration_ms: 3690, api_error_status: 500}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: claude-haiku-4-5-20251001}
+  - {fact: TextDelta, text: a}
+  - {fact: GenerationEnded, line: 2, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: text, sequence: 0}, text: a}], usage_delta: {uncached_input: 10, output: 3, cache_creation: 10156, cache_read: 13689}, model: claude-haiku-4-5-20251001}
+  - {fact: GenerationStarted, line: 2}
+  - {fact: ModelTurnStarted, line: 2, turn_id: msg_2, model: claude-haiku-4-5-20251001}
+  - {fact: TextDelta, line: 2, text: b}
+  - {fact: GenerationEnded, line: 3, message_id: msg_2, blocks: [{block: {kind: text, sequence: 0}, text: b}], usage_delta: {uncached_input: 10, output: 3, cache_creation: 10156, cache_read: 13689}, model: claude-haiku-4-5-20251001}
+  - {fact: HarnessError, line: 3, kind: agent_crash, message: b, request_id: req_2}
+  - {fact: TurnEnded, line: 3, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 2, result_subtype: success, is_error: true}
+- id: an API error line without a request id gives none
+  note: A 401 carries no request id.
+  lines:
+  - {type: assistant, message: {model: claude-haiku-4-5-20251001, type: message, role: assistant, content: [{type: text, text: 'no'}], stop_reason: null, usage: {input_tokens: 10, cache_creation_input_tokens: 10156, cache_read_input_tokens: 13689, output_tokens: 3}, id: msg_011CfEmrg6trJiid2MWP7qma}, parent_tool_use_id: null, error: authentication_failed, is_api_error_message: true}
+  - {type: result, subtype: success, is_error: true, num_turns: 2, session_id: ad1269b5-dac6-4404-8d02-1c674f48f05c, stop_reason: end_turn, result: 'no', duration_ms: 3690, api_error_status: 401}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, turn_id: msg_011CfEmrg6trJiid2MWP7qma, model: claude-haiku-4-5-20251001}
+  - {fact: TextDelta, text: 'no'}
+  - {fact: GenerationEnded, line: 2, message_id: msg_011CfEmrg6trJiid2MWP7qma, blocks: [{block: {kind: text, sequence: 0}, text: 'no'}], usage_delta: {uncached_input: 10, output: 3, cache_creation: 10156, cache_read: 13689}, model: claude-haiku-4-5-20251001}
+  - {fact: HarnessError, line: 2, kind: agent_auth_error, message: 'no'}
+  - {fact: TurnEnded, line: 2, stop_reason: end_turn, harness_reported_turns: 2, assistant_turns: 1, result_subtype: success, is_error: true}
+- id: two refused-credential retries are provider retries and the third ends the attempt
+  note: The third authentication_failed retry of an attempt ends it with agent_auth_error (ADR 0006).
+  lines:
+  - {type: system, subtype: api_retry, attempt: 1, max_retries: 10, retry_delay_ms: 607, error_status: 401, error: authentication_failed}
+  - {type: system, subtype: api_retry, attempt: 2, max_retries: 10, retry_delay_ms: 607, error_status: 401, error: authentication_failed}
+  - {type: system, subtype: api_retry, attempt: 3, max_retries: 10, retry_delay_ms: 607, error_status: 401, error: authentication_failed}
+  facts:
+  - {fact: ProviderRetried, retry: {kind: agent_auth_error, code: authentication_failed, message: retry 1, http_status: 401}}
+  - {fact: ProviderRetried, line: 2, retry: {kind: agent_auth_error, code: authentication_failed, message: retry 2, http_status: 401}}
+  - {fact: HarnessError, line: 3, kind: agent_auth_error, message: 'Failed to authenticate: the API refused the credential (HTTP 401) on 3 tries; coder-eval ended the attempt instead of waiting for the CLI''s remaining retries', end_attempt: true}
+- id: the result after a refused-credential kill adds no second error
+  note: 'The latch: the SIGINT result would be agent_invalid_output, and the last error would win.'
+  lines:
+  - {type: system, subtype: api_retry, attempt: 1, max_retries: 10, retry_delay_ms: 607, error_status: 401, error: authentication_failed}
+  - {type: system, subtype: api_retry, attempt: 2, max_retries: 10, retry_delay_ms: 607, error_status: 401, error: authentication_failed}
+  - {type: system, subtype: api_retry, attempt: 3, max_retries: 10, retry_delay_ms: 607, error_status: 401, error: authentication_failed}
+  - {type: user, message: {role: user, content: [{tool_use_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, type: tool_result, content: interrupted, is_error: false}]}, parent_tool_use_id: null}
+  - {type: result, subtype: error_during_execution, is_error: true}
+  facts:
+  - {fact: ProviderRetried, retry: {kind: agent_auth_error, code: authentication_failed, message: retry 1, http_status: 401}}
+  - {fact: ProviderRetried, line: 2, retry: {kind: agent_auth_error, code: authentication_failed, message: retry 2, http_status: 401}}
+  - {fact: HarnessError, line: 3, kind: agent_auth_error, message: 'Failed to authenticate: the API refused the credential (HTTP 401) on 3 tries; coder-eval ended the attempt instead of waiting for the CLI''s remaining retries', end_attempt: true}
+  - {fact: ToolEnded, line: 4, call_id: toolu_01UP6dnenq1H84Bjdo5x4Pow, status: success, output: interrupted}
+  - {fact: TurnEnded, line: 5, assistant_turns: 0, result_subtype: error_during_execution, is_error: true}
+- id: 'another retry error is a provider retry: rate_limit with status 429'
+  note: The code table decides, then the status table, as for a final API error; nothing ends.
+  lines:
+  - {type: system, subtype: api_retry, attempt: 1, max_retries: 10, retry_delay_ms: 607, error_status: 429, error: rate_limit}
+  - {type: system, subtype: api_retry, attempt: 2, max_retries: 10, retry_delay_ms: 607, error_status: 429, error: rate_limit}
+  - {type: system, subtype: api_retry, attempt: 3, max_retries: 10, retry_delay_ms: 607, error_status: 429, error: rate_limit}
+  - {type: system, subtype: api_retry, attempt: 4, max_retries: 10, retry_delay_ms: 607, error_status: 429, error: rate_limit}
+  facts:
+  - {fact: ProviderRetried, retry: {kind: agent_rate_limit, code: rate_limit, message: retry 1, http_status: 429}}
+  - {fact: ProviderRetried, line: 2, retry: {kind: agent_rate_limit, code: rate_limit, message: retry 2, http_status: 429}}
+  - {fact: ProviderRetried, line: 3, retry: {kind: agent_rate_limit, code: rate_limit, message: retry 3, http_status: 429}}
+  - {fact: ProviderRetried, line: 4, retry: {kind: agent_rate_limit, code: rate_limit, message: retry 4, http_status: 429}}
+- id: 'another retry error is a provider retry: server_error with status 500'
+  lines:
+  - {type: system, subtype: api_retry, attempt: 1, max_retries: 10, retry_delay_ms: 607, error_status: 500, error: server_error}
+  - {type: system, subtype: api_retry, attempt: 2, max_retries: 10, retry_delay_ms: 607, error_status: 500, error: server_error}
+  - {type: system, subtype: api_retry, attempt: 3, max_retries: 10, retry_delay_ms: 607, error_status: 500, error: server_error}
+  - {type: system, subtype: api_retry, attempt: 4, max_retries: 10, retry_delay_ms: 607, error_status: 500, error: server_error}
+  facts:
+  - {fact: ProviderRetried, retry: {kind: agent_crash, code: server_error, message: retry 1, http_status: 500}}
+  - {fact: ProviderRetried, line: 2, retry: {kind: agent_crash, code: server_error, message: retry 2, http_status: 500}}
+  - {fact: ProviderRetried, line: 3, retry: {kind: agent_crash, code: server_error, message: retry 3, http_status: 500}}
+  - {fact: ProviderRetried, line: 4, retry: {kind: agent_crash, code: server_error, message: retry 4, http_status: 500}}
+- id: 'another retry error is a provider retry: overloaded with status 529'
+  lines:
+  - {type: system, subtype: api_retry, attempt: 1, max_retries: 10, retry_delay_ms: 607, error_status: 529, error: overloaded}
+  - {type: system, subtype: api_retry, attempt: 2, max_retries: 10, retry_delay_ms: 607, error_status: 529, error: overloaded}
+  - {type: system, subtype: api_retry, attempt: 3, max_retries: 10, retry_delay_ms: 607, error_status: 529, error: overloaded}
+  - {type: system, subtype: api_retry, attempt: 4, max_retries: 10, retry_delay_ms: 607, error_status: 529, error: overloaded}
+  facts:
+  - {fact: ProviderRetried, retry: {kind: agent_crash, code: overloaded, message: retry 1, http_status: 529}}
+  - {fact: ProviderRetried, line: 2, retry: {kind: agent_crash, code: overloaded, message: retry 2, http_status: 529}}
+  - {fact: ProviderRetried, line: 3, retry: {kind: agent_crash, code: overloaded, message: retry 3, http_status: 529}}
+  - {fact: ProviderRetried, line: 4, retry: {kind: agent_crash, code: overloaded, message: retry 4, http_status: 529}}
+- id: 'another retry error is a provider retry: overloaded with status 429'
+  lines:
+  - {type: system, subtype: api_retry, attempt: 1, max_retries: 10, retry_delay_ms: 607, error_status: 429, error: overloaded}
+  - {type: system, subtype: api_retry, attempt: 2, max_retries: 10, retry_delay_ms: 607, error_status: 429, error: overloaded}
+  - {type: system, subtype: api_retry, attempt: 3, max_retries: 10, retry_delay_ms: 607, error_status: 429, error: overloaded}
+  - {type: system, subtype: api_retry, attempt: 4, max_retries: 10, retry_delay_ms: 607, error_status: 429, error: overloaded}
+  facts:
+  - {fact: ProviderRetried, retry: {kind: agent_rate_limit, code: overloaded, message: retry 1, http_status: 429}}
+  - {fact: ProviderRetried, line: 2, retry: {kind: agent_rate_limit, code: overloaded, message: retry 2, http_status: 429}}
+  - {fact: ProviderRetried, line: 3, retry: {kind: agent_rate_limit, code: overloaded, message: retry 3, http_status: 429}}
+  - {fact: ProviderRetried, line: 4, retry: {kind: agent_rate_limit, code: overloaded, message: retry 4, http_status: 429}}
+- id: the refused-credential retries of separate requests do not add up
+  note: An OAuth token the CLI recovers retries each request at most twice, however long the attempt.
+  lines:
+  - {type: system, subtype: api_retry, attempt: 1, max_retries: 10, retry_delay_ms: 607, error_status: 401, error: authentication_failed}
+  - {type: system, subtype: api_retry, attempt: 2, max_retries: 10, retry_delay_ms: 607, error_status: 401, error: authentication_failed}
+  - {type: system, subtype: api_retry, attempt: 1, max_retries: 10, retry_delay_ms: 607, error_status: 401, error: authentication_failed}
+  - {type: system, subtype: api_retry, attempt: 2, max_retries: 10, retry_delay_ms: 607, error_status: 401, error: authentication_failed}
+  - {type: system, subtype: api_retry, attempt: 1, max_retries: 10, retry_delay_ms: 607, error_status: 401, error: authentication_failed}
+  - {type: system, subtype: api_retry, attempt: 2, max_retries: 10, retry_delay_ms: 607, error_status: 401, error: authentication_failed}
+  facts:
+  - {fact: ProviderRetried, retry: {kind: agent_auth_error, code: authentication_failed, message: retry 1, http_status: 401}}
+  - {fact: ProviderRetried, line: 2, retry: {kind: agent_auth_error, code: authentication_failed, message: retry 2, http_status: 401}}
+  - {fact: ProviderRetried, line: 3, retry: {kind: agent_auth_error, code: authentication_failed, message: retry 1, http_status: 401}}
+  - {fact: ProviderRetried, line: 4, retry: {kind: agent_auth_error, code: authentication_failed, message: retry 2, http_status: 401}}
+  - {fact: ProviderRetried, line: 5, retry: {kind: agent_auth_error, code: authentication_failed, message: retry 1, http_status: 401}}
+  - {fact: ProviderRetried, line: 6, retry: {kind: agent_auth_error, code: authentication_failed, message: retry 2, http_status: 401}}
+- id: a refused-credential retry after the third adds nothing
+  lines:
+  - {type: system, subtype: api_retry, attempt: 1, max_retries: 10, retry_delay_ms: 607, error_status: 401, error: authentication_failed}
+  - {type: system, subtype: api_retry, attempt: 2, max_retries: 10, retry_delay_ms: 607, error_status: 401, error: authentication_failed}
+  - {type: system, subtype: api_retry, attempt: 3, max_retries: 10, retry_delay_ms: 607, error_status: 401, error: authentication_failed}
+  - {type: system, subtype: api_retry, attempt: 4, max_retries: 10, retry_delay_ms: 607, error_status: 401, error: authentication_failed}
+  facts:
+  - {fact: ProviderRetried, retry: {kind: agent_auth_error, code: authentication_failed, message: retry 1, http_status: 401}}
+  - {fact: ProviderRetried, line: 2, retry: {kind: agent_auth_error, code: authentication_failed, message: retry 2, http_status: 401}}
+  - {fact: HarnessError, line: 3, kind: agent_auth_error, message: 'Failed to authenticate: the API refused the credential (HTTP 401) on 3 tries; coder-eval ended the attempt instead of waiting for the CLI''s remaining retries', end_attempt: true}
+- id: a retry line missing its attempt is still a provider retry
+  note: No int attempt cannot be counted to the limit, so it never ends the attempt.
+  lines:
+  - {type: system, subtype: api_retry, max_retries: 10, retry_delay_ms: 607, error_status: 401, error: authentication_failed}
+  facts:
+  - {fact: ProviderRetried, retry: {kind: agent_auth_error, code: authentication_failed, message: 'retry ?', http_status: 401}}
+- id: a retry line missing its error_status is still a provider retry
+  lines:
+  - {type: system, subtype: api_retry, attempt: 1, max_retries: 10, retry_delay_ms: 607, error: authentication_failed}
+  facts:
+  - {fact: ProviderRetried, retry: {kind: agent_auth_error, code: authentication_failed, message: retry 1}}
+- id: a retry line missing its error is still a provider retry
+  lines:
+  - {type: system, subtype: api_retry, attempt: 1, max_retries: 10, retry_delay_ms: 607, error_status: 401}
+  facts:
+  - {fact: ProviderRetried, retry: {kind: agent_auth_error, message: retry 1, http_status: 401}}
+- id: a retry with no code and an unknown status is a crash
+  lines:
+  - {type: system, subtype: api_retry, attempt: 1, max_retries: 10, retry_delay_ms: 607, error_status: 503}
+  facts:
+  - {fact: ProviderRetried, retry: {kind: agent_crash, message: retry 1, http_status: 503}}

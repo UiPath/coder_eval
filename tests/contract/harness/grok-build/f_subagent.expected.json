@@ -1,0 +1,400 @@
+{
+ "facts": [
+  {"line": 4, "facts": [{"fact": "HarnessApplied", "applied": {}}]},
+  {"line": 5, "facts": [{"fact": "ModelTurnStarted", "turn_id": "gen_1"}, {"fact": "GenerationStarted"}]},
+  {"line": 6, "facts": [{"fact": "ToolStarted", "call_id": "call-00000000-0000-4000-8000-000000000001-0", "canonical": "Agent", "native": "spawn_subagent", "args": {"description": "Echo sub-ok command", "prompt": "Run the shell command echo sub-ok and report its output.", "background": false}}]},
+  {"line": 8, "facts": [{"fact": "SubagentStarted", "thread": "call-00000000-0000-4000-8000-000000000001-0", "parent_call_id": "call-00000000-0000-4000-8000-000000000001-0"}, {"fact": "ModelTurnStarted", "turn_id": "gen_2", "thread": "call-00000000-0000-4000-8000-000000000001-0"}, {"fact": "GenerationStarted", "thread": "call-00000000-0000-4000-8000-000000000001-0"}]},
+  {"line": 9, "facts": [{"fact": "ToolStarted", "call_id": "call-00000000-0000-4000-8000-000000000002-0", "canonical": "Bash", "native": "run_terminal_command", "args": {"command": "echo sub-ok", "description": "Echo sub-ok to stdout"}, "thread": "call-00000000-0000-4000-8000-000000000001-0"}]},
+  {"line": 13, "facts": [{"fact": "ToolEnded", "call_id": "call-00000000-0000-4000-8000-000000000002-0", "status": "success", "output": "sub-ok\n"}]},
+  {"line": 14, "facts": [{"fact": "GenerationEnded", "blocks": [{"block": {"kind": "tool_use", "sequence": 0, "tool_use_id": "call-00000000-0000-4000-8000-000000000002-0"}}], "usage_delta": {"uncached_input": 5782, "output": 43, "cache_creation": 0, "cache_read": 0, "reasoning": 15}, "thread": "call-00000000-0000-4000-8000-000000000001-0"}, {"fact": "ModelTurnStarted", "turn_id": "gen_3", "thread": "call-00000000-0000-4000-8000-000000000001-0"}, {"fact": "GenerationStarted", "thread": "call-00000000-0000-4000-8000-000000000001-0"}, {"fact": "TextDelta", "text": "The command finished with exit code 0 and printed:\n\n", "thread": "call-00000000-0000-4000-8000-000000000001-0"}]},
+  {"line": 15, "facts": [{"fact": "TextDelta", "text": "```\nsub-ok\n", "thread": "call-00000000-0000-4000-8000-000000000001-0"}]},
+  {"line": 16, "facts": [{"fact": "TextDelta", "text": "```", "thread": "call-00000000-0000-4000-8000-000000000001-0"}]},
+  {"line": 18, "facts": [{"fact": "ToolEnded", "call_id": "call-00000000-0000-4000-8000-000000000001-0", "status": "success", "output": "The command finished with exit code 0 and printed:\n\n```\nsub-ok\n```\n\n<subagent_meta>id=00000000-0000-4000-8000-000000000003, tool_calls=1, turns=1, duration_ms=4908</subagent_meta>\n\n<subagent_result>\nsubagent_id: 00000000-0000-4000-8000-000000000003\nTo continue this subagent's conversation, use resume_from=\"00000000-0000-4000-8000-000000000003\".\n</subagent_result>"}, {"fact": "GenerationEnded", "blocks": [{"block": {"kind": "text", "sequence": 0}, "text": "The command finished with exit code 0 and printed:\n\n```\nsub-ok\n```"}], "usage_delta": {"uncached_input": 153, "output": 34, "cache_creation": 0, "cache_read": 5686, "reasoning": 16}, "thread": "call-00000000-0000-4000-8000-000000000001-0"}]},
+  {"line": 19, "facts": [{"fact": "GenerationEnded", "blocks": [{"block": {"kind": "tool_use", "sequence": 0, "tool_use_id": "call-00000000-0000-4000-8000-000000000001-0"}}], "usage_delta": {"uncached_input": 8653, "output": 119, "cache_creation": 0, "cache_read": 0, "reasoning": 79}}, {"fact": "ModelTurnStarted", "turn_id": "gen_4"}, {"fact": "GenerationStarted"}, {"fact": "TextDelta", "text": "The subagent reported that `echo sub-ok` finished with exit code 0"}]},
+  {"line": 20, "facts": [{"fact": "TextDelta", "text": " and printed:\n\n"}]},
+  {"line": 21, "facts": [{"fact": "TextDelta", "text": "```\nsub-ok\n```"}]},
+  {"line": 23, "facts": [{"fact": "GenerationEnded", "blocks": [{"block": {"kind": "text", "sequence": 0}, "text": "The subagent reported that `echo sub-ok` finished with exit code 0 and printed:\n\n```\nsub-ok\n```"}], "usage_delta": {"uncached_input": 8566, "output": 44, "cache_creation": 0, "cache_read": 310, "reasoning": 17}}, {"fact": "SessionId", "id": "00000000-0000-4000-8000-000000000004"}, {"fact": "HarnessApplied", "applied": {"model": "grok-4.7"}}]},
+  {"finish": "COMPLETED", "facts": [{"fact": "TurnEnded", "stop_reason": "end_turn", "harness_reported_turns": 2, "assistant_turns": 2, "result_subtype": "completed", "is_error": false}]}
+ ],
+ "trajectory": {
+ "schema_version": "ATIF-v1.8",
+ "session_id": "00000000-0000-4000-8000-000000000004",
+ "trajectory_id": null,
+ "agent": {
+  "name": "grok-build",
+  "version": "1.0.112",
+  "model_name": null,
+  "tool_definitions": null,
+  "extra": null
+ },
+ "steps": [
+  {
+   "step_id": 1,
+   "timestamp": "2026-01-15T08:59:59.900000Z",
+   "source": "user",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": "go",
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": null,
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1
+    }
+   }
+  },
+  {
+   "step_id": 2,
+   "timestamp": "2026-01-15T09:00:00.400000Z",
+   "source": "agent",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": [],
+   "reasoning_content": null,
+   "tool_calls": [
+    {
+     "tool_call_id": "call-00000000-0000-4000-8000-000000000002-0",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "echo sub-ok",
+      "description": "Echo sub-ok to stdout"
+     },
+     "extra": {
+      "coder_eval": {
+       "canonical_name": "Bash",
+       "assistant_turn_index": 0,
+       "native_name": "run_terminal_command",
+       "sequence": 1,
+       "issued_at": "2026-01-15T09:00:00.500000Z"
+      }
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "call-00000000-0000-4000-8000-000000000002-0",
+      "content": "sub-ok\n",
+      "subagent_trajectory_ref": null,
+      "extra": {
+       "coder_eval": {
+        "status": "success",
+        "execution_started_at": "2026-01-15T09:00:00.500000Z",
+        "execution_completed_at": "2026-01-15T09:00:00.900000Z",
+        "duration_ms": 400.0
+       }
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 5782,
+    "completion_tokens": 43,
+    "cached_tokens": 0,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 0,
+     "thread_id": "call-00000000-0000-4000-8000-000000000001-0",
+     "parent_tool_call_id": "call-00000000-0000-4000-8000-000000000001-0",
+     "started_at": "2026-01-15T09:00:00.400000Z",
+     "completed_at": "2026-01-15T09:00:01Z",
+     "generation_ms": 600.0,
+     "usage": {
+      "uncached_input": 5782,
+      "output": 43,
+      "cache_creation": 0,
+      "cache_read": 0,
+      "reasoning": 15
+     },
+     "blocks": [
+      {
+       "kind": "tool_use",
+       "sequence": 0,
+       "tool_use_id": "call-00000000-0000-4000-8000-000000000002-0"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "step_id": 3,
+   "timestamp": "2026-01-15T09:00:01Z",
+   "source": "agent",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": [
+    {
+     "type": "text",
+     "text": "The command finished with exit code 0 and printed:\n\n```\nsub-ok\n```",
+     "source": null
+    }
+   ],
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": {
+    "prompt_tokens": 5839,
+    "completion_tokens": 34,
+    "cached_tokens": 5686,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 1,
+     "thread_id": "call-00000000-0000-4000-8000-000000000001-0",
+     "parent_tool_call_id": "call-00000000-0000-4000-8000-000000000001-0",
+     "started_at": "2026-01-15T09:00:01Z",
+     "completed_at": "2026-01-15T09:00:01.400000Z",
+     "generation_ms": 400.0,
+     "usage": {
+      "uncached_input": 153,
+      "output": 34,
+      "cache_creation": 0,
+      "cache_read": 5686,
+      "reasoning": 16
+     },
+     "blocks": [
+      {
+       "kind": "text",
+       "sequence": 0
+      }
+     ]
+    }
+   }
+  },
+  {
+   "step_id": 4,
+   "timestamp": "2026-01-15T09:00:00.100000Z",
+   "source": "agent",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": [],
+   "reasoning_content": null,
+   "tool_calls": [
+    {
+     "tool_call_id": "call-00000000-0000-4000-8000-000000000001-0",
+     "function_name": "Agent",
+     "arguments": {
+      "description": "Echo sub-ok command",
+      "prompt": "Run the shell command echo sub-ok and report its output.",
+      "background": false
+     },
+     "extra": {
+      "coder_eval": {
+       "canonical_name": "Agent",
+       "assistant_turn_index": 2,
+       "native_name": "spawn_subagent",
+       "sequence": 0,
+       "issued_at": "2026-01-15T09:00:00.200000Z"
+      }
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "call-00000000-0000-4000-8000-000000000001-0",
+      "content": "The command finished with exit code 0 and printed:\n\n```\nsub-ok\n```\n\n<subagent_meta>id=00000000-0000-4000-8000-000000000003, tool_calls=1, turns=1, duration_ms=4908</subagent_meta>\n\n<subagent_result>\nsubagent_id: 00000000-0000-4000-8000-000000000003\nTo continue this subagent's conversation, use resume_from=\"00000000-0000-4000-8000-000000000003\".\n</subagent_result>",
+      "subagent_trajectory_ref": null,
+      "extra": {
+       "coder_eval": {
+        "status": "success",
+        "execution_started_at": "2026-01-15T09:00:00.200000Z",
+        "execution_completed_at": "2026-01-15T09:00:01.400000Z",
+        "duration_ms": 1200.0
+       }
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 8653,
+    "completion_tokens": 119,
+    "cached_tokens": 0,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 0,
+     "started_at": "2026-01-15T09:00:00.100000Z",
+     "completed_at": "2026-01-15T09:00:01.500000Z",
+     "generation_ms": 200.0,
+     "usage": {
+      "uncached_input": 8653,
+      "output": 119,
+      "cache_creation": 0,
+      "cache_read": 0,
+      "reasoning": 79
+     },
+     "blocks": [
+      {
+       "kind": "tool_use",
+       "sequence": 0,
+       "tool_use_id": "call-00000000-0000-4000-8000-000000000001-0"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "step_id": 5,
+   "timestamp": "2026-01-15T09:00:01.500000Z",
+   "source": "agent",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": [
+    {
+     "type": "text",
+     "text": "The subagent reported that `echo sub-ok` finished with exit code 0 and printed:\n\n```\nsub-ok\n```",
+     "source": null
+    }
+   ],
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": {
+    "prompt_tokens": 8876,
+    "completion_tokens": 44,
+    "cached_tokens": 310,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 1,
+     "started_at": "2026-01-15T09:00:01.500000Z",
+     "completed_at": "2026-01-15T09:00:01.900000Z",
+     "generation_ms": 400.0,
+     "usage": {
+      "uncached_input": 8566,
+      "output": 44,
+      "cache_creation": 0,
+      "cache_read": 310,
+      "reasoning": 17
+     },
+     "blocks": [
+      {
+       "kind": "text",
+       "sequence": 0
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "notes": null,
+ "final_metrics": {
+  "total_prompt_tokens": 29150,
+  "total_completion_tokens": 240,
+  "total_cached_tokens": 5996,
+  "total_cost_usd": 0.050746,
+  "total_steps": 5,
+  "extra": null
+ },
+ "continued_trajectory_ref": null,
+ "extra": {
+  "coder_eval": {
+   "schema_version": "1",
+   "timing_basis": "turn_clock",
+   "harness": {
+    "kind": "grok-build",
+    "version": "1.0.112"
+   },
+   "requested": {},
+   "applied": {
+    "model": "grok-4.7"
+   },
+   "usage": {
+    "uncached_input": 23154,
+    "output": 240,
+    "cache_creation": 0,
+    "cache_read": 5996,
+    "reasoning": 127
+   },
+   "cost": {
+    "usd": 0.050746,
+    "source": "rate_card",
+    "complete": false
+   },
+   "turns": [
+    {
+     "turn": 1,
+     "attempt": 1,
+     "started_at": "2026-01-15T08:59:59.900000Z",
+     "ended_at": "2026-01-15T09:00:02Z",
+     "outcome": "COMPLETED",
+     "stop_reason": "end_turn",
+     "hit_tool_call_cap": false,
+     "usage": {
+      "uncached_input": 23154,
+      "output": 240,
+      "cache_creation": 0,
+      "cache_read": 5996,
+      "reasoning": 127
+     },
+     "cost": {
+      "usd": 0.050746,
+      "source": "rate_card",
+      "complete": false
+     },
+     "provider_calls": [],
+     "provider_retries": [],
+     "harness_reported_turns": 2,
+     "assistant_turns": 2,
+     "final_reply": "The subagent reported that `echo sub-ok` finished with exit code 0 and printed:\n\n```\nsub-ok\n```",
+     "timing": {
+      "head_ms": 200.0,
+      "generation_ms": 600.0,
+      "tool_ms": 1200.0,
+      "tail_ms": 100.0
+     },
+     "model": "grok-4.7",
+     "duration_ms": 2100.0,
+     "result_subtype": "completed",
+     "is_error": false,
+     "agent_output": "The subagent reported that `echo sub-ok` finished with exit code 0 and printed:\n\n```\nsub-ok\n```"
+    }
+   ]
+  }
+ },
+ "subagent_trajectories": null
+}
+}

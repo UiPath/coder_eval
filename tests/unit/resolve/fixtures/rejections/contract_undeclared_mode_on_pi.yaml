@@ -1,0 +1,11 @@
+# rejects: HarnessContractError
+task_id: contract-undeclared-mode-on-pi
+description: pi honours plan and bypassPermissions only
+initial_prompt: do it
+agent:
+  type: pi
+  permission_mode: acceptEdits
+success_criteria:
+  - type: file_exists
+    path: out.txt
+    description: the file exists

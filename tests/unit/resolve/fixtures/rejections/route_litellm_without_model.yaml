@@ -1,0 +1,13 @@
+# rejects: RouteError
+task_id: route-litellm-without-model
+description: a checker_context litellm route has no default gateway model
+initial_prompt: do it
+agent:
+  type: claude-code
+checker_context:
+  api_route:
+    route: litellm
+success_criteria:
+  - type: llm_judge
+    description: the judge scores it
+    prompt: Is it good?

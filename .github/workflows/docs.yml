@@ -3,23 +3,15 @@ name: Pages stub
 # Publishes `.github/pages-stub/` to the `gh-pages` branch, which GitHub Pages
 # serves at https://uipath.github.io/coder_eval/.
 #
-# This workflow used to run `mkdocs gh-deploy`, publishing a full second copy of
-# docs/ here. That was a duplicate of coder-eval.com/docs: both copies declared
-# themselves canonical, which splits search signals and lets the wrong host rank —
-# and the mirror drifted, serving pages (BYOD, CODEX_AGENT_GUIDE) that had been
-# renamed upstream. The docs are now published only at coder-eval.com/docs, synced
-# from docs/ by the website's scripts/sync-docs.mjs.
+# The docs are published only at coder-eval.com/docs, synced from docs/ by the
+# website's scripts/sync-docs.mjs. A second full copy here would also declare itself
+# canonical, split the search signals and drift from the source, so this workflow has
+# no mkdocs deploy step. `mkdocs.yml` is the docs IA source of truth (`make generate`
+# builds the index surfaces from its `nav:`, and the website derives its sidebar from
+# it), and `mkdocs build` verifies the anchors locally.
 #
-# The mkdocs deploy is REMOVED rather than commented out: leaving it one
-# uncomment away meant a future run would silently restore the duplicate. mkdocs
-# itself is still used — `mkdocs.yml` remains the docs IA source of truth (CE028
-# generates the index surfaces from its `nav:`, and the website derives its
-# sidebar from it), and `mkdocs build` is still the way to verify anchors locally.
-# What's gone is only the *publishing* of a second site.
-#
-# The gh-pages branch is force-replaced with the stub on each run, so the stale
-# MkDocs output — including its sitemap.xml, which was still advertising the old
-# URLs for indexing — is cleared rather than left alongside.
+# Each run force-replaces the gh-pages branch with the stub, so no other page or
+# sitemap.xml stays on the branch.
 #
 # Manual-only by design: the stub changes about once a year. Run it from the
 # Actions tab when the stub itself changes.
@@ -27,7 +19,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: docs-gh-pages
@@ -36,11 +28,14 @@ concurrency:
 jobs:
   publish:
     runs-on: uipath-ubuntu-latest
+    # The only write: the force-push of the stub to gh-pages below.
+    permissions:
+      contents: write
     # Without a budget, a hang in the unattended `git push --force` below would hold a
     # shared-pool runner slot for GitHub's 6h default.
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
       - name: Assemble the published tree
         run: |
@@ -73,6 +68,6 @@ jobs:
           git commit -qm "Publish Pages stub redirecting to coder-eval.com/docs"
           # A fresh single-commit history, force-pushed: gh-pages is a build
           # artifact, so there is no history worth preserving, and this guarantees
-          # none of the old MkDocs output survives.
+          # no earlier output stays on the branch.
           git push --force \
             "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages

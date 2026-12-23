@@ -1,419 +1,278 @@
 ---
 description: >-
-  Field-level reference for Coder Eval's JSON outputs — run.json, task.json,
-  variant.json, experiment.json, and suite.json — plus the token/criterion
-  telemetry sub-models and FinalStatus values, for anyone consuming a run.
+  How to read Coder Eval's machine-readable results — which file holds which
+  fact, what run.json and task.json carry, where the old per-variant,
+  experiment and suite numbers are now, and the consumer gotchas.
 ---
 
 # Report Schema
 
-Coder Eval writes machine-readable JSON alongside every markdown/HTML report. This
-page is the field-level reference for consumers (dashboards, CI parsers, evalboard
-forks). For the on-disk directory tree see
-[User Guide → Output Structure](USER_GUIDE.md#output-structure); for how to
-re-generate these files see [`coder-eval report`](USER_GUIDE.md#cli-commands) (`--rebuild` for `run.json`).
+Coder Eval writes machine-readable JSON next to every markdown and HTML report. This page
+tells a consumer (a dashboard, a CI parser, an evalboard fork) which file to read for which
+fact. The field tables are in the [Record Format](RECORD_FORMAT.md), which is generated from
+the models, so it is always current. For the directory tree, see
+[User Guide → Output Structure](USER_GUIDE.md#output-structure).
 
-All JSON is Pydantic `model_dump_json` output — keys are the model field names
-verbatim (no aliases, except `iterations` also accepts the legacy key `turns` on
-read). Times are ISO-8601.
+`plan.json`, `execution.json`, `run.json` and each `grades.jsonl` line carry `schema_version`
+`"1"`. `trajectory.json` carries the ATIF version (`ATIF-v1.x`; `docs/RECORD_FORMAT.md` names the
+one written), and its `extra.coder_eval` block carries its own `schema_version` `"1"`. A
+`rows.jsonl` line and a `stream.jsonl` line carry no `schema_version`. A reader refuses an
+unknown major version.
+Every time stamp is UTC in ISO 8601, with a trailing `Z`.
 
 ## Who writes what
 
-| File | Model | When |
+| File | Written by | What it holds |
 | --- | --- | --- |
-| `run.json` / `run.md` | `RunSummary` | Every run; refreshed by `coder-eval evaluate <run_dir>` and rebuildable via `coder-eval report <run_dir> --rebuild` |
-| `<variant>/<task_id>/<NN>/task.json` | `EvaluationResult` | One per replicate |
-| `<variant>/<task_id>/<NN>/task.execute.json` | `EvaluationResult` | Pre-grade snapshot, written once by a detached grade (`evaluate <run_dir>` / `run --resume`). Deliberately **not** matched by `rglob("task.json")`, so it never enters an aggregation. |
-| `<variant>/<suite_id>/suite.json` / `.md` | `SuiteRollup` | Dataset-backed suites only |
-| `experiment.json` / `.md` | `ExperimentResult` | Every run (experiment layer) |
-| `<variant>/variant.json` / `.md` | `VariantAggregate` | Per variant |
+| `plan.json` | `run`, `execute`, `evaluate <task> <dir>` | The resolved plan: every task, variant and replicate, with the settings each one ran with. Frozen when the run starts |
+| `<variant>/<task_id>/<NN>/stream.jsonl` | `run`, `execute` | The raw harness lines and the run events, appended as they arrive |
+| `<variant>/<task_id>/<NN>/trajectory.json` | `run`, `execute`, `evaluate <task> <dir> --trajectory` (and `aggregate --rederive`) | The agent's steps, tool calls, tokens and cost, in [ATIF](GLOSSARY.md#atif) |
+| `<variant>/<task_id>/<NN>/execution.json` | `run`, `execute`, `evaluate <task> <dir>` (and `aggregate --rederive`) | How the agent phase ended: the outcome, the error, the timing and the environment |
+| `<variant>/<task_id>/<NN>/grades.jsonl` | `run`, `evaluate`, `run --resume` | One grade per line; the last line is the current verdict |
+| `rows.jsonl` | every command that runs or grades a replicate, and `aggregate` for a row it rebuilt differently | One row summary per line, appended |
+| `run.json` / `run.md` | every command that updates a run, and `aggregate` | The run index, its tallies and the report |
+| `<variant>/<task_id>/<NN>/task.json` | the same commands as `run.json`, and `report --format html`; only for a replicate that has an `execution.json` | One file per replicate in the older per-task shape, for evalboard and older readers |
+| `experiment.json`, `<variant>/variant.json`, `<variant>/<suite_id>/suite.json` | the same commands as `run.json`; `suite.json` only for a dataset-backed suite | The 0.12.7 roll-ups, for evalboard and older readers |
 
-`<NN>` is the zero-padded replicate index. Judge transcripts spill to sibling files
-(`judge-N.yaml`, or `post-failure-judge-N.yaml` for diagnostic records) referenced
-by a `transcript_path`.
+`coder-eval migrate` writes every record of an older run into a new `<run>-vnext` directory.
+`evaluate <run_dir>` can also rewrite `trajectory.json` and `execution.json`, when it joins a
+cost log from the LLM proxy that arrived late.
+
+`<NN>` is the zero-padded replicate index. A dataset row adds `/<row_id>` after the task id.
+Judge transcripts are in the replicate's `judge/` directory.
 
 ---
 
 ## `run.json` — `RunSummary`
 
-**`run.json` is flat, not a `run → variant → task → replicate` tree.** It is the
-run-level summary; full per-replicate detail lives in each `task.json`.
+**`run.json` is flat, not a `run → variant → task → replicate` tree.** It holds one typed row
+per planned replicate (`rows`), and the tallies over those rows (`tallies`). The typed part is
+the [`RunIndex`](RECORD_FORMAT.md#runindex) record; its JSON Schema is
+`src/coder_eval/schema/json/run.schema.json`.
 
-| Key | Type | Meaning |
-| --- | --- | --- |
-| `run_id` | `str` | Timestamp id, e.g. `"2025-10-09_15-30-45"`. |
-| `start_time` / `end_time` | `datetime` | Run window. |
-| `total_duration_seconds` | `float` | Wall-clock. |
-| `tasks_run` | `int` | Total replicates executed. |
-| `tasks_succeeded` / `tasks_failed` / `tasks_error` | `int` | Category counts. **Invariant:** these three plus `tasks_not_graded` sum to `tasks_run`. |
-| `tasks_measured` | `int` | Rows carrying a criteria verdict (`weighted_score is not None`). NOT a bucket and not part of the task-count invariant: it is the evidence that gates `pass_rate` / `error_share`, because the four category buckets cannot tell a graded `FAILURE` from a `TIMEOUT` no criterion ever saw. Defaults to `0`, inert on pre-`execute` `run.json` (where `tasks_not_graded` is `0`). |
-| `tasks_not_graded` | `int` | Tasks run by `coder-eval execute` — executed, deliberately unscored. Excluded from **both** sides of `pass_rate`. Defaults to `0`, so pre-`execute` `run.json` still parses. |
-| `tasks_token_budget_exceeded` / `tasks_cost_budget_exceeded` | `int` | Sub-counters of `tasks_failed` (not part of the invariant). |
-| `skipped_tasks` | `list[{path, reason}]` | Load failures / `skip: true` opt-outs. |
-| `max_parallel` | `int` | Concurrency used. |
-| `task_results` | `list[dict]` | Flat per-replicate rows — see below. |
-| `framework_version` | `str` | Coder Eval version chip. |
-| `environment_info` | `dict` | Version/dependency info (may nest, e.g. `tool_plugins`). |
+The file also carries the keys that older readers and evalboard use: `start_time`, `end_time`,
+`total_duration_seconds`, `tasks_run`, `tasks_succeeded`, `pass_rate`, `environment_info`,
+`framework_version`, `task_results` and others. They are computed from the typed part when the
+file is written, in the older spelling: a score is a plain number or `null`, the model-turn cap
+status is `MAX_TURNS_EXHAUSTED`, and `task_results[].duration` includes the grading time. A new
+consumer reads `rows` and `tallies`.
 
-These are **computed**, not stored — derived from the counts and rows above on every
-serialization, so they cannot drift from what they summarize. Read them rather than
-re-deriving your own; independent re-derivations are how two consumers end up
-publishing different numbers for the same run.
+The counts, rates and costs are computed once, when the file is written. Read them; do not
+derive your own, because two consumers that derive their own numbers publish two different
+numbers for the same run:
 
-| Key | Type | Meaning |
-| --- | --- | --- |
-| `pass_rate` | `float \| None` | `tasks_succeeded / tasks_graded` — errors are in the denominator, counted as misses; ungraded tasks are in neither. `None` when the run is empty, **or when no row produced a verdict at all** — an `execute` night whose only non-ungraded rows are crashes was never measured, and reporting `0.0%` there reads as a total failure. |
-| `error_share` | `float \| None` | `tasks_error / tasks_graded`. Diagnostic only; never adjusts the rate. `None` under exactly the same condition as `pass_rate` — a run that measured nothing has no error share either. |
-| `tasks_graded` | `int` | `tasks_run - tasks_not_graded`. The denominator of both rates above. |
-| `total_cost_usd` | `float \| None` | **The bill**: agent + judge + simulator, summed over the rows. `None` when nothing could be priced. |
-| `agent_cost_usd` | `float \| None` | Subject-agent spend alone. The harness-vs-harness comparison figure — judge spend is a property of the suite's criteria and identical across harnesses, so leaving it in would make two harnesses look closer than they are. |
-| `eval_overhead_cost_usd` | `float \| None` | Judge + simulator spend. The other half of `total_cost_usd`. |
-| `tasks_cost_incomplete` | `int` | Rows whose recorded spend is missing money (unpriced model, or a hard kill that lost an in-flight turn). |
-| `cost_complete` | `bool` | `tasks_cost_incomplete == 0`. When false, every cost figure above is a **floor**, not the bill. A run is never failed for this — see [Missing cost is never fatal](#missing-cost-is-never-fatal). |
-
-run.md's **Avg Reliability Score** is not stored in `run.json`. It is the mean `weighted_score` over every row except `NOT_GRADED` ones, and a row with no score (`ERROR`, `BUILD_FAILED`, an unscored `TIMEOUT`) counts as `0.0`: the same rule as `VariantAggregate.average_score`. It is left out when no row produced a verdict, as `pass_rate` is.
+- `tallies.run` is the whole run. `tallies.by_variant`, `by_task`, `by_suite` and
+  `by_variant_suite` are the same [`Tally`](RECORD_FORMAT.md#tally) grouped four ways.
+- `pass_rate` is `succeeded / graded`. An error counts as a miss. An ungraded row, and a row
+  that errored on infrastructure (the provider, the sandbox or the framework), are in neither
+  side.
+- `pass_at` holds pass@k and pass^k for each k from 1 to the most graded replicates of one
+  problem (one variant, task and dataset row).
+- `tallies.experiment` holds the cross-variant statistics when the run has two or more
+  variants.
 
 ### `task_results[]` — the flat per-task row
 
-Each entry is an **untyped dict** (a denormalization, not a Pydantic model) with keys
-including: `task_id`, `replicate_index`, `variant_id`, `status`
-([`FinalStatus`](#finalstatus)), `weighted_score`, `duration` (END-TO-END seconds:
-setup + the agent's turns + grading), the timing split (`agent_wall_ms`, `setup_ms`,
-`grading_ms` — see [Agent wall vs end-to-end](#agent-wall-vs-end-to-end)), the four
-turn buckets (`startup_ms`, `generation_ms`, `tool_ms`, `teardown_ms`), `iteration_count`,
-`tags`, `task_path`, `model_used`, `reference_similarity`, the token buckets
-(`input_tokens` = uncached input, `output_tokens`, `cache_creation_input_tokens`,
-`cache_read_input_tokens`, `total_tokens`), the cost fields
-(`total_cost_usd` = agent + judge + simulator, plus the `agent_cost_usd` /
-`judge_cost_usd` / `simulator_cost_usd` slices and the `cost_complete` flag),
-`expected_commands`,
-`actual_commands`, `commands_efficiency`, `agent_config`, `sdk_options`,
-`installed_tools`, turn accounting (`total_turns`, `visible_turns`, `expected_turns`,
-`max_turns_exhausted`, `has_final_reply`), and early-stop fields (`stopped_early`,
-`early_stop_reason`, `turns_remaining_at_stop`). `iterations` here is a **reduced**
-turn digest (`{iteration, duration_seconds, command_count, assistant_turn_count,
-crashed, crash_reason}`) — the full transcript is in `task.json`.
+`task_results` is one entry per replicate in the older flat shape: `task_id`, `variant_id`,
+`replicate_index`, `status`, `weighted_score` as a plain number (or `null`), `duration`, the
+token and cost fields, and the turn digest. It is kept for older readers. The typed row is the
+[`RowSummary`](RECORD_FORMAT.md#rowsummary) in `rows`, whose scores are
+objects that tell a measured score from an unmeasured one.
 
-### Agent wall vs end-to-end
+`duration` is end to end: the execute phase plus grading. Three keys show where the time went,
+each in milliseconds and `null` when nothing measured it. They do not add up to `duration`: the
+post-run, the time between turns and the overhead are in no key.
 
-`duration` is the task's whole wall clock. It includes `setup_ms` (sandbox, agent
-start, `pre_run`) and `grading_ms` (every success check). A checker that runs a live
-command can spend tens of seconds there, so `duration` is not the agent's time.
+- `agent_wall_ms`: the sum of the agent's own turns, without setup, grading or a simulated user.
+- `setup_ms`: the workspace build and the pre-run, inside the execute phase.
+- `grading_ms`: how long the last grade took, after the execute phase.
 
-| Key | Type | Meaning |
-| --- | --- | --- |
-| `agent_wall_ms` | `float \| None` | Sum of the positive `iterations[].duration_seconds`, in ms. The agent's own turns. `None` when no turn was timed. |
-| `setup_ms` | `float \| None` | Copied from `task.json`. |
-| `grading_ms` | `float \| None` | Copied from `task.json`. `None` on an ungraded row (`coder-eval execute`) and on a detached grade. |
-
-Example (calculator, one run): `duration` 101.3 s = `agent_wall_ms` 55,657 +
-`setup_ms` 13,678 + `grading_ms` 27,657 + about 4 s not in a named phase.
-
-A `run.json` written before these keys existed has none of them. Readers derive
-agent wall from the row's `iterations[].duration_seconds` with the same rule, and show
-grading as unknown, never `0`.
+The `run.md` "Latency" column is the execute phase, so it holds the setup but not the grading.
+For a run migrated from the older format it is the older end-to-end duration, grading
+included.
 
 ### Missing cost is never fatal
 
-Pricing degrades; the evaluation does not. A model absent from the rate card, a turn
-the backend never priced, a hard-killed task that lost its in-flight spend: each one
-lowers a total and sets `cost_complete: false`. None of them raises, none of them
-books a zero, and none of them changes a run's exit code.
+Pricing degrades; the evaluation does not. A model that is not on the rate card (the agent's, a
+judge's or the simulator's), a turn the backend never priced, a timed-out task that lost its
+in-flight spend, a LiteLLM proxy record that matches no turn, or a judge that a dialog checked
+between turns (`check_criteria: every_turn` or `both`) lowers a total and sets
+`cost_complete: false`. None of them raises, none of them books a zero, and none of them
+changes the exit code of a run. The one exception is `run_limits.max_usd`: when a task sets a
+cost cap and the spend has no price, the agent is stopped, and the row ends as `ERROR`.
 
-The reasoning is that the two failure modes are not symmetric. A missing cost is
-recoverable after the fact — the token counts are on the record, so a corrected rate
-card reprices the run from its artifacts. A failed run is not: the tokens are already
-spent and the only way back is to run it again. So the framework warns loudly and
-keeps going.
+The two failures are not equal. The token counts stay on the record, so a missing cost can be
+found again after the run. A failed run is lost: the tokens are spent, and the only way back is
+to run it again. So Coder Eval records the gap and keeps going.
 
-The warning fires up front. `check_pricing_coverage` walks every model the run pins
-(subject agents and judge criteria) before the first task dispatches, and logs the
-ones the card cannot price — early enough to fix the card and restart while it is
-still cheap. After that the run is on its own: totals become floors, and
-`tasks_cost_incomplete` says how many rows are behind that floor.
-
-Consumers should treat any cost field as a lower bound whenever `cost_complete` is
-false, and must not read `None` as `0.0` — "nothing could be priced" and "it was
-free" are different facts.
+Treat a cost field as a lower bound when `cost_complete` is false. Do not read `null` as
+`0.0`: "nothing could be priced" and "it was free" are different facts. `cost_incomplete`
+counts the rows behind that floor.
 
 ---
 
 ## `task.json` — `EvaluationResult`
 
-The authoritative per-replicate record.
+`task.json` is the per-replicate file in the older shape, written next to the records so that
+evalboard and older scripts can read a run. It is built from the records of that replicate:
 
-**Identity/metadata:** `task_id`, `task_description`, `variant_id` (default
-`"default"`), `agent_type`, `model_used`, `started_at`, `completed_at`,
-`duration_seconds`.
+- the identity, the timing, the environment, the tokens and the cost come from `execution.json`;
+- the turns and the tool calls come from `trajectory.json`;
+- the criteria results and the weighted score come from the last line of `grades.jsonl`.
 
-**Results:**
-
-| Key | Type | Meaning |
-| --- | --- | --- |
-| `final_status` | [`FinalStatus`](#finalstatus) | Terminal status. |
-| `weighted_score` | `float \| null` | Weighted average of criterion scores, 0.0–1.0. |
-| `max_turns_exhausted` | `bool` | Ran out of turns. |
-| `iteration_count` | `int` | Number of turns. |
-| `success_criteria_results` | `list[CriterionResult]` | Per-criterion results — see [below](#criterionresult). |
-| `post_failure_criteria_results` | `list[CriterionResult]` | Diagnostic artifact evidence collected after a terminal agent failure. It does not affect `final_status`, `weighted_score`, gating, or suite aggregation. |
-
-**Transcript:** `iterations: list[TurnRecord]` (accepts legacy alias `turns`) — see
-[TurnRecord](#turnrecord).
-
-**Errors** (populated on failure): `error_message`, `error_details`,
-`error_log_tail` (carries the Docker build-log tail for `BUILD_FAILED`).
-`error_phase` is `"execution"`, `"grading"` or absent. An absent phase on legacy
-`ERROR` rows is conservative: grading does not erase the execution outcome.
-The current primary failure uses `error_message`, `error_details` and
-`error_log_tail`. `error_history` retains secondary grading incidents and earlier
-repaired grading failures (`message`, structured `details`, `log_tail`,
-`recorded_at`). Only explicitly grading-origin `ERROR` can become a fresh verdict;
-execution `ERROR`, `TIMEOUT`, build and budget failures retain their original cause.
-A failed regrade keeps the immediate prior verdict and appends one incident without
-overwriting its criteria or judge artifacts.
-
-**Config/environment:** `environment_info`, `agent_config`, `sdk_options` (the
-options the agent sent to its SDK; the shape depends on the agent: a raw
-`ClaudeAgentOptions` dump on Claude Code, the host's `init` options with
-credentials redacted on Delegate, `null` on the other agents), `sandbox_path`, `task_config`
-(`{resolved, source_yaml, source_file, lineage}` — `lineage` maps each field to
-`{value, source, source_detail}` so you can trace which config layer set it).
-`environment_info.system_prompt_semantics` (`"append"` / `"replace"` /
-`"unknown"`) records the system-prompt regime the agent ran with. Every agent
-emits it — the base `Agent` supplies `"unknown"` for an agent that has not
-declared its regime (including out-of-tree plugin agents), so an absent key
-means one thing only: a run predating the marker. Those runs used
-replace-on-set / empty-on-unset semantics on Claude Code and are not
-score-comparable, so consumers should segment on it (absent ⇒ pre-append
-regime; `"unknown"` ⇒ current run, undeclared agent). Codex runs before the
-marker dropped `system_prompt` entirely and Antigravity always appended, so for
-those two the boundary is a reporting change, not a behavioral one.
-`sdk_options.system_prompt` is a `SystemPromptPreset` dict
-(`{type: "preset", preset: "claude_code", exclude_dynamic_sections: true, append?: str}`)
-on append-mode Claude Code runs and a plain string only in replace mode — it is
-no longer `str | null`, so consumers must not string-handle it unconditionally.
-`environment_info.egress_denied_in_grading` (a comma-separated `host:port` string) names the
-hosts the egress proxy refused during grading under `network: llm_only`; it is absent when none
-were refused, a re-grade replaces it, and it never changes `final_status`.
-
-**Telemetry/totals:** `total_token_usage` ([TokenUsage](#tokenusage)),
-`command_stats` (`CommandStatistics`), `total_assistant_turns`, `expected_commands` /
-`actual_commands` / `commands_efficiency`, `pre_run_results` / `post_run_results`
-(`{command, exit_code, stdout, stderr, duration_seconds, error}`), `simulation`
-(dialog-mode telemetry, `null` in single-shot), and `early_stop`
-([EarlyStopInfo](#earlystopinfo)).
+A Python script can build the same view from the records with
+`coder_eval.pipeline.legacy.compat.task_json_view`. For a new consumer, read the three records directly:
+[`ExecutionRecord`](RECORD_FORMAT.md#executionrecord),
+[`Trajectory`](RECORD_FORMAT.md#trajectory) and [`Grade`](RECORD_FORMAT.md#grade).
 
 ### CriterionResult
 
-A discriminated union on `result_kind` (`basic` / `judge` / `classification`). Base fields
-(`result_kind="basic"`):
-
-`criterion_type`, `description`, `score` (0.0–1.0), `details`, `error`,
-`evaluation_status` (`evaluated` by default; `not_evaluated` means the check did
-not run and is distinct from an evaluated 0.0),
-`pass_threshold` (default 0.9), `gating` (default `true`; `false` = informational /
-weight-0, excluded from the score and the pass/fail gate). The base allows extra
-fields so subclass keys round-trip.
-
-- **`classification`** adds `observed_label`, `expected_label` (sentinels like
-  `(none)` / `(other)` allowed). Emitted by `classification_match`, `skill_triggered`.
-- **`judge`** adds `findings`, `token_usage` (kept distinct from the agent total), and
-  `transcript_path` (a sibling `judge-N.yaml`, or `post-failure-judge-N.yaml` for
-  diagnostic records). The full `transcript` is **stripped
-  from `task.json`** — read it from the referenced file. Emitted by `llm_judge`,
-  `agent_judge`, `system_one_judge`.
+Each grade holds one [`CriterionResult`](RECORD_FORMAT.md#criterionresult) per criterion: its
+type, description, weight and pass threshold, its `score` (a measured value from 0.0 to 1.0, or
+unmeasured), `passed` (`null` when the criterion produced no verdict), `status` (`evaluated`,
+`not_evaluated` or `error`), the checker's text and, for a judge, a classifier or a command, a
+typed `detail`. A criterion with `gating: false` is informational and is not in the gate.
 
 ### Post-failure criterion evidence
 
-When an agent crashes or its turn times out on a graded run, coder-eval runs only
-deterministic, read-only artifact criteria while the sandbox is still live: `file_exists`,
-`file_contains`, `file_matches_regex`, `file_check`, `json_check`,
-`reference_comparison`, and `classification_match`. A `run_command` criterion joins them
-only when the task author sets [`read_only: true`](TASK_DEFINITION_GUIDE.md#run_command)
-on it. Judges, trajectory checks, plain `run_command`, and `uipath_eval` are recorded
-with `evaluation_status="not_evaluated"`; they are not invoked on this recovery path.
-The diagnostic list is additive evidence. An `ERROR` run remains `ERROR`, and its
-canonical score remains 0.0. The list stays empty under `coder-eval execute`, and on a
-token/cost budget breach, which fires only after every criterion is already scored in
-`success_criteria_results`.
+When the agent phase ended in a crash, a timeout, a budget stop, a build failure, or a dialog
+that ended before the agent's first turn, no verdict can change the status: the replicate's
+status is the outcome of the agent phase. The
+deterministic, read-only criteria (file and artifact checks, and a `run_command` that the task
+declares `read_only`) still run, and their results go to
+the grade's `diagnostics` list, not to `criteria`. No judge runs after such a failure, and every
+other criterion is `not_evaluated`.
 
 ### TurnRecord
 
-`iteration`, `user_input`, `agent_output`, `commands` (`list[CommandTelemetry]`),
-`timestamp`, `duration_seconds`, `token_usage`, `model_used`, `assistant_turn_count`,
-`messages` (`list[TranscriptMessage]`, discriminated on `role`:
-`user`/`assistant`/`reconciliation`), `provider_call_costs`
-(`list[ProviderCallCost]` — one row per real upstream call with its ACTUAL cost +
-cache buckets, captured proxy-side on the LiteLLM open-weight backend and rendered
-by the evalboard as a per-call table; empty on every other
-backend), `num_turns`, `max_turns_exhausted`,
-`result_summary` (`{is_error, subtype, stop_reason, result}`), `provider_errors`
-(`list[ProviderError]` — `{at, message, kind, http_status, will_retry, details}`, one
-row per model-provider error the agent's own client reported, including errors it
-retried itself; filled by the codex adapter, empty on other backends), `crashed`,
-`crash_reason`.
-
-`model_used` depends on the route. On a Bedrock route the Claude Code agent records the
-resolved inference-profile id (e.g. `eu.anthropic.claude-sonnet-5`), and the SDK's alias
-stays on each `messages[].model`. On every other route it is the id the agent reports.
-`EvaluationResult.model_used` takes the last iteration's value, else the configured
-model unresolved. Strip the region and `anthropic.` prefixes and any Bedrock version suffix
-(`-v1:0`) before you group rows by model.
-
-`record_kind` records producer provenance: `agent` for collected agent attempts and
-`standalone_user` for an unconsumed simulator utterance preserved by the dialog driver.
-Legacy records keep `null` when their provenance is unknown; grading never fills it by inference.
-
-> **Token invariant.** Summing the four token buckets across `messages`
-> (assistant + the synthetic `reconciliation` entry) equals `token_usage` exactly.
-> The `reconciliation` message carries the residual the per-message stream
-> under-reports; it has no cost and is excluded from turn/generation counts. The
-> LiteLLM actual-cost join writes cost at the TURN level only (`token_usage.total_cost_usd`
-> = the real bill) plus the per-call `provider_call_costs` audit record — it does
-> NOT touch the message token buckets, so this invariant holds on every backend.
-> See the [Claude Code guide](agents/CLAUDE_CODE.md#telemetry).
+The turns are in `trajectory.json`: one step per agent message, with its tool calls and their
+results, and `extra.coder_eval.turns` with the timing of each turn. The row in `run.json` carries a short
+digest of each turn (`iterations`: the duration, the tool-call count, and whether the turn
+crashed), so that a renderer need not open the trajectory. See
+[`Trajectory`](RECORD_FORMAT.md#trajectory) and
+[`IterationDigest`](RECORD_FORMAT.md#iterationdigest).
 
 ### EarlyStopInfo
 
-Present (non-`null`) iff the run stopped early — there is no separate boolean.
-Fields: `reason` (`criterion_passed` / `criterion_failed` /
-`decision_budget_exceeded` — the last marks a fail-stop whose deciding
-criterion timed out undecided past its `stop_early.decide_within`; it gates through
-the same weighted armed gate as a native fail),
-`deciding_criterion_type`, `deciding_criterion_description`, `armed_criteria`,
-`sdk_turn_index`, `tool_call_index` (1-based, includes the in-flight call),
-`elapsed_seconds`, `turns_remaining_at_stop`, `gate_threshold` (the
-`run_limits.stop_early_gate_threshold` in effect for this stop; default `1.0`).
+`execution.json` has an `early_stop` object only when the run stopped early; its presence is
+the signal. It names the reason, the deciding criterion, and where in the run the stop fired.
+See [`EarlyStopInfo`](RECORD_FORMAT.md#earlystopinfo).
 
 ---
 
 ## `variant.json` — `VariantAggregate`
 
-A single aggregate (not wrapped): `variant_id`, `tasks_run`, `tasks_succeeded`,
-`tasks_failed`, `tasks_error`, `tasks_not_graded` (same sum-to-`tasks_run` invariant),
-`average_score` (`float | None` — the mean over **measured** rows: an errored row counts
-as `0.0`, an ungraded one leaves both sides; `null` when nothing was measured),
-`average_duration`, `total_tokens`, `replicate_count`, `tasks_token_budget_exceeded`,
-`tasks_cost_budget_exceeded`.
+coder-eval writes this file in the 0.12.7 shape as an Evalboard bridge view while the bridge is on;
+no coder-eval module reads it, and a reader of the current layout
+reads `run.json`. The per-variant numbers are in `run.json`, in
+`tallies.by_variant["<variant_id>"]`: the same counts, the pass rate, pass@k and the cost
+fields, as a [`Tally`](RECORD_FORMAT.md#tally).
 
 ## `experiment.json` — `ExperimentResult`
 
-The cross-variant summary:
-
-- `experiment_id`, `description`, `variant_ids`.
-- `task_summaries: list[TaskExperimentSummary]` — each
-  `{task_id, variant_results, best_variant, is_tie, score_spread, replicate_count}`,
-  where each `VariantResult` carries `{variant_id, task_id, weighted_score,
-  final_status, duration_seconds, total_tokens, iteration_count,
-  total_assistant_turns, reference_similarity, replicate_index, replicate_count}`.
-  `weighted_score` is `float | None`: `null` only when every replicate was
-  **ungraded**. An **errored** replicate counts as `0.0` — same rule as
-  `VariantAggregate.average_score` above. That is deliberate: dropping errored
-  rows would let a nightly where one image build failed report a *higher*
-  headline score than a clean one.
-- `variant_aggregates: dict[str, VariantAggregate]` — keyed by variant id.
-- `total_duration_seconds`.
-- `per_replicate_scores: dict[variant_id -> dict[task_id -> list[float]]]`.
-
-> **Statistics are render-time only.** Bootstrap/Wilson confidence intervals and the
-> Welch/paired mean-difference tests appear in `experiment.md` / HTML but are **not**
-> serialized into `experiment.json`. A consumer that wants CIs must recompute them
-> from `per_replicate_scores`.
+coder-eval writes this file in the 0.12.7 shape as an Evalboard bridge view while the bridge is on;
+no coder-eval module reads it, and a reader of the current layout
+reads `run.json`. With two or more variants, `run.json` has
+`tallies.experiment`: per task, the best variant, a tie flag, the spread and every replicate's
+score. With exactly two variants that each scored at least two tasks, it also has a Welch
+t-test p-value, unless a variant's rows include ungraded ones and none is measured. See [`ExperimentStatistics`](RECORD_FORMAT.md#experimentstatistics) and
+[A/B Experiments](AB_EXPERIMENTS.md).
 
 ## `suite.json` — `SuiteRollup`
 
-Written for dataset-backed suites; its `passed` flag drives the CI exit code.
-
-| Key | Type | Meaning |
-| --- | --- | --- |
-| `suite_id` / `variant_id` | `str` | Identity. |
-| `rows_total` / `rows_passed` / `rows_failed` / `rows_error` / `rows_not_graded` | `int` | Row counts. **Invariant:** the four category counts sum to `rows_total`. `rows_not_graded` defaults to `0`. |
-| `pass_rate` | `float \| null` | `rows_passed / rows_graded` — ungraded rows leave both sides, matching `RunSummary.pass_rate`. `null` when nothing was graded (0/0 is unknown, not 0%) **and** when no row produced a verdict, via the same shared `nothing_was_measured` helper the other two rates use. |
-| `rows_graded` | `int` | `rows_total - rows_not_graded`. The denominator above, serialized so a consumer never has to re-derive it. |
-| `average_weighted_score` | `float \| null` | Mean row score. |
-| `criterion_stats` | `list[{criterion_type, rows_evaluated, average_score, error_count}]` | Per-criterion summary. |
-| `failed_samples` | `list[FailedRowSummary]` | Capped at 20 (`{row_id, task_id, final_status, weighted_score, failure_reasons, error_message, task_json_relpath, replicate_index}`). |
-| `criterion_aggregates` | `list[CriterionAggregate]` | The thresholdable metrics — see below. |
-| `passed` | `bool` | All aggregates met their thresholds. |
+coder-eval writes this file in the 0.12.7 shape as an Evalboard bridge view while the bridge is on;
+no coder-eval module reads it, and a reader of the current layout
+reads `run.json`. A dataset-backed suite's verdict is in `run.json`, on the tally
+of each (variant, suite) pair: `tallies.by_variant_suite["<variant_id>/<suite_id>"].suite`, a
+[`SuiteVerdict`](RECORD_FORMAT.md#suiteverdict). A failed verdict makes the run exit non-zero.
+Its `criterion_aggregates` are the `SuiteVerdict`'s, so its metrics equal `run.json`'s.
 
 ### CriterionAggregate & ThresholdCheck
 
-`CriterionAggregate`: `criterion_type`, `description`, `rows_total`, `rows_excluded`,
-`metrics` (a **flat** `dict[str, float]`, e.g. `accuracy`, `macro_f1`,
-`precision.yes`, `recall.yes`, `f1.yes`), `threshold_checks`, `passed`, `details`
-(untyped render extras — for classification: `labels`, `per_label`, `confusion`),
-`error`.
-
-`ThresholdCheck`: `metric`, `min_value`, `actual_value` (`null` if the aggregator
-didn't emit that metric), `passed` (`actual_value >= min_value`). These correspond to
-the `suite_thresholds` you set on a criterion — see
+A suite verdict holds one [`CriterionAggregate`](RECORD_FORMAT.md#criterionaggregate) per
+criterion: the flat `metrics` (for example `accuracy`, `macro_f1`, `precision.yes`,
+`recall.yes`), and one [`ThresholdCheck`](RECORD_FORMAT.md#thresholdcheck) per
+`suite_thresholds` entry, with the minimum, the actual value and whether it passed. See
 [User Guide → Suite Thresholds](USER_GUIDE.md#suite-thresholds--classification-metrics).
 
 ---
 
 ## TokenUsage
 
-Serialized fields: `uncached_input_tokens`, `output_tokens`,
-`cache_creation_input_tokens`, `cache_read_input_tokens`, `total_cost_usd`, plus a
-computed **`input_tokens`** (= sum of the three input buckets). Note: `total_tokens`
-is a plain property and is **not** serialized. Cost bills `uncached_input_tokens`,
-not `input_tokens`.
+The token buckets are in `trajectory.json`, under `extra.coder_eval.usage`: uncached input,
+output, cache writes, cache reads and reasoning (a part of output). They are copied to
+`execution.json` (`usage`). Each row copies all of them except reasoning, and adds
+`total_tokens`. ATIF's own `final_metrics` holds its prompt, completion and cached totals, and
+the total cost (`total_cost_usd`, the same value as `extra.coder_eval.cost.usd`, `null` when
+nothing priced it). The cost bills each bucket at its own rate. A harness that does not
+report a bucket leaves it `null`, not `0`. See
+[Run-Limit Parity](agents/HARNESS_PARITY.md) for which harness reports which bucket.
 
 ## FinalStatus
 
-String enum values and their reporting category:
+The status of a replicate is not stored. It is derived from `execution.json` and the last line
+of `grades.jsonl`, and `run.json` writes it on each row (`rows[].status`). The older
+`task_results[].status` and `task.json` spell `MODEL_TURNS_EXHAUSTED` as `MAX_TURNS_EXHAUSTED`.
 
-| Value | Category | Icon |
-| --- | --- | --- |
-| `SUCCESS` | succeeded | `+` |
-| `FAILURE` | failed | `-` |
-| `TIMEOUT` | failed | `T` |
-| `MAX_TURNS_EXHAUSTED` | failed | `M` |
-| `TOKEN_BUDGET_EXCEEDED` | failed | `#` |
-| `COST_BUDGET_EXCEEDED` | failed | `$` |
-| `ERROR` | error | `!` |
-| `BUILD_FAILED` | error | `B` |
-| `NOT_GRADED` | ungraded | `?` |
+| Value | Category |
+| --- | --- |
+| `SUCCESS` | succeeded |
+| `FAILURE` | failed |
+| `TIMEOUT` | failed |
+| `TOOL_CALLS_EXHAUSTED` | failed |
+| `MODEL_TURNS_EXHAUSTED` | failed |
+| `TOKEN_BUDGET_EXCEEDED` | failed |
+| `COST_BUDGET_EXCEEDED` | failed |
+| `ERROR` | error, or infra error when the provider, the sandbox or the framework failed |
+| `BUILD_FAILED` | infra error when the sandbox failed (the usual case), else error |
+| `NOT_GRADED` | ungraded |
 
-> **Gotcha:** `BUILD_FAILED` (a failed Docker image build) categorizes as **error**,
-> not failed — easy to miscount downstream.
+> **Gotcha:** `BUILD_FAILED` is any failure to build the workspace: an image build, a setup
+> step, an install, a clone, the plugins or a harness version check. It is never in failed.
+> When the sandbox caused it, it is an infra error and leaves both sides of the pass rate; when
+> the task caused it, it is an error and counts as a miss.
 
-`NOT_GRADED` is produced only by [`coder-eval execute`](USER_GUIDE.md#coder-eval-execute--run-without-grading):
-the task ran and its full trajectory was captured, but no criterion was checked, so
-`weighted_score` is `None` (**not** `0.0` — that would be indistinguishable from a task
-that was graded and scored zero). `ungraded` is a fourth reporting category, not a fold
-into one of the other three: counting it as failed would depress every pass rate, and
-counting it as succeeded would invent a verdict. Execution facts still win over it — a
-crash, timeout, or budget breach under `execute` reports `ERROR` / `TIMEOUT` /
-`TOKEN_BUDGET_EXCEEDED` as usual.
+A task file that the plan refuses is an `ERROR` row with outcome `REFUSED`, category `error` and
+error category `task_invalid`: nothing ran, and it counts as a miss.
 
-`TOKEN_BUDGET_EXCEEDED` and `COST_BUDGET_EXCEEDED` are produced by the cumulative budget caps under
-`run_limits:` (`max_input_tokens` / `max_output_tokens` / `max_total_tokens`, and `max_usd`
-respectively), checked after each completed agent turn — see
+`NOT_GRADED` comes from [`coder-eval execute`](USER_GUIDE.md#coder-eval-execute--run-without-grading),
+or from a replicate that has not run yet: no criterion was checked, so the weighted score is
+unmeasured, not `0.0`. It also comes from a dialog whose user simulator ended it before the
+agent's first turn (outcome `ENDED_BEFORE_FIRST_TURN`): only the diagnostic criteria ran, and
+`coder-eval evaluate` cannot give it a verdict. A crash, a timeout or a budget stop under `execute` still reports
+`ERROR`, `TIMEOUT` or the budget status.
+
+`TOKEN_BUDGET_EXCEEDED` and `COST_BUDGET_EXCEEDED` come from the budget caps under
+`run_limits:` (`max_input_tokens`, `max_output_tokens`, `max_total_tokens` and `max_usd`). See
 [Task Definition Guide → Run Limits](TASK_DEFINITION_GUIDE.md#run-limits).
 
 ---
 
 ## Consumer gotchas at a glance
 
-- `run.json.task_results` is a flat, untyped denormalization — the typed source of
-  truth is each `task.json`.
-- Experiment CIs / significance tests are **not** in `experiment.json` (render-time
-  only); recompute from `per_replicate_scores`.
-- Judge `transcript` is stripped from `task.json`; follow `transcript_path`.
-- `TokenUsage.total_tokens` is not serialized; sum the buckets (or use the computed
-  `input_tokens` + `output_tokens` + cache buckets).
-- `EarlyStopInfo` presence is itself the "stopped early" signal.
-- `total_cost_usd` is the whole bill (agent + judge + simulator) at both row and run
-  level; `agent_cost_usd` is the agent-only slice. `TokenUsage.total_cost_usd` is a
-  different thing: the cost of those tokens, so always agent-only. `run_limits.max_usd`
-  gates on that one, since judge and simulator spend is not known mid-run.
-- A cost of `None` means unpriced, not free, and any total is a floor while
-  `cost_complete` is false — see [Missing cost is never fatal](#missing-cost-is-never-fatal).
+- In the typed records, a score that was not measured is `{"kind": "unmeasured"}`, never `0`. In
+  the older keys (`task_results`, `pass_rate`, `task.json`, `suite.json`) it is `null`, except
+  where 0.12.7 wrote `0.0`: the score of an unrunnable criterion, and the weighted score of a
+  row that is not ungraded and has no measured score (a crash, a timeout, a budget stop, a build
+  failure, a refusal). An ungraded row has a `null` weighted score, and a migrated row keeps the
+  value of its old file, `null` included. A count or a cost that was not measured is `null`, never `0`. See
+  [Unmeasured](GLOSSARY.md#unmeasured).
+- `run.json.task_results` is the older flat shape; the typed rows are `run.json.rows`.
+- `variant.json`, `experiment.json` and `suite.json` are 0.12.7 bridge views: read the tallies in
+  `run.json`.
+- The status is derived, not stored: read it from `run.json`, not from one record.
+- `grades.jsonl` keeps every grading pass; the last line is the current one.
+- `early_stop` presence is itself the "stopped early" signal.
+- `total_cost_usd` is the whole bill (agent, judge and simulator); `agent_cost_usd` is the
+  agent alone. `run_limits.max_usd` gates on the agent's spend, because judge and simulator
+  spend is not known while the agent runs.
+- A cost of `null` means unpriced, not free, and any total is a floor while `cost_complete` is
+  false. See [Missing cost is never fatal](#missing-cost-is-never-fatal).
 
 ## See also
 
-- [User Guide → Output Structure](USER_GUIDE.md#output-structure) and the
-  [`report --rebuild`](USER_GUIDE.md#cli-commands) command
+- [Record Format](RECORD_FORMAT.md): every field of every record, generated from the models
+- [User Guide → Output Structure](USER_GUIDE.md#output-structure) and
+  [`coder-eval aggregate`](USER_GUIDE.md#cli-commands), which rebuilds `run.json`
 - [A/B Experiments → Reading the Report](AB_EXPERIMENTS.md#reading-the-report)
 - [Task Definition Guide](TASK_DEFINITION_GUIDE.md)

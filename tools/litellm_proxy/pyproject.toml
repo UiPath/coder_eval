@@ -1,0 +1,19 @@
+# The LiteLLM proxy's own environment. It is not part of the coder-eval workspace:
+# litellm[proxy] requires rich<14, and coder-eval requires rich>=14.3.3, so one lock
+# cannot hold both, and the proxy has its own (ADR 0008#proxy-join-core).
+[project]
+name = "coder-eval-litellm-proxy"
+version = "0.0.0"
+requires-python = "==3.13.*"
+dependencies = [
+    "litellm[proxy]>=1.111.0,<2.0.0",
+    # The CVE-2026-144333 to CVE-2026-144405 fix floor.
+    "filelock>=4.3.0",
+]
+
+[tool.uv]
+package = false
+# The proxy runs on a developer machine or a Linux host, never on Windows.
+environments = ["sys_platform == 'darwin'", "sys_platform == 'linux'"]
+# A floor that keeps a transitive dependency above its published advisory (GHSA-vvf4-9x63-8xvv).
+constraint-dependencies = ["dnspython>=2.9.2"]

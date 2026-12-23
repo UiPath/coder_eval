@@ -33,7 +33,7 @@ sandbox:
       secrets:
         # -> docker build --secret id=demo_secret,env=DEMO_SECRET
         # Forwards the host's $DEMO_SECRET to the `--mount=type=secret,id=demo_secret`
-        # RUN step without baking it into any image layer. Use id=...,src=PATH for a file.
+        # RUN step without baking it into any image layer. For a file, export its content first.
         - id=demo_secret,env=DEMO_SECRET
       extra_args:
         # -> raw flags inserted before the build context (escape hatch).
@@ -49,7 +49,7 @@ initial_prompt: |
   this example primarily exercises the custom Docker build, not the agent.
 
 run_limits:
-  max_turns: 3
+  max_tool_calls: 3
   task_timeout: 300
   turn_timeout: 120
 

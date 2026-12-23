@@ -1,0 +1,246 @@
+{#- One emitted line per template line. A section inside {% if %} adds no lines when it is absent. -#}
+{% macro table(t, rule=none, code=()) %}
+| {{ t.header|map('cell')|join(' | ') }} |
+|{% for name in t.header %}{{ rule[loop.index0] if rule else '-' * (name|length + 2) }}|{% endfor %}
+{% for row in t.rows %}{{ '\n' }}|{% for value in row %} {{ value|code|cell if loop.index0 in code else value|cell }} |{% endfor %}{% endfor %}
+{% endmacro %}
+{% macro bullets(lines) %}
+{% for label, value in lines %}{{ '' if loop.first else '\n' }}- **{{ label }}**: {{ value }}{% endfor %}
+{% endmacro %}
+{% if view.header.variant_id is not none %}
+# Variant Report: {{ view.header.variant_id|cell }}
+
+**Experiment**: {{ view.header.experiment_id|cell }}
+{% if view.header.description %}
+**Description**: {{ view.header.description|cell }}
+{% endif %}
+{% else %}
+# Evaluation Run Report
+{% endif %}
+
+**Run ID**: {{ view.header.run_id|code }}
+**Date**: {{ view.header.date }}
+{% if view.header.models|length == 1 %}
+**Model**: {{ view.header.models[0]|code }}
+{% elif view.header.models %}
+**Models**: {{ view.header.models|map('code')|join(', ') }}
+{% endif %}
+
+## Summary
+
+{{ bullets(view.summary) }}
+
+## Task Details
+
+{{ table(view.tasks) }}
+{% if view.notes %}
+
+## Run-time Notes
+
+{% for note in view.notes %}
+> **{{ note.level }}:** [{{ note.task_id|cell }}] {{ note.text|cell }}
+{% endfor %}
+{% endif %}
+{% if view.generation %}
+
+
+## Generation Metrics
+
+{{ table(view.generation) }}
+{% endif %}
+{% if view.tokens %}
+
+
+## Token Usage
+
+{% for label, value in view.tokens.totals %}
+**{{ label }}**: {{ value }}
+{% endfor %}
+
+{{ table(view.tokens.table) }}
+{% endif %}
+{% if view.commands %}
+{% set commands = view.commands %}
+
+
+## Command Telemetry
+
+**Total Commands**: {{ commands.total }}
+**Success Rate**: {{ commands.success_rate }}
+
+### Commands by Tool
+
+{{ table(commands.by_tool) }}
+{% if commands.performance %}
+
+### Performance
+
+{{ bullets(commands.performance) }}
+{% endif %}
+{% if commands.slowest %}
+
+### Slowest Commands
+
+{{ table(commands.slowest) }}
+{% endif %}
+{% if commands.pattern %}
+
+**Most Common Pattern**: {{ commands.pattern|code }}
+{% endif %}
+{% if commands.skill_invocations %}
+
+**Skill Tool Invoked**: {{ commands.skill_invocations }}
+{% endif %}
+{% endif %}
+{% if view.agent_settings %}
+
+## Agent Settings
+
+{{ bullets(view.agent_settings) }}
+{% endif %}
+{% if view.installed_tools %}
+
+## Installed Tools
+
+{{ table(view.installed_tools) }}
+{% endif %}
+{% if view.experiment %}
+{% set e = view.experiment %}
+
+## Experiment Report: {{ e.experiment_id|cell }}
+
+{% if e.description %}
+**Description**: {{ e.description|cell }}
+{% endif %}
+**Variants**: {{ e.variants|join(', ') }}
+{% if e.prompt_config %}
+
+### Prompt Configuration
+
+{% for variant, text in e.prompt_config %}
+- **{{ variant|cell }}**: {{ text|cell }}
+{% endfor %}
+{% endif %}
+
+### Aggregate Metrics
+
+{% if e.driver_warning %}
+> **WARNING:** {{ e.driver_warning|cell }}
+
+{% endif %}
+{{ table(e.aggregate, rule=['--------'] * e.aggregate.header|length) }}
+{% if e.win_rates %}
+
+### Win Rates
+
+{{ bullets(e.win_rates) }}
+
+### Per-Task Comparison
+
+{{ table(e.per_task, rule=['------'] * (e.variants|length + 2) + ['--------'] + ['------'] * (e.per_task.header|length - e.variants|length - 3)) }}
+{% endif %}
+{% if e.divergent %}
+
+### Most Divergent Tasks
+
+{{ bullets(e.divergent) }}
+{% endif %}
+{% if e.replicate_statistics %}
+
+### Replicate Statistics
+
+{{ table(e.replicate_statistics) }}
+{% endif %}
+{% if e.paired %}
+
+### Paired Comparison
+
+*{{ e.paired.note }}*
+{% if e.paired.result %}
+**{{ e.paired.result[0] }}**: {{ e.paired.result[1] }}
+{% endif %}
+{% endif %}
+{% endif %}
+{% for s in view.suites %}
+
+## Suite Rollup: {{ s.suite_id|cell }}
+
+**Variant**: {{ s.variant_id|code }}
+{% for label, value in s.summary %}
+**{{ label }}**: {{ value }}
+{% endfor %}
+{% if s.criterion_stats %}
+
+### Criterion stats
+
+{{ table(s.criterion_stats, rule=['---'] * 5, code=[0]) }}
+{% endif %}
+{% for a in s.aggregates %}
+
+### Aggregate metrics — {{ a.criterion_type|code }} ({{ a.status }})
+{% if a.error %}
+
+_Error: {{ a.error|cell }}_
+{% endif %}
+{% if a.denominator %}
+
+_Denominator: {{ a.denominator }}_
+{% endif %}
+{% if a.metrics %}
+
+{{ table(a.metrics, rule=['---'] * 2, code=[0]) }}
+{% endif %}
+{% if a.thresholds %}
+
+#### Thresholds
+
+{{ table(a.thresholds, rule=['---'] * 4, code=[0]) }}
+{% endif %}
+{% if a.per_label %}
+
+#### Per-label breakdown
+
+{{ table(a.per_label, rule=['---'] * 5, code=[0]) }}
+{% endif %}
+{% if a.confusion %}
+
+#### Confusion matrix
+
+| expected \\ observed | {{ a.labels|map('code')|map('cell')|join(' | ') }} |
+|{% for _ in range(a.labels|length + 1) %}---|{% endfor %}
+
+{% for row in a.confusion %}
+| {{ row[0]|code|cell }} | {{ row[1:]|join(' | ') }} |
+{% endfor %}
+{% endif %}
+{% endfor %}
+{% if s.gate %}
+
+**Suite gate**: {{ s.gate }}
+{% endif %}
+{% if s.failed %}
+
+### Failed/errored samples (up to 20)
+{% for sample in s.failed %}
+
+#### {{ sample.task_id|code }} — {{ sample.status }}
+{% for line in sample.lines %}
+- {{ line|cell }}
+{% endfor %}
+{% if sample.href %}
+- [task.html]({{ sample.href }})
+{% endif %}
+{% endfor %}
+{% endif %}
+{% endfor %}
+{% if view.findings %}
+
+## Judge Findings
+{% for f in view.findings %}
+
+### {{ f.task|code }} — {{ f.criterion_type|code }}{{ ' (diagnostic)' if f.diagnostic else '' }}: {{ f.description|cell }} — score {{ f.score }}
+{% for finding in f.findings %}
+- {{ finding|cell }}
+{% endfor %}
+{% endfor %}
+{% endif %}

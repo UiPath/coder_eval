@@ -1,28 +1,28 @@
 ---
 description: >-
   Run OpenCode, the open-source terminal coding agent, as the agent under
-  evaluation in Coder Eval — installation, provider authentication, model
-  selection, and how its event stream maps to sandboxed, weighted scoring.
+  evaluation in Coder Eval: setup, provider authentication, model selection,
+  permissions, and how its event stream maps to the records.
 ---
 
 # Running OpenCode in Coder Eval
 
 ## Overview
 
-[OpenCode](https://opencode.ai) is an open-source terminal coding agent. Coder Eval
-drives it **non-interactively**:
+[OpenCode](https://opencode.ai) is an open-source terminal coding agent. Coder Eval runs it
+**non-interactively**, one process per turn:
 
 ```bash
-opencode run --format json -m <provider/model> --dir <sandbox> --auto --pure "<prompt>"
+opencode run --format json -m <provider/model> --dir <workspace> [--variant <v>] --pure --auto \
+  [--session <id>] -- "<prompt>"
 ```
 
-`--format json` streams **newline-delimited JSON events** on stdout, one event per
-line. `OpenCodeAgent` reduces that stream into the standardized event protocol
-(`AgentStart` / `TurnStart` / `ToolStart` / `ToolEnd` / `TurnEnd` / `AgentEnd`) and
-lets `EventCollector` build the `TurnRecord`, exactly like every other harness.
+`--format json` writes **newline-delimited JSON events** on stdout, one event per line. The
+runner stores each line in `stream.jsonl`, and the [harness](../GLOSSARY.md#harness) decodes the lines into the
+[trajectory](../GLOSSARY.md#trajectory), as for every other agent.
 
-Because OpenCode is model-agnostic, this is the cheapest way to evaluate a broad
-set of open-weight models (DeepSeek, Kimi, GLM, …) through a single agent.
+OpenCode is model-agnostic, so it is a cheap way to evaluate many open-weight models (DeepSeek,
+Kimi, GLM and others) through one agent.
 
 ## Setup
 
@@ -35,39 +35,36 @@ npm install -g opencode-ai
 opencode --version
 ```
 
-The `coder-eval[opencode]` extra exists for symmetry with the other harnesses and
-carries **no Python dependencies** — the agent shells out to the binary above and
-imports no third-party package:
+The harness package `coder_eval_opencode` is the `[opencode]` extra
+(`uv tool install 'coder-eval[opencode]'`) and has no third-party Python dependency. The contract
+accepts OpenCode 1.18.0 and later (see
+[Run-Limit Parity](HARNESS_PARITY.md#how-each-harness-reports)). Under `driver: docker`, the
+framework image supplies a pinned CLI, 1.19.6. Use 1.19.6 or later on the host too: 1.18.30 never
+sends a retry whose waits pass about 9 s, so a 429 or a 5xx in a turn ends as a 120 s stall.
 
-```bash
-uv sync --extra opencode   # documents the opt-in; installs no extra packages
-```
-
-> The `opencode-ai` package on **PyPI** is an HTTP client for `opencode serve`, a
-> different integration surface than the CLI this harness drives. You do not need
-> it.
-
-If the binary is missing, the task fails at `start()` with an actionable error
-naming the install command, rather than failing obscurely mid-run.
+> The `opencode-ai` package on **PyPI** is an HTTP client for `opencode serve`. This harness
+> does not use it.
 
 ### 2. Authentication
 
-OpenCode resolves credentials itself, per provider. Either log in once:
+OpenCode finds credentials itself, per provider. Either log in once:
 
 ```bash
 opencode auth login
 ```
 
-…or export the provider key, which Coder Eval forwards into the subprocess
-environment (it also picks up keys from `.env`, since `config.py` calls
-`load_dotenv(override=True)`):
+or export the provider's key. Under `driver: tempdir` the agent's environment is the host's, so
+the CLI reads it there:
 
 ```bash
 export OPENROUTER_API_KEY="sk-or-..."   # OpenRouter (any model)
-export DEEPSEEK_API_KEY="sk-..."        # DeepSeek first-party
 ```
 
-Check what a given model id resolves to with:
+`--backend` (or `API_BACKEND`) does not route OpenCode's model calls, and the plan records no agent
+route. The judge and simulator routes are still resolved as for any task (see
+[API Routing](../USER_GUIDE.md#api-routing--benchmarking)).
+
+To see what a model id resolves to:
 
 ```bash
 opencode models | grep <model>
@@ -78,8 +75,8 @@ opencode models | grep <model>
 ### Command line
 
 ```bash
-uv run coder-eval run tasks/opencode_smoke_test.yaml
-uv run coder-eval run tasks/my_task.yaml -D agent.type=opencode -D agent.model=openrouter/deepseek/deepseek-v4-pro
+coder-eval run tasks/opencode_smoke_test.yaml
+coder-eval run tasks/my_task.yaml -D agent.type=opencode -D agent.model=openrouter/z-ai/glm-5.3-flash
 ```
 
 ### Task definition (YAML)
@@ -87,53 +84,42 @@ uv run coder-eval run tasks/my_task.yaml -D agent.type=opencode -D agent.model=o
 ```yaml
 agent:
   type: "opencode"
-  # provider/model, exactly as `opencode models` prints it.
-  model: "openrouter/deepseek/deepseek-v4-pro"
-  permission_mode: "acceptEdits"
+  model: "openrouter/z-ai/glm-5.3-flash"   # provider/model, as `opencode models` prints it
+  permission_mode: "bypassPermissions"
   variant: "high"   # optional: provider reasoning effort
-  pure: true        # optional (default): run with --pure, no host plugins
+  pure: true        # optional (the default): run with --pure, no host plugins
 ```
+
+The fields that every harness accepts are in
+[`BaseAgentConfig`](../TASK_REFERENCE.md#baseagentconfig). OpenCode adds two fields of its own,
+`variant` and `pure`.
 
 ### Model selection
 
-`agent.model` is passed through verbatim to `-m`, so it must be OpenCode's
-`provider/model` form. The provider prefix decides which credential is used:
+`agent.model` goes to `-m` as written, so it must be OpenCode's `provider/model` form. The
+provider prefix selects the credential. For example, `openrouter/z-ai/glm-5.3-flash` uses
+OpenRouter and `OPENROUTER_API_KEY`.
 
-| `agent.model` | Provider | Credential |
-|---|---|---|
-| `openrouter/deepseek/deepseek-v4-pro` | OpenRouter | `OPENROUTER_API_KEY` |
-| `deepseek/deepseek-v4-pro` | DeepSeek direct | `DEEPSEEK_API_KEY` |
-
-OpenCode speaks OpenRouter natively, so it does **not** need the LiteLLM proxy —
-that shim exists to translate Anthropic ↔ OpenAI for the Claude Code SDK.
+OpenCode speaks OpenRouter natively, so it does **not** need the LiteLLM proxy.
 
 ### `variant`
 
-Provider-specific reasoning effort (`minimal` / `high` / `max`, provider
-dependent), forwarded as `--variant`. Omit to take the provider default.
-
-`sdk_options.effort` is the same setting, under the key that the other agent types use
-for effort. Set one of them. If you set both, they must be equal.
-
-OpenCode ignores a variant that the model does not have, and runs the model at its
-default effort. Thus, before the first turn, the agent reads the model's variants from
-`opencode models <provider> --verbose`. If the model has no such variant, the task fails
-with `AgentConfigError`. If the listing fails or does not show the model, the agent logs a
-warning and does not check the variant.
+The provider's reasoning effort, passed as `--variant` (for example `minimal`, `high`, `max`;
+the values depend on the provider). When it is not set, the launch passes no `--variant`, and
+the provider default applies.
 
 ### `pure`
 
-Defaults to `true`, forwarding `--pure` so the sandbox is isolated from host-level
-OpenCode plugin configuration. This mirrors the rationale behind the Claude agent's
-`setting_sources: []`. Set to `false` to load host plugins deliberately.
+`true` by default. It passes `--pure`, so the run does not load the host's OpenCode plugins.
+This is the same reason as Claude Code's `setting_sources: []`. Set `false` to load host
+plugins. `--pure` skips external plugins only; it does not skip configured skill paths, so
+skills still work.
 
-`--pure` skips external *plugins*; it does **not** skip configured skill paths, so
-skill injection (below) works under the default `pure: true`.
+<a id="plugins--skill-injection"></a>
 
-### `plugins` — skill injection
+### Skills
 
-A `plugins:` entry is a Claude-plugin root, which is how a task ships the skills
-under test:
+A `plugins:` entry names a plugin root or a bare skills directory:
 
 ```yaml
 agent:
@@ -142,248 +128,152 @@ agent:
       path: "$SKILLS_REPO_PATH"
 ```
 
-OpenCode has no plugin knob, but it does load skills from `skills.paths` in its
-config, so each local plugin root is mapped to that:
+`plan` refuses an unset variable, a missing directory, or a path with no `SKILL.md`. The builder
+copies the skill directories into the environment. OpenCode loads skills from `skills.paths` in
+its config, so the launch puts the staged `skills` directory there. Only skills reach OpenCode:
+a plugin's agents, hooks, commands and MCP servers do not.
 
-1. `<root>/.claude-plugin/plugin.json` is read for its `skills` field (a string or
-   a list, each relative to the root); Claude Code reads the same field, so one
-   `plugins:` line means the same thing on both harnesses.
-2. Absent a manifest, the convention default `<root>/skills` is used.
-3. A path that is already a bare skills directory (`<root>/<name>/SKILL.md`, no
-   `skills/` subdir) is used as-is.
+## How the launch configures OpenCode
 
-The resulting directories are passed through `OPENCODE_CONFIG_CONTENT`, which the
-CLI merges as a final local-scope config layer. That seam was chosen over writing
-`<sandbox>/.opencode/skills/` because it writes nothing into the sandbox that is
-later preserved as a run artifact and inspected by file criteria, and because it
-does not depend on how the CLI resolves a project root from `--dir`. An inherited
-`OPENCODE_CONFIG_CONTENT` is merged into, not clobbered. With no `plugins:` entry
-the variable is left exactly as inherited.
+The launch writes one JSON config layer into `OPENCODE_CONFIG_CONTENT`, which OpenCode applies
+last. It holds up to three things: `skills.paths`, `instructions` and `permission`. The launch
+does **not** merge an `OPENCODE_CONFIG_CONTENT` that the host set: a launch never reads the
+host's environment.
 
-> A plugin root is mapped to its *skills subdirectory*, never to the root itself
-> when one exists. `skills.paths` is scanned **recursively**, and a plugin root can
-> contain a self-referential symlink (`UiPath/skills` has `plugins/uipath -> ..`),
-> which resolves skills through an arbitrary path and silently drops duplicate names.
-
-Verify what the agent will actually see, using the same environment it builds:
-
-```bash
-opencode debug skill --pure   # lists every skill the CLI can load
-```
-
-Every way this can resolve to nothing — an unset `$SKILLS_REPO_PATH`, a missing
-directory, a root with no `SKILL.md` under it — is logged as a warning at `start()`,
-and the resolved paths are recorded per task under `environment_info`
-(`opencode_skill_paths`). A run that quietly measures the bare model instead of the
-skills under test otherwise looks entirely normal.
+- **`system_prompt`** is written to a file under the agent's HOME and listed in `instructions`.
+  OpenCode appends it to its own system messages (semantics `append`). On tempdir that HOME is
+  yours, so the file is `~/.coder_eval/opencode/system_prompt.md`, and parallel runs with
+  different prompts write the same file.
+- **Every run passes `--auto`.** It approves each permission that is not denied. Without it,
+  OpenCode waits for an interactive approval, and the turn runs to its timeout.
 
 ## Permissions
 
-Every `permission_mode` except `plan` passes `--auto`, auto-approving tool use.
-This is required for unattended evaluation — without it OpenCode blocks on an
-interactive approval prompt and the turn runs to its timeout. Use
-`permission_mode: plan` when you explicitly want approvals withheld.
+The contract and the tool names are in
+[Run-Limit Parity](HARNESS_PARITY.md#what-each-harness-honours). OpenCode accepts
+`permission_mode: plan` and `bypassPermissions`. `default` and `acceptEdits` have no OpenCode
+meaning: `plan` warns and ignores them, and `plan --strict` refuses them. A task that sets no `permission_mode` runs with
+`bypassPermissions`.
+
+The uniform fields become OpenCode `permission` rules:
+
+| Field | `permission` rules |
+| --- | --- |
+| `allowed_tools` | `"*": "deny"`, `"allow"` for `external_directory` and `doom_loop`, then `"allow"` for each mapped key |
+| `disallowed_tools` | `"deny"` for each mapped key |
+| `permission_mode: plan` | `"deny"` for the Write, Edit and Bash equivalents (read-only) |
+| `permission_mode: bypassPermissions` | no rule; `--auto` approves every permitted tool |
+
+The deny rules come last, and OpenCode applies the last rule that matches, so a deny always
+wins. Canonical names map to permission keys through the tool map. OpenCode's keys are coarser
+than its tools: `edit` governs `write`, `edit`, `patch`, `multiedit` and `apply_patch`, so
+`Write` and `Edit` restrict together. A canonical name with no OpenCode tool restricts nothing.
 
 ## Telemetry
 
-Mapping from the CLI's event vocabulary onto `TurnRecord`:
-
 | OpenCode event | Becomes |
-|---|---|
-| `step_start` | `TurnStartEvent` (one inner turn) |
-| `text` | `TextChunkEvent` + `agent_output` |
-| `tool_use` | `ToolStartEvent` + `ToolEndEvent` (one terminal event carries both) |
-| `step_finish` | `TurnEndEvent` + per-step tokens/cost, one `AssistantMessage` |
-| `error` | `AgentCrashError` with the partial turn preserved |
+| --- | --- |
+| `step_start` | the start of one generation |
+| `text` | reply text |
+| `tool_use` | one tool call, started and ended (the event arrives when the tool completes) |
+| `step_finish` | the end of the generation, with its tokens and, for some providers, its cost |
+| `error` | a harness error: `agent_auth_error` for a provider auth error, `agent_context_limit` for a prompt that the model's context window cannot hold, else the kind of the HTTP status in `error.data.statusCode` (`agent_auth_error` for 401 and 403, `agent_billing_error` for 402, `agent_rate_limit` for 429), else `agent_crash` |
 
-Token buckets come from `step_finish.tokens`. Two conventions for `tokens.input`
-exist in the wild, and the stream's own `total` arbitrates **per step**:
+Timing uses the CLI's own clock (`timing_basis: cli_epoch_ms`): each event's `timestamp` (epoch
+milliseconds) bounds the generation windows, and a tool's `state.time.start` and `.end` give its
+span. The CLI runs with stdin on `/dev/null`, because it reads a non-TTY stdin to the end before
+it writes anything.
 
-- **flat** (what the current CLI emits, verified live —
-  `7966 = 6796 + 128 + 18 + 1024` exactly): `input` already *is* the fresh slice,
-  and `total = input + output + reasoning + cache.read + cache.write`;
-- **nested** (the OpenAI `prompt_tokens` convention): cached tokens are counted
-  inside `input`, `total = input + output + reasoning`, so the fresh slice is
-  `input - cache.read - cache.write`.
+**Tokens** come from `step_finish.tokens`. Two conventions for `tokens.input` exist, and the
+step's own `total` decides which one a step uses:
 
-With no cache traffic the two agree. With no usable `total` the flat reading is
-taken — logged as a warning when cache traffic is present, since the convention
-then cannot be verified. A `total` matching **neither** also warns (once per
-turn) that the bucket mapping may no longer match the CLI — so a drifting schema
-is visible in `task.log` instead of quietly mis-costing every run. Reasoning
-tokens are folded into `output_tokens` (they bill at the output rate) while
-remaining visible as `reasoning_tokens` per message. This keeps the
-reconciliation invariant exact: summing the four buckets across
-`TurnRecord.messages` equals `token_usage`.
+- **flat** (what the current CLI writes): `input` is already the fresh slice, and
+  `total = input + output + reasoning + cache.read + cache.write`;
+- **nested** (the OpenAI `prompt_tokens` convention): the cached tokens are inside `input`, so
+  the fresh slice is `input - cache.read - cache.write`. It is unmeasured when a cache bucket is
+  missing or the cache buckets are larger than `input`.
 
-Real per-call cost rides on `step_finish.cost` and lands on
-`token_usage.total_cost_usd`, so runs are costed from the provider's own
-accounting rather than the static rate card. The rate card
-(`calculate_cost` over the captured buckets) fills two gaps so the run total
-never books tokens with no money: a stream that reports **no** cost at all (a
-provider or auth mode that omits it, or a turn that died before its first
-`step_finish`), and a stream that reports **`cost: 0`** for tokens the rate
-card prices above zero — OpenCode reports 0 when its own model registry has no
-price for the model, or under subscription-style auth, and neither means the
-tokens were free (the fallback logs a warning naming the substituted amount). A
-*non-zero* cost the CLI reported always wins, and a genuinely free model still
-resolves to $0 because its rate entry is absent or all-zero.
+Reasoning tokens count as output, and they stay visible as `reasoning`. A step whose
+`step_finish` carries no `tokens` object measured nothing, and a bucket that the object omits is
+unmeasured. The reducer refuses a step whose `input` or `output` is unmeasured, so a turn that
+reported no token telemetry is a crashed turn, not a clean empty success. Because `output` is
+`output + reasoning`, a step that omits `reasoning` is refused too. On a flat step, an omitted
+cache bucket is unmeasured and does not crash the turn. A step reads as nested only when a
+measured cache bucket is not zero: when the measured buckets are zero, the step reads as flat even
+if one bucket is omitted. On a nested step that omits a cache bucket, the fresh slice is
+unmeasured, so the reducer refuses the step.
 
-Tool names are normalized to the canonical (Claude) vocabulary on capture —
-`bash` → `Bash`, `read` → `Read`, `write`/`edit`/`patch` → `Write`/`Edit`,
-`webfetch` → `WebFetch`, `websearch`/`codesearch` → `WebSearch`, and so
-on; an unmapped tool keeps its own name. This is what lets one
-`command_executed` criterion (which filters on `tool_name` and reads a `Bash`
-call's `command` parameter) score identically whether the run used Claude, Codex
-or OpenCode.
+**Cost.** OpenCode reports a cost on `step_finish` for some providers, and the record keeps it.
+The contract does not promise a cost (`reports_cost: no`), so a `run_limits.max_usd` task needs
+a model that the rate card prices.
 
-Tool **argument keys** are normalized the same way, because `command_executed`
-serializes the `parameters` of a named tool with no `command` to JSON — so a criterion like
-`{type: command_executed, tool_name: Read, command_pattern: 'file_path.*app\.py'}`
-would otherwise match on Claude and score 0 on OpenCode for identical behaviour:
+**Tool names and arguments** map to the canonical vocabulary: `bash` → `Bash`, `read` → `Read`,
+`write` → `Write`, `edit`/`patch`/`multiedit` → `Edit`, `apply_patch` → `Write`, `skill` →
+`Skill`, and so on. The file-path argument (`path` or `filePath`) becomes `file_path`, and
+`oldString`/`newString`/`replaceAll` become `old_string`/`new_string`/`replace_all`. One
+`command_executed` [criterion](../GLOSSARY.md#criterion) therefore scores the same on Claude Code, Codex and OpenCode.
 
-| Canonical tool | OpenCode key | Recorded as |
-|---|---|---|
-| `Read` / `Write` / `Edit` | `path` (or `filePath`) | `file_path` |
-| `Edit` | `oldString` / `newString` / `replaceAll` | `old_string` / `new_string` / `replace_all` |
-| `Skill` | `name` | `skill` |
+> **The tool set depends on the model.** A GPT-family model edits with `apply_patch`, where
+> DeepSeek uses `write` and `edit`. Its argument is a patch text, not a file path, so a
+> `command_pattern` written against `file_path` does not match it. With `tool_name` unset, a
+> `command_pattern` searches no Write or Edit parameter at all. Assert on `tool_name` alone,
+> or on the file with `file_exists` or `file_contains`.
 
-Both file-path spellings are accepted because the CLI has moved between versions
-(a 2026-08-13 capture emitted `filePath`; current builds register `path`).
-`Bash`'s `command` and the search tools' `path` already match Claude's names and
-pass through untouched, as does every unlisted key.
-
-> **The tool vocabulary varies by MODEL, not just by harness.** OpenCode exposes a
-> provider-specific tool set: a GPT-family model edits via `apply_patch` where
-> DeepSeek uses `write`/`edit`. `apply_patch` is therefore mapped to `Write` (as
-> `codex_agent` does), so one `tool_name: Write` criterion reads the same on
-> either. Its argument is a patch envelope (`patchText`), not a file path, so a
-> `command_pattern` written against `file_path` will not match it — assert on
-> `tool_name` alone, or on the resulting file with `file_exists`/`file_contains`.
-
-> These event names are the CLI's own compact vocabulary. They are **not** the
-> `session.next.*` names in the OpenAPI schema served by `opencode serve` — that
-> describes the HTTP/SSE surface and does not apply here.
-
-Drift is crashed, not scored: a turn whose CLI exits cleanly but which captured
-**no token telemetry** is failed rather than reported as a clean empty success.
-File-based criteria could otherwise still pass on whatever the agent did, giving
-a SUCCESS that silently vanishes from every token aggregate — and whose
-`run_limits.max_total_tokens` / `max_usd` gates could never trip no matter what
-the run really billed. Two shapes reach it:
-
-- the stream contained **no recognized events** (an upgrade renamed the
-  vocabulary) — the error names the unrecognized event types it saw;
-- events were recognized but **every finished step carried no usable token
-  counts** (a provider or auth mode that omits `tokens`) — the error reports the
-  finished-step count and whether cost was present.
-
-Intentional cuts (`should_stop`, `max_turns`) are exempt: both can land before
-the first event, or between a step's start and its `step_finish`.
-
-For a provider or auth mode that genuinely reports no usage — where failing every
-turn would make the harness unusable rather than merely imprecise — set
-`require_token_telemetry: false` (or `-D agent.require_token_telemetry=false`).
-The turn is then warned about and scored. This relaxes only the missing-token
-arm: a stream with **no recognized events** still fails, since no provider quirk
-explains a renamed event vocabulary.
+**Sessions.** The first `sessionID` in the stream is the [replicate](../GLOSSARY.md#replicate)'s session. A later turn
+passes `--session <id>`, so a dialog continues in the same OpenCode session.
 
 ## Running in Docker
 
-**Not supported yet — use the default `tempdir` driver.** Unlike the other
-built-in agents, `sandbox: {driver: docker}` does not work with
-`agent: {type: opencode}`, and the failure is loud rather than silent:
-`start()` finds no `opencode` on PATH inside the container and every task dies
-with the install hint, which you cannot act on because that PATH lives in an
-image you did not build.
+OpenCode **works under `--driver docker`**. The framework image has a pinned OpenCode CLI, and
+the agent's launch carries `OPENROUTER_API_KEY` from the host, with no `env_passthrough` entry:
 
-Two things are missing, both deliberate rather than overlooked:
+```bash
+export OPENROUTER_API_KEY="sk-or-..."
+coder-eval run tasks/opencode_smoke_test.yaml --driver docker
+```
 
-- **The CLI is not in the image.** `docker/Dockerfile` bakes in `claude-code`
-  (pinned) plus the `codex` and `antigravity` extras. OpenCode is a Node CLI
-  installed with `npm install -g opencode-ai`, so shipping it means adding a
-  pinned version that travels with the coder_eval release tag the way
-  `CLAUDE_CODE_VERSION` does — a release-process decision, not a one-line edit.
-  (Node 22 is already present in the image, so the change itself is small.)
-- **Env auth partly reaches it; file auth does not.** `OPENROUTER_API_KEY` **is**
-  now in the default allowlist (`DockerDriverConfig.env_passthrough` — added for
-  Pi), so a custom image with the OpenCode CLI baked in *would* authenticate
-  against an OpenRouter model. But `opencode auth login`'s credential file is not
-  mounted, so any provider OpenCode authenticates via that file (not env) still
-  reaches nothing.
-
-Until the CLI is baked in, run OpenCode tasks under `tempdir` (the default) on a
-host that has the CLI and its provider credentials. If you need container
-isolation now, build your own image from `docker/Dockerfile` with the
-`npm install -g` line added; `OPENROUTER_API_KEY` already forwards by default, and
-any other provider credential can be added via `sandbox.env_passthrough_extra`.
+The container does not get the credential file of `opencode auth login`. For another
+provider, forward its key with `sandbox.docker.env_passthrough_extra` (see
+[Docker Isolation](../DOCKER_ISOLATION.md#authentication)). Use the docker driver for untrusted
+runs: the container is the boundary, not the tool restrictions.
 
 ## Known limitations
 
-- **`allowed_tools` / `disallowed_tools` / `system_prompt` / `system_prompt_file`
-  are not enforced.** The CLI exposes no equivalent knob, so these are
-  dropped — `start()` logs a warning naming each one it saw (`experiments/default.yaml`
-  sets `allowed_tools` on every task, so expect it on a default run). Do not rely on
-  them as a boundary here. One exception: the web tools (`webfetch`, `websearch`,
-  `codesearch`) that they do not permit are denied through `OPENCODE_CONFIG_CONTENT`
-  (see [Run-Limit Parity](HARNESS_PARITY.md#web-tools-follow-the-tool-allowlists-on-every-harness-that-has-a-switch)).
-  The denials are the last top-level rules, so an inherited `*` rule does not override them. A
-  per-agent `permission:` in a project `opencode.json` or `.opencode/agent/*.md` in the sandbox
-  still overrides them.
-- **Only the *skills* half of a `plugins:` entry is honored** (see below). A Claude
-  plugin's agents, hooks, commands and MCP servers have no OpenCode equivalent and
-  are still dropped.
-- **`max_turns` counts OpenCode's native steps.** One step = one assistant
-  generation (`step_start`/`step_finish`) and may carry several tool calls;
-  `max_turns: N` allows N complete steps, then the run finalizes cleanly as
-  `max_turns_exhausted`. This is the claude-code-style native unit, not the
-  visible-turn unit Codex/Antigravity use — see
-  [Run-Limit Parity](HARNESS_PARITY.md) before holding `max_turns` constant
-  across harnesses.
-- **The `docker` sandbox driver is unsupported.** The CLI is not in the image
-  (`OPENROUTER_API_KEY` is now forwarded by default, added for Pi, but the OpenCode
-  CLI itself is still absent) — see [Running in Docker](#running-in-docker) for the
-  workaround and what it would take to close.
-- **No sub-agent attribution.** OpenCode's CLI stream does not expose nested agent
-  generations, so per-sub-agent token grouping (available for Claude and Codex) is
-  not derivable.
-- **Cooperative stop is at event granularity.** `should_stop` is polled between
-  events and honored by terminating the CLI, so `stop_early` works, but the cut
-  lands on an event boundary rather than mid-tool.
-- **Pipe and process teardown.** `opencode run` leaves a local server child
-  holding the inherited stdout/stderr pipes, so EOF never arrives on its own. The
-  agent races each read against process exit, bounds the post-exit drain, and
-  bounds the final reap by the turn deadline (a CLI that closes its stream but
-  never exits is cut as a timeout/crash, not waited out). stderr gets its own
-  concurrent reader from the moment the CLI starts — draining it only afterwards
-  would let a full stderr pipe block the child mid-write and stall stdout with it.
-  Each invocation runs in its own process group (`start_new_session`), and
-  `kill()` / `kill_sync()` / `stop()` sweep that group with SIGKILL, so the server
-  child is reaped rather than leaked across a batch; OpenCode persists sessions on
-  disk, so `--session` continuity survives the sweep.
+- **Tool restrictions are not a boundary.** They limit which tools the model can call, not what
+  a permitted `bash` call can do. Use the [docker driver](../DOCKER_ISOLATION.md) for untrusted
+  runs.
+- **The tool-call cap can overshoot.** A `tool_use` event arrives when the tool completes, so
+  OpenCode reports no boundary between calls. The runner latches the cap on the Nth resolved
+  call, and calls that the CLI finished before the process stopped count too.
+- **No sub-agent attribution.** OpenCode's stream does not expose nested generations, so tokens
+  cannot be grouped per sub-agent.
+- **File-based login does not reach a container.** Under `driver: docker`, `OPENROUTER_API_KEY`
+  reaches the agent by default. A provider that `opencode auth login` authenticates through a file
+  does not work there. Add another provider's key with `sandbox.docker.env_passthrough_extra`; a
+  coder-eval credential such as `ANTHROPIC_API_KEY` does not reach OpenCode.
 
 ## Troubleshooting
 
-**`No endpoints available matching your guardrail restrictions and data policy`**
-— an OpenRouter *account* setting, not a Coder Eval problem. The model's serving
-providers are all excluded by your account's privacy/guardrail configuration.
-Verify independently with a direct API call, then adjust at
+**`No endpoints available matching your guardrail restrictions and data policy`**: an
+OpenRouter *account* setting, not a Coder Eval problem. Your account's privacy or guardrail
+settings exclude every provider of the model. Change them at
 [openrouter.ai/settings/privacy](https://openrouter.ai/settings/privacy).
 
-**Task fails with `captured zero token telemetry`** — the CLI exited cleanly but
-the turn booked no tokens, so it would have scored with nothing in any aggregate;
-the harness fails it instead. Check the raw stream with
-`opencode run --format json ... > raw.jsonl`:
+**A turn crashes with no token telemetry.** The CLI ended the turn, but no step carried usable
+token counts. Look at the raw lines in the replicate's `stream.jsonl`:
 
-- if the error says *no recognized events*, compare the `type` values against the
-  table above — an OpenCode upgrade that renames them needs a matching harness
-  update;
-- if it reports finished steps with no usable token counts, inspect a
-  `step_finish` payload's `tokens` object — a provider or auth mode that omits
-  usage, or a renamed bucket, produces this.
+- when no event type is one of those in the table above, an OpenCode upgrade renamed them, and
+  the harness needs an update;
+- when `step_finish` events carry no `tokens` object, the provider or the auth mode leaves usage
+  out;
+- when a `tokens` object omits `input`, `output` or `reasoning`, the error reads `sent a
+  generation with output=None` (or `uncached_input=None`): the provider reports a partial usage
+  object;
+- when a nested step has a cache bucket that is not zero and omits the other, or its cache buckets
+  are larger than `input`, the error reads `uncached_input=None`: the fresh slice is unmeasured.
 
 ## References
 
-- [OpenCode docs](https://opencode.ai/docs/) · [CLI reference](https://opencode.ai/docs/cli/)
-- [Extending Coder Eval](../EXTENDING.md) — the agent plugin SPI
+- [OpenCode docs](https://opencode.ai/docs/) and the [CLI reference](https://opencode.ai/docs/cli/)
+- [Extending Coder Eval](../EXTENDING.md): how a harness registers through the SPI.
 - [Task Definition Guide](../TASK_DEFINITION_GUIDE.md)

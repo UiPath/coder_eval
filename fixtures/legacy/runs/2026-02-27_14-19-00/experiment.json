@@ -1,0 +1,108 @@
+{
+  "experiment_id": "default",
+  "description": "Default experiment - provides baseline agent configuration",
+  "variant_ids": [
+    "default"
+  ],
+  "task_summaries": [
+    {
+      "task_id": "smoke_task_timeout",
+      "variant_results": [
+        {
+          "variant_id": "default",
+          "task_id": "smoke_task_timeout",
+          "weighted_score": 0.0,
+          "final_status": "TOOL_CALLS_EXHAUSTED",
+          "duration_seconds": 10.039230108261108,
+          "total_tokens": 99493,
+          "iteration_count": 1,
+          "total_assistant_turns": 4,
+          "reference_similarity": null,
+          "replicate_index": 0,
+          "replicate_count": 1
+        }
+      ],
+      "best_variant": "default",
+      "is_tie": false,
+      "score_spread": 0.0,
+      "replicate_count": 1
+    },
+    {
+      "task_id": "smoke_negative_path",
+      "variant_results": [
+        {
+          "variant_id": "default",
+          "task_id": "smoke_negative_path",
+          "weighted_score": 0.5,
+          "final_status": "FAILURE",
+          "duration_seconds": 8.114835977554321,
+          "total_tokens": 117325,
+          "iteration_count": 1,
+          "total_assistant_turns": 4,
+          "reference_similarity": null,
+          "replicate_index": 0,
+          "replicate_count": 1
+        }
+      ],
+      "best_variant": "default",
+      "is_tie": false,
+      "score_spread": 0.0,
+      "replicate_count": 1
+    },
+    {
+      "task_id": "smoke_budget_exceeded",
+      "variant_results": [
+        {
+          "variant_id": "default",
+          "task_id": "smoke_budget_exceeded",
+          "weighted_score": 0.0,
+          "final_status": "TOKEN_BUDGET_EXCEEDED",
+          "duration_seconds": 5.216368198394775,
+          "total_tokens": 38113,
+          "iteration_count": 1,
+          "total_assistant_turns": 2,
+          "reference_similarity": null,
+          "replicate_index": 0,
+          "replicate_count": 1
+        }
+      ],
+      "best_variant": "default",
+      "is_tie": false,
+      "score_spread": 0.0,
+      "replicate_count": 1
+    }
+  ],
+  "variant_aggregates": {
+    "default": {
+      "variant_id": "default",
+      "tasks_run": 3,
+      "tasks_succeeded": 0,
+      "tasks_failed": 3,
+      "tasks_error": 0,
+      "tasks_not_graded": 0,
+      "average_score": 0.16666666666666666,
+      "average_duration": 7.790144761403401,
+      "total_tokens": 254931,
+      "replicate_count": 1,
+      "tasks_token_budget_exceeded": 1,
+      "tasks_cost_budget_exceeded": 0,
+      "tasks_measured": 3,
+      "tasks_graded": 3,
+      "pass_rate": 0.0
+    }
+  },
+  "total_duration_seconds": 23.382741,
+  "per_replicate_scores": {
+    "default": {
+      "smoke_task_timeout": [
+        0.0
+      ],
+      "smoke_negative_path": [
+        0.5
+      ],
+      "smoke_budget_exceeded": [
+        0.0
+      ]
+    }
+  }
+}

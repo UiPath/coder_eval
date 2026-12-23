@@ -1,0 +1,378 @@
+{
+  "task_id": "agentless_smoke_test",
+  "task_description": "Agentless smoke test — exercises the \"coder-eval without a coder\" path.\n\nNo coding agent is created and no model API call is made. coder-eval sets up\nthe sandbox, runs pre_run, then checks the success criteria directly against\nit. The deterministic side effect (writing a file) happens in pre_run, so this\nalso proves pre_run still executes when no agent runs; the criteria read the\nfile back. The result is stable across runs and safe to gate CI on.\n\nThis is the canary / system-test pattern from issue #203: reuse the eval\ninfrastructure (sandbox, reports, evalboard, ADX) without involving an agent.\n",
+  "variant_id": "default",
+  "agent_type": "none",
+  "model_used": "claude-sonnet-4-6",
+  "started_at": "2026-03-10T23:36:25.351552",
+  "completed_at": "2026-03-10T23:36:26.906216",
+  "duration_seconds": 1.5546948909759521,
+  "setup_ms": 1537.0905000017956,
+  "grading_ms": 1.7184159951284528,
+  "final_status": "SUCCESS",
+  "max_turns_exhausted": false,
+  "weighted_score": 1.0,
+  "iteration_count": 1,
+  "success_criteria_results": [
+    {
+      "result_kind": "basic",
+      "criterion_type": "file_exists",
+      "description": "pre_run wrote its output file (proves pre_run ran with no agent).",
+      "score": 1.0,
+      "details": "File 'proof.txt' exists",
+      "error": null,
+      "evaluation_status": "evaluated",
+      "pass_threshold": 0.9,
+      "gating": true
+    },
+    {
+      "result_kind": "basic",
+      "criterion_type": "file_contains",
+      "description": "The file has the expected deterministic content.",
+      "score": 1.0,
+      "details": "Includes: 1/1 found; Score: 1.00",
+      "error": null,
+      "evaluation_status": "evaluated",
+      "pass_threshold": 0.9,
+      "gating": true
+    }
+  ],
+  "post_failure_criteria_results": [],
+  "iterations": [
+    {
+      "iteration": 1,
+      "user_input": "Your working directory is: /private/var/folders/3l/fabricatedtokennothostof0000gn/T/coder_eval_agentless_smoke_test_c5a_rd0b\n\n",
+      "agent_output": "",
+      "commands": [],
+      "timestamp": "2026-03-10T23:36:26.889384",
+      "duration_seconds": 0.0,
+      "harness_startup_ms": null,
+      "harness_teardown_ms": null,
+      "tool_union_ms": null,
+      "token_usage": null,
+      "model_used": null,
+      "assistant_turn_count": 0,
+      "messages": [],
+      "num_turns": null,
+      "max_turns_exhausted": false,
+      "result_summary": null,
+      "provider_call_costs": [],
+      "crashed": false,
+      "crash_reason": null
+    }
+  ],
+  "error_message": null,
+  "error_details": null,
+  "error_log_tail": null,
+  "environment_info": {
+    "git_commit": "b1db40cb",
+    "skills_git_commit": "9e0764d0d",
+    "cli_version": "1.204.0-dev.8852",
+    "tool_plugins": {
+      "admin-tool": "1.204.0-dev.8852",
+      "agent-tool": "1.204.0-dev.8852",
+      "api-workflow-tool": "1.204.0-dev.8852",
+      "context-grounding-tool": "1.204.0-dev.8852",
+      "docsai-tool": "1.204.0-dev.8852",
+      "function-tool": "1.204.0-dev.8852",
+      "insights-tool": "1.204.0-dev.8852",
+      "integrationservice-tool": "1.204.0-dev.8852",
+      "maestro-tool": "1.204.0-dev.8857",
+      "orchestrator-tool": "1.204.0-dev.8852",
+      "rpa-tool": "1.204.0-dev.20260923.13",
+      "solution-tool": "1.204.0-dev.8852",
+      "tasks-tool": "1.204.0-dev.8852",
+      "traces-tool": "1.204.0-dev.8852"
+    },
+    "coder_eval": "0.12.7",
+    "claude_code_cli": "2.1.281 (Claude Code)",
+    "uv": "uv 0.9.9 (Homebrew 2025-11-12)",
+    "anthropic": "1.8.0",
+    "openai": "2.54.0",
+    "pydantic": "2.12.5",
+    "api_routing": "aws_bedrock",
+    "eval_routing": "aws_bedrock",
+    "simulator_routing": "aws_bedrock",
+    "aws_region": "us-east-1",
+    "bedrock_model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+    "system_prompt_semantics": "unknown"
+  },
+  "agent_config": {
+    "type": "none",
+    "model": "claude-sonnet-4-6",
+    "permission_mode": "acceptEdits",
+    "allowed_tools": [
+      "Bash",
+      "Read",
+      "Write",
+      "Edit",
+      "Glob",
+      "Grep",
+      "Skill"
+    ],
+    "disallowed_tools": null,
+    "plugins": null,
+    "system_prompt": null,
+    "system_prompt_file": null,
+    "ignore_patterns": []
+  },
+  "sdk_options": null,
+  "sandbox_path": "/Users/runner/src/coder_eval/tmp/parity/pt-v2/ce-none/old/default/agentless_smoke_test/00/artifacts/agentless_smoke_test",
+  "task_config": {
+    "resolved": {
+      "task_id": "agentless_smoke_test",
+      "description": "Agentless smoke test — exercises the \"coder-eval without a coder\" path.\n\nNo coding agent is created and no model API call is made. coder-eval sets up\nthe sandbox, runs pre_run, then checks the success criteria directly against\nit. The deterministic side effect (writing a file) happens in pre_run, so this\nalso proves pre_run still executes when no agent runs; the criteria read the\nfile back. The result is stable across runs and safe to gate CI on.\n\nThis is the canary / system-test pattern from issue #203: reuse the eval\ninfrastructure (sandbox, reports, evalboard, ADX) without involving an agent.\n",
+      "initial_prompt": null,
+      "initial_prompt_file": null,
+      "tags": [
+        "smoke",
+        "smoke-pass",
+        "agentless"
+      ],
+      "skip": false,
+      "agent": {
+        "type": "none",
+        "model": "claude-sonnet-4-6",
+        "permission_mode": "acceptEdits",
+        "allowed_tools": [
+          "Bash",
+          "Read",
+          "Write",
+          "Edit",
+          "Glob",
+          "Grep",
+          "Skill"
+        ],
+        "disallowed_tools": null,
+        "plugins": null,
+        "system_prompt": null,
+        "system_prompt_file": null,
+        "ignore_patterns": []
+      },
+      "sandbox": {
+        "driver": "tempdir",
+        "docker": {
+          "image": "coder-eval-agent:0.12.7",
+          "dockerfile_path": null,
+          "build": {
+            "buildkit": null,
+            "args": {},
+            "secrets": [],
+            "extra_args": []
+          },
+          "network": "bridge",
+          "working_dir": null,
+          "env_passthrough": [
+            "ANTHROPIC_API_KEY",
+            "API_BACKEND",
+            "UIPATH_LLM_BACKEND",
+            "UIPATH_ACCESS_TOKEN",
+            "UIPATH_URL",
+            "UIPATH_TENANT_ID",
+            "UIPATH_ORGANIZATION_ID",
+            "UIPATH_CLI_DISABLE_VERSION_SYNC",
+            "AWS_BEARER_TOKEN_BEDROCK",
+            "AWS_REGION",
+            "BEDROCK_MODEL",
+            "TYPESAFE_API_KEY",
+            "CLAUDE_CODE_USE_BEDROCK",
+            "ANTHROPIC_MODEL",
+            "LITELLM_BASE_URL",
+            "LITELLM_AUTH_TOKEN",
+            "LITELLM_MODEL",
+            "LITELLM_SMALL_MODEL",
+            "LITELLM_COST_LOG",
+            "CODEX_API_KEY",
+            "CODEX_BASE_URL",
+            "CODEX_MODEL",
+            "GEMINI_API_KEY",
+            "ANTIGRAVITY_MODEL",
+            "OPENROUTER_API_KEY",
+            "HOME"
+          ],
+          "env_passthrough_extra": [],
+          "extra_mounts": []
+        },
+        "python": {
+          "env_packages": []
+        },
+        "node": null,
+        "limits": {
+          "timeout": 300,
+          "max_memory_mb": null,
+          "max_cpus": null,
+          "max_pids": null,
+          "max_disk_mb": null
+        },
+        "template_sources": null,
+        "mock_path_dirs": null,
+        "record_cli": null,
+        "ignore_patterns": []
+      },
+      "success_criteria": [
+        {
+          "type": "file_exists",
+          "description": "pre_run wrote its output file (proves pre_run ran with no agent).",
+          "weight": 1.0,
+          "pass_threshold": 0.9,
+          "suite_thresholds": null,
+          "path": "proof.txt"
+        },
+        {
+          "type": "file_contains",
+          "description": "The file has the expected deterministic content.",
+          "weight": 1.0,
+          "pass_threshold": 0.9,
+          "suite_thresholds": null,
+          "path": "proof.txt",
+          "includes": [
+            "coder-eval-ran-without-a-coder"
+          ],
+          "excludes": null
+        }
+      ],
+      "checker_context": {
+        "api_route": null
+      },
+      "run_limits": {
+        "max_turns": 100,
+        "expected_turns": null,
+        "task_timeout": 600,
+        "turn_timeout": 300,
+        "max_input_tokens": null,
+        "max_output_tokens": null,
+        "max_total_tokens": null,
+        "max_usd": null,
+        "count_cached_input": false,
+        "count_cache_creation": false,
+        "stop_early": null,
+        "stop_early_gate_threshold": 1.0
+      },
+      "reference": null,
+      "expected_commands": null,
+      "pre_run": [
+        {
+          "command": "printf coder-eval-ran-without-a-coder > proof.txt",
+          "timeout": 30,
+          "fail_on_error": true
+        }
+      ],
+      "post_run": [
+        {
+          "command": "rm -rf node_modules .npm-prefix",
+          "timeout": 30
+        }
+      ],
+      "dataset": null,
+      "suite_id": null,
+      "row_id": null,
+      "simulation": null
+    },
+    "source_yaml": "task_id: agentless_smoke_test\ndescription: |\n  Agentless smoke test — exercises the \"coder-eval without a coder\" path.\n\n  No coding agent is created and no model API call is made. coder-eval sets up\n  the sandbox, runs pre_run, then checks the success criteria directly against\n  it. The deterministic side effect (writing a file) happens in pre_run, so this\n  also proves pre_run still executes when no agent runs; the criteria read the\n  file back. The result is stable across runs and safe to gate CI on.\n\n  This is the canary / system-test pattern from issue #203: reuse the eval\n  infrastructure (sandbox, reports, evalboard, ADX) without involving an agent.\n\ntags: [smoke, smoke-pass, agentless]\n\n# `agent: {type: none}` selects the no-op agent: coder-eval sets up the sandbox\n# and runs pre_run, but creates no coding agent and makes no model API call. The\n# success criteria are checked directly against the sandbox.\nagent:\n  type: none\n\nsandbox:\n  driver: tempdir\n\n# pre_run runs inside the sandbox before evaluation. With the no-op agent there\n# is no coding agent, so pre_run is the only thing that touches the sandbox —\n# exactly the setup phase a canary/system task relies on. A non-zero exit here aborts with\n# FinalStatus.ERROR, so a green run proves pre_run executed.\n#\n# The payload is a single bare token (no quotes, no spaces) so the command runs\n# identically under POSIX sh and the Windows cmd.exe shell — cmd doesn't strip\n# quotes and splits on spaces, which would corrupt a quoted multi-word string.\npre_run:\n  - command: \"printf coder-eval-ran-without-a-coder > proof.txt\"\n\nsuccess_criteria:\n  - type: file_exists\n    path: proof.txt\n    description: \"pre_run wrote its output file (proves pre_run ran with no agent).\"\n\n  - type: file_contains\n    path: proof.txt\n    includes:\n      - \"coder-eval-ran-without-a-coder\"\n    description: \"The file has the expected deterministic content.\"\n",
+    "source_file": null,
+    "lineage": {
+      "agent.type": {
+        "value": "none",
+        "source": "task",
+        "source_detail": null
+      },
+      "agent.permission_mode": {
+        "value": "acceptEdits",
+        "source": "default",
+        "source_detail": null
+      },
+      "agent.model": {
+        "value": "claude-sonnet-4-6",
+        "source": "default",
+        "source_detail": null
+      },
+      "agent.allowed_tools": {
+        "value": [
+          "Bash",
+          "Read",
+          "Write",
+          "Edit",
+          "Glob",
+          "Grep",
+          "Skill"
+        ],
+        "source": "default",
+        "source_detail": null
+      },
+      "agent.plugins": {
+        "value": null,
+        "source": "default",
+        "source_detail": null
+      },
+      "agent.ignore_patterns": {
+        "value": [],
+        "source": "default",
+        "source_detail": null
+      },
+      "run_limits.max_turns": {
+        "value": 100,
+        "source": "default",
+        "source_detail": null
+      },
+      "run_limits.task_timeout": {
+        "value": 600,
+        "source": "experiment-defaults",
+        "source_detail": null
+      },
+      "run_limits.turn_timeout": {
+        "value": 300,
+        "source": "experiment-defaults",
+        "source_detail": null
+      },
+      "sandbox.driver": {
+        "value": "tempdir",
+        "source": "task",
+        "source_detail": null
+      },
+      "repeats": {
+        "value": 3,
+        "source": "cli",
+        "source_detail": null
+      }
+    }
+  },
+  "command_stats": {
+    "total_commands": 0,
+    "commands_by_tool": {},
+    "total_command_time_ms": 0.0,
+    "avg_command_time_ms": null,
+    "slowest_commands": [],
+    "successful_commands": 0,
+    "failed_commands": 0,
+    "unknown_commands": 0,
+    "success_rate": 0.0,
+    "most_common_sequence": null
+  },
+  "total_token_usage": null,
+  "total_assistant_turns": 0,
+  "expected_commands": null,
+  "actual_commands": 0,
+  "commands_efficiency": null,
+  "pre_run_results": [
+    {
+      "command": "printf coder-eval-ran-without-a-coder > proof.txt",
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": "",
+      "duration_seconds": 0.13768506050109863,
+      "error": null
+    }
+  ],
+  "post_run_results": [
+    {
+      "command": "rm -rf node_modules .npm-prefix",
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": "",
+      "duration_seconds": 0.012064933776855469,
+      "error": null
+    }
+  ],
+  "simulation": null,
+  "early_stop": null
+}

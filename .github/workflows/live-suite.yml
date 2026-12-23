@@ -1,0 +1,235 @@
+# The live tests of one group (ADR 0020#live-jobs-run-per-group); live.yml calls it once per group.
+name: Live suite
+
+on:
+  workflow_call:
+    inputs:
+      group:
+        type: string
+        required: true
+      docker:
+        type: boolean
+        default: true
+      timeout_minutes:
+        type: number
+        default: 60
+    secrets:
+      ANTHROPIC_API_KEY:
+        required: false
+      OPENAI_API_KEY:
+        required: false
+      AWS_BEARER_TOKEN_BEDROCK:
+        required: false
+      AWS_REGION:
+        required: false
+      AZURE_API_KEY:
+        required: false
+      AZURE_RESOURCE_NAME:
+        required: false
+      CODEX_API_KEY:
+        required: false
+      CODEX_BASE_URL:
+        required: false
+      CODEX_MODEL:
+        required: false
+      GEMINI_API_KEY:
+        required: false
+      GROK_API_KEY:
+        required: false
+      GROK_BASE_URL:
+        required: false
+      FREEHAND_OPENAI_BASE_URL:
+        required: false
+      OPENROUTER_API_KEY:
+        required: false
+      PI_SPIKE_MODEL:
+        required: false
+      OPENCODE_SPIKE_MODEL:
+        required: false
+      DELEGATE_ROPC_CLIENT_ID:
+        required: false
+      DELEGATE_ROPC_CLIENT_SECRET:
+        required: false
+      DELEGATE_ROPC_USERNAME:
+        required: false
+      DELEGATE_ROPC_PASSWORD:
+        required: false
+      DELEGATE_ORG_ID:
+        required: false
+      DELEGATE_TENANT_ID:
+        required: false
+      DELEGATE_ORG_SLUG:
+        required: false
+      DELEGATE_TENANT_SLUG:
+        required: false
+      SAFE_CHAIN_MINIMUM_PACKAGE_AGE_EXCLUSIONS:
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  TELEMETRY_ENABLED: "false"
+  UV_FROZEN: "1"
+  # The `uipath-*` pool's package-age gate; the same list as pr-checks.yml.
+  SAFE_CHAIN_MINIMUM_PACKAGE_AGE_EXCLUSIONS: ${{ secrets.SAFE_CHAIN_MINIMUM_PACKAGE_AGE_EXCLUSIONS || 'openai-codex-cli-bin,openai-codex' }},claude-agent-sdk
+  SAFE_CHAIN_MINIMUM_PACKAGE_AGE_HOURS: "72"
+
+jobs:
+  live:
+    name: Live (${{ inputs.group }})
+    runs-on: uipath-ubuntu-latest
+    timeout-minutes: ${{ inputs.timeout_minutes }}
+    env:
+      DELEGATE_SDK_NODE_MODULES: ${{ github.workspace }}/tmp/delegate-sdk
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Install uv
+        run: |
+          python -m pip install --upgrade "pip>=26.2"  # PYSEC-2026-3721 fix floor
+          pip install uv
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        with:
+          node-version: "22"
+
+      - name: Install dependencies
+        run: make sync UV_SYNC_FLAGS=--frozen
+
+      - name: Install the harness CLIs at the versions docker/Dockerfile pins
+        run: |
+          CLAUDE=$(sed -n 's/^ARG CLAUDE_CODE_VERSION=//p' docker/Dockerfile | head -1)
+          PI=$(sed -n 's/^ARG PI_VERSION=//p' docker/Dockerfile | head -1)
+          OPENCODE=$(sed -n 's/^ARG OPENCODE_VERSION=//p' docker/Dockerfile | head -1)
+          npm install -g "@anthropic-ai/claude-code@$CLAUDE" "@earendil-works/pi-coding-agent@$PI" "opencode-ai@$OPENCODE"
+
+      # --exclude-newer keeps every dependency older than the package-age gate.
+      - name: Install freehand at the version docker/Dockerfile pins
+        if: inputs.group == 'freehand'
+        run: |
+          FREEHAND=$(sed -n 's/^ARG FREEHAND_VERSION=//p' docker/Dockerfile | head -1)
+          uv tool install --exclude-newer "$(date -u -d "$SAFE_CHAIN_MINIMUM_PACKAGE_AGE_HOURS hours ago" +%Y-%m-%dT%H:%M:%SZ)" "freehand-ai==$FREEHAND"
+          echo "$(uv tool dir --bin)" >> "$GITHUB_PATH"
+          "$(uv tool dir --bin)/freehand" --version
+
+      - name: Build the framework image the docker live cases run in
+        if: inputs.docker
+        env:
+          INSTALL_GROK: ${{ inputs.group == 'grok-build' && '1' || '' }}
+        run: make docker-image
+
+      # The host grok is the image's own binary, which docker/Dockerfile checked by its SHA-256.
+      - name: Copy grok out of the framework image
+        if: inputs.group == 'grok-build' && inputs.docker
+        run: |
+          set -euo pipefail
+          id=$(docker create coder-eval-agent:latest)
+          mkdir -p "$RUNNER_TEMP/bin"
+          docker cp "$id":/usr/local/bin/grok "$RUNNER_TEMP/bin/grok"
+          docker rm "$id"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/bin/grok" --version
+
+      - name: Install the BYOA fixture plugin
+        if: inputs.group == 'shared'
+        run: uv pip install -e tests/fixtures/byoa_demo_plugin
+
+      - name: Install the Delegate SDK
+        if: inputs.group == 'delegate'
+        env:
+          # The SDK's runtime package publishes with it; its other dependencies keep the age gate.
+          SAFE_CHAIN_MINIMUM_PACKAGE_AGE_EXCLUSIONS: ${{ env.SAFE_CHAIN_MINIMUM_PACKAGE_AGE_EXCLUSIONS }},@uipath/delegate-sdk,@uipath/delegate-runtime-linux-x64
+        run: make delegate-sdk DELEGATE_SDK_DIR="$DELEGATE_SDK_NODE_MODULES"
+
+      - name: Mint a Delegate access token (ROPC)
+        id: ropc
+        if: inputs.group == 'delegate'
+        env:
+          CLIENT_ID: ${{ secrets.DELEGATE_ROPC_CLIENT_ID }}
+          CLIENT_SECRET: ${{ secrets.DELEGATE_ROPC_CLIENT_SECRET }}
+          CE_USERNAME: ${{ secrets.DELEGATE_ROPC_USERNAME }}
+          CE_PASSWORD: ${{ secrets.DELEGATE_ROPC_PASSWORD }}
+          ORG_ID: ${{ secrets.DELEGATE_ORG_ID }}
+        run: |
+          set -euo pipefail
+          : "${CLIENT_ID:?DELEGATE_ROPC_CLIENT_ID is not set}" "${CLIENT_SECRET:?DELEGATE_ROPC_CLIENT_SECRET is not set}"
+          : "${CE_USERNAME:?DELEGATE_ROPC_USERNAME is not set}" "${CE_PASSWORD:?DELEGATE_ROPC_PASSWORD is not set}"
+          : "${ORG_ID:?DELEGATE_ORG_ID is not set}"
+          SCOPES="openid profile email ConversationalAgents AutopilotForEveryone Orchestrator OrchestratorApiUserAccess StudioWebBackend"
+          # jq reads the credentials from its environment and curl reads the body on stdin, never
+          # from argv: another process on the runner can read argv.
+          body=$(jq -rn \
+              --arg acr_values "tenant:${ORG_ID}" \
+              --arg scope "$SCOPES" \
+              '"grant_type=password" +
+               "&client_id=" + ($ENV.CLIENT_ID|@uri) +
+               "&client_secret=" + ($ENV.CLIENT_SECRET|@uri) +
+               "&username=" + ($ENV.CE_USERNAME|@uri) +
+               "&password=" + ($ENV.CE_PASSWORD|@uri) +
+               "&acr_values=" + ($acr_values|@uri) +
+               "&scope=" + ($scope|@uri)')
+          # The host is fixed and no redirect is followed: the password is in the body, so nothing
+          # may choose where it goes.
+          response=$(printf '%s' "$body" | curl -sS --proto '=https' --connect-timeout 15 --max-time 60 -X POST \
+              "https://alpha.uipath.com/identity_/connect/token" \
+              -H "Content-Type: application/x-www-form-urlencoded" \
+              -H "x-uipath-internal-accountid: ${ORG_ID}" \
+              --data-binary @-)
+          if err=$(echo "$response" | jq -e -r '.error // empty') && [ -n "$err" ]; then
+              echo "ROPC token request failed: $(echo "$response" | jq -r '.error_description // .error')" >&2
+              exit 1
+          fi
+          access_token=$(echo "$response" | jq -r '.access_token')
+          if [ -z "$access_token" ] || [ "$access_token" = "null" ]; then
+              echo "ROPC token response did not contain an access_token" >&2
+              exit 1
+          fi
+          echo "::add-mask::$access_token"
+          echo "access_token=$access_token" >> "$GITHUB_OUTPUT"
+
+      - name: Live tests of the group
+        env:
+          LIVE_GROUP: ${{ inputs.group }}
+          LIVE_REQUIRE: "1"
+          DELEGATE_ENV: alpha
+          DELEGATE_AUTH_TOKEN: ${{ steps.ropc.outputs.access_token }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          AWS_BEARER_TOKEN_BEDROCK: ${{ secrets.AWS_BEARER_TOKEN_BEDROCK }}
+          AWS_REGION: ${{ secrets.AWS_REGION }}
+          AZURE_API_KEY: ${{ secrets.AZURE_API_KEY }}
+          AZURE_RESOURCE_NAME: ${{ secrets.AZURE_RESOURCE_NAME }}
+          CODEX_API_KEY: ${{ secrets.CODEX_API_KEY }}
+          CODEX_BASE_URL: ${{ secrets.CODEX_BASE_URL }}
+          CODEX_MODEL: ${{ secrets.CODEX_MODEL }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROK_API_KEY: ${{ secrets.GROK_API_KEY }}
+          GROK_BASE_URL: ${{ secrets.GROK_BASE_URL }}
+          FREEHAND_OPENAI_BASE_URL: ${{ secrets.FREEHAND_OPENAI_BASE_URL }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          PI_SPIKE_MODEL: ${{ secrets.PI_SPIKE_MODEL }}
+          OPENCODE_SPIKE_MODEL: ${{ secrets.OPENCODE_SPIKE_MODEL }}
+          DELEGATE_ORG_ID: ${{ secrets.DELEGATE_ORG_ID }}
+          DELEGATE_TENANT_ID: ${{ secrets.DELEGATE_TENANT_ID }}
+          DELEGATE_ORG_SLUG: ${{ secrets.DELEGATE_ORG_SLUG }}
+          DELEGATE_TENANT_SLUG: ${{ secrets.DELEGATE_TENANT_SLUG }}
+        run: make test-live
+
+      - name: Upload the JUnit file on failure or cancel
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: live-${{ inputs.group }}-junit
+          path: tmp/live/${{ inputs.group }}.xml
+          retention-days: 7
+          if-no-files-found: ignore

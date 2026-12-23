@@ -1,0 +1,67 @@
+# Build and push the two runtime images to GHCR; release.yml calls it.
+name: Images
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  TELEMETRY_ENABLED: "false"
+
+jobs:
+  images:
+    name: Publish the runtime images
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
+
+      - name: Log in to GHCR
+        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6  # v4.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Name the images
+        id: names
+        env:
+          OWNER: ${{ github.repository_owner }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          OWNER=$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')
+          for IMAGE in coder-eval-agent coder-eval-runtime; do
+            TAGS="ghcr.io/$OWNER/$IMAGE:$VERSION,ghcr.io/$OWNER/$IMAGE:latest"
+            echo "${IMAGE//-/_}=$TAGS" >> "$GITHUB_OUTPUT"
+          done
+
+      - name: Build and push coder-eval-agent
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
+        with:
+          context: docker
+          file: docker/Dockerfile
+          push: true
+          tags: ${{ steps.names.outputs.coder_eval_agent }}
+
+      - name: Build and push coder-eval-runtime
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
+        with:
+          context: docker
+          file: docker/Dockerfile.runtime
+          push: true
+          tags: ${{ steps.names.outputs.coder_eval_runtime }}

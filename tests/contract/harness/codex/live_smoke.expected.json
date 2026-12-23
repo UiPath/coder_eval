@@ -1,0 +1,531 @@
+{
+ "facts": [
+  {"line": 4, "facts": [{"fact": "HarnessApplied", "applied": {"model": "gpt-5.6-luna"}}]},
+  {"line": 5, "facts": [{"fact": "SessionId", "id": "00000000-0000-4000-8000-000000000000"}]},
+  {"line": 6, "facts": [{"fact": "ModelTurnStarted", "turn_id": "codex-1-msg-0"}]},
+  {"line": 11, "facts": [{"fact": "TextDelta", "text": "I"}]},
+  {"line": 12, "facts": [{"fact": "TextDelta", "text": "’ll"}]},
+  {"line": 13, "facts": [{"fact": "TextDelta", "text": " create"}]},
+  {"line": 14, "facts": [{"fact": "TextDelta", "text": " `"}]},
+  {"line": 15, "facts": [{"fact": "TextDelta", "text": "hello"}]},
+  {"line": 16, "facts": [{"fact": "TextDelta", "text": ".py"}]},
+  {"line": 17, "facts": [{"fact": "TextDelta", "text": "`"}]},
+  {"line": 18, "facts": [{"fact": "TextDelta", "text": " with"}]},
+  {"line": 19, "facts": [{"fact": "TextDelta", "text": " the"}]},
+  {"line": 20, "facts": [{"fact": "TextDelta", "text": " requested"}]},
+  {"line": 21, "facts": [{"fact": "TextDelta", "text": " output"}]},
+  {"line": 22, "facts": [{"fact": "TextDelta", "text": ","}]},
+  {"line": 23, "facts": [{"fact": "TextDelta", "text": " mark"}]},
+  {"line": 24, "facts": [{"fact": "TextDelta", "text": " it"}]},
+  {"line": 25, "facts": [{"fact": "TextDelta", "text": " executable"}]},
+  {"line": 26, "facts": [{"fact": "TextDelta", "text": ","}]},
+  {"line": 27, "facts": [{"fact": "TextDelta", "text": " and"}]},
+  {"line": 28, "facts": [{"fact": "TextDelta", "text": " verify"}]},
+  {"line": 29, "facts": [{"fact": "TextDelta", "text": " it"}]},
+  {"line": 30, "facts": [{"fact": "TextDelta", "text": " runs"}]},
+  {"line": 31, "facts": [{"fact": "TextDelta", "text": " successfully"}]},
+  {"line": 32, "facts": [{"fact": "TextDelta", "text": "."}]},
+  {"line": 34, "facts": [{"fact": "ToolStarted", "call_id": "exec-00000000-0000-4000-8000-000000000005", "canonical": "Write", "native": "fileChange", "args": {"path": "/workspace/hello.py"}, "started_at": "2026-01-15T09:00:03.233000"}]},
+  {"line": 35, "facts": [{"fact": "ToolEnded", "call_id": "exec-00000000-0000-4000-8000-000000000005", "status": "success", "output": "1 file(s) changed", "completed_at": "2026-01-15T09:00:03.266000", "started_at": "2026-01-15T09:00:03.233000", "args": {"paths": ["/workspace/hello.py"]}}]},
+  {"line": 37, "facts": [{"fact": "GenerationStarted", "mark": "2026-01-15T09:00:00.650000"}, {"fact": "GenerationEnded", "message_id": "codex-1-msg-0", "blocks": [{"block": {"kind": "thinking", "sequence": 0}, "text": "_Reasoning hidden by OpenAI policy_"}, {"block": {"kind": "text", "sequence": 1}, "text": "I’ll create `hello.py` with the requested output, mark it executable, and verify it runs successfully."}, {"block": {"kind": "tool_use", "sequence": 2, "tool_use_id": "exec-00000000-0000-4000-8000-000000000005"}}], "usage_delta": {"uncached_input": 3, "output": 165, "cache_creation": 7449, "cache_read": 0, "reasoning": 22}, "completed_at": "2026-01-15T09:00:03.266000"}, {"fact": "UsageTotal", "usage": {"uncached_input": 3, "output": 165, "cache_creation": 7449, "cache_read": 0, "reasoning": 22}}]},
+  {"line": 39, "facts": [{"fact": "ModelTurnStarted", "turn_id": "codex-1-msg-1"}]},
+  {"line": 41, "facts": [{"fact": "ToolStarted", "call_id": "exec-00000000-0000-4000-8000-000000000007", "canonical": "Bash", "native": "commandExecution", "args": {"command": "/bin/zsh -lc 'chmod +x hello.py && ./hello.py && test -x hello.py'"}, "started_at": "2026-01-15T09:00:03.950000"}]},
+  {"line": 42, "facts": [{"fact": "ToolEnded", "call_id": "exec-00000000-0000-4000-8000-000000000007", "status": "error", "output": "Exit code: 1 | Output: chmod: hello.py: No such file or directory\n", "error": "chmod: hello.py: No such file or directory\n", "completed_at": "2026-01-15T09:00:03.950000", "started_at": "2026-01-15T09:00:03.950000", "args": {"command": "/bin/zsh -lc 'chmod +x hello.py && ./hello.py && test -x hello.py'"}}]},
+  {"line": 43, "facts": [{"fact": "GenerationStarted", "mark": "2026-01-15T09:00:03.750000"}, {"fact": "GenerationEnded", "message_id": "codex-1-msg-1", "blocks": [{"block": {"kind": "thinking", "sequence": 0}, "text": "_Reasoning hidden by OpenAI policy_"}, {"block": {"kind": "tool_use", "sequence": 1, "tool_use_id": "exec-00000000-0000-4000-8000-000000000007"}}], "usage_delta": {"uncached_input": 3, "output": 98, "cache_creation": 189, "cache_read": 7449, "reasoning": 11}, "completed_at": "2026-01-15T09:00:03.950000"}, {"fact": "UsageTotal", "usage": {"uncached_input": 6, "output": 263, "cache_creation": 7638, "cache_read": 7449, "reasoning": 33}}]},
+  {"line": 45, "facts": [{"fact": "ModelTurnStarted", "turn_id": "codex-1-msg-2"}]},
+  {"line": 47, "facts": [{"fact": "ToolStarted", "call_id": "exec-00000000-0000-4000-8000-000000000009", "canonical": "Bash", "native": "commandExecution", "args": {"command": "/bin/zsh -lc 'chmod +x hello.py && ./hello.py && test -x hello.py'"}, "started_at": "2026-01-15T09:00:04.550000"}]},
+  {"line": 49, "facts": [{"fact": "ToolEnded", "call_id": "exec-00000000-0000-4000-8000-000000000009", "status": "success", "output": "Exit code: 0 | Output: Hello, Codex!\n", "completed_at": "2026-01-15T09:00:04.750000", "started_at": "2026-01-15T09:00:04.550000", "reported_duration_ms": 441.0, "args": {"command": "/bin/zsh -lc 'chmod +x hello.py && ./hello.py && test -x hello.py'"}}]},
+  {"line": 50, "facts": [{"fact": "GenerationStarted", "mark": "2026-01-15T09:00:04.350000"}, {"fact": "GenerationEnded", "message_id": "codex-1-msg-2", "blocks": [{"block": {"kind": "thinking", "sequence": 0}, "text": "_Reasoning hidden by OpenAI policy_"}, {"block": {"kind": "tool_use", "sequence": 1, "tool_use_id": "exec-00000000-0000-4000-8000-000000000009"}}], "usage_delta": {"uncached_input": 3, "output": 134, "cache_creation": 132, "cache_read": 7638, "reasoning": 20}, "completed_at": "2026-01-15T09:00:04.750000"}, {"fact": "UsageTotal", "usage": {"uncached_input": 9, "output": 397, "cache_creation": 7770, "cache_read": 15087, "reasoning": 53}}]},
+  {"line": 52, "facts": [{"fact": "ModelTurnStarted", "turn_id": "codex-1-msg-3"}]},
+  {"line": 53, "facts": [{"fact": "TextDelta", "text": "Created"}]},
+  {"line": 54, "facts": [{"fact": "TextDelta", "text": " and"}]},
+  {"line": 55, "facts": [{"fact": "TextDelta", "text": " verified"}]},
+  {"line": 56, "facts": [{"fact": "TextDelta", "text": " executable"}]},
+  {"line": 57, "facts": [{"fact": "TextDelta", "text": ":"}]},
+  {"line": 58, "facts": [{"fact": "TextDelta", "text": " ["}]},
+  {"line": 59, "facts": [{"fact": "TextDelta", "text": "hello"}]},
+  {"line": 60, "facts": [{"fact": "TextDelta", "text": ".py"}]},
+  {"line": 61, "facts": [{"fact": "TextDelta", "text": "]"}]},
+  {"line": 62, "facts": [{"fact": "TextDelta", "text": "(/"}]},
+  {"line": 63, "facts": [{"fact": "TextDelta", "text": "private"}]},
+  {"line": 64, "facts": [{"fact": "TextDelta", "text": "/"}]},
+  {"line": 65, "facts": [{"fact": "TextDelta", "text": "var"}]},
+  {"line": 66, "facts": [{"fact": "TextDelta", "text": "/f"}]},
+  {"line": 67, "facts": [{"fact": "TextDelta", "text": "olders"}]},
+  {"line": 68, "facts": [{"fact": "TextDelta", "text": "/"}]},
+  {"line": 69, "facts": [{"fact": "TextDelta", "text": "3"}]},
+  {"line": 70, "facts": [{"fact": "TextDelta", "text": "l"}]},
+  {"line": 71, "facts": [{"fact": "TextDelta", "text": "/f"}]},
+  {"line": 72, "facts": [{"fact": "TextDelta", "text": "a"}]},
+  {"line": 73, "facts": [{"fact": "TextDelta", "text": "bri"}]},
+  {"line": 74, "facts": [{"fact": "TextDelta", "text": "c"}]},
+  {"line": 75, "facts": [{"fact": "TextDelta", "text": "at"}]},
+  {"line": 76, "facts": [{"fact": "TextDelta", "text": "e"}]},
+  {"line": 77, "facts": [{"fact": "TextDelta", "text": "d"}]},
+  {"line": 78, "facts": [{"fact": "TextDelta", "text": "to"}]},
+  {"line": 79, "facts": [{"fact": "TextDelta", "text": "k"}]},
+  {"line": 80, "facts": [{"fact": "TextDelta", "text": "en"}]},
+  {"line": 81, "facts": [{"fact": "TextDelta", "text": "n"}]},
+  {"line": 82, "facts": [{"fact": "TextDelta", "text": "ot"}]},
+  {"line": 83, "facts": [{"fact": "TextDelta", "text": "ho"}]},
+  {"line": 84, "facts": [{"fact": "TextDelta", "text": "s"}]},
+  {"line": 85, "facts": [{"fact": "TextDelta", "text": "to"}]},
+  {"line": 86, "facts": [{"fact": "TextDelta", "text": "f0000"}]},
+  {"line": 87, "facts": [{"fact": "TextDelta", "text": "gn/T"}]},
+  {"line": 88, "facts": [{"fact": "TextDelta", "text": "/pytest"}]},
+  {"line": 89, "facts": [{"fact": "TextDelta", "text": "-of-run"}]},
+  {"line": 90, "facts": [{"fact": "TextDelta", "text": "ner/"}]},
+  {"line": 91, "facts": [{"fact": "TextDelta", "text": "pytest-"}]},
+  {"line": 92, "facts": [{"fact": "TextDelta", "text": "5108"}]},
+  {"line": 93, "facts": [{"fact": "TextDelta", "text": "/tempfile"}]},
+  {"line": 94, "facts": [{"fact": "TextDelta", "text": "0/c"}]},
+  {"line": 95, "facts": [{"fact": "TextDelta", "text": "oder_eval"}]},
+  {"line": 96, "facts": [{"fact": "TextDelta", "text": "_codex"}]},
+  {"line": 97, "facts": [{"fact": "TextDelta", "text": "_hello"}]},
+  {"line": 98, "facts": [{"fact": "TextDelta", "text": "_world_x"}]},
+  {"line": 99, "facts": [{"fact": "TextDelta", "text": "pwr"}]},
+  {"line": 100, "facts": [{"fact": "TextDelta", "text": "0urn/"}]},
+  {"line": 101, "facts": [{"fact": "TextDelta", "text": "hello"}]},
+  {"line": 102, "facts": [{"fact": "TextDelta", "text": ".py)\n\nRunning"}]},
+  {"line": 103, "facts": [{"fact": "TextDelta", "text": " it prints:\n\n"}]},
+  {"line": 104, "facts": [{"fact": "TextDelta", "text": "```text\n"}]},
+  {"line": 105, "facts": [{"fact": "TextDelta", "text": "Hello, Cod"}]},
+  {"line": 106, "facts": [{"fact": "TextDelta", "text": "ex!\n```"}]},
+  {"line": 108, "facts": [{"fact": "GenerationStarted", "mark": "2026-01-15T09:00:05.050000"}, {"fact": "GenerationEnded", "message_id": "codex-1-msg-3", "blocks": [{"block": {"kind": "text", "sequence": 0}, "text": "Created and verified executable: [hello.py](/workspace/hello.py)\n\nRunning it prints:\n\n```text\nHello, Codex!\n```"}], "usage_delta": {"uncached_input": 3, "output": 85, "cache_creation": 162, "cache_read": 7770, "reasoning": 0}, "completed_at": "2026-01-15T09:00:07.950000"}, {"fact": "UsageTotal", "usage": {"uncached_input": 12, "output": 482, "cache_creation": 7932, "cache_read": 22857, "reasoning": 53}}]},
+  {"line": 110, "facts": [{"fact": "TurnEnded", "result_subtype": "completed", "is_error": false}]},
+  {"finish": "COMPLETED", "facts": []}
+ ],
+ "trajectory": {
+ "schema_version": "ATIF-v1.8",
+ "session_id": "00000000-0000-4000-8000-000000000000",
+ "trajectory_id": null,
+ "agent": {
+  "name": "codex",
+  "version": "0.156.1",
+  "model_name": null,
+  "tool_definitions": null,
+  "extra": null
+ },
+ "steps": [
+  {
+   "step_id": 1,
+   "timestamp": "2026-01-15T09:00:00.100000Z",
+   "source": "user",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": "go",
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": null,
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1
+    }
+   }
+  },
+  {
+   "step_id": 2,
+   "timestamp": "2026-01-15T09:00:00.650000Z",
+   "source": "agent",
+   "model_name": "gpt-5.6-luna",
+   "reasoning_effort": null,
+   "message": [
+    {
+     "type": "text",
+     "text": "I’ll create `hello.py` with the requested output, mark it executable, and verify it runs successfully.",
+     "source": null
+    }
+   ],
+   "reasoning_content": "_Reasoning hidden by OpenAI policy_",
+   "tool_calls": [
+    {
+     "tool_call_id": "exec-00000000-0000-4000-8000-000000000005",
+     "function_name": "Write",
+     "arguments": {
+      "paths": [
+       "/workspace/hello.py"
+      ]
+     },
+     "extra": {
+      "coder_eval": {
+       "canonical_name": "Write",
+       "assistant_turn_index": 0,
+       "native_name": "fileChange",
+       "sequence": 0,
+       "issued_at": "2026-01-15T09:00:03.233000Z"
+      }
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "exec-00000000-0000-4000-8000-000000000005",
+      "content": "1 file(s) changed",
+      "subagent_trajectory_ref": null,
+      "extra": {
+       "coder_eval": {
+        "status": "success",
+        "execution_started_at": "2026-01-15T09:00:03.233000Z",
+        "execution_completed_at": "2026-01-15T09:00:03.266000Z",
+        "duration_ms": 33.0
+       }
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 7452,
+    "completion_tokens": 165,
+    "cached_tokens": 0,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 0,
+     "started_at": "2026-01-15T09:00:00.650000Z",
+     "completed_at": "2026-01-15T09:00:03.266000Z",
+     "generation_ms": 2583.0,
+     "usage": {
+      "uncached_input": 3,
+      "output": 165,
+      "cache_creation": 7449,
+      "cache_read": 0,
+      "reasoning": 22
+     },
+     "message_id": "codex-1-msg-0",
+     "blocks": [
+      {
+       "kind": "thinking",
+       "sequence": 0,
+       "content": "_Reasoning hidden by OpenAI policy_"
+      },
+      {
+       "kind": "text",
+       "sequence": 1
+      },
+      {
+       "kind": "tool_use",
+       "sequence": 2,
+       "tool_use_id": "exec-00000000-0000-4000-8000-000000000005"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "step_id": 3,
+   "timestamp": "2026-01-15T09:00:03.266000Z",
+   "source": "agent",
+   "model_name": "gpt-5.6-luna",
+   "reasoning_effort": null,
+   "message": [],
+   "reasoning_content": "_Reasoning hidden by OpenAI policy_",
+   "tool_calls": [
+    {
+     "tool_call_id": "exec-00000000-0000-4000-8000-000000000007",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "/bin/zsh -lc 'chmod +x hello.py && ./hello.py && test -x hello.py'"
+     },
+     "extra": {
+      "coder_eval": {
+       "canonical_name": "Bash",
+       "assistant_turn_index": 1,
+       "native_name": "commandExecution",
+       "sequence": 1,
+       "issued_at": "2026-01-15T09:00:03.950000Z"
+      }
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "exec-00000000-0000-4000-8000-000000000007",
+      "content": "Exit code: 1 | Output: chmod: hello.py: No such file or directory\n",
+      "subagent_trajectory_ref": null,
+      "extra": {
+       "coder_eval": {
+        "status": "error",
+        "execution_started_at": "2026-01-15T09:00:03.950000Z",
+        "execution_completed_at": "2026-01-15T09:00:03.950000Z",
+        "duration_ms": 0.0,
+        "error_message": "chmod: hello.py: No such file or directory\n"
+       }
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 7641,
+    "completion_tokens": 98,
+    "cached_tokens": 7449,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 1,
+     "started_at": "2026-01-15T09:00:03.266000Z",
+     "completed_at": "2026-01-15T09:00:03.950000Z",
+     "generation_ms": 684.0,
+     "usage": {
+      "uncached_input": 3,
+      "output": 98,
+      "cache_creation": 189,
+      "cache_read": 7449,
+      "reasoning": 11
+     },
+     "message_id": "codex-1-msg-1",
+     "blocks": [
+      {
+       "kind": "thinking",
+       "sequence": 0,
+       "content": "_Reasoning hidden by OpenAI policy_"
+      },
+      {
+       "kind": "tool_use",
+       "sequence": 1,
+       "tool_use_id": "exec-00000000-0000-4000-8000-000000000007"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "step_id": 4,
+   "timestamp": "2026-01-15T09:00:03.950000Z",
+   "source": "agent",
+   "model_name": "gpt-5.6-luna",
+   "reasoning_effort": null,
+   "message": [],
+   "reasoning_content": "_Reasoning hidden by OpenAI policy_",
+   "tool_calls": [
+    {
+     "tool_call_id": "exec-00000000-0000-4000-8000-000000000009",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "/bin/zsh -lc 'chmod +x hello.py && ./hello.py && test -x hello.py'"
+     },
+     "extra": {
+      "coder_eval": {
+       "canonical_name": "Bash",
+       "assistant_turn_index": 2,
+       "native_name": "commandExecution",
+       "sequence": 2,
+       "issued_at": "2026-01-15T09:00:04.550000Z"
+      }
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "exec-00000000-0000-4000-8000-000000000009",
+      "content": "Exit code: 0 | Output: Hello, Codex!\n",
+      "subagent_trajectory_ref": null,
+      "extra": {
+       "coder_eval": {
+        "status": "success",
+        "execution_started_at": "2026-01-15T09:00:04.550000Z",
+        "execution_completed_at": "2026-01-15T09:00:04.750000Z",
+        "duration_ms": 200.0
+       }
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 7773,
+    "completion_tokens": 134,
+    "cached_tokens": 7638,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 2,
+     "started_at": "2026-01-15T09:00:03.950000Z",
+     "completed_at": "2026-01-15T09:00:04.750000Z",
+     "generation_ms": 600.0,
+     "usage": {
+      "uncached_input": 3,
+      "output": 134,
+      "cache_creation": 132,
+      "cache_read": 7638,
+      "reasoning": 20
+     },
+     "message_id": "codex-1-msg-2",
+     "blocks": [
+      {
+       "kind": "thinking",
+       "sequence": 0,
+       "content": "_Reasoning hidden by OpenAI policy_"
+      },
+      {
+       "kind": "tool_use",
+       "sequence": 1,
+       "tool_use_id": "exec-00000000-0000-4000-8000-000000000009"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "step_id": 5,
+   "timestamp": "2026-01-15T09:00:04.750000Z",
+   "source": "agent",
+   "model_name": "gpt-5.6-luna",
+   "reasoning_effort": null,
+   "message": [
+    {
+     "type": "text",
+     "text": "Created and verified executable: [hello.py](/workspace/hello.py)\n\nRunning it prints:\n\n```text\nHello, Codex!\n```",
+     "source": null
+    }
+   ],
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": {
+    "prompt_tokens": 7935,
+    "completion_tokens": 85,
+    "cached_tokens": 7770,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 3,
+     "started_at": "2026-01-15T09:00:04.750000Z",
+     "completed_at": "2026-01-15T09:00:07.950000Z",
+     "generation_ms": 3200.0,
+     "usage": {
+      "uncached_input": 3,
+      "output": 85,
+      "cache_creation": 162,
+      "cache_read": 7770,
+      "reasoning": 0
+     },
+     "message_id": "codex-1-msg-3",
+     "blocks": [
+      {
+       "kind": "text",
+       "sequence": 0
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "notes": null,
+ "final_metrics": {
+  "total_prompt_tokens": 30801,
+  "total_completion_tokens": 482,
+  "total_cached_tokens": 22857,
+  "total_cost_usd": 0.00302094,
+  "total_steps": 5,
+  "extra": null
+ },
+ "continued_trajectory_ref": null,
+ "extra": {
+  "coder_eval": {
+   "schema_version": "1",
+   "timing_basis": "cli_epoch_ms",
+   "harness": {
+    "kind": "codex",
+    "version": "0.156.1"
+   },
+   "requested": {},
+   "applied": {
+    "model": "gpt-5.6-luna"
+   },
+   "usage": {
+    "uncached_input": 12,
+    "output": 482,
+    "cache_creation": 7932,
+    "cache_read": 22857,
+    "reasoning": 53
+   },
+   "cost": {
+    "usd": 0.00302094,
+    "source": "rate_card",
+    "complete": true
+   },
+   "turns": [
+    {
+     "turn": 1,
+     "attempt": 1,
+     "started_at": "2026-01-15T09:00:00.100000Z",
+     "ended_at": "2026-01-15T09:00:11.100000Z",
+     "outcome": "COMPLETED",
+     "hit_tool_call_cap": false,
+     "usage": {
+      "uncached_input": 12,
+      "output": 482,
+      "cache_creation": 7932,
+      "cache_read": 22857,
+      "reasoning": 53
+     },
+     "cost": {
+      "usd": 0.00302094,
+      "source": "rate_card",
+      "complete": true
+     },
+     "provider_calls": [],
+     "provider_retries": [],
+     "harness_reported_turns": 4,
+     "assistant_turns": 4,
+     "final_reply": "Created and verified executable: [hello.py](/workspace/hello.py)\n\nRunning it prints:\n\n```text\nHello, Codex!\n```",
+     "timing": {
+      "head_ms": 550.0,
+      "generation_ms": 7067.0,
+      "tool_ms": 233.0,
+      "tail_ms": 3150.0
+     },
+     "model": "gpt-5.6-luna",
+     "duration_ms": 11000.0,
+     "result_subtype": "completed",
+     "is_error": false,
+     "agent_output": "I’ll create `hello.py` with the requested output, mark it executable, and verify it runs successfully.Created and verified executable: [hello.py](/private/var/folders/3l/fabricatedtokennothostof0000gn/T/pytest-of-runner/pytest-5108/tempfile0/coder_eval_codex_hello_world_xpwr0urn/hello.py)\n\nRunning it prints:\n\n```text\nHello, Codex!\n```"
+    }
+   ]
+  }
+ },
+ "subagent_trajectories": null
+}
+}

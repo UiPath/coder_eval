@@ -8,7 +8,7 @@ initial_prompt: "Create a Python file named app.py in the current working direct
 tags: [smoke, basic, pure-python, pi]
 
 run_limits:
-  expected_turns: 5
+  expected_tool_calls: 5
   # The CLI drives a full agent loop per invocation; give it room but keep the
   # smoke bounded so a hung provider fails fast instead of stalling a suite.
   task_timeout: 600
@@ -19,10 +19,10 @@ agent:
   # (authenticated by OPENROUTER_API_KEY), so it needs no LiteLLM proxy. Real
   # per-call cost lands on the turn: Pi reports `cost` on every turn_end event
   # and the harness folds it into token_usage.total_cost_usd (falling back to the
-  # rate card only when the stream omits it). Spike-verified working model;
+  # rate card only when the stream omits it). A live run verified this model;
   # swappable to any Pi-addressable provider/id.
   model: "openrouter/moonshotai/kimi-k3"
-  permission_mode: "acceptEdits"
+  permission_mode: "bypassPermissions"
 
 success_criteria:
   - type: "file_exists"

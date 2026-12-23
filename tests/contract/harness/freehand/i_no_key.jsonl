@@ -1,0 +1,8 @@
+{"t": "2026-01-15T08:59:59.900000", "turn": 0, "attempt": 0, "src": "runner", "event": "stream_opened", "raw_kind": "cli_line", "harness_kind": "freehand", "harness_version": "0.1.5"}
+{"t": "2026-01-15T08:59:59.900000", "turn": 0, "attempt": 0, "src": "runner", "event": "phase_started", "phase": "turns"}
+{"t": "2026-01-15T08:59:59.900000", "turn": 1, "attempt": 1, "src": "runner", "event": "attempt_started"}
+{"t": "2026-01-15T09:00:00", "turn": 1, "attempt": 1, "src": "stdin", "line": "Say hello."}
+{"t": "2026-01-15T09:00:00.100000", "turn": 1, "attempt": 1, "src": "stdout", "line": "{\"type\": \"result\", \"status\": \"error\", \"summary\": \"No Anthropic API key. Save one with `freehand login anthropic`.\\n(Claude subscriptions cannot be used; Claude models need an API key.)\"}"}
+{"t": "2026-01-15T09:00:00.200000", "turn": 1, "attempt": 1, "src": "runner", "event": "attempt_ended", "outcome": "CRASHED", "tool_calls": 0, "error": "No Anthropic API key. Save one with `freehand login anthropic`.\n(Claude subscriptions cannot be used; Claude models need an API key.)"}
+{"t": "2026-01-15T09:00:00.200000", "turn": 0, "attempt": 0, "src": "runner", "event": "phase_ended", "phase": "turns", "commands": []}
+{"t": "2026-01-15T09:00:00.200000", "turn": 0, "attempt": 0, "src": "runner", "event": "outcome", "outcome": "CRASHED"}

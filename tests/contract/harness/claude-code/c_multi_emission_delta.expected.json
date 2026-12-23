@@ -1,0 +1,307 @@
+{
+ "facts": [
+  {"line": 4, "facts": [{"fact": "GenerationStarted"}]},
+  {"line": 5, "facts": [{"fact": "ModelTurnStarted", "turn_id": "msg_A", "model": "mock-model"}, {"fact": "TextDelta", "text": "brief plan"}]},
+  {"line": 6, "facts": [{"fact": "ToolStarted", "call_id": "toolu_c", "canonical": "Bash", "native": "Bash", "args": {"command": "sleep 1"}, "generation_completed": true}]},
+  {"line": 7, "facts": [{"fact": "GenerationEnded", "message_id": "msg_A", "blocks": [{"block": {"kind": "text", "sequence": 0}, "text": "brief plan"}], "usage_delta": {"uncached_input": 200, "output": 50, "cache_creation": 1000, "cache_read": 0}, "stop_reason": "end_turn", "model": "mock-model"}, {"fact": "GenerationEnded", "message_id": "msg_A", "blocks": [{"block": {"kind": "tool_use", "sequence": 0, "tool_use_id": "toolu_c"}}], "usage_delta": {"uncached_input": 0, "output": 129, "cache_creation": 0, "cache_read": 0}, "stop_reason": "end_turn", "model": "mock-model"}]},
+  {"line": 8, "facts": [{"fact": "ToolEnded", "call_id": "toolu_c", "status": "success", "output": "ok"}]},
+  {"line": 9, "facts": [{"fact": "GenerationStarted"}]},
+  {"line": 11, "facts": [{"fact": "ModelTurnStarted", "turn_id": "msg_B", "model": "mock-model"}, {"fact": "TextDelta", "text": "done"}]},
+  {"line": 12, "facts": [{"fact": "GenerationEnded", "message_id": "msg_B", "blocks": [{"block": {"kind": "text", "sequence": 0}, "text": "done"}], "usage_delta": {"uncached_input": 37, "output": 34, "cache_creation": 0, "cache_read": 1000}, "stop_reason": "end_turn", "model": "mock-model"}, {"fact": "CostReported", "usd": 0.05}, {"fact": "TurnEnded", "stop_reason": "end_turn", "harness_reported_turns": 1, "assistant_turns": 3, "result_subtype": "success", "is_error": false}]},
+  {"finish": "COMPLETED", "facts": []}
+ ],
+ "trajectory": {
+ "schema_version": "ATIF-v1.8",
+ "session_id": null,
+ "trajectory_id": null,
+ "agent": {
+  "name": "claude-code",
+  "version": "2.1.277",
+  "model_name": null,
+  "tool_definitions": null,
+  "extra": null
+ },
+ "steps": [
+  {
+   "step_id": 1,
+   "timestamp": "2026-01-15T08:59:59.900000Z",
+   "source": "user",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": "go",
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": null,
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1
+    }
+   }
+  },
+  {
+   "step_id": 2,
+   "timestamp": "2026-01-15T09:00:00Z",
+   "source": "agent",
+   "model_name": "mock-model",
+   "reasoning_effort": null,
+   "message": [
+    {
+     "type": "text",
+     "text": "brief plan",
+     "source": null
+    }
+   ],
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": {
+    "prompt_tokens": 1200,
+    "completion_tokens": 50,
+    "cached_tokens": 0,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 0,
+     "started_at": "2026-01-15T09:00:00Z",
+     "completed_at": "2026-01-15T09:00:00.300000Z",
+     "generation_ms": 200.0,
+     "usage": {
+      "uncached_input": 200,
+      "output": 50,
+      "cache_creation": 1000,
+      "cache_read": 0
+     },
+     "message_id": "msg_A",
+     "stop_reason": "end_turn",
+     "blocks": [
+      {
+       "kind": "text",
+       "sequence": 0
+      }
+     ]
+    }
+   }
+  },
+  {
+   "step_id": 3,
+   "timestamp": "2026-01-15T09:00:00.300000Z",
+   "source": "agent",
+   "model_name": "mock-model",
+   "reasoning_effort": null,
+   "message": [],
+   "reasoning_content": null,
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_c",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "sleep 1"
+     },
+     "extra": {
+      "coder_eval": {
+       "canonical_name": "Bash",
+       "assistant_turn_index": 1,
+       "native_name": "Bash",
+       "sequence": 0,
+       "issued_at": "2026-01-15T09:00:00.200000Z",
+       "generation_completed_at": "2026-01-15T09:00:00.200000Z"
+      }
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_c",
+      "content": "ok",
+      "subagent_trajectory_ref": null,
+      "extra": {
+       "coder_eval": {
+        "status": "success",
+        "execution_started_at": "2026-01-15T09:00:00.200000Z",
+        "execution_completed_at": "2026-01-15T09:00:00.400000Z",
+        "duration_ms": 200.0
+       }
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 0,
+    "completion_tokens": 129,
+    "cached_tokens": 0,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 1,
+     "started_at": "2026-01-15T09:00:00.300000Z",
+     "completed_at": "2026-01-15T09:00:00.300000Z",
+     "generation_ms": 0.0,
+     "usage": {
+      "uncached_input": 0,
+      "output": 129,
+      "cache_creation": 0,
+      "cache_read": 0
+     },
+     "message_id": "msg_A",
+     "stop_reason": "end_turn",
+     "blocks": [
+      {
+       "kind": "tool_use",
+       "sequence": 0,
+       "tool_use_id": "toolu_c"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "step_id": 4,
+   "timestamp": "2026-01-15T09:00:00.300000Z",
+   "source": "agent",
+   "model_name": "mock-model",
+   "reasoning_effort": null,
+   "message": [
+    {
+     "type": "text",
+     "text": "done",
+     "source": null
+    }
+   ],
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": {
+    "prompt_tokens": 1037,
+    "completion_tokens": 34,
+    "cached_tokens": 1000,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 2,
+     "started_at": "2026-01-15T09:00:00.300000Z",
+     "completed_at": "2026-01-15T09:00:00.800000Z",
+     "generation_ms": 400.0,
+     "usage": {
+      "uncached_input": 37,
+      "output": 34,
+      "cache_creation": 0,
+      "cache_read": 1000
+     },
+     "message_id": "msg_B",
+     "stop_reason": "end_turn",
+     "blocks": [
+      {
+       "kind": "text",
+       "sequence": 0
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "notes": null,
+ "final_metrics": {
+  "total_prompt_tokens": 2237,
+  "total_completion_tokens": 213,
+  "total_cached_tokens": 1000,
+  "total_cost_usd": 0.05,
+  "total_steps": 4,
+  "extra": null
+ },
+ "continued_trajectory_ref": null,
+ "extra": {
+  "coder_eval": {
+   "schema_version": "1",
+   "timing_basis": "turn_clock",
+   "harness": {
+    "kind": "claude-code",
+    "version": "2.1.277"
+   },
+   "requested": {},
+   "applied": {},
+   "usage": {
+    "uncached_input": 237,
+    "output": 213,
+    "cache_creation": 1000,
+    "cache_read": 1000
+   },
+   "cost": {
+    "usd": 0.05,
+    "source": "native",
+    "complete": true
+   },
+   "turns": [
+    {
+     "turn": 1,
+     "attempt": 1,
+     "started_at": "2026-01-15T08:59:59.900000Z",
+     "ended_at": "2026-01-15T09:00:00.900000Z",
+     "outcome": "COMPLETED",
+     "stop_reason": "end_turn",
+     "hit_tool_call_cap": false,
+     "usage": {
+      "uncached_input": 237,
+      "output": 213,
+      "cache_creation": 1000,
+      "cache_read": 1000
+     },
+     "cost": {
+      "usd": 0.05,
+      "source": "native",
+      "complete": true
+     },
+     "provider_calls": [],
+     "provider_retries": [],
+     "harness_reported_turns": 1,
+     "assistant_turns": 3,
+     "final_reply": "done",
+     "timing": {
+      "head_ms": 100.0,
+      "generation_ms": 600.0,
+      "tool_ms": 200.0,
+      "tail_ms": 100.0
+     },
+     "model": "mock-model",
+     "duration_ms": 1000.0,
+     "result_subtype": "success",
+     "is_error": false,
+     "agent_output": "brief plandone"
+    }
+   ]
+  }
+ },
+ "subagent_trajectories": null
+}
+}

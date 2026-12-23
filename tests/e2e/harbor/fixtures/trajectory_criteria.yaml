@@ -1,0 +1,30 @@
+task_id: "harbor_e2e_trajectory_criteria"
+description: >
+  Harbor E2E trajectory case: a real claude-code agent turn whose Bash command
+  a command_executed criterion checks inside the Harbor verifier phase. The
+  verifier can grade it only from the agent phase's trajectory.json.
+
+agent:
+  type: "claude-code"
+  model: "claude-haiku-5-5"
+  permission_mode: "acceptEdits"
+  allowed_tools: ["Bash"]
+
+sandbox:
+  driver: docker
+  docker:
+    image: coder-eval-agent:latest
+
+initial_prompt: >
+  Run the shell command `touch done.txt` to create an empty file named
+  done.txt.
+
+success_criteria:
+  - type: "file_exists"
+    path: "done.txt"
+    description: "The file done.txt must be created."
+  - type: "command_executed"
+    tool_name: "Bash"
+    command_pattern: "touch\\s+(\\S*/)?done\\.txt"
+    min_count: 1
+    description: "The agent must have run touch done.txt (the verifier must read the agent's trajectory)."

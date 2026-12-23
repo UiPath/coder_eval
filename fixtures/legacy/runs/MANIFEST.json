@@ -1,0 +1,170 @@
+[
+ {
+  "replicate": "runs/2026-02-19_04-17-25/default/skill-platform-is-testmanager-attachments/00",
+  "files": [
+   "task.json",
+   ".coder_eval_host_heartbeat",
+   "task.log",
+   "docker.log"
+  ]
+ },
+ {
+  "replicate": "runs/2026-02-22_04-18-06/default/skill-flow-datafabric-smoke-activation-positive/00",
+  "files": [
+   "task.json",
+   ".coder_eval_host_heartbeat",
+   "task.log",
+   "docker.log"
+  ]
+ },
+ {
+  "replicate": "runs/2026-02-22_04-18-06/default/skill-flow-interactive-customer-escalation-triage/00",
+  "files": [
+   "task.json",
+   "conversation.log",
+   ".coder_eval_host_heartbeat",
+   "task.log",
+   "docker.log"
+  ]
+ },
+ {
+  "replicate": "runs/2026-02-22_04-18-06/default/skill-troubleshooting-rpa-selector-healing-disabled/00",
+  "files": [
+   "task.json",
+   "conversation.log",
+   "judge-1.yaml",
+   ".coder_eval_host_heartbeat",
+   "task.log",
+   "docker.log"
+  ]
+ },
+ {
+  "replicate": "runs/2026-02-24_20-07-27/default/timing-pi-smoke/00",
+  "files": [
+   "task.json",
+   "task.log"
+  ]
+ },
+ {
+  "replicate": "runs/2026-02-24_21-23-06/default/gemini-smoke/00",
+  "files": [
+   "task.json",
+   "task.log"
+  ]
+ },
+ {
+  "replicate": "runs/2026-02-27_14-19-00/default/smoke_task_timeout/00",
+  "files": [
+   "task.json",
+   "task.log"
+  ]
+ },
+ {
+  "replicate": "runs/2026-02-27_20-16-41/default/agentless_smoke_test/00",
+  "files": [
+   "task.json",
+   "task.log"
+  ]
+ },
+ {
+  "replicate": "runs/2026-02-27_20-16-41/default/byod_smoke_test/00",
+  "files": [
+   "task.json",
+   ".coder_eval_host_heartbeat",
+   "docker.log"
+  ]
+ },
+ {
+  "replicate": "runs/2026-02-27_20-16-41/default/record_cli_responses/00",
+  "files": [
+   "task.json",
+   ".coder_eval_host_heartbeat",
+   "task.log",
+   "docker.log"
+  ]
+ },
+ {
+  "replicate": "runs/2026-02-27_20-19-03/default/smoke_budget_exceeded/00",
+  "files": [
+   "task.json",
+   "task.log"
+  ]
+ },
+ {
+  "replicate": "runs/final-codex-retry/default/live_parallel_codex/00",
+  "files": [
+   "task.json",
+   "task.log"
+  ]
+ },
+ {
+  "replicate": "runs/live-opencode2/default/opencode_smoke_test/00",
+  "files": [
+   "task.json",
+   "task.log"
+  ]
+ },
+ {
+  "replicate": "runs/timing-ag-conc/default/timing-concurrent-sleep/00",
+  "files": [
+   "task.json",
+   "task.log"
+  ]
+ },
+ {
+  "replicate": "runs/timing-ag-orph/default/timing-orphan-sleep/00",
+  "files": [
+   "task.json",
+   "task.log"
+  ]
+ },
+ {
+  "replicate": "runs/timing-cc-conc/default/timing-concurrent-sleep/00",
+  "files": [
+   "task.json",
+   "task.log"
+  ]
+ },
+ {
+  "replicate": "runs/timing-cc-orph/default/timing-orphan-sleep/00",
+  "files": [
+   "task.json",
+   "task.log"
+  ]
+ },
+ {
+  "replicate": "runs/timing-cc-orph2/default/timing-orphan-sleep/00",
+  "files": [
+   "task.json",
+   "task.log"
+  ]
+ },
+ {
+  "replicate": "runs/timing-cx-conc/default/timing-concurrent-sleep/00",
+  "files": [
+   "task.json",
+   "task.log"
+  ]
+ },
+ {
+  "replicate": "runs/timing-oc-conc/default/timing-concurrent-sleep/00",
+  "files": [
+   "task.json",
+   "task.log"
+  ]
+ },
+ {
+  "replicate": "runs/timing-pi-conc/default/timing-concurrent-sleep/00",
+  "files": [
+   "task.json",
+   "task.log"
+  ]
+ },
+ {
+  "replicate": "runs/timing-pi-orph/default/timing-orphan-sleep/00",
+  "files": [
+   "task.json",
+   "task.log"
+  ]
+ }
+]

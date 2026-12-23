@@ -28,7 +28,7 @@ body:
     id: environment
     attributes:
       label: Environment
-      description: Output of `coder-eval --version` (or the version), Python version, OS, and driver (local/docker).
+      description: Output of `coder-eval --version` (or the version), Python version, OS, and sandbox driver (tempdir or docker).
     validations:
       required: true
   - type: textarea

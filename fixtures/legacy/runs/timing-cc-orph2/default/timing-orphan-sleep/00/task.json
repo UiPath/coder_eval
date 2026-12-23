@@ -1,0 +1,499 @@
+{
+  "task_id": "timing-orphan-sleep",
+  "task_description": "A `sleep 300` under a short turn_timeout — probes the unresolved-orphan record.",
+  "variant_id": "default",
+  "agent_type": "claude-code",
+  "model_used": "claude-haiku-4-5-20251001",
+  "started_at": "2026-02-26T08:23:13.543896",
+  "completed_at": "2026-02-26T08:23:39.729237",
+  "duration_seconds": 26.18534803390503,
+  "setup_ms": 1109.7471250686795,
+  "grading_ms": 0.6331668701022863,
+  "final_status": "ERROR",
+  "max_turns_exhausted": false,
+  "weighted_score": 0.0,
+  "iteration_count": 1,
+  "success_criteria_results": [],
+  "post_failure_criteria_results": [
+    {
+      "result_kind": "basic",
+      "criterion_type": "file_exists",
+      "description": "never.txt must exist",
+      "score": 0.0,
+      "details": "File 'never.txt' does not exist",
+      "error": null,
+      "evaluation_status": "evaluated",
+      "pass_threshold": 0.9,
+      "gating": true
+    }
+  ],
+  "iterations": [
+    {
+      "iteration": 1,
+      "user_input": "Your working directory is: /private/var/folders/3l/fabricatedtokennothostof0000gn/T/coder_eval_timing-orphan-sleep_sct189fn\n\nRun exactly this command with Bash and wait for it to finish: python3 -c \"import time; time.sleep(300)\"\nDo nothing else.\n",
+      "agent_output": "[No output]",
+      "commands": [
+        {
+          "tool_name": "Bash",
+          "tool_id": "toolu_01A7N1tixK1fJsr22NpJu2v5",
+          "assistant_turn_index": 1,
+          "timestamp": "2026-02-26T08:23:18.252264",
+          "duration_ms": null,
+          "generation_completed_at": "2026-02-26T08:23:18.252264",
+          "execution_started_at": null,
+          "execution_completed_at": null,
+          "parameters": {
+            "command": "python3 -c \"import time; time.sleep(300)\"",
+            "description": "Sleep for 300 seconds"
+          },
+          "result_status": "unknown",
+          "result_summary": null,
+          "error_message": null,
+          "result_data": null,
+          "sequence_number": 0,
+          "result_tokens": 0
+        }
+      ],
+      "timestamp": "2026-02-26T08:23:39.679407",
+      "duration_seconds": 25.024808207992464,
+      "harness_startup_ms": 1818.104,
+      "harness_teardown_ms": 21426.786,
+      "tool_union_ms": null,
+      "token_usage": {
+        "uncached_input_tokens": 9,
+        "output_tokens": 204,
+        "cache_creation_input_tokens": 2754,
+        "cache_read_input_tokens": 35926,
+        "total_cost_usd": 0.008064100000000001,
+        "input_tokens": 38689
+      },
+      "model_used": "claude-haiku-4-5-20251001",
+      "assistant_turn_count": 2,
+      "messages": [
+        {
+          "role": "assistant",
+          "started_at": "2026-02-26T08:23:16.475534",
+          "completed_at": "2026-02-26T08:23:17.919639",
+          "generation_duration_ms": 1444.105,
+          "content_blocks": [
+            {
+              "block_type": "thinking",
+              "sequence": 0,
+              "text": null,
+              "thinking": "The user wants me to run a specific command with Bash and wait for it to finish. The command is `python3 -c \"import time; time.sleep(300)\"`, which will sleep for 300 seconds (5 minutes).\n\nThis is a straightforward request - I should use the Bash tool to execute this command and wait for it to complete. The user explicitly said \"wait for it to finish\", so I should not use `run_in_background`.\n\nLet me run this command.",
+              "signature": "EroFCrIBCBEYAipAzhZoJWxJrFC/zV4bOrhDVaLz9bdPM3HBd4kxzwnlQCYOt2nB0kFwwGjtSVajF/ZnTFaCf/Xd2bDXgZXi0DRDzTIZY2xhdWRlLWhhaWt1LTQtNS0yMDI1MTAwMTgAQgh0aGlua2luZ1okZWY0MTY0MTctNDdjNC00OWM0LWJlNzYtZGIzZWIxYmU0MDc2chDnvz+oVwpl3fb9Q7lehCGMiAEBqAHl/5rVBrABAhIMYZ66pHPNX6zM1BDSGgxvQuSS1nhfMs5NCSoiMBVPglxK28ll6YwpxlUiZMl2SiFqzgcHFjZPrVQ4TqdWqFS5bu5qoB77ZAliZIBlRSq0AxhZOnvzq+UG3xIjqRVAmbOsJ/ycv3XBzFz+Tu7i7L3AVCbRA83c7JsSfJXNT3aHetueVUaJCFXJRZq7VMOdXL842b2obOn3weyT6LKcn0xO6BBcPjC7k706GuA0Isn3cQtp1Z9uPpPVqPoMo5CUDB/ERoQnUeGvS/v25SmYf5rZGeYij2qvS8hKtOHY6uFApYFC12vmePxvnwgpVZaBo/GXAWy1Ipqfrn+qsdEE6xEyMM0wS575nmzAu5VSetne++Ct125sg21uzg7vkB1soHaOCB1eN7AHH5BLP8UJKnI0A2pMWfltKtoH96HJKyBj4rVJQvyiwNUUQNp5rDTU0XbVyXJUqhI3vcb/jqiGjhAhl6g9BPupZIEEJ0gh2idjPUQhBvsL/637OhHm+WrewLnp1Ta8dcafdhsCGFQwAM6/CURdcnkkeNW7nLx9OqhAZdf/Zk/t1Efbfv0vmwkEZsRFZLd7AkMEqD9QKmOMxyZcP5RIkjReJ1z8hNy2cUGzxzMOrgTGohvMq9kMbOpgqCqieDlFAttButH9qpbrC7Mk8TfO+ocpeidNejCss/hTg9yfw/gYAQ==",
+              "tool_use_id": null,
+              "is_error": false
+            }
+          ],
+          "tool_use_ids": [],
+          "input_tokens": 9,
+          "output_tokens": 164,
+          "cache_creation_tokens": 2754,
+          "cache_read_tokens": 35926,
+          "reasoning_tokens": 0,
+          "stop_reason": null,
+          "model": "claude-haiku-4-5-20251001",
+          "message_id": "msg_011Cf1fj7m2K1tiup1LAegZz",
+          "parent_tool_use_id": null
+        },
+        {
+          "role": "assistant",
+          "started_at": "2026-02-26T08:23:17.919639",
+          "completed_at": "2026-02-26T08:23:18.252264",
+          "generation_duration_ms": 332.625,
+          "content_blocks": [
+            {
+              "block_type": "tool_use",
+              "sequence": 0,
+              "text": null,
+              "thinking": null,
+              "signature": null,
+              "tool_use_id": "toolu_01A7N1tixK1fJsr22NpJu2v5",
+              "is_error": false
+            }
+          ],
+          "tool_use_ids": [
+            "toolu_01A7N1tixK1fJsr22NpJu2v5"
+          ],
+          "input_tokens": 0,
+          "output_tokens": 40,
+          "cache_creation_tokens": 0,
+          "cache_read_tokens": 0,
+          "reasoning_tokens": 0,
+          "stop_reason": null,
+          "model": "claude-haiku-4-5-20251001",
+          "message_id": "msg_011Cf1fj7m2K1tiup1LAegZz",
+          "parent_tool_use_id": null
+        }
+      ],
+      "num_turns": null,
+      "max_turns_exhausted": false,
+      "result_summary": null,
+      "provider_call_costs": [],
+      "crashed": true,
+      "crash_reason": "Agent turn timed out after 25s"
+    }
+  ],
+  "error_message": "Agent turn timed out after 25s (iteration 1)",
+  "error_details": {
+    "error_category": "agent_timeout",
+    "error_message": "Agent turn timed out after 25s (iteration 1)",
+    "stack_trace": "Traceback (most recent call last):\n  File \"/Users/runner/src/coder_eval/.venv/lib/python3.13/site-packages/anyio/streams/memory.py\", line 117, in receive\n    return self.receive_nowait()\n           ~~~~~~~~~~~~~~~~~~~^^\n  File \"/Users/runner/src/coder_eval/.venv/lib/python3.13/site-packages/anyio/streams/memory.py\", line 112, in receive_nowait\n    raise WouldBlock\nanyio.WouldBlock\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/Users/runner/src/coder_eval/src/coder_eval/agents/claude_code_agent.py\", line 1156, in communicate\n    await self._pump_messages(state, query_kwargs, deadline, should_stop)\n  File \"/Users/runner/src/coder_eval/src/coder_eval/agents/claude_code_agent.py\", line 1271, in _pump_messages\n    async for message in query(**query_kwargs):\n    ...<8 lines>...\n            break\n  File \"/Users/runner/src/coder_eval/.venv/lib/python3.13/site-packages/claude_agent_sdk/query.py\", line 123, in query\n    async for message in client.process_query(\n    ...<2 lines>...\n        yield message\n  File \"/Users/runner/src/coder_eval/.venv/lib/python3.13/site-packages/claude_agent_sdk/_internal/client.py\", line 75, in process_query\n    async for msg in inner:\n        yield msg\n  File \"/Users/runner/src/coder_eval/.venv/lib/python3.13/site-packages/claude_agent_sdk/_internal/client.py\", line 227, in _process_query_inner\n    async for data in query.receive_messages():\n    ...<2 lines>...\n            yield message\n  File \"/Users/runner/src/coder_eval/.venv/lib/python3.13/site-packages/claude_agent_sdk/_internal/query.py\", line 847, in receive_messages\n    async for message in self._message_receive:\n    ...<6 lines>...\n        yield message\n  File \"/Users/runner/src/coder_eval/.venv/lib/python3.13/site-packages/anyio/abc/_streams.py\", line 35, in __anext__\n    return await self.receive()\n           ^^^^^^^^^^^^^^^^^^^^\n  File \"/Users/runner/src/coder_eval/.venv/lib/python3.13/site-packages/anyio/streams/memory.py\", line 125, in receive\n    await receive_event.wait()\n  File \"/Users/runner/src/coder_eval/.venv/lib/python3.13/site-packages/anyio/_backends/_asyncio.py\", line 1804, in wait\n    await self._event.wait()\n  File \"/opt/homebrew/Cellar/python@3.13/3.13.11/Frameworks/Python.framework/Versions/3.13/lib/python3.13/asyncio/locks.py\", line 213, in wait\n    await fut\nasyncio.exceptions.CancelledError\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/Users/runner/src/coder_eval/src/coder_eval/orchestrator.py\", line 717, in run\n    success = await self._run_evaluation_with_failure_evidence(\n              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n    ...<3 lines>...\n    )\n    ^\n  File \"/Users/runner/src/coder_eval/src/coder_eval/orchestrator.py\", line 951, in _run_evaluation_with_failure_evidence\n    return await self._evaluation_loop()\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Users/runner/src/coder_eval/src/coder_eval/orchestrator.py\", line 2492, in _evaluation_loop\n    turn_record = await self._communicate_with_retry(\n                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n    ...<3 lines>...\n    )\n    ^\n  File \"/Users/runner/src/coder_eval/src/coder_eval/orchestrator.py\", line 2244, in _communicate_with_retry\n    turn_record = await execute_with_retry(\n                  ^^^^^^^^^^^^^^^^^^^^^^^^^\n    ...<8 lines>...\n    )\n    ^\n  File \"/Users/runner/src/coder_eval/src/coder_eval/errors/executor.py\", line 71, in execute_with_retry\n    return await operation()\n           ^^^^^^^^^^^^^^^^^\n  File \"/Users/runner/src/coder_eval/src/coder_eval/orchestrator.py\", line 2201, in _communicate_attempt\n    return await asyncio.wait_for(coro, timeout=outer_timeout)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/opt/homebrew/Cellar/python@3.13/3.13.11/Frameworks/Python.framework/Versions/3.13/lib/python3.13/asyncio/tasks.py\", line 507, in wait_for\n    return await fut\n           ^^^^^^^^^\n  File \"/Users/runner/src/coder_eval/src/coder_eval/agents/claude_code_agent.py\", line 1168, in communicate\n    self._finalize_and_raise_timeout(state.finalize, timeout)\n    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Users/runner/src/coder_eval/src/coder_eval/agent.py\", line 147, in _finalize_and_raise_timeout\n    raise TurnTimeoutError(timeout, iteration=self._iteration)\ncoder_eval.errors.timeout.TurnTimeoutError: Agent turn timed out after 25s (iteration 1)\n",
+    "task_id": "timing-orphan-sleep",
+    "component": "orchestrator.iteration_1",
+    "agent_name": "claude-code",
+    "attempt_number": 1,
+    "is_retryable": false,
+    "retry_delay_seconds": 0.0,
+    "disk_usage_gb": null,
+    "memory_usage_gb": null,
+    "agent_stdout": null,
+    "agent_stderr": null,
+    "timestamp": "2026-02-26T08:23:39.689839",
+    "error_tip": "Agent or task timed out. Consider increasing the limit (-D run_limits.turn_timeout=… or -D run_limits.task_timeout=…), or simplifying the task to require fewer iterations."
+  },
+  "error_log_tail": "2026-02-26 08:23:14 [WARNING] coder_eval.orchestrator: [timing-orphan-sleep] run_limits.task_timeout (120s) exceeds run_limits.turn_timeout (25s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.\n2026-02-26 08:23:14 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js\n2026-02-26 08:23:14 [INFO] coder_eval.orchestrator: API routing: anthropic_direct (judge transport: none)\n2026-02-26 08:23:14 [DEBUG] coder_eval.criteria: Discovered 15 criterion checkers\n2026-02-26 08:23:14 [DEBUG] coder_eval.criteria: Validated 15 criterion checkers\n2026-02-26 08:23:14 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js\n2026-02-26 08:23:14 [DEBUG] coder_eval.orchestrator: Sending prompt: Run exactly this command with Bash and wait for it to finish: python3 -c \"import time; time.sleep(30...\n2026-02-26 08:23:14 [DEBUG] coder_eval.agents.claude_code_agent: [coder] Starting agent query stream...\n2026-02-26 08:23:39 [WARNING] coder_eval.agents.claude_code_agent: [coder] Command Bash:toolu_01A7N1tixK1fJsr22NpJu2v5 completed without tool result. Status set to 'unknown'. This may indicate agent interruption or SDK issue.\n2026-02-26 08:23:39 [WARNING] coder_eval.agents.claude_code_agent: [coder] Turn completed with 1 command(s) in 'unknown' status. Messages received: [AssistantMessage=2, RateLimitEvent=1, StreamEvent=59, SystemMessage=45, TaskStartedMessage=1]. This may indicate an SDK message type mismatch or agent interruption.\n2026-02-26 08:23:39 [DEBUG] coder_eval.orchestrator: [timing-orphan-sleep] Drained partial turn record (attempt 1, iteration 1): 1 commands\n2026-02-26 08:23:39 [ERROR] coder_eval.errors.executor: [timing-orphan-sleep] Agent communication failed (non-retryable): agent_timeout - Agent turn timed out after 25s (iteration 1)\n2026-02-26 08:23:39 [DEBUG] coder_eval.evaluation.checker: Criterion 'file_exists' score: 0.00\n2026-02-26 08:23:39 [INFO] coder_eval.evaluation.checker: Criterion 'file_exists' FAILED (score=0.00, threshold=0.90): File 'never.txt' does not exist\n2026-02-26 08:23:39 [ERROR] coder_eval.orchestrator: Evaluation failed: Agent turn timed out after 25s (iteration 1)\nTraceback (most recent call last):\n  File \"/Users/runner/src/coder_eval/.venv/lib/python3.13/site-packages/anyio/streams/memory.py\", line 117, in receive\n    return self.receive_nowait()\n           ~~~~~~~~~~~~~~~~~~~^^\n  File \"/Users/runner/src/coder_eval/.venv/lib/python3.13/site-packages/anyio/streams/memory.py\", line 112, in receive_nowait\n    raise WouldBlock\nanyio.WouldBlock\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/Users/runner/src/coder_eval/src/coder_eval/agents/claude_code_agent.py\", line 1156, in communicate\n    await self._pump_messages(state, query_kwargs, deadline, should_stop)\n  File \"/Users/runner/src/coder_eval/src/coder_eval/agents/claude_code_agent.py\", line 1271, in _pump_messages\n    async for message in query(**query_kwargs):\n    ...<8 lines>...\n            break\n  File \"/Users/runner/src/coder_eval/.venv/lib/python3.13/site-packages/claude_agent_sdk/query.py\", line 123, in query\n    async for message in client.process_query(\n    ...<2 lines>...\n        yield message\n  File \"/Users/runner/src/coder_eval/.venv/lib/python3.13/site-packages/claude_agent_sdk/_internal/client.py\", line 75, in process_query\n    async for msg in inner:\n        yield msg\n  File \"/Users/runner/src/coder_eval/.venv/lib/python3.13/site-packages/claude_agent_sdk/_internal/client.py\", line 227, in _process_query_inner\n    async for data in query.receive_messages():\n    ...<2 lines>...\n            yield message\n  File \"/Users/runner/src/coder_eval/.venv/lib/python3.13/site-packages/claude_agent_sdk/_internal/query.py\", line 847, in receive_messages\n    async for message in self._message_receive:\n    ...<6 lines>...\n        yield message\n  File \"/Users/runner/src/coder_eval/.venv/lib/python3.13/site-packages/anyio/abc/_streams.py\", line 35, in __anext__\n    return await self.receive()\n           ^^^^^^^^^^^^^^^^^^^^\n  File \"/Users/runner/src/coder_eval/.venv/lib/python3.13/site-packages/anyio/streams/memory.py\", line 125, in receive\n    await receive_event.wait()\n  File \"/Users/runner/src/coder_eval/.venv/lib/python3.13/site-packages/anyio/_backends/_asyncio.py\", line 1804, in wait\n    await self._event.wait()\n  File \"/opt/homebrew/Cellar/python@3.13/3.13.11/Frameworks/Python.framework/Versions/3.13/lib/python3.13/asyncio/locks.py\", line 213, in wait\n    await fut\nasyncio.exceptions.CancelledError\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/Users/runner/src/coder_eval/src/coder_eval/orchestrator.py\", line 717, in run\n    success = await self._run_evaluation_with_failure_evidence(\n              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n    ...<3 lines>...\n    )\n    ^\n  File \"/Users/runner/src/coder_eval/src/coder_eval/orchestrator.py\", line 951, in _run_evaluation_with_failure_evidence\n    return await self._evaluation_loop()\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Users/runner/src/coder_eval/src/coder_eval/orchestrator.py\", line 2492, in _evaluation_loop\n    turn_record = await self._communicate_with_retry(\n                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n    ...<3 lines>...\n    )\n    ^\n  File \"/Users/runner/src/coder_eval/src/coder_eval/orchestrator.py\", line 2244, in _communicate_with_retry\n    turn_record = await execute_with_retry(\n                  ^^^^^^^^^^^^^^^^^^^^^^^^^\n    ...<8 lines>...\n    )\n    ^\n  File \"/Users/runner/src/coder_eval/src/coder_eval/errors/executor.py\", line 71, in execute_with_retry\n    return await operation()\n           ^^^^^^^^^^^^^^^^^\n  File \"/Users/runner/src/coder_eval/src/coder_eval/orchestrator.py\", line 2201, in _communicate_attempt\n    return await asyncio.wait_for(coro, timeout=outer_timeout)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/opt/homebrew/Cellar/python@3.13/3.13.11/Frameworks/Python.framework/Versions/3.13/lib/python3.13/asyncio/tasks.py\", line 507, in wait_for\n    return await fut\n           ^^^^^^^^^\n  File \"/Users/runner/src/coder_eval/src/coder_eval/agents/claude_code_agent.py\", line 1168, in communicate\n    self._finalize_and_raise_timeout(state.finalize, timeout)\n    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Users/runner/src/coder_eval/src/coder_eval/agent.py\", line 147, in _finalize_and_raise_timeout\n    raise TurnTimeoutError(timeout, iteration=self._iteration)\ncoder_eval.errors.timeout.TurnTimeoutError: Agent turn timed out after 25s (iteration 1)\n2026-02-26 08:23:39 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js\n2026-02-26 08:23:39 [INFO] coder_eval.orchestrator: Running post-run command: rm -rf node_modules .npm-prefix\n2026-02-26 08:23:39 [INFO] coder_eval.orchestrator: Sandbox preserved to: runs/timing-cc-orph2/default/timing-orphan-sleep/00/artifacts/timing-orphan-sleep\n",
+  "environment_info": {
+    "git_commit": "130ff534",
+    "skills_git_commit": "8594a09f6",
+    "cli_version": "1.201.0",
+    "tool_plugins": {},
+    "coder_eval": "0.12.0",
+    "claude_code_cli": "2.1.270 (Claude Code)",
+    "uv": "uv 0.9.9 (Homebrew 2025-11-12)",
+    "anthropic": "1.0.0",
+    "openai": "2.54.0",
+    "pydantic": "2.12.5",
+    "api_routing": "anthropic_direct",
+    "eval_routing": "anthropic_direct",
+    "simulator_routing": "anthropic_direct",
+    "judge_transport": "none",
+    "system_prompt_semantics": "append"
+  },
+  "agent_config": {
+    "type": "claude-code",
+    "model": "claude-haiku-4-5-20251001",
+    "permission_mode": "bypassPermissions",
+    "allowed_tools": [
+      "Bash",
+      "Read",
+      "Write",
+      "Edit",
+      "Glob",
+      "Grep",
+      "Skill"
+    ],
+    "disallowed_tools": null,
+    "plugins": null,
+    "system_prompt": null,
+    "system_prompt_file": null,
+    "ignore_patterns": [],
+    "system_prompt_mode": "append",
+    "claude_settings": null,
+    "sdk_options": {},
+    "setting_sources": null
+  },
+  "sdk_options": {
+    "tools": null,
+    "allowed_tools": [
+      "Bash",
+      "Read",
+      "Write",
+      "Edit",
+      "Glob",
+      "Grep",
+      "Skill"
+    ],
+    "system_prompt": {
+      "type": "preset",
+      "preset": "claude_code",
+      "exclude_dynamic_sections": true
+    },
+    "mcp_servers": {},
+    "strict_mcp_config": false,
+    "permission_mode": "bypassPermissions",
+    "continue_conversation": false,
+    "resume": null,
+    "session_id": null,
+    "max_turns": 2,
+    "max_budget_usd": null,
+    "disallowed_tools": [
+      "ToolSearch"
+    ],
+    "model": "claude-haiku-4-5-20251001",
+    "fallback_model": null,
+    "betas": [],
+    "permission_prompt_tool_name": null,
+    "cwd": "/var/folders/3l/fabricatedtokennothostof0000gn/T/coder_eval_timing-orphan-sleep_sct189fn",
+    "cli_path": null,
+    "settings": null,
+    "add_dirs": [],
+    "env": {
+      "PATH": "/Users/runner/src/coder_eval/.venv/bin:/Users/runner/.bun/bin:/Users/runner/Downloads/google-cloud-sdk/bin:/Users/runner/Library/pnpm:/Users/runner/.local/bin:/Users/runner/bin;/Users/runner/.local/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/System/Cryptexes/App/usr/bin:/usr/bin:/bin:/usr/sbin:/sbin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/local/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/appleinternal/bin:/pkg/env/global/bin:/usr/local/share/dotnet:~/.dotnet/tools:/Library/Frameworks/Mono.framework/Versions/Current/Commands:/Users/runner/.claude/plugins/cache/claude-code-lsps/pyright/1.0.0/bin:/Users/runner/.claude/plugins/cache/anthropic-agent-skills/example-skills/34040c9c5685/bin:/Users/runner/.claude/plugins/cache/claude-plugins-official/claude-code-setup/1.0.0/bin:/Users/runner/.claude/plugins/cache/claude-plugins-official/security-guidance/2.0.8/bin:/Users/runner/.claude/plugins/cache/uipath-claude-marketplace/security/1.6.2/bin",
+      "PLUGIN_TOOLS_DIR": "/opt/homebrew/lib/node_modules/@uipath",
+      "AWS_BEARER_TOKEN_BEDROCK": "***REDACTED***",
+      "CLAUDE_CODE_USE_BEDROCK": ""
+    },
+    "extra_args": {},
+    "max_buffer_size": null,
+    "can_use_tool": null,
+    "hooks": null,
+    "user": null,
+    "include_partial_messages": true,
+    "include_hook_events": false,
+    "fork_session": false,
+    "agents": null,
+    "setting_sources": [
+      "project"
+    ],
+    "skills": null,
+    "sandbox": null,
+    "plugins": [],
+    "max_thinking_tokens": null,
+    "thinking": null,
+    "effort": null,
+    "output_format": null,
+    "enable_file_checkpointing": false,
+    "session_store": null,
+    "session_store_flush": "batched",
+    "load_timeout_ms": 60000,
+    "task_budget": null
+  },
+  "sandbox_path": "runs/timing-cc-orph2/default/timing-orphan-sleep/00/artifacts/timing-orphan-sleep",
+  "task_config": {
+    "resolved": {
+      "task_id": "timing-orphan-sleep",
+      "description": "A `sleep 300` under a short turn_timeout — probes the unresolved-orphan record.",
+      "initial_prompt": "Run exactly this command with Bash and wait for it to finish: python3 -c \"import time; time.sleep(300)\"\nDo nothing else.\n",
+      "initial_prompt_file": null,
+      "tags": [
+        "timing-probe"
+      ],
+      "skip": false,
+      "agent": {
+        "type": "claude-code",
+        "model": "claude-haiku-4-5-20251001",
+        "permission_mode": "bypassPermissions",
+        "allowed_tools": [
+          "Bash",
+          "Read",
+          "Write",
+          "Edit",
+          "Glob",
+          "Grep",
+          "Skill"
+        ],
+        "disallowed_tools": null,
+        "plugins": null,
+        "system_prompt": null,
+        "system_prompt_file": null,
+        "ignore_patterns": [],
+        "system_prompt_mode": "append",
+        "claude_settings": null,
+        "sdk_options": {},
+        "setting_sources": null
+      },
+      "sandbox": {
+        "driver": "tempdir",
+        "docker": {
+          "image": "coder-eval-agent:0.12.0",
+          "dockerfile_path": null,
+          "build": {
+            "buildkit": null,
+            "args": {},
+            "secrets": [],
+            "extra_args": []
+          },
+          "network": "bridge",
+          "working_dir": null,
+          "env_passthrough": [
+            "ANTHROPIC_API_KEY",
+            "API_BACKEND",
+            "UIPATH_LLM_BACKEND",
+            "UIPATH_ACCESS_TOKEN",
+            "UIPATH_URL",
+            "UIPATH_TENANT_ID",
+            "UIPATH_ORGANIZATION_ID",
+            "UIPATH_CLI_DISABLE_VERSION_SYNC",
+            "AWS_BEARER_TOKEN_BEDROCK",
+            "AWS_REGION",
+            "BEDROCK_MODEL",
+            "CLAUDE_CODE_USE_BEDROCK",
+            "ANTHROPIC_MODEL",
+            "LITELLM_BASE_URL",
+            "LITELLM_AUTH_TOKEN",
+            "LITELLM_MODEL",
+            "LITELLM_SMALL_MODEL",
+            "LITELLM_COST_LOG",
+            "CODEX_API_KEY",
+            "CODEX_BASE_URL",
+            "CODEX_MODEL",
+            "GEMINI_API_KEY",
+            "ANTIGRAVITY_MODEL",
+            "OPENROUTER_API_KEY",
+            "HOME"
+          ],
+          "env_passthrough_extra": [],
+          "extra_mounts": []
+        },
+        "python": {
+          "env_packages": []
+        },
+        "node": null,
+        "limits": {
+          "timeout": 300,
+          "max_memory_mb": null,
+          "max_cpus": null,
+          "max_pids": null,
+          "max_disk_mb": null
+        },
+        "template_sources": null,
+        "mock_path_dirs": null,
+        "record_cli": null,
+        "ignore_patterns": []
+      },
+      "success_criteria": [
+        {
+          "type": "file_exists",
+          "description": "never.txt must exist",
+          "weight": 1.0,
+          "pass_threshold": 0.9,
+          "suite_thresholds": null,
+          "path": "never.txt"
+        }
+      ],
+      "checker_context": {
+        "api_route": null
+      },
+      "run_limits": {
+        "max_turns": 2,
+        "expected_turns": null,
+        "task_timeout": 120,
+        "turn_timeout": 25,
+        "max_input_tokens": null,
+        "max_output_tokens": null,
+        "max_total_tokens": null,
+        "max_usd": null,
+        "count_cached_input": false,
+        "count_cache_creation": false,
+        "stop_early": null,
+        "stop_early_gate_threshold": 1.0
+      },
+      "reference": null,
+      "expected_commands": null,
+      "pre_run": [],
+      "post_run": [
+        {
+          "command": "rm -rf node_modules .npm-prefix",
+          "timeout": 30
+        }
+      ],
+      "dataset": null,
+      "suite_id": null,
+      "row_id": null,
+      "simulation": null
+    },
+    "source_yaml": "task_id: \"timing-orphan-sleep\"\ndescription: \"A `sleep 300` under a short turn_timeout — probes the unresolved-orphan record.\"\ninitial_prompt: |\n  Run exactly this command with Bash and wait for it to finish: python3 -c \"import time; time.sleep(300)\"\n  Do nothing else.\ntags: [timing-probe]\n\nagent:\n  type: \"claude-code\"\n  permission_mode: \"bypassPermissions\"\n\nrun_limits:\n  max_turns: 2\n  turn_timeout: 25\n  task_timeout: 120\n\nsuccess_criteria:\n  - type: \"file_exists\"\n    path: \"never.txt\"\n    description: \"never.txt must exist\"\n",
+    "source_file": "tmp/timing/orphan_sleep_py.yaml",
+    "lineage": {
+      "agent.type": {
+        "value": "claude-code",
+        "source": "cli",
+        "source_detail": "-D agent.type"
+      },
+      "agent.permission_mode": {
+        "value": "bypassPermissions",
+        "source": "task",
+        "source_detail": null
+      },
+      "agent.model": {
+        "value": "claude-haiku-4-5-20251001",
+        "source": "cli",
+        "source_detail": "-D agent.model"
+      },
+      "agent.allowed_tools": {
+        "value": [
+          "Bash",
+          "Read",
+          "Write",
+          "Edit",
+          "Glob",
+          "Grep",
+          "Skill"
+        ],
+        "source": "experiment-defaults",
+        "source_detail": null
+      },
+      "agent.plugins": {
+        "value": null,
+        "source": "experiment-defaults",
+        "source_detail": null
+      },
+      "agent.ignore_patterns": {
+        "value": [],
+        "source": "experiment-defaults",
+        "source_detail": null
+      },
+      "run_limits.max_turns": {
+        "value": 2,
+        "source": "task",
+        "source_detail": null
+      },
+      "run_limits.task_timeout": {
+        "value": 120,
+        "source": "task",
+        "source_detail": null
+      },
+      "run_limits.turn_timeout": {
+        "value": 25,
+        "source": "task",
+        "source_detail": null
+      },
+      "repeats": {
+        "value": 1,
+        "source": "default",
+        "source_detail": null
+      }
+    }
+  },
+  "command_stats": {
+    "total_commands": 1,
+    "commands_by_tool": {
+      "Bash": 1
+    },
+    "total_command_time_ms": 0.0,
+    "avg_command_time_ms": null,
+    "slowest_commands": [],
+    "successful_commands": 0,
+    "failed_commands": 0,
+    "unknown_commands": 1,
+    "success_rate": 0.0,
+    "most_common_sequence": null
+  },
+  "total_token_usage": {
+    "uncached_input_tokens": 9,
+    "output_tokens": 204,
+    "cache_creation_input_tokens": 2754,
+    "cache_read_input_tokens": 35926,
+    "total_cost_usd": 0.008064100000000001,
+    "input_tokens": 38689
+  },
+  "total_assistant_turns": 2,
+  "expected_commands": null,
+  "actual_commands": 1,
+  "commands_efficiency": null,
+  "pre_run_results": [],
+  "post_run_results": [
+    {
+      "command": "rm -rf node_modules .npm-prefix",
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": "",
+      "duration_seconds": 0.03503584861755371,
+      "error": null
+    }
+  ],
+  "simulation": null,
+  "early_stop": null
+}

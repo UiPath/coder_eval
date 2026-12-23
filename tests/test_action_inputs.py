@@ -1,16 +1,13 @@
 """Executable contract for the argv ``action.yml`` builds from its inputs.
 
-Pins the ``uv tool install`` and ``coder-eval run`` command lines that the
-composite action's two bash steps assemble from its inputs. Each step's ``run:``
-body is read from ``action.yml`` and run under bash with ``uv`` / ``coder-eval``
-replaced by argv-recording stubs, so a rewrite that changes the resulting command
-line fails here.
+The composite action's two bash steps assemble a ``uv tool install`` and a ``coder-eval run``
+out of eight string inputs. A dropped extra or a value mangled by word splitting or pathname
+expansion fails *silently*: the run measures something else and still exits 0.
 
-The action promotes no ``coder-eval run`` flag to a named input: ``args`` takes one
-argv entry per line, appended verbatim, so a bracketed ``-D key=[A,B,C]`` value
-reaches the CLI unexpanded.
-
-Rationale: .claude/notes/reporting.md § Why the action argv tests run the shipped script
+Each step's ``run:`` body is pulled straight out of ``action.yml`` and run under bash with
+``uv`` / ``coder-eval`` replaced by stubs that record their argv, so the assertions are about the
+real text that ships. The action promotes NONE of ``coder-eval run``'s flags to a named input:
+everything goes through ``args``, one argv entry per line, appended verbatim.
 """
 
 from __future__ import annotations
@@ -20,6 +17,7 @@ import re
 import shlex
 import shutil
 import subprocess
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -64,13 +62,12 @@ def _step_script(step_name: str) -> str:
 def _stub(dir_: Path, name: str) -> Path:
     """A fake executable recording its argv and its inherited ``CE_PROBE``, exit 0.
 
-    argv goes NUL-delimited to ``argv.bin`` and ``CE_PROBE`` to ``probe.txt``. Each
-    invocation truncates the record, so a test must invoke the stub at most once.
+    It is a bash script, not Python, so that Git Bash on a Windows runner does not rewrite a
+    POSIX-path argument on the way to it. argv is recorded NUL-delimited, so a value with a quote,
+    a backslash or a space needs no escaping. Each invocation truncates the file; no test invokes
+    the stub twice.
 
-    Keep the stub a bash script: Git Bash on a Windows runner rewrites POSIX-path
-    arguments passed to a native binary, such as a Python-shebang stub.
-
-    Rationale: .claude/notes/reporting.md § Why the action argv tests run the shipped script
+    ``CE_PROBE`` is how the env-passthrough test observes what the child actually received.
     """
     record = dir_ / "argv.bin"
     # Forward slashes, not the native separator: the consumer is MSYS bash, which
@@ -111,7 +108,9 @@ def _run(script: str, env: dict[str, str], *, cwd: Path, stub: str) -> tuple[int
         env=full_env,
         capture_output=True,
         text=True,
+        encoding="utf-8",
         timeout=60,
+        check=False,
     )
     argv: list[str] = []
     if record.exists():
@@ -152,7 +151,8 @@ class TestSharedParser:
         pattern = re.compile(r"^clean_lines\(\) \{\n.*?^\}\n", re.S | re.M)
         a = pattern.search(install_script)
         b = pattern.search(run_script)
-        assert a and b, "clean_lines() is missing from one of the step scripts"
+        assert a, "clean_lines() is missing from the install step"
+        assert b, "clean_lines() is missing from the run step"
         assert a.group(0) == b.group(0), "the two clean_lines() copies have drifted apart"
 
 
@@ -265,7 +265,8 @@ class TestInstallSpec:
     def test_blank_lines_comments_and_padding_are_ignored(self, install_script, tmp_path, var):
         rc, argv, out = _install(install_script, tmp_path, **{var: "\n  ./plugin-a  \n\n# a comment\n\t./plugin-b\n\n"})
         assert rc == 0, out
-        assert "./plugin-a" in argv and "./plugin-b" in argv
+        assert "./plugin-a" in argv
+        assert "./plugin-b" in argv
         assert not any("comment" in a for a in argv)
         assert not any(a.strip() != a for a in argv), f"an entry kept its padding: {argv}"
 
@@ -322,21 +323,21 @@ class TestRunArgs:
         assert argv[-2:] == ["--model", "model with spaces"]
 
     def test_run_dir_reaches_the_cli(self, run_script, tmp_path):
-        rc, argv, out = _coder_eval(run_script, tmp_path, CE_RUN_DIR="/tmp/runs")
+        rc, argv, out = _coder_eval(run_script, tmp_path, CE_RUN_DIR="/ci/runs")
         assert rc == 0, out
-        assert argv[:5] == ["run", "--run-dir", "/tmp/runs", "--junit-xml", "/tmp/runs/junit.xml"]
+        assert argv[:5] == ["run", "--run-dir", "/ci/runs", "--junit-xml", "/ci/runs/junit.xml"]
 
 
 class TestOutputs:
     # There is no `junit-path` input. The report belongs with the run it
     # describes, and both consumers that had the choice already put it there.
     def test_report_paths_are_derived_from_run_dir(self, run_script, tmp_path):
-        rc, _, out = _coder_eval(run_script, tmp_path, CE_RUN_DIR="/tmp/runs")
+        rc, _, out = _coder_eval(run_script, tmp_path, CE_RUN_DIR="/ci/runs")
         assert rc == 0, out
         assert _outputs(tmp_path) == {
-            "run-dir": "/tmp/runs",
-            "junit-path": "/tmp/runs/junit.xml",
-            "run-md-path": "/tmp/runs/run.md",
+            "run-dir": "/ci/runs",
+            "junit-path": "/ci/runs/junit.xml",
+            "run-md-path": "/ci/runs/run.md",
         }
 
     def test_a_trailing_slash_does_not_double_the_separator(self, run_script, tmp_path):
@@ -369,12 +370,14 @@ class TestOutputs:
             },
             capture_output=True,
             text=True,
+            encoding="utf-8",
             timeout=60,
+            check=False,
         )
         assert proc.returncode == 3, "the step must exit with coder-eval's own code"
         assert _outputs(tmp_path)["run-dir"] == "runs/ci"
 
-    # The action does not append run.md to the job summary: a consumer that has
+    # The action writes no run.md to the job summary: a consumer that has
     # to redact the report first cannot undo a write that already happened.
     def test_nothing_is_written_to_the_job_summary(self, run_script, tmp_path):
         (tmp_path / "runs" / "ci").mkdir(parents=True)
@@ -428,9 +431,13 @@ class TestEnvPassthrough:
         assert "s3cr3t-token-value" not in out
         assert "entry #1" in out
 
-    # A newline in an `env` value splits into a second entry; it must reach the child
-    # as data only, never rewrite the step.
-    # Rationale: .claude/notes/reporting.md § Why the action argv tests run the shipped script
+    # An `env` value carrying a newline splits into a second entry, because the
+    # loop is line-based. That used to be an argv-rewrite: the pairs were
+    # `export`ed into the step's own shell, which is where CE_ARGS and
+    # CE_RUN_DIR are read from AFTER the loop. They are collected and handed to
+    # `env` now, so the injected entry reaches the child as data and nothing
+    # else. Reachable without a hostile author: any interpolated value or a
+    # rotated multi-line secret.
     @pytest.mark.parametrize("hijack", ["CE_ARGS", "CE_RUN_DIR", "GITHUB_OUTPUT"])
     def test_a_newline_in_a_value_cannot_rewrite_the_step(self, run_script, tmp_path, hijack):
         rc, argv, out = _coder_eval(
@@ -438,11 +445,11 @@ class TestEnvPassthrough:
             tmp_path,
             CE_ARGS="tasks/real.yaml\n",
             CE_RUN_DIR="runs/ci",
-            CE_ENV=f"API_BASE=x\n{hijack}=/tmp/hijacked\n",
+            CE_ENV=f"API_BASE=x\n{hijack}=/elsewhere/hijacked\n",
         )
         assert rc == 0, out
         assert "tasks/real.yaml" in argv, "the caller's task path was dropped"
-        assert "/tmp/hijacked" not in argv
+        assert "/elsewhere/hijacked" not in argv
         assert argv[:5] == ["run", "--run-dir", "runs/ci", "--junit-xml", "runs/ci/junit.xml"]
 
     # PATH is the sharpest of these: it decides WHICH coder-eval runs, and the
@@ -476,3 +483,22 @@ class TestNoWorkflowExpressionsInScripts:
             f"the {step_name!r} script contains '${{{{' -- GitHub evaluates it before bash, "
             "so even a comment breaks the template. Pass the value through the step's env: block."
         )
+
+
+def test_the_extras_example_names_only_real_extras() -> None:
+    """Every extra the ``extras`` description shows is a key of ``[project.optional-dependencies]``."""
+    description = yaml.safe_load(ACTION_YML.read_text(encoding="utf-8"))["inputs"]["extras"]["description"]
+    (examples,) = re.findall(r"extras \(([^)]*)\)", description)
+    shown = {name for example in re.findall(r"`([^`]+)`", examples) for name in example.split(",")}
+    pyproject = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    user_facing = set(pyproject["project"]["optional-dependencies"]) - {"dev"}
+    assert shown, "the description shows no extra"
+    assert shown <= user_facing, f"not real user-facing extras: {sorted(shown - user_facing)}"
+
+
+def test_a_line_break_in_run_dir_is_refused_before_any_output(run_script: str, tmp_path: Path) -> None:
+    rc, argv, out = _coder_eval(run_script, tmp_path, CE_RUN_DIR="runs/ci\ninjected=1")
+    assert rc != 0
+    assert argv == []
+    assert "line break" in out
+    assert "injected" not in (tmp_path / "gh_output").read_text(encoding="utf-8")

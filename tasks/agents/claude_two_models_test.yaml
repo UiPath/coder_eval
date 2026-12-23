@@ -1,0 +1,34 @@
+task_id: claude_two_models_test
+description: |
+  Exercises per-model usage and cost (ADR 0008): the main agent starts one
+  Sonnet sub-agent that answers one word, so the turn's modelUsage names two
+  models and the turn records a split by model. The task sets no model: the
+  live suite runs the main agent on Haiku.
+
+tags:
+  - claude
+  - streaming
+  - sub-agent
+
+agent:
+  type: claude-code
+  permission_mode: acceptEdits
+  allowed_tools:
+    - Task
+    - Write
+  # Self-contained sandbox — no host CLAUDE.md/settings injected.
+  setting_sources: []
+
+initial_prompt: |
+  Use the Task tool exactly once, with subagent_type general-purpose and model set to sonnet, and the prompt 'reply with the word pong'. Write the sub-agent's reply to a file named answer.txt in the working directory, and stop.
+
+success_criteria:
+  - type: file_contains
+    path: answer.txt
+    includes: ["pong"]
+    description: "answer.txt must contain the Sonnet sub-agent's reply (pong)."
+
+run_limits:
+  max_tool_calls: 4
+  task_timeout: 180
+  turn_timeout: 180

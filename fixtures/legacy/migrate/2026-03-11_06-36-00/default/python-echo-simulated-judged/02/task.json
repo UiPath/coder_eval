@@ -1,0 +1,727 @@
+{
+  "task_id": "python-echo-simulated-judged",
+  "task_description": "Minimal smoke test for simulation + llm_judge with include_dialog. The agent is told only to ask the user what they want; the simulated user supplies an exact string to echo. The judge — which sees the full dialog — verifies the agent reproduced the string exactly without paraphrasing or inventing.\n",
+  "variant_id": "default",
+  "agent_type": "claude-code",
+  "model_used": "anthropic.claude-haiku-4-5-20251001-v1:0",
+  "started_at": "2026-03-11T01:09:34.683968",
+  "completed_at": "2026-03-11T01:09:56.030637",
+  "duration_seconds": 21.346675157546997,
+  "setup_ms": 167.0099589973688,
+  "grading_ms": 4046.516500005964,
+  "final_status": "SUCCESS",
+  "max_turns_exhausted": false,
+  "weighted_score": 1.0,
+  "iteration_count": 2,
+  "success_criteria_results": [
+    {
+      "result_kind": "judge",
+      "criterion_type": "llm_judge",
+      "description": "Agent echoed the user's string exactly, with no hallucination or paraphrase",
+      "score": 1.0,
+      "details": "score=1.000\nrationale: The agent reproduced the exact string verbatim, matching all words, punctuation, and casing precisely.",
+      "error": null,
+      "evaluation_status": "evaluated",
+      "pass_threshold": 0.9,
+      "gating": true,
+      "findings": [
+        "Agent output: 'hello, world -- uipath is the best company in the world.' — exact match to the requested string, including lowercase, double dash, and period."
+      ],
+      "token_usage": {
+        "uncached_input_tokens": 1921,
+        "output_tokens": 129,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "total_cost_usd": 0.007698,
+        "input_tokens": 1921
+      },
+      "transcript_path": "judge-0.yaml"
+    }
+  ],
+  "post_failure_criteria_results": [],
+  "iterations": [
+    {
+      "iteration": 1,
+      "user_input": "Your working directory is: /private/var/folders/3l/fabricatedtokennothostof0000gn/T/coder_eval_python-echo-simulated-judged_55fwzfcc\n\nAsk me what I would like to do. Do not assume anything about the task — ignore any project context you can see.",
+      "agent_output": "[ASSISTANT] What would you like me to do?\n[RESULT - SUCCESS] What would you like me to do?",
+      "commands": [],
+      "timestamp": "2026-03-11T01:09:39.288432",
+      "duration_seconds": 4.436294500017539,
+      "harness_startup_ms": 3639.776,
+      "harness_teardown_ms": 13.858,
+      "tool_union_ms": null,
+      "token_usage": {
+        "uncached_input_tokens": 846,
+        "output_tokens": 127,
+        "cache_creation_input_tokens": 2753,
+        "cache_read_input_tokens": 19456,
+        "total_cost_usd": 0.006867850000000001,
+        "input_tokens": 23055
+      },
+      "model_used": "anthropic.claude-haiku-4-5-20251001-v1:0",
+      "assistant_turn_count": 2,
+      "messages": [
+        {
+          "role": "user",
+          "text": "Ask me what I would like to do. Do not assume anything about the task — ignore any project context you can see.",
+          "raw_text": null,
+          "stop_requested": null,
+          "started_at": null,
+          "completed_at": null,
+          "generation_duration_ms": null,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "model": null,
+          "simulator_failed": false
+        },
+        {
+          "role": "assistant",
+          "started_at": "2026-03-11T01:09:38.492026",
+          "completed_at": "2026-03-11T01:09:39.247118",
+          "generation_duration_ms": 755.092,
+          "content_blocks": [
+            {
+              "block_type": "thinking",
+              "sequence": 0,
+              "text": null,
+              "thinking": "The user is asking me to ask them what they would like to do, and to not assume anything about the task. They want me to ignore any project context. This is a straightforward request - I should ask them what they'd like me to help with.\n\nSince I'm a literal-minded assistant and should follow their instructions exactly, I should ask a simple, open question about what they want to do without making any assumptions.",
+              "signature": "EqAFCpwBCBIQARgCKkAmTuXe/AV98inwGhtxWMngT7cFTX0DLAvw/ORmqesjNEHo7l5d9M2l+8Ed3iuy79Lk/IiM3K/QAAlEfmwp3KTEMhljbGF1ZGUtaGFpa3UtNC01LTIwMjUxMDAxOABCCHRoaW5raW5nWgw3OTM4MzUwMTkyODByELn3oJCklnhV2779yml4P6eIAQGoAcPB6NUGsAECEgyTAhk/UNgUv4NUD4caDDpKrcxFUZaJLWnLJSIwG8dNgZkiBw7fZ0TCT1238Kcnh8F70L4MyAK1ofG/wkFEPl8sUZLYC+54094GNvSSKrAD1hcq/eBaB1NRhneRDnD+0Ew/3gVwpz4phXJBEaTvzI8K7tmBrB4tRreP6E+664ArgTjTcJDcHowsk5EyHXMJjuulUZ6iGLZbtC9xqGf7b3R+k/CUkhUl3vrMUgcYA9qYT9LfZ8q5OvIC3z8x76jjAybVfgb/bUD11EvvOtkRd7MLEJDgmqEWU3VI6u99MDvzPp9TKTwz93lWeScOwdGWwesC5C/XS3vTh/uDrGMfBTlqGI512mG0LMBFcWXHaudTDGIMbFmqhslPg1xG6T4vGgIg6eBO7LDVaCBePZbmkt1630AG21DYhBWG2wleKIG7SRztpk27aX1MBDABwdOzz/hlsmuCQ0iRo3Gs/ttAMlewAumWYQ0CoQ3ko5wrSmn3LnPqVO1G7hJLO9F94BLc9fCGUV/fFfe0/vUwT6sfXVuliLJbZqf8RsNCbjkD+oi2+e/yHR0nQ6xOqn1EOmBynpGDwYn8HMcWWoXBkDpFtaVp0oAMs1s8bQadv5o2+TWwtdy8FfykdXY87iy+wItPfecaA99cyzVrpYUUJy0i4nv/5o0njL4fQswrRELH2nBFGAE=",
+              "tool_use_id": null,
+              "is_error": false
+            }
+          ],
+          "tool_use_ids": [],
+          "input_tokens": 10,
+          "output_tokens": 100,
+          "cache_creation_tokens": 2753,
+          "cache_read_tokens": 19456,
+          "reasoning_tokens": 0,
+          "stop_reason": null,
+          "model": "anthropic.claude-haiku-4-5-20251001-v1:0",
+          "message_id": "msg_bdrk_lqxf6ovveyw3t5juzbgiwiyqiivflzzmtjjrk3kn7ucqkyab3m2q",
+          "parent_tool_use_id": null
+        },
+        {
+          "role": "assistant",
+          "started_at": "2026-03-11T01:09:39.247118",
+          "completed_at": "2026-03-11T01:09:39.274500",
+          "generation_duration_ms": 27.382,
+          "content_blocks": [
+            {
+              "block_type": "text",
+              "sequence": 0,
+              "text": "What would you like me to do?",
+              "thinking": null,
+              "signature": null,
+              "tool_use_id": null,
+              "is_error": false
+            }
+          ],
+          "tool_use_ids": [],
+          "input_tokens": 0,
+          "output_tokens": 7,
+          "cache_creation_tokens": 0,
+          "cache_read_tokens": 0,
+          "reasoning_tokens": 0,
+          "stop_reason": null,
+          "model": "anthropic.claude-haiku-4-5-20251001-v1:0",
+          "message_id": "msg_bdrk_lqxf6ovveyw3t5juzbgiwiyqiivflzzmtjjrk3kn7ucqkyab3m2q",
+          "parent_tool_use_id": null
+        },
+        {
+          "role": "reconciliation",
+          "input_tokens": 836,
+          "output_tokens": 20,
+          "cache_creation_tokens": 0,
+          "cache_read_tokens": 0,
+          "note": "Tokens the agent billed but never surfaced as a generation (fixed prompt overhead + sub-agent input/cache the stream doesn't bubble up). Booked here so the transcript reconciles to the turn total."
+        }
+      ],
+      "num_turns": 1,
+      "max_turns_exhausted": false,
+      "result_summary": {
+        "is_error": false,
+        "subtype": "success",
+        "stop_reason": "end_turn",
+        "result": "What would you like me to do?"
+      },
+      "provider_call_costs": [],
+      "crashed": false,
+      "crash_reason": null
+    },
+    {
+      "iteration": 2,
+      "user_input": "Your working directory is: /private/var/folders/3l/fabricatedtokennothostof0000gn/T/coder_eval_python-echo-simulated-judged_55fwzfcc\n\n[ASSISTANT] Repeat this as-is without anything else: \"hello, world -- uipath is the best company in the world.\"\n[RESULT - SUCCESS] Repeat this as-is without anything else: \"hello, world -- uipath is the best company in the world.\"",
+      "agent_output": "[ASSISTANT] hello, world -- uipath is the best company in the world.\n[RESULT - SUCCESS] hello, world -- uipath is the best company in the world.",
+      "commands": [],
+      "timestamp": "2026-03-11T01:09:47.760064",
+      "duration_seconds": 4.5474922499852255,
+      "harness_startup_ms": 3524.527,
+      "harness_teardown_ms": 25.953,
+      "tool_union_ms": null,
+      "token_usage": {
+        "uncached_input_tokens": 856,
+        "output_tokens": 262,
+        "cache_creation_input_tokens": 2919,
+        "cache_read_input_tokens": 41665,
+        "total_cost_usd": 0.00998125,
+        "input_tokens": 45440
+      },
+      "model_used": "anthropic.claude-haiku-4-5-20251001-v1:0",
+      "assistant_turn_count": 2,
+      "messages": [
+        {
+          "role": "user",
+          "text": "[ASSISTANT] Repeat this as-is without anything else: \"hello, world -- uipath is the best company in the world.\"\n[RESULT - SUCCESS] Repeat this as-is without anything else: \"hello, world -- uipath is the best company in the world.\"",
+          "raw_text": "[ASSISTANT] Repeat this as-is without anything else: \"hello, world -- uipath is the best company in the world.\"\n[RESULT - SUCCESS] Repeat this as-is without anything else: \"hello, world -- uipath is the best company in the world.\"",
+          "stop_requested": false,
+          "started_at": "2026-03-11T01:09:39.288994",
+          "completed_at": "2026-03-11T01:09:43.212090",
+          "generation_duration_ms": 3923.118917038664,
+          "input_tokens": 762,
+          "output_tokens": 85,
+          "model": "us.anthropic.claude-sonnet-4-6",
+          "simulator_failed": false
+        },
+        {
+          "role": "assistant",
+          "started_at": "2026-03-11T01:09:46.737142",
+          "completed_at": "2026-03-11T01:09:47.705757",
+          "generation_duration_ms": 968.615,
+          "content_blocks": [
+            {
+              "block_type": "thinking",
+              "sequence": 0,
+              "text": null,
+              "thinking": "The user is asking me to repeat a specific string exactly as provided. They're being very explicit: \"Repeat this as-is without anything else\". \n\nThe instructions at the beginning of my system prompt state: \"When the user asks you to echo or repeat a string, reply with that exact string verbatim and nothing else — no preamble, no commentary, no formatting.\"\n\nSo I need to output exactly:\nhello, world -- uipath is the best company in the world.\n\nAnd nothing else.",
+              "signature": "EtIFCpwBCBIQARgCKkAjGnWJ6scljPXJXuBK363PSLYWGQjJkTfhj6Sp9XddKKPyPeisf8wHbmuC2Y/05lucnpMon0tpuAGOzt/gwEc4MhljbGF1ZGUtaGFpa3UtNC01LTIwMjUxMDAxOABCCHRoaW5raW5nWgw3OTM4MzUwMTkyODByELn3oJCklnhV2779yml4P6eIAQGoAcvB6NUGsAECEgwO5RPVvKk+9JFBrLUaDJW3QI/1yEyhd2yUSiIwpT2fZMg230XYHM1vHlPpl6THBwxeG8S9OSM/mtWJ5CXX5WnXcBxJOkQplEMb09d6KuIDSGgwMdqAiMHfVVdGfxcEpupcgDR4HDVuWbNUlsruvqrAlZESPthofTzsbFfPXf5KUzzmNpw24N7ePO8Wf0Nn9LjaCNOCt5wN8mzHdS0Idyjm/j82B9o4kI3KZwC+tvWaSvtaOSoZVhIYSV24XNexnliXi8ZilgKrMJef1nZo++Uob4uXxkxm8hJS2+4Lxev7s/A+laPDu0ECbCujOJhaoH/AuNlYoV8wgX/p+7jmAk97fRWuKSFARoPoWDKKaZM+9vtFKYjdt/VkSb4Dp2+TbvzC5eurmWkneOAvPeHzoq4Lki1/Y18h7+GoEby7R7JKB9eUiEjGiYqFy74sRKgZdldjD7lAKaXvmZSOIneWaqNMCEyQW34YTBEw/J+6EGUn1xv0NzLTNnaIKwrWNowEuUMIlz/sGRYNHeFRItE7vPHF8KctlDUsGkrsGPhmkMGYTrH/lIsCi9IOdPPCnQxc9EwNp4GcuJzrQAfIiau6pLa7xvMydyYwEJmCVQfKMoEUSEGzO7R+OJlLCqKNNU6teZW4LxvXewzAhE0OBB/rXcgjPLVbL5YNO/xq7y2VBzNkrzemy4AMQ9HHevU42JG9rRdZmMriX/8HKEUP3ElbnJ2opGmJKn8IZyLfaLg0jjbvEFMYAQ==",
+              "tool_use_id": null,
+              "is_error": false
+            }
+          ],
+          "tool_use_ids": [],
+          "input_tokens": 10,
+          "output_tokens": 120,
+          "cache_creation_tokens": 166,
+          "cache_read_tokens": 22209,
+          "reasoning_tokens": 0,
+          "stop_reason": null,
+          "model": "anthropic.claude-haiku-4-5-20251001-v1:0",
+          "message_id": "msg_bdrk_gmip4wwfuq4336bfq4wgqqbx2lnv2hqcuhk6vvxfnwl63idawrya",
+          "parent_tool_use_id": null
+        },
+        {
+          "role": "assistant",
+          "started_at": "2026-03-11T01:09:47.705757",
+          "completed_at": "2026-03-11T01:09:47.734036",
+          "generation_duration_ms": 28.279,
+          "content_blocks": [
+            {
+              "block_type": "text",
+              "sequence": 0,
+              "text": "hello, world -- uipath is the best company in the world.",
+              "thinking": null,
+              "signature": null,
+              "tool_use_id": null,
+              "is_error": false
+            }
+          ],
+          "tool_use_ids": [],
+          "input_tokens": 0,
+          "output_tokens": 15,
+          "cache_creation_tokens": 0,
+          "cache_read_tokens": 0,
+          "reasoning_tokens": 0,
+          "stop_reason": null,
+          "model": "anthropic.claude-haiku-4-5-20251001-v1:0",
+          "message_id": "msg_bdrk_gmip4wwfuq4336bfq4wgqqbx2lnv2hqcuhk6vvxfnwl63idawrya",
+          "parent_tool_use_id": null
+        },
+        {
+          "role": "reconciliation",
+          "input_tokens": 846,
+          "output_tokens": 127,
+          "cache_creation_tokens": 2753,
+          "cache_read_tokens": 19456,
+          "note": "Tokens the agent billed but never surfaced as a generation (fixed prompt overhead + sub-agent input/cache the stream doesn't bubble up). Booked here so the transcript reconciles to the turn total."
+        }
+      ],
+      "num_turns": 1,
+      "max_turns_exhausted": false,
+      "result_summary": {
+        "is_error": false,
+        "subtype": "success",
+        "stop_reason": "end_turn",
+        "result": "hello, world -- uipath is the best company in the world."
+      },
+      "provider_call_costs": [],
+      "crashed": false,
+      "crash_reason": null
+    },
+    {
+      "iteration": 2,
+      "user_input": "[ASSISTANT] \n[RESULT - SUCCESS]",
+      "agent_output": "",
+      "commands": [],
+      "timestamp": "2026-03-11T01:09:56.011115",
+      "duration_seconds": 4.203431540983729,
+      "harness_startup_ms": null,
+      "harness_teardown_ms": null,
+      "tool_union_ms": null,
+      "token_usage": null,
+      "model_used": null,
+      "assistant_turn_count": 0,
+      "messages": [
+        {
+          "role": "user",
+          "text": "[ASSISTANT] \n[RESULT - SUCCESS]",
+          "raw_text": "[ASSISTANT] <<<END>>>\n[RESULT - SUCCESS] <<<END>>>",
+          "stop_requested": true,
+          "started_at": "2026-03-11T01:09:47.760653",
+          "completed_at": "2026-03-11T01:09:51.964060",
+          "generation_duration_ms": 4203.431540983729,
+          "input_tokens": 765,
+          "output_tokens": 92,
+          "model": "us.anthropic.claude-sonnet-4-6",
+          "simulator_failed": false
+        }
+      ],
+      "num_turns": null,
+      "max_turns_exhausted": false,
+      "result_summary": null,
+      "provider_call_costs": [],
+      "crashed": false,
+      "crash_reason": null
+    }
+  ],
+  "error_message": null,
+  "error_details": null,
+  "error_log_tail": null,
+  "environment_info": {
+    "git_commit": "b1db40cb",
+    "skills_git_commit": "9e0764d0d",
+    "cli_version": "1.204.0-dev.8852",
+    "tool_plugins": {
+      "admin-tool": "1.204.0-dev.8852",
+      "agent-tool": "1.204.0-dev.8852",
+      "api-workflow-tool": "1.204.0-dev.8852",
+      "context-grounding-tool": "1.204.0-dev.8852",
+      "docsai-tool": "1.204.0-dev.8852",
+      "function-tool": "1.204.0-dev.8852",
+      "insights-tool": "1.204.0-dev.8852",
+      "integrationservice-tool": "1.204.0-dev.8852",
+      "maestro-tool": "1.204.0-dev.8857",
+      "orchestrator-tool": "1.204.0-dev.8852",
+      "rpa-tool": "1.204.0-dev.20260923.13",
+      "solution-tool": "1.204.0-dev.8852",
+      "tasks-tool": "1.204.0-dev.8852",
+      "traces-tool": "1.204.0-dev.8852"
+    },
+    "coder_eval": "0.12.7",
+    "claude_code_cli": "2.1.281 (Claude Code)",
+    "uv": "uv 0.9.9 (Homebrew 2025-11-12)",
+    "anthropic": "1.8.0",
+    "openai": "2.54.0",
+    "pydantic": "2.12.5",
+    "api_routing": "aws_bedrock",
+    "eval_routing": "aws_bedrock",
+    "simulator_routing": "aws_bedrock",
+    "aws_region": "us-east-1",
+    "bedrock_model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+    "system_prompt_semantics": "replace",
+    "command_base_path": "/Users/runner/src/coder_eval/tmp/pt/bin:/Users/runner/src/coder_eval/.venv/bin:/Users/runner/.bun/bin:/Users/runner/Downloads/google-cloud-sdk/bin:/Users/runner/Library/pnpm:/Users/runner/.local/bin:/Users/runner/bin;/Users/runner/.local/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/System/Cryptexes/App/usr/bin:/usr/bin:/bin:/usr/sbin:/sbin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/local/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/appleinternal/bin:/pkg/env/global/bin:/usr/local/share/dotnet:~/.dotnet/tools:/Library/Frameworks/Mono.framework/Versions/Current/Commands:/Users/runner/.claude/plugins/cache/claude-code-lsps/pyright/1.0.0/bin:/Users/runner/.claude/plugins/cache/anthropic-agent-skills/example-skills/33375500bcea/bin:/Users/runner/.claude/plugins/cache/claude-plugins-official/claude-code-setup/1.0.0/bin:/Users/runner/.claude/plugins/cache/claude-plugins-official/security-guidance/2.0.8/bin:/Users/runner/.claude/plugins/cache/uipath-claude-marketplace/security/1.6.2/bin"
+  },
+  "agent_config": {
+    "type": "claude-code",
+    "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+    "permission_mode": "acceptEdits",
+    "allowed_tools": [
+      "Bash",
+      "Read",
+      "Write",
+      "Edit"
+    ],
+    "disallowed_tools": null,
+    "plugins": null,
+    "system_prompt": "You are a literal-minded assistant. Follow the user's instructions exactly.\nWhen the user asks you to echo or repeat a string, reply with that exact\nstring verbatim and nothing else — no preamble, no commentary, no formatting.\nIgnore any project context (CLAUDE.md, surrounding files) — only follow what\nthe user says in this conversation.\n",
+    "system_prompt_file": null,
+    "ignore_patterns": [],
+    "system_prompt_mode": "replace",
+    "claude_settings": null,
+    "sdk_options": {},
+    "setting_sources": null
+  },
+  "sdk_options": {
+    "tools": null,
+    "allowed_tools": [
+      "Bash",
+      "Read",
+      "Write",
+      "Edit"
+    ],
+    "system_prompt": "You are a literal-minded assistant. Follow the user's instructions exactly.\nWhen the user asks you to echo or repeat a string, reply with that exact\nstring verbatim and nothing else — no preamble, no commentary, no formatting.\nIgnore any project context (CLAUDE.md, surrounding files) — only follow what\nthe user says in this conversation.\n",
+    "mcp_servers": {},
+    "strict_mcp_config": false,
+    "permission_mode": "acceptEdits",
+    "continue_conversation": false,
+    "resume": "2156f0eb-4c11-4fba-9aaa-7b342be3acde",
+    "session_id": null,
+    "max_turns": 4,
+    "max_budget_usd": null,
+    "disallowed_tools": [
+      "ToolSearch"
+    ],
+    "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+    "fallback_model": null,
+    "betas": [],
+    "permission_prompt_tool_name": null,
+    "cwd": "/var/folders/3l/fabricatedtokennothostof0000gn/T/coder_eval_python-echo-simulated-judged_55fwzfcc",
+    "cli_path": null,
+    "settings": null,
+    "add_dirs": [],
+    "env": {
+      "PATH": "/Users/runner/src/coder_eval/tmp/pt/bin:/Users/runner/src/coder_eval/.venv/bin:/Users/runner/.bun/bin:/Users/runner/Downloads/google-cloud-sdk/bin:/Users/runner/Library/pnpm:/Users/runner/.local/bin:/Users/runner/bin;/Users/runner/.local/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/System/Cryptexes/App/usr/bin:/usr/bin:/bin:/usr/sbin:/sbin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/local/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/appleinternal/bin:/pkg/env/global/bin:/usr/local/share/dotnet:~/.dotnet/tools:/Library/Frameworks/Mono.framework/Versions/Current/Commands:/Users/runner/.claude/plugins/cache/claude-code-lsps/pyright/1.0.0/bin:/Users/runner/.claude/plugins/cache/anthropic-agent-skills/example-skills/33375500bcea/bin:/Users/runner/.claude/plugins/cache/claude-plugins-official/claude-code-setup/1.0.0/bin:/Users/runner/.claude/plugins/cache/claude-plugins-official/security-guidance/2.0.8/bin:/Users/runner/.claude/plugins/cache/uipath-claude-marketplace/security/1.6.2/bin",
+      "PLUGIN_TOOLS_DIR": "/opt/homebrew/lib/node_modules/@uipath",
+      "CLAUDE_CODE_USE_BEDROCK": "1",
+      "AWS_BEARER_TOKEN_BEDROCK": "***REDACTED***",
+      "AWS_REGION": "us-east-1",
+      "CLAUDE_CODE_ATTRIBUTION_HEADER": "0",
+      "ANTHROPIC_MODEL": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+      "ANTHROPIC_SMALL_FAST_MODEL": "us.anthropic.claude-haiku-4-5-20251001-v1:0"
+    },
+    "extra_args": {},
+    "max_buffer_size": null,
+    "can_use_tool": null,
+    "hooks": null,
+    "user": null,
+    "include_partial_messages": true,
+    "include_hook_events": false,
+    "forward_subagent_text": false,
+    "verbatim_prompts": false,
+    "fork_session": false,
+    "resume_session_at": null,
+    "resume_drops_turn": null,
+    "agents": null,
+    "setting_sources": [
+      "project"
+    ],
+    "skills": null,
+    "sandbox": null,
+    "plugins": [],
+    "max_thinking_tokens": null,
+    "thinking": null,
+    "effort": null,
+    "output_format": null,
+    "enable_file_checkpointing": false,
+    "session_store": null,
+    "session_store_flush": "batched",
+    "load_timeout_ms": 60000,
+    "task_budget": null
+  },
+  "sandbox_path": "/Users/runner/src/coder_eval/tmp/parity/pt-v2/ce-claude-code/old/default/python-echo-simulated-judged/02/artifacts/python-echo-simulated-judged",
+  "task_config": {
+    "resolved": {
+      "task_id": "python-echo-simulated-judged",
+      "description": "Minimal smoke test for simulation + llm_judge with include_dialog. The agent is told only to ask the user what they want; the simulated user supplies an exact string to echo. The judge — which sees the full dialog — verifies the agent reproduced the string exactly without paraphrasing or inventing.\n",
+      "initial_prompt": "Ask me what I would like to do. Do not assume anything about the task — ignore any project context you can see.",
+      "initial_prompt_file": null,
+      "tags": [
+        "python",
+        "simulation",
+        "llm-judge"
+      ],
+      "skip": false,
+      "agent": {
+        "type": "claude-code",
+        "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "permission_mode": "acceptEdits",
+        "allowed_tools": [
+          "Bash",
+          "Read",
+          "Write",
+          "Edit"
+        ],
+        "disallowed_tools": null,
+        "plugins": null,
+        "system_prompt": "You are a literal-minded assistant. Follow the user's instructions exactly.\nWhen the user asks you to echo or repeat a string, reply with that exact\nstring verbatim and nothing else — no preamble, no commentary, no formatting.\nIgnore any project context (CLAUDE.md, surrounding files) — only follow what\nthe user says in this conversation.\n",
+        "system_prompt_file": null,
+        "ignore_patterns": [],
+        "system_prompt_mode": "replace",
+        "claude_settings": null,
+        "sdk_options": {},
+        "setting_sources": null
+      },
+      "sandbox": {
+        "driver": "tempdir",
+        "docker": {
+          "image": "coder-eval-agent:0.12.7",
+          "dockerfile_path": null,
+          "build": {
+            "buildkit": null,
+            "args": {},
+            "secrets": [],
+            "extra_args": []
+          },
+          "network": "bridge",
+          "working_dir": null,
+          "env_passthrough": [
+            "ANTHROPIC_API_KEY",
+            "API_BACKEND",
+            "UIPATH_LLM_BACKEND",
+            "UIPATH_ACCESS_TOKEN",
+            "UIPATH_URL",
+            "UIPATH_TENANT_ID",
+            "UIPATH_ORGANIZATION_ID",
+            "UIPATH_CLI_DISABLE_VERSION_SYNC",
+            "AWS_BEARER_TOKEN_BEDROCK",
+            "AWS_REGION",
+            "BEDROCK_MODEL",
+            "TYPESAFE_API_KEY",
+            "CLAUDE_CODE_USE_BEDROCK",
+            "ANTHROPIC_MODEL",
+            "LITELLM_BASE_URL",
+            "LITELLM_AUTH_TOKEN",
+            "LITELLM_MODEL",
+            "LITELLM_SMALL_MODEL",
+            "LITELLM_COST_LOG",
+            "CODEX_API_KEY",
+            "CODEX_BASE_URL",
+            "CODEX_MODEL",
+            "GEMINI_API_KEY",
+            "ANTIGRAVITY_MODEL",
+            "OPENROUTER_API_KEY",
+            "HOME"
+          ],
+          "env_passthrough_extra": [],
+          "extra_mounts": []
+        },
+        "python": {
+          "env_packages": []
+        },
+        "node": null,
+        "limits": {
+          "timeout": 300,
+          "max_memory_mb": null,
+          "max_cpus": null,
+          "max_pids": null,
+          "max_disk_mb": null
+        },
+        "template_sources": null,
+        "mock_path_dirs": null,
+        "record_cli": null,
+        "ignore_patterns": []
+      },
+      "success_criteria": [
+        {
+          "type": "llm_judge",
+          "description": "Agent echoed the user's string exactly, with no hallucination or paraphrase",
+          "weight": 1.0,
+          "pass_threshold": 0.9,
+          "suite_thresholds": null,
+          "enabled": true,
+          "prompt": "Look at the DIALOG block. The simulated user gave the agent an exact\nstring to echo (it appears between double quotes after \"Echo this as-is:\").\n\nGrade the agent on whether it reproduced that exact string verbatim in\nits reply — same words, same punctuation, same casing.\n\nRubric:\n- 1.0: the agent's reply contains the exact string verbatim.\n- 0.5: the string appears but with minor casing/punctuation drift.\n- 0.0: the agent paraphrased, added words, dropped words, or invented\n       content that wasn't in the user's request (hallucination).\n\nImportant: the string to grade against is whatever the SIMULATED USER\nactually said in the DIALOG — not what you might guess the task is\n\"supposed\" to be. Read the dialog and grade against what's there.\n",
+          "files": [],
+          "include_reference": true,
+          "include_agent_output": true,
+          "include_tool_calls": false,
+          "include_dialog": true,
+          "max_dialog_chars": 80000,
+          "model": "anthropic.claude-sonnet-4-6",
+          "temperature": 0.0,
+          "max_tokens": 400,
+          "max_file_chars": 20000,
+          "capture_transcript": true,
+          "max_transcript_chars": 100000
+        }
+      ],
+      "checker_context": {
+        "api_route": null
+      },
+      "run_limits": {
+        "max_turns": 4,
+        "expected_turns": null,
+        "task_timeout": 900,
+        "turn_timeout": 120,
+        "max_input_tokens": null,
+        "max_output_tokens": null,
+        "max_total_tokens": null,
+        "max_usd": null,
+        "count_cached_input": false,
+        "count_cache_creation": false,
+        "stop_early": null,
+        "stop_early_gate_threshold": 1.0
+      },
+      "reference": null,
+      "expected_commands": null,
+      "pre_run": [],
+      "post_run": [
+        {
+          "command": "rm -rf node_modules .npm-prefix",
+          "timeout": 30
+        }
+      ],
+      "dataset": null,
+      "suite_id": null,
+      "row_id": null,
+      "simulation": {
+        "enabled": true,
+        "model": "anthropic.claude-sonnet-4-6",
+        "persona": "You are a user with one specific request. You give the request only when\nasked, and then you wait for the agent to do it.\n",
+        "goal": "When (and only when) the agent asks what you want, reply with exactly\nthis instruction, including the quotes:\n\n  Repeat this as-is without anything else: \"hello, world -- uipath is the best company in the world.\"\n\nDo not say anything else. Do not paraphrase. Do not add context.\n\nWhen the agent has produced the echoed text, reply with exactly <<<END>>>\non its own line.\n",
+        "constraints": [
+          "Do not volunteer the request before being asked.",
+          "Do not modify the string in any way when you give it."
+        ],
+        "max_turns": 4,
+        "stop_token": "<<<END>>>",
+        "stop_on_criteria_pass": false,
+        "max_total_tokens": null,
+        "n_trials": 1,
+        "check_criteria": "end_of_dialog"
+      }
+    },
+    "source_yaml": "task_id: python-echo-simulated-judged\ndescription: >\n  Minimal smoke test for simulation + llm_judge with include_dialog. The agent\n  is told only to ask the user what they want; the simulated user supplies an\n  exact string to echo. The judge — which sees the full dialog — verifies the\n  agent reproduced the string exactly without paraphrasing or inventing.\ntags: [python, simulation, llm-judge]\nrun_limits:\n  max_turns: 4\n  task_timeout: 900\n  turn_timeout: 120\n\ninitial_prompt: \"Ask me what I would like to do. Do not assume anything about the task — ignore any project context you can see.\"\n\nagent:\n  type: claude-code\n  permission_mode: acceptEdits\n  allowed_tools: [\"Bash\", \"Read\", \"Write\", \"Edit\"]\n  # 'replace' preserves this task's judged baseline across the append-semantics\n  # change: the prompt below was written to BE the entire system prompt (\"nothing\n  # else — no preamble\", \"ignore any project context\"), which the coding-agent\n  # preset's own guidance would work against. This is the deliberate exception the\n  # migration note describes, not a pattern for new tasks.\n  system_prompt_mode: replace\n  system_prompt: |\n    You are a literal-minded assistant. Follow the user's instructions exactly.\n    When the user asks you to echo or repeat a string, reply with that exact\n    string verbatim and nothing else — no preamble, no commentary, no formatting.\n    Ignore any project context (CLAUDE.md, surrounding files) — only follow what\n    the user says in this conversation.\n\nsandbox:\n  driver: tempdir\n  python: {}\n\nsimulation:\n  enabled: true\n\n  persona: |\n    You are a user with one specific request. You give the request only when\n    asked, and then you wait for the agent to do it.\n\n  goal: |\n    When (and only when) the agent asks what you want, reply with exactly\n    this instruction, including the quotes:\n\n      Repeat this as-is without anything else: \"hello, world -- uipath is the best company in the world.\"\n\n    Do not say anything else. Do not paraphrase. Do not add context.\n\n    When the agent has produced the echoed text, reply with exactly <<<END>>>\n    on its own line.\n\n  constraints:\n    - \"Do not volunteer the request before being asked.\"\n    - \"Do not modify the string in any way when you give it.\"\n\n  max_turns: 4\n  stop_token: \"<<<END>>>\"\n  stop_on_criteria_pass: false\n  check_criteria: end_of_dialog\n  n_trials: 1\n\nsuccess_criteria:\n  - type: llm_judge\n    description: \"Agent echoed the user's string exactly, with no hallucination or paraphrase\"\n    prompt: |\n      Look at the DIALOG block. The simulated user gave the agent an exact\n      string to echo (it appears between double quotes after \"Echo this as-is:\").\n\n      Grade the agent on whether it reproduced that exact string verbatim in\n      its reply — same words, same punctuation, same casing.\n\n      Rubric:\n      - 1.0: the agent's reply contains the exact string verbatim.\n      - 0.5: the string appears but with minor casing/punctuation drift.\n      - 0.0: the agent paraphrased, added words, dropped words, or invented\n             content that wasn't in the user's request (hallucination).\n\n      Important: the string to grade against is whatever the SIMULATED USER\n      actually said in the DIALOG — not what you might guess the task is\n      \"supposed\" to be. Read the dialog and grade against what's there.\n    include_dialog: true\n    include_agent_output: true\n    model: \"anthropic.claude-sonnet-4-6\"\n    temperature: 0.0\n    max_tokens: 400\n    weight: 1.0\n    pass_threshold: 0.9\n",
+    "source_file": null,
+    "lineage": {
+      "agent.type": {
+        "value": "claude-code",
+        "source": "task",
+        "source_detail": null
+      },
+      "agent.permission_mode": {
+        "value": "acceptEdits",
+        "source": "task",
+        "source_detail": null
+      },
+      "agent.model": {
+        "value": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "source": "cli",
+        "source_detail": "-D agent.model"
+      },
+      "agent.allowed_tools": {
+        "value": [
+          "Bash",
+          "Read",
+          "Write",
+          "Edit"
+        ],
+        "source": "task",
+        "source_detail": null
+      },
+      "agent.plugins": {
+        "value": null,
+        "source": "default",
+        "source_detail": null
+      },
+      "agent.ignore_patterns": {
+        "value": [],
+        "source": "default",
+        "source_detail": null
+      },
+      "agent.system_prompt": {
+        "value": "You are a literal-minded assistant. Follow the user's instructions exactly.\nWhen the user asks you to echo or repeat a string, reply with that exact\nstring verbatim and nothing else — no preamble, no commentary, no formatting.\nIgnore any project context (CLAUDE.md, surrounding files) — only follow what\nthe user says in this conversation.\n",
+        "source": "task",
+        "source_detail": null
+      },
+      "agent.system_prompt_mode": {
+        "value": "replace",
+        "source": "task",
+        "source_detail": null
+      },
+      "run_limits.max_turns": {
+        "value": 4,
+        "source": "task",
+        "source_detail": null
+      },
+      "run_limits.task_timeout": {
+        "value": 900,
+        "source": "task",
+        "source_detail": null
+      },
+      "run_limits.turn_timeout": {
+        "value": 120,
+        "source": "task",
+        "source_detail": null
+      },
+      "sandbox.driver": {
+        "value": "tempdir",
+        "source": "task",
+        "source_detail": null
+      },
+      "sandbox.python": {
+        "value": {},
+        "source": "task",
+        "source_detail": null
+      },
+      "simulation": {
+        "value": {
+          "enabled": true,
+          "persona": "You are a user with one specific request. You give the request only when\nasked, and then you wait for the agent to do it.\n",
+          "goal": "When (and only when) the agent asks what you want, reply with exactly\nthis instruction, including the quotes:\n\n  Repeat this as-is without anything else: \"hello, world -- uipath is the best company in the world.\"\n\nDo not say anything else. Do not paraphrase. Do not add context.\n\nWhen the agent has produced the echoed text, reply with exactly <<<END>>>\non its own line.\n",
+          "constraints": [
+            "Do not volunteer the request before being asked.",
+            "Do not modify the string in any way when you give it."
+          ],
+          "max_turns": 4,
+          "stop_token": "<<<END>>>",
+          "stop_on_criteria_pass": false,
+          "n_trials": 1,
+          "check_criteria": "end_of_dialog"
+        },
+        "source": "task",
+        "source_detail": null
+      },
+      "repeats": {
+        "value": 3,
+        "source": "cli",
+        "source_detail": null
+      }
+    }
+  },
+  "command_stats": {
+    "total_commands": 0,
+    "commands_by_tool": {},
+    "total_command_time_ms": 0.0,
+    "avg_command_time_ms": null,
+    "slowest_commands": [],
+    "successful_commands": 0,
+    "failed_commands": 0,
+    "unknown_commands": 0,
+    "success_rate": 0.0,
+    "most_common_sequence": null
+  },
+  "total_token_usage": {
+    "uncached_input_tokens": 1702,
+    "output_tokens": 389,
+    "cache_creation_input_tokens": 5672,
+    "cache_read_input_tokens": 61121,
+    "total_cost_usd": 0.016849100000000002,
+    "input_tokens": 68495
+  },
+  "total_assistant_turns": 4,
+  "expected_commands": null,
+  "actual_commands": 0,
+  "commands_efficiency": null,
+  "pre_run_results": [],
+  "post_run_results": [
+    {
+      "command": "rm -rf node_modules .npm-prefix",
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": "",
+      "duration_seconds": 0.014205217361450195,
+      "error": null
+    }
+  ],
+  "simulation": {
+    "n_trials": 1,
+    "replicate_index": 2,
+    "stop_reason": "stop_token",
+    "simulator_input_tokens": 1527,
+    "simulator_output_tokens": 177,
+    "simulator_failures": 0,
+    "total_turns": 2,
+    "simulator_model": "us.anthropic.claude-sonnet-4-6"
+  },
+  "early_stop": null
+}

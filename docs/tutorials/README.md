@@ -1,8 +1,8 @@
 ---
 description: >-
   Step-by-step Coder Eval tutorials — run your first AI coding-agent evaluation,
-  wire it into CI, browse results, write tasks, compare models, and isolate runs
-  in Docker.
+  wire it into CI, write tasks, compare models, isolate runs in Docker, and drive
+  the loop from Claude Code.
 ---
 
 # Tutorials

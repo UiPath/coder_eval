@@ -1,0 +1,170 @@
+{
+ "facts": [
+  {"line": 4, "facts": [{"fact": "ModelTurnStarted", "turn_id": "codex-1-msg-0"}]},
+  {"line": 6, "facts": [{"fact": "TextDelta", "text": "final answer"}]},
+  {"line": 9, "facts": [{"fact": "GenerationStarted", "mark": "2027-01-15T08:00:00"}, {"fact": "GenerationEnded", "message_id": "codex-1-msg-0", "blocks": [{"block": {"kind": "thinking", "sequence": 0}, "text": "_Reasoning hidden by OpenAI policy_"}, {"block": {"kind": "text", "sequence": 1}, "text": "final answer"}], "usage_delta": {"uncached_input": 92, "output": 50, "cache_creation": 0, "cache_read": 8, "reasoning": 20}, "completed_at": "2027-01-15T08:00:00.300000"}, {"fact": "UsageTotal", "usage": {"uncached_input": 92, "output": 50, "cache_creation": 0, "cache_read": 8}}]},
+  {"line": 10, "facts": [{"fact": "SessionId", "id": "th_1"}, {"fact": "TurnEnded", "result_subtype": "completed", "is_error": false}]},
+  {"finish": "COMPLETED", "facts": []}
+ ],
+ "trajectory": {
+ "schema_version": "ATIF-v1.8",
+ "session_id": "th_1",
+ "trajectory_id": null,
+ "agent": {
+  "name": "codex",
+  "version": "0.156.1",
+  "model_name": null,
+  "tool_definitions": null,
+  "extra": null
+ },
+ "steps": [
+  {
+   "step_id": 1,
+   "timestamp": "2027-01-15T07:59:59.901000Z",
+   "source": "user",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": "go",
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": null,
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1
+    }
+   }
+  },
+  {
+   "step_id": 2,
+   "timestamp": "2027-01-15T08:00:00Z",
+   "source": "agent",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": [
+    {
+     "type": "text",
+     "text": "final answer",
+     "source": null
+    }
+   ],
+   "reasoning_content": "_Reasoning hidden by OpenAI policy_",
+   "tool_calls": null,
+   "observation": null,
+   "metrics": {
+    "prompt_tokens": 100,
+    "completion_tokens": 50,
+    "cached_tokens": 8,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 0,
+     "started_at": "2027-01-15T08:00:00Z",
+     "completed_at": "2027-01-15T08:00:00.300000Z",
+     "generation_ms": 300.0,
+     "usage": {
+      "uncached_input": 92,
+      "output": 50,
+      "cache_creation": 0,
+      "cache_read": 8,
+      "reasoning": 20
+     },
+     "message_id": "codex-1-msg-0",
+     "blocks": [
+      {
+       "kind": "thinking",
+       "sequence": 0,
+       "content": "_Reasoning hidden by OpenAI policy_"
+      },
+      {
+       "kind": "text",
+       "sequence": 1
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "notes": null,
+ "final_metrics": {
+  "total_prompt_tokens": 100,
+  "total_completion_tokens": 50,
+  "total_cached_tokens": 8,
+  "total_cost_usd": null,
+  "total_steps": 2,
+  "extra": null
+ },
+ "continued_trajectory_ref": null,
+ "extra": {
+  "coder_eval": {
+   "schema_version": "1",
+   "timing_basis": "cli_epoch_ms",
+   "harness": {
+    "kind": "codex",
+    "version": "0.156.1"
+   },
+   "requested": {},
+   "applied": {},
+   "usage": {
+    "uncached_input": 92,
+    "output": 50,
+    "cache_creation": 0,
+    "cache_read": 8,
+    "reasoning": 20
+   },
+   "cost": {
+    "source": "none",
+    "complete": false
+   },
+   "turns": [
+    {
+     "turn": 1,
+     "attempt": 1,
+     "started_at": "2027-01-15T07:59:59.901000Z",
+     "ended_at": "2027-01-15T08:00:00.403000Z",
+     "outcome": "COMPLETED",
+     "hit_tool_call_cap": false,
+     "usage": {
+      "uncached_input": 92,
+      "output": 50,
+      "cache_creation": 0,
+      "cache_read": 8,
+      "reasoning": 20
+     },
+     "cost": {
+      "source": "none",
+      "complete": false
+     },
+     "provider_calls": [],
+     "provider_retries": [],
+     "harness_reported_turns": 1,
+     "assistant_turns": 1,
+     "final_reply": "final answer",
+     "timing": {
+      "head_ms": 99.0,
+      "generation_ms": 300.0,
+      "tail_ms": 103.0
+     },
+     "duration_ms": 502.0,
+     "result_subtype": "completed",
+     "is_error": false,
+     "agent_output": "final answer"
+    }
+   ]
+  }
+ },
+ "subagent_trajectories": null
+}
+}

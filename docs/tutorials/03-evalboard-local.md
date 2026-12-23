@@ -58,7 +58,8 @@ Then open **http://localhost:3030**.
 | `/trends` | Per-task pass rate and average duration/cost/turns across recent runs |
 
 `<task-id>` matches the `task_id` in the results and the subdirectory name under
-`<run-id>/<variant>/` — the same layout described in the
+`<run-id>/<variant>/`. Below it, each replicate has its own directory
+(`<run-id>/<variant>/<task-id>/00/`, `01/`, …) — the same layout described in the
 [Output Structure](../USER_GUIDE.md#output-structure) reference.
 
 ## How it works (and why it's safe to run locally)
@@ -70,6 +71,9 @@ Then open **http://localhost:3030**.
   configuration; UiPath-internal surfaces are opt-in via `EVALBOARD_EDITION=internal`.
 - **No database.** Run listings and detail pages are rendered on the fly from the
   files Coder Eval already wrote.
+- **Coder Eval writes the files evalboard reads.** Every command that updates a run
+  writes the run summary keys into `run.json` and one `task.json` into each replicate
+  directory that has run, next to the records. You need no export step.
 
 ## Next steps
 

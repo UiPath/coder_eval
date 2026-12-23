@@ -33,7 +33,7 @@ clone used by Tutorials 01 and 04.
 
 ## 1. Install the plugin
 
-This repository is itself the marketplace. Both of these are typed at the Claude
+The `UiPath/coder_eval` repository is itself the marketplace. Both of these are typed at the Claude
 Code prompt, not in your shell:
 
 ```
@@ -97,8 +97,8 @@ reference and a concrete fix, covering criteria that cannot fail, prompts that g
 away the answer, fixtures with no cleanup and near-duplicates. Gameability findings
 name the weight at risk, e.g. *"A single `--file` call satisfies 14.0 of 33.0
 weight"*. It never edits a file, and it scores test design only, so it closes by
-suggesting `coder-eval plan` for the schema half. Watch for `⚠` notices there: an
-unknown top-level key warns rather than fails.
+suggesting `coder-eval plan` for the schema half. There, an unknown key is an
+error, so a typo fails before a paid run.
 
 ## 4. Read the result
 
@@ -131,10 +131,9 @@ reaches for one at the right moment.
 
 **Export the skill location first** — the evaluated agent runs in a fresh sandbox
 holding none of your files, so it is offered no skills unless the task says where
-they live. Point at a **plugin root**: a directory holding a `skills/` subdirectory,
-so the skill sits at `<path>/skills/<skill-name>/SKILL.md`. For
-`.claude/skills/pdf-forms/SKILL.md` that root is `.claude`, not `.claude/skills` —
-one level too deep loads nothing at all:
+they live. Point at a plugin root (`<path>/skills/<skill-name>/SKILL.md`) or at a
+bare skills directory (`<path>/<skill-name>/SKILL.md`). For
+`.claude/skills/pdf-forms/SKILL.md`, `.claude` works and `.claude/skills` works too:
 
 ```bash
 export SKILL_SOURCE_PATH="$(pwd)/.claude"
@@ -161,7 +160,7 @@ covers telling them apart with `/doctor` and `/context`.
 | No `/coder-eval:` commands after installing | Check `/plugin`; re-run the install |
 | A skill offers to install the CLI, or Bash reports `command not found` | The CLI isn't installed or isn't on `PATH` — accept the offer, or install it yourself |
 | `coder-eval run` matches nothing | Wrong directory — use the path `init` reported in step 2 |
-| Every positive row in step 5 scores 0 | `SKILL_SOURCE_PATH` is unset, or points one level too deep (`.claude/skills` rather than the `.claude` plugin root), so the skill was never offered |
+| Step 5 stops with a config error about `agent.plugins` | `SKILL_SOURCE_PATH` is unset, points at a directory that holds no `<name>/SKILL.md`, or the suite's `skill_name` is not the frontmatter `name` of a skill that path offers |
 
 To update after the marketplace moves, `/plugin marketplace update coder-eval`; to
 remove it, `/plugin uninstall`.

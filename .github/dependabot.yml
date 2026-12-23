@@ -1,8 +1,9 @@
 version: 2
 
 updates:
-  # Python dependencies
-  - package-ecosystem: "pip"
+  # Python dependencies. `uv` updates uv.lock with pyproject.toml; `pip` changes only the
+  # requirement, and CI syncs `--frozen`, so a pip bump PR would pass on the old lock.
+  - package-ecosystem: "uv"
     directory: "/"
     schedule:
       interval: "monthly"  # Changed from weekly to monthly (longest interval)
@@ -21,25 +22,21 @@ updates:
       - dependency-name: "*"
         update-types: ["version-update:semver-minor", "version-update:semver-patch"]
 
-  # GitHub Actions
-  - package-ecosystem: "github-actions"
-    directory: "/"
+  # The LiteLLM proxy's own lock (ADR 0008#proxy-join-core), with the same rules.
+  - package-ecosystem: "uv"
+    directory: "/tools/litellm_proxy"
     schedule:
       interval: "monthly"
-    open-pull-requests-limit: 3  # Grouped below into one PR; headroom in case a major is held out of the group.
+    open-pull-requests-limit: 1
     labels:
       - "dependencies"
-      - "github-actions"
-    # Prefix the default `Bump ...` title with a Conventional Commits type so
-    # the required conventional-commits.yml check accepts it (see pip block).
+      - "python"
     commit-message:
       prefix: "chore"
-    # No ignore block — keep SHA pins current for patch and minor releases too,
-    # otherwise SHA pinning fossilizes the actions in place.
-    # One batched PR instead of one per action, matching the npm block below.
-    groups:
-      actions-all:
-        patterns: ["*"]
+      include: "scope"
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-minor", "version-update:semver-patch"]
 
   # evalboard frontend (npm). Without this block nothing routinely refreshes the
   # Next.js app, so it drifts until a CVE fires and alerts pile up. Monthly,
@@ -53,12 +50,48 @@ updates:
       - "dependencies"
       - "javascript"
     # `chore` keeps the commit + PR title within the Conventional Commits
-    # allowed-type set enforced by conventional-commits.yml (see pip block).
+    # allowed-type set enforced by conventional-commits.yml (see the uv blocks).
     commit-message:
       prefix: "chore"
       include: "scope"
     # One batched PR instead of N noisy ones, matching the low-noise style of
-    # the pip/actions blocks above.
+    # the uv and actions blocks.
     groups:
       npm-all:
+        patterns: ["*"]
+
+  # GitHub Actions
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 3  # Grouped below into one PR; headroom in case a major is held out of the group.
+    labels:
+      - "dependencies"
+      - "github-actions"
+    # Prefix the default `Bump ...` title with a Conventional Commits type so
+    # the required conventional-commits.yml check accepts it (see the uv block).
+    commit-message:
+      prefix: "chore"
+    # No ignore block — keep SHA pins current for patch and minor releases too,
+    # otherwise SHA pinning fossilizes the actions in place.
+    # One batched PR instead of one per action.
+    groups:
+      actions-all:
+        patterns: ["*"]
+
+  # The pre-commit hook repositories. Ruff is a local hook that runs the ruff of uv.lock, so this
+  # block updates only pre-commit/pre-commit-hooks.
+  - package-ecosystem: "pre-commit"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 1
+    labels:
+      - "dependencies"
+      - "pre-commit"
+    commit-message:
+      prefix: "chore"
+    groups:
+      pre-commit-all:
         patterns: ["*"]

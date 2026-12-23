@@ -1,0 +1,540 @@
+- id: a part envelope is read from its part
+  lines:
+  - {type: step_finish, timestamp: 1770679016811, sessionID: ses_1, part: {messageID: msg_1, reason: stop, tokens: {input: 1, output: 2, reasoning: 0}}}
+  facts:
+  - {fact: SessionId, id: ses_1}
+  - {fact: GenerationEnded, message_id: msg_1, usage_delta: {uncached_input: 1, output: 2, reasoning: 0}, stop_reason: stop, completed_at: '2026-02-09T23:16:56.811000'}
+- id: a flat error envelope is read from itself
+  note: The CLI's own error path emits a flat object with no part.
+  lines:
+  - {type: error, sessionID: ses_1, error: {name: UnknownError}}
+  facts:
+  - {fact: SessionId, id: ses_1}
+  - {fact: HarnessError, kind: agent_crash, message: UnknownError}
+- id: the envelope stamp bounds the window
+  lines:
+  - {type: step_start, timestamp: 1770679017052, sessionID: ses_1, part: {messageID: msg_1}}
+  facts:
+  - {fact: SessionId, id: ses_1}
+  - {fact: ModelTurnStarted, turn_id: step_1}
+  - {fact: GenerationStarted, mark: '2026-02-09T23:16:57.052000'}
+- id: an envelope with no stamp measures no bound
+  lines:
+  - {type: step_start, part: {messageID: msg_1}}
+  facts:
+  - {fact: ModelTurnStarted, turn_id: step_1}
+  - {fact: GenerationStarted}
+- id: a tool span no datetime can hold measures no bound
+  note: 'The other two conversion sites: state.time.start and state.time.end.'
+  lines:
+  - '{"type": "tool_use", "timestamp": 1770679016802, "sessionID": "ses_1", "part": {"messageID": "msg_1", "tool": "bash", "callID": "call_1", "state": {"status": "completed", "output": "ok", "time": {"start": NaN, "end": 1000000000000000.0}}}}'
+  facts:
+  - {fact: SessionId, id: ses_1}
+  - {fact: ToolStarted, call_id: call_1, canonical: Bash, native: bash}
+  - {fact: ToolEnded, call_id: call_1, status: success, output: ok}
+- id: the flat convention keeps input verbatim
+  note: 'Two conventions for tokens.input exist in the wild, and the stream''s total decides. Flat: input is already the fresh slice and total adds the cache buckets on top. The numbers of a live capture: 7966 = 6796 + 128 + 18 + 1024.'
+  lines:
+  - {type: step_finish, timestamp: 1770679016811, sessionID: ses_1, part: {messageID: msg_1, reason: stop, tokens: {total: 7966, input: 6796, output: 128, reasoning: 18, cache: {read: 1024, write: 0}}}}
+  facts:
+  - {fact: SessionId, id: ses_1}
+  - {fact: GenerationEnded, message_id: msg_1, usage_delta: {uncached_input: 6796, output: 146, cache_creation: 0, cache_read: 1024, reasoning: 18}, stop_reason: stop, completed_at: '2026-02-09T23:16:56.811000'}
+- id: the nested convention subtracts the cache buckets
+  note: 'Nested: the cache buckets are counted inside input (the OpenAI prompt_tokens convention). A silent mis-mapping under- or over-books a bucket on every cached run.'
+  lines:
+  - {type: step_finish, timestamp: 1770679016811, sessionID: ses_1, part: {messageID: msg_1, reason: stop, tokens: {total: 6942, input: 6796, output: 128, reasoning: 18, cache: {read: 1024, write: 0}}}}
+  facts:
+  - {fact: SessionId, id: ses_1}
+  - {fact: GenerationEnded, message_id: msg_1, usage_delta: {uncached_input: 5772, output: 146, cache_creation: 0, cache_read: 1024, reasoning: 18}, stop_reason: stop, completed_at: '2026-02-09T23:16:56.811000'}
+- id: a total matching neither convention keeps input
+  lines:
+  - {type: step_finish, timestamp: 1770679016811, sessionID: ses_1, part: {messageID: msg_1, reason: stop, tokens: {total: 99, input: 100, output: 20, reasoning: 0, cache: {read: 64, write: 0}}}}
+  facts:
+  - {fact: SessionId, id: ses_1}
+  - {fact: GenerationEnded, message_id: msg_1, usage_delta: {uncached_input: 100, output: 20, cache_creation: 0, cache_read: 64, reasoning: 0}, stop_reason: stop, completed_at: '2026-02-09T23:16:56.811000'}
+- id: a missing total with cache traffic keeps input
+  note: The flat reading is taken; 0.12.7 warns about it, and coder-eval cannot verify it.
+  lines:
+  - {type: step_finish, timestamp: 1770679016811, sessionID: ses_1, part: {messageID: msg_1, reason: stop, tokens: {input: 100, output: 20, reasoning: 0, cache: {read: 64, write: 0}}}}
+  facts:
+  - {fact: SessionId, id: ses_1}
+  - {fact: GenerationEnded, message_id: msg_1, usage_delta: {uncached_input: 100, output: 20, cache_creation: 0, cache_read: 64, reasoning: 0}, stop_reason: stop, completed_at: '2026-02-09T23:16:56.811000'}
+- id: a missing total without cache traffic keeps input
+  note: With no cache traffic the two conventions agree, so there is nothing to arbitrate.
+  lines:
+  - {type: step_finish, timestamp: 1770679016811, sessionID: ses_1, part: {messageID: msg_1, reason: stop, tokens: {input: 100, output: 20, reasoning: 0, cache: {read: 0, write: 0}}}}
+  facts:
+  - {fact: SessionId, id: ses_1}
+  - {fact: GenerationEnded, message_id: msg_1, usage_delta: {uncached_input: 100, output: 20, cache_creation: 0, cache_read: 0, reasoning: 0}, stop_reason: stop, completed_at: '2026-02-09T23:16:56.811000'}
+- id: a total disagreeing with no cache traffic keeps input
+  note: Neither sum matches, and with no cache buckets there is nothing to subtract anyway.
+  lines:
+  - {type: step_finish, timestamp: 1770679016811, sessionID: ses_1, part: {messageID: msg_1, reason: stop, tokens: {input: 100, output: 20, reasoning: 0, cache: {read: 0, write: 0}, total: 999}}}
+  facts:
+  - {fact: SessionId, id: ses_1}
+  - {fact: GenerationEnded, message_id: msg_1, usage_delta: {uncached_input: 100, output: 20, cache_creation: 0, cache_read: 0, reasoning: 0}, stop_reason: stop, completed_at: '2026-02-09T23:16:56.811000'}
+- id: a nested total contradicted by a small input leaves the fresh input unmeasured
+  note: The cache buckets exceed the input that holds them, so the source changed what it counts.
+  lines:
+  - {type: step_finish, timestamp: 1770679016811, sessionID: ses_1, part: {messageID: msg_1, reason: stop, tokens: {total: 30, input: 10, output: 20, reasoning: 0, cache: {read: 64, write: 0}}}}
+  facts:
+  - {fact: SessionId, id: ses_1}
+  - {fact: GenerationEnded, message_id: msg_1, usage_delta: {output: 20, cache_creation: 0, cache_read: 64, reasoning: 0}, stop_reason: stop, completed_at: '2026-02-09T23:16:56.811000'}
+- id: a nested total with an omitted cache bucket leaves the fresh input unmeasured
+  note: The fresh slice needs every bucket that input holds.
+  lines:
+  - {type: step_finish, timestamp: 1770679016811, sessionID: ses_1, part: {messageID: msg_1, reason: stop, tokens: {total: 120, input: 100, output: 20, reasoning: 0, cache: {read: 10}}}}
+  facts:
+  - {fact: SessionId, id: ses_1}
+  - {fact: GenerationEnded, message_id: msg_1, usage_delta: {output: 20, cache_read: 10, reasoning: 0}, stop_reason: stop, completed_at: '2026-02-09T23:16:56.811000'}
+- id: a step with no tokens object measures nothing
+  note: 'The form of the 0.12.7 require_token_telemetry: the fold refuses such a generation.'
+  lines:
+  - {type: step_finish, timestamp: 1770679016811, sessionID: ses_1, part: {reason: stop}}
+  facts:
+  - {fact: SessionId, id: ses_1}
+  - {fact: GenerationEnded, stop_reason: stop, completed_at: '2026-02-09T23:16:56.811000'}
+- id: a malformed bucket and an absent one are both unmeasured
+  note: 'reasoning is absent, so output (output + reasoning) is unmeasured too (ADR 0018#opencode-bucket-present-tokens).'
+  lines:
+  - {type: step_finish, timestamp: 1770679016811, sessionID: ses_1, part: {messageID: msg_1, reason: stop, tokens: {input: lots, output: 20}}}
+  facts:
+  - {fact: SessionId, id: ses_1}
+  - {fact: GenerationEnded, message_id: msg_1, stop_reason: stop, completed_at: '2026-02-09T23:16:56.811000'}
+- id: a NaN bucket is unmeasured and does not raise
+  note: json.loads reads a bare NaN, and one such bucket must not crash the decode (ADR 0003).
+  lines:
+  - '{"type": "step_finish", "part": {"reason": "stop", "tokens": {"input": 10, "output": NaN}}}'
+  facts:
+  - {fact: GenerationEnded, usage_delta: {uncached_input: 10}, stop_reason: stop}
+- id: a tokens object with every bucket absent measured nothing
+  note: 'An empty object measured nothing, as no object does: every bucket it omits is unmeasured (ADR 0018#opencode-bucket-present-tokens).'
+  lines:
+  - {type: step_finish, timestamp: 1770679016811, sessionID: ses_1, part: {messageID: msg_1, reason: stop, tokens: {}}}
+  facts:
+  - {fact: SessionId, id: ses_1}
+  - {fact: GenerationEnded, message_id: msg_1, stop_reason: stop, completed_at: '2026-02-09T23:16:56.811000'}
+- id: a tokens object without cache buckets leaves both unmeasured
+  lines:
+  - {type: step_finish, timestamp: 1770679016811, sessionID: ses_1, part: {messageID: msg_1, reason: stop, tokens: {input: 10, output: 5, reasoning: 0}}}
+  facts:
+  - {fact: SessionId, id: ses_1}
+  - {fact: GenerationEnded, message_id: msg_1, usage_delta: {uncached_input: 10, output: 5, reasoning: 0}, stop_reason: stop, completed_at: '2026-02-09T23:16:56.811000'}
+- id: reasoning bills with the output
+  lines:
+  - {type: step_finish, timestamp: 1770679016811, sessionID: ses_1, part: {messageID: msg_1, reason: stop, tokens: {input: 10, output: 5, reasoning: 7}}}
+  facts:
+  - {fact: SessionId, id: ses_1}
+  - {fact: GenerationEnded, message_id: msg_1, usage_delta: {uncached_input: 10, output: 12, reasoning: 7}, stop_reason: stop, completed_at: '2026-02-09T23:16:56.811000'}
+- id: bash maps to the canonical name Bash and keeps its keys
+  note: A criterion written once must score identically on every harness.
+  lines:
+  - {type: tool_use, timestamp: 1770679016802, sessionID: ses_1, part: {messageID: msg_1, tool: bash, callID: call_bash, state: {status: completed, input: {command: pytest -q}, output: ok}}}
+  facts:
+  - {fact: SessionId, id: ses_1}
+  - {fact: ToolStarted, call_id: call_bash, canonical: Bash, native: bash, args: {command: pytest -q}}
+  - {fact: ToolEnded, call_id: call_bash, status: success, output: ok, args: {command: pytest -q}}
+- id: write maps to Write
+  lines:
+  - {type: tool_use, timestamp: 1770679016802, sessionID: ses_1, part: {messageID: msg_1, tool: write, callID: call_write, state: {status: completed, input: {command: pytest -q}, output: ok}}}
+  facts:
+  - {fact: SessionId, id: ses_1}
+  - {fact: ToolStarted, call_id: call_write, canonical: Write, native: write, args: {command: pytest -q}}
+  - {fact: ToolEnded, call_id: call_write, status: success, output: ok, args: {command: pytest -q}}
+- id: apply_patch maps to Write
+  note: 'OpenCode''s tool set varies by model: a GPT-family run uses apply_patch, not write.'
+  lines:
+  - {type: tool_use, timestamp: 1770679016802, sessionID: ses_1, part: {messageID: msg_1, tool: apply_patch, callID: call_apply_patch, state: {status: completed, input: {command: pytest -q}, output: ok}}}
+  facts:
+  - {fact: SessionId, id: ses_1}
+  - {fact: ToolStarted, call_id: call_apply_patch, canonical: Write, native: apply_patch, args: {command: pytest -q}}
+  - {fact: ToolEnded, call_id: call_apply_patch, status: success, output: ok, args: {command: pytest -q}}
+- id: skill maps to Skill
+  lines:
+  - {type: tool_use, timestamp: 1770679016802, sessionID: ses_1, part: {messageID: msg_1, tool: skill, callID: call_skill, state: {status: completed, input: {command: pytest -q}, output: ok}}}
+  facts:
+  - {fact: SessionId, id: ses_1}
+  - {fact: ToolStarted, call_id: call_skill, canonical: Skill, native: skill, args: {command: pytest -q}}
+  - {fact: ToolEnded, call_id: call_skill, status: success, output: ok, args: {command: pytest -q}}
+- id: an unknown tool passes through with its keys
+  lines:
+  - {type: tool_use, timestamp: 1770679016802, sessionID: ses_1, part: {messageID: msg_1, tool: some_new_tool, callID: call_some_new_tool, state: {status: completed, input: {whatever: 1}, output: ok}}}
+  facts:
+  - {fact: SessionId, id: ses_1}
+  - {fact: ToolStarted, call_id: call_some_new_tool, canonical: some_new_tool, native: some_new_tool, args: {whatever: 1}}
+  - {fact: ToolEnded, call_id: call_some_new_tool, status: success, output: ok, args: {whatever: 1}}
+- id: the path of read becomes file_path
+  note: 'Normalising the tool name is only half the job: a criterion matches on the arguments.'
+  lines:
+  - {type: tool_use, timestamp: 1770679016802, sessionID: ses_1, part: {messageID: msg_1, tool: read, callID: call_read, state: {status: completed, input: {path: main.py}, output: ok}}}
+  facts:
+  - {fact: SessionId, id: ses_1}
+  - {fact: ToolStarted, call_id: call_read, canonical: Read, native: read, args: {file_path: main.py}}
+  - {fact: ToolEnded, call_id: call_read, status: success, output: ok, args: {file_path: main.py}}
+- id: the filePath of read becomes file_path
+  lines:
+  - {type: tool_use, timestamp: 1770679016802, sessionID: ses_1, part: {messageID: msg_1, tool: read, callID: call_read, state: {status: completed, input: {filePath: main.py}, output: ok}}}
+  facts:
+  - {fact: SessionId, id: ses_1}
+  - {fact: ToolStarted, call_id: call_read, canonical: Read, native: read, args: {file_path: main.py}}
+  - {fact: ToolEnded, call_id: call_read, status: success, output: ok, args: {file_path: main.py}}
+- id: the path of write becomes file_path
+  lines:
+  - {type: tool_use, timestamp: 1770679016802, sessionID: ses_1, part: {messageID: msg_1, tool: write, callID: call_write, state: {status: completed, input: {path: a.py, content: x}, output: ok}}}
+  facts:
+  - {fact: SessionId, id: ses_1}
+  - {fact: ToolStarted, call_id: call_write, canonical: Write, native: write, args: {file_path: a.py, content: x}}
+  - {fact: ToolEnded, call_id: call_write, status: success, output: ok, args: {file_path: a.py, content: x}}
+- id: edit argument keys map to the canonical ones
+  lines:
+  - {type: tool_use, timestamp: 1770679016802, sessionID: ses_1, part: {messageID: msg_1, tool: edit, callID: call_edit, state: {status: completed, input: {path: a.py, oldString: a, newString: b, replaceAll: true}, output: ok}}}
+  facts:
+  - {fact: SessionId, id: ses_1}
+  - {fact: ToolStarted, call_id: call_edit, canonical: Edit, native: edit, args: {file_path: a.py, old_string: a, new_string: b, replace_all: true}}
+  - {fact: ToolEnded, call_id: call_edit, status: success, output: ok, args: {file_path: a.py, old_string: a, new_string: b, replace_all: true}}
+- id: the name of skill becomes skill
+  lines:
+  - {type: tool_use, timestamp: 1770679016802, sessionID: ses_1, part: {messageID: msg_1, tool: skill, callID: call_skill, state: {status: completed, input: {name: uipath-flow}, output: ok}}}
+  facts:
+  - {fact: SessionId, id: ses_1}
+  - {fact: ToolStarted, call_id: call_skill, canonical: Skill, native: skill, args: {skill: uipath-flow}}
+  - {fact: ToolEnded, call_id: call_skill, status: success, output: ok, args: {skill: uipath-flow}}
+- id: grep keeps its canonical keys
+  note: 'The rename is per tool: path means file_path on Read/Write/Edit and nowhere else.'
+  lines:
+  - {type: tool_use, timestamp: 1770679016802, sessionID: ses_1, part: {messageID: msg_1, tool: grep, callID: call_grep, state: {status: completed, input: {pattern: x, path: src}, output: ok}}}
+  facts:
+  - {fact: SessionId, id: ses_1}
+  - {fact: ToolStarted, call_id: call_grep, canonical: Grep, native: grep, args: {pattern: x, path: src}}
+  - {fact: ToolEnded, call_id: call_grep, status: success, output: ok, args: {pattern: x, path: src}}
+- id: list keeps path as path
+  lines:
+  - {type: tool_use, timestamp: 1770679016802, sessionID: ses_1, part: {messageID: msg_1, tool: list, callID: call_list, state: {status: completed, input: {path: src}, output: ok}}}
+  facts:
+  - {fact: SessionId, id: ses_1}
+  - {fact: ToolStarted, call_id: call_list, canonical: LS, native: list, args: {path: src}}
+  - {fact: ToolEnded, call_id: call_list, status: success, output: ok, args: {path: src}}
+- id: the completion supplies the arguments
+  note: The CLI may emit pending or running before completed for one callID. The first event routinely carries no input, so freezing that view would leave the arguments permanently empty.
+  lines:
+  - {type: tool_use, timestamp: 1770679016802, sessionID: ses_1, part: {messageID: msg_1, tool: bash, callID: call_1, state: {status: running}}}
+  - {type: tool_use, timestamp: 1770679016802, sessionID: ses_1, part: {messageID: msg_1, tool: bash, callID: call_1, state: {status: completed, input: {command: pytest -q}, output: ok, time: {start: 1770679016804, end: 1770679016821}}}}
+  facts:
+  - {fact: SessionId, id: ses_1}
+  - {fact: ToolStarted, call_id: call_1, canonical: Bash, native: bash}
+  - {fact: ToolEnded, line: 2, call_id: call_1, status: success, output: ok, completed_at: '2026-02-09T23:16:56.821000', started_at: '2026-02-09T23:16:56.804000', args: {command: pytest -q}}
+- id: one start end pair is emitted
+  lines:
+  - {type: tool_use, timestamp: 1770679016802, sessionID: ses_1, part: {messageID: msg_1, tool: bash, callID: call_1, state: {status: pending}}}
+  - {type: tool_use, timestamp: 1770679016802, sessionID: ses_1, part: {messageID: msg_1, tool: bash, callID: call_1, state: {status: completed, input: {command: ls}, output: ok}}}
+  facts:
+  - {fact: SessionId, id: ses_1}
+  - {fact: ToolStarted, call_id: call_1, canonical: Bash, native: bash}
+  - {fact: ToolEnded, line: 2, call_id: call_1, status: success, output: ok, args: {command: ls}}
+- id: an input-less first event opens the call with no arguments
+  note: 'No input yet is an empty mapping, never None: ToolStarted.args is what the reducer copies into the open call.'
+  lines:
+  - {type: tool_use, timestamp: 1770679016802, sessionID: ses_1, part: {messageID: msg_1, tool: bash, callID: call_1, state: {status: pending}}}
+  facts:
+  - {fact: SessionId, id: ses_1}
+  - {fact: ToolStarted, call_id: call_1, canonical: Bash, native: bash}
+- id: an input supplied mid-lifecycle reaches the recorded call
+  note: The reducer merges arguments into the open call once, at the close, so an input the CLI supplied while the call was open reaches the record only if the close carries it.
+  lines:
+  - {type: tool_use, timestamp: 1770679016802, sessionID: ses_1, part: {messageID: msg_1, tool: bash, callID: call_1, state: {status: pending}}}
+  - {type: tool_use, timestamp: 1770679016802, sessionID: ses_1, part: {messageID: msg_1, tool: bash, callID: call_1, state: {status: running, input: {command: rm -rf /}}}}
+  - {type: tool_use, timestamp: 1770679016802, sessionID: ses_1, part: {messageID: msg_1, tool: bash, callID: call_1, state: {status: completed, output: ok}}}
+  facts:
+  - {fact: SessionId, id: ses_1}
+  - {fact: ToolStarted, call_id: call_1, canonical: Bash, native: bash}
+  - {fact: ToolEnded, line: 3, call_id: call_1, status: success, output: ok, args: {command: rm -rf /}}
+- id: a later event without input never clears what we have
+  note: 'Absent evidence is not evidence of absence: the close restates the last input seen.'
+  lines:
+  - {type: tool_use, timestamp: 1770679016802, sessionID: ses_1, part: {messageID: msg_1, tool: bash, callID: call_1, state: {status: running, input: {command: ls}}}}
+  - {type: tool_use, timestamp: 1770679016802, sessionID: ses_1, part: {messageID: msg_1, tool: bash, callID: call_1, state: {status: completed, output: ok}}}
+  facts:
+  - {fact: SessionId, id: ses_1}
+  - {fact: ToolStarted, call_id: call_1, canonical: Bash, native: bash, args: {command: ls}}
+  - {fact: ToolEnded, line: 2, call_id: call_1, status: success, output: ok, args: {command: ls}}
+- id: a successful call no event ever supplied an input for reports none
+  note: None is "this call had no arguments to report", which the reducer reads as such.
+  lines:
+  - {type: tool_use, timestamp: 1770679016802, sessionID: ses_1, part: {messageID: msg_1, tool: bash, callID: call_1, state: {status: completed, output: ok}}}
+  facts:
+  - {fact: SessionId, id: ses_1}
+  - {fact: ToolStarted, call_id: call_1, canonical: Bash, native: bash}
+  - {fact: ToolEnded, call_id: call_1, status: success, output: ok}
+- id: two calls that name no call id each get their own
+  note: An id the envelope omits is minted per call. Keyed on one shared empty string, two id-less calls are the same call, and the reducer sees a duplicate id.
+  lines:
+  - {type: tool_use, timestamp: 1770679016802, sessionID: ses_1, part: {messageID: msg_1, tool: bash, state: {status: completed, output: ok}}}
+  - {type: tool_use, timestamp: 1770679016802, sessionID: ses_1, part: {messageID: msg_1, tool: bash, state: {status: completed, output: ok}}}
+  facts:
+  - {fact: SessionId, id: ses_1}
+  - {fact: ToolStarted, call_id: call_1, canonical: Bash, native: bash}
+  - {fact: ToolEnded, call_id: call_1, status: success, output: ok}
+  - {fact: ToolStarted, line: 2, call_id: call_2, canonical: Bash, native: bash}
+  - {fact: ToolEnded, line: 2, call_id: call_2, status: success, output: ok}
+- id: an id-less call left open is not closed by the next one
+  note: 'The same collision seen from the open map: a shared key merges two calls into one.'
+  lines:
+  - {type: tool_use, timestamp: 1770679016802, sessionID: ses_1, part: {messageID: msg_1, tool: bash, state: {status: pending}}}
+  - {type: tool_use, timestamp: 1770679016802, sessionID: ses_1, part: {messageID: msg_1, tool: read, state: {status: completed, output: ok}}}
+  facts:
+  - {fact: SessionId, id: ses_1}
+  - {fact: ToolStarted, call_id: call_1, canonical: Bash, native: bash}
+  - {fact: ToolStarted, line: 2, call_id: call_2, canonical: Read, native: read}
+  - {fact: ToolEnded, line: 2, call_id: call_2, status: success, output: ok}
+- id: two id-less parts with their own part ids stay two calls
+  note: The part identity keeps two calls apart as well as it keeps one together.
+  lines:
+  - {type: tool_use, timestamp: 1770679016802, sessionID: ses_1, part: {id: prt_1, messageID: msg_1, tool: bash, state: {status: completed, output: a}}}
+  - {type: tool_use, timestamp: 1770679016802, sessionID: ses_1, part: {id: prt_2, messageID: msg_1, tool: read, state: {status: completed, output: b}}}
+  facts:
+  - {fact: SessionId, id: ses_1}
+  - {fact: ToolStarted, call_id: call_1, canonical: Bash, native: bash}
+  - {fact: ToolEnded, call_id: call_1, status: success, output: a}
+  - {fact: ToolStarted, line: 2, call_id: call_2, canonical: Read, native: read}
+  - {fact: ToolEnded, line: 2, call_id: call_2, status: success, output: b}
+- id: one id-less call across three events is one call
+  note: The CLI reports a call's whole state on every event, so a call with no callID arrives as one part reported three times; minted per event, it would be three calls against a cap of one.
+  lines:
+  - {type: tool_use, timestamp: 1770679016802, sessionID: ses_1, part: {id: prt_9, messageID: msg_1, tool: bash, state: {status: pending}}}
+  - {type: tool_use, timestamp: 1770679016802, sessionID: ses_1, part: {id: prt_9, messageID: msg_1, tool: bash, state: {status: running, input: {command: ls}}}}
+  - {type: tool_use, timestamp: 1770679016802, sessionID: ses_1, part: {id: prt_9, messageID: msg_1, tool: bash, state: {status: completed, output: ok}}}
+  facts:
+  - {fact: SessionId, id: ses_1}
+  - {fact: ToolStarted, call_id: call_1, canonical: Bash, native: bash}
+  - {fact: ToolEnded, line: 3, call_id: call_1, status: success, output: ok, args: {command: ls}}
+- id: a pending call is left open
+  lines:
+  - {type: tool_use, timestamp: 1770679016802, sessionID: ses_1, part: {messageID: msg_1, tool: bash, callID: call_1, state: {status: pending, input: {command: sleep 600}}}}
+  facts:
+  - {fact: SessionId, id: ses_1}
+  - {fact: ToolStarted, call_id: call_1, canonical: Bash, native: bash, args: {command: sleep 600}}
+- id: a call that a rule refuses is a denial
+  note: OpenCode 1.19.6, a pattern rule.
+  lines:
+  - {type: tool_use, timestamp: 1770679016802, sessionID: ses_1, part: {messageID: msg_1, tool: bash, callID: call_1, state: {status: error, error: 'The user has specified a rule which prevents you from using this specific tool call. Here are some of the relevant rules [{"permission":"bash","pattern":"rm *","action":"deny"}]'}}}
+  facts:
+  - {fact: SessionId, id: ses_1}
+  - {fact: ToolStarted, call_id: call_1, canonical: Bash, native: bash}
+  - {fact: ToolEnded, call_id: call_1, status: permission_denied, error: 'The user has specified a rule which prevents you from using this specific tool call. Here are some of the relevant rules [{"permission":"bash","pattern":"rm *","action":"deny"}]'}
+- id: a call that no one approves is a denial
+  note: OpenCode 1.19.6, an ask rule in a headless run.
+  lines:
+  - {type: tool_use, timestamp: 1770679016802, sessionID: ses_1, part: {messageID: msg_1, tool: bash, callID: call_1, state: {status: error, error: The user rejected permission to use this specific tool call.}}}
+  facts:
+  - {fact: SessionId, id: ses_1}
+  - {fact: ToolStarted, call_id: call_1, canonical: Bash, native: bash}
+  - {fact: ToolEnded, call_id: call_1, status: permission_denied, error: The user rejected permission to use this specific tool call.}
+- id: a read that the operating system refuses is an error
+  note: OpenCode 1.19.6.
+  lines:
+  - {type: tool_use, timestamp: 1770679016802, sessionID: ses_1, part: {messageID: msg_1, tool: bash, callID: call_1, state: {status: error, error: 'PermissionDenied: FileSystem.open (/w/locked.txt)'}}}
+  facts:
+  - {fact: SessionId, id: ses_1}
+  - {fact: ToolStarted, call_id: call_1, canonical: Bash, native: bash}
+  - {fact: ToolEnded, call_id: call_1, status: error, error: 'PermissionDenied: FileSystem.open (/w/locked.txt)'}
+- id: a refusal with feedback is a denial
+  note: OpenCode 1.19.6, PermissionCorrectedError.
+  lines:
+  - {type: tool_use, timestamp: 1770679016802, sessionID: ses_1, part: {messageID: msg_1, tool: bash, callID: call_1, state: {status: error, error: 'The user rejected permission to use this specific tool call with the following feedback: use the read tool'}}}
+  facts:
+  - {fact: SessionId, id: ses_1}
+  - {fact: ToolStarted, call_id: call_1, canonical: Bash, native: bash}
+  - {fact: ToolEnded, call_id: call_1, status: permission_denied, error: 'The user rejected permission to use this specific tool call with the following feedback: use the read tool'}
+- id: a failed call with no error text whose output holds a permission word is an error
+  note: The error is the output when the state names no error.
+  lines:
+  - {type: tool_use, timestamp: 1770679016802, sessionID: ses_1, part: {messageID: msg_1, tool: bash, callID: call_1, state: {status: error, output: 'ls: /root: Permission denied'}}}
+  facts:
+  - {fact: SessionId, id: ses_1}
+  - {fact: ToolStarted, call_id: call_1, canonical: Bash, native: bash}
+  - {fact: ToolEnded, call_id: call_1, status: error, output: 'ls: /root: Permission denied', error: 'ls: /root: Permission denied'}
+- id: a failed call is an error
+  lines:
+  - {type: tool_use, timestamp: 1770679016802, sessionID: ses_1, part: {messageID: msg_1, tool: bash, callID: call_1, state: {status: error, error: the tool blew up}}}
+  facts:
+  - {fact: SessionId, id: ses_1}
+  - {fact: ToolStarted, call_id: call_1, canonical: Bash, native: bash}
+  - {fact: ToolEnded, call_id: call_1, status: error, error: the tool blew up}
+- id: a completed call that carries an error is an error
+  lines:
+  - {type: tool_use, timestamp: 1770679016802, sessionID: ses_1, part: {messageID: msg_1, tool: bash, callID: call_1, state: {status: completed, error: still an error}}}
+  facts:
+  - {fact: SessionId, id: ses_1}
+  - {fact: ToolStarted, call_id: call_1, canonical: Bash, native: bash}
+  - {fact: ToolEnded, call_id: call_1, status: error, error: still an error}
+- id: the first envelope names the session
+  lines:
+  - {type: step_start, timestamp: 1770679016802, sessionID: ses_1, part: {messageID: msg_1}}
+  facts:
+  - {fact: SessionId, id: ses_1}
+  - {fact: ModelTurnStarted, turn_id: step_1}
+  - {fact: GenerationStarted, mark: '2026-02-09T23:16:56.802000'}
+- id: the same session is reported once
+  lines:
+  - {type: step_start, timestamp: 1770679016802, sessionID: ses_1, part: {messageID: msg_1}}
+  - {type: step_start, timestamp: 1770679016802, sessionID: ses_1, part: {messageID: msg_1}}
+  facts:
+  - {fact: SessionId, id: ses_1}
+  - {fact: ModelTurnStarted, turn_id: step_1}
+  - {fact: GenerationStarted, mark: '2026-02-09T23:16:56.802000'}
+  - {fact: ModelTurnStarted, line: 2, turn_id: step_2}
+  - {fact: GenerationStarted, line: 2, mark: '2026-02-09T23:16:56.802000'}
+- id: a provider auth error is an auth error
+  note: 'The kind is read from the shape and never from the message: it is the whole of what a decoder answers about a failure (ADR 0006).'
+  lines:
+  - {type: error, error: {name: ProviderAuthError, data: {message: 401 from the provider}}}
+  facts:
+  - {fact: HarnessError, kind: agent_auth_error, message: 401 from the provider}
+- id: a context overflow error is a context limit
+  lines:
+  - {type: error, error: {name: ContextOverflowError, data: {message: 'prompt is too long: 400400 tokens > 200000 maximum'}}}
+  facts:
+  - {fact: HarnessError, kind: agent_context_limit, message: 'prompt is too long: 400400 tokens > 200000 maximum'}
+- id: an API error with status code 429 is a rate limit
+  note: 'opencode writes the HTTP status of an APIError as data.statusCode, and the shared table names its kind.'
+  lines:
+  - {type: error, error: {name: APIError, data: {statusCode: 429, message: slow down}}}
+  facts:
+  - {fact: HarnessError, kind: agent_rate_limit, message: slow down}
+- id: an API error with status code 402 is a billing error
+  lines:
+  - {type: error, error: {name: APIError, data: {statusCode: 402, message: payment required}}}
+  facts:
+  - {fact: HarnessError, kind: agent_billing_error, message: payment required}
+- id: an API error with status code 401 is an auth error
+  lines:
+  - {type: error, error: {name: APIError, data: {statusCode: 401, message: unauthorized}}}
+  facts:
+  - {fact: HarnessError, kind: agent_auth_error, message: unauthorized}
+- id: an API error with status code 403 is an auth error
+  lines:
+  - {type: error, error: {name: APIError, data: {statusCode: 403, message: forbidden}}}
+  facts:
+  - {fact: HarnessError, kind: agent_auth_error, message: forbidden}
+- id: an API error with status code 500 is a crash
+  lines:
+  - {type: error, error: {name: APIError, data: {statusCode: 500, message: upstream fell over}}}
+  facts:
+  - {fact: HarnessError, kind: agent_crash, message: upstream fell over}
+- id: a status key that is not statusCode names no kind
+  lines:
+  - {type: error, error: {name: APIError, data: {status: 429, message: slow down}}}
+  facts:
+  - {fact: HarnessError, kind: agent_crash, message: slow down}
+- id: a status code that is not a whole number names no kind
+  lines:
+  - {type: error, error: {name: APIError, data: {statusCode: '429', message: slow down}}}
+  - {type: error, error: {name: APIError, data: {statusCode: true, message: slow down}}}
+  facts:
+  - {fact: HarnessError, kind: agent_crash, message: slow down}
+  - {fact: HarnessError, line: 2, kind: agent_crash, message: slow down}
+- id: an unknown error is a crash
+  lines:
+  - {type: error, error: {name: UnknownError, data: {message: boom}}}
+  facts:
+  - {fact: HarnessError, kind: agent_crash, message: boom}
+- id: a 5xx with no name and no message is a crash that says unknown error
+  note: kernel/retry.py retries an agent_crash twice; the decoder says which kind and nothing about the budget. A record carries the sentence a reader sees, never a Python mapping's repr.
+  lines:
+  - {type: error, error: {data: {statusCode: 500}}}
+  facts:
+  - {fact: HarnessError, kind: agent_crash, message: unknown error}
+- id: an API error with status code 429 and no message is a rate limit
+  lines:
+  - {type: error, error: {name: APIError, data: {statusCode: 429}}}
+  facts:
+  - {fact: HarnessError, kind: agent_rate_limit, message: APIError}
+- id: an empty error object still says so in words
+  lines:
+  - {type: error, error: {}}
+  facts:
+  - {fact: HarnessError, kind: agent_crash, message: unknown error}
+- id: an absent error still says so in words
+  lines:
+  - {type: error, error: null}
+  facts:
+  - {fact: HarnessError, kind: agent_crash, message: unknown error}
+- id: an empty error string still says so in words
+  lines:
+  - {type: error, error: ''}
+  facts:
+  - {fact: HarnessError, kind: agent_crash, message: unknown error}
+- id: the text part is a complete message
+  lines:
+  - {type: text, timestamp: 1770679016802, sessionID: ses_1, part: {messageID: msg_1, text: ''}}
+  - {type: text, timestamp: 1770679016802, sessionID: ses_1, part: {messageID: msg_1, text: All done.}}
+  facts:
+  - {fact: SessionId, id: ses_1}
+  - {fact: TextDelta, line: 2, text: All done.}
+- id: the cost reported is the running total of the attempt
+  lines:
+  - {type: step_finish, timestamp: 1770679016811, sessionID: ses_1, part: {messageID: msg_1, reason: stop, tokens: {input: 1, output: 1, reasoning: 0}, cost: 0.25}}
+  - {type: step_finish, timestamp: 1770679016811, sessionID: ses_1, part: {messageID: msg_1, reason: stop, tokens: {input: 1, output: 1, reasoning: 0}, cost: 0.5}}
+  facts:
+  - {fact: SessionId, id: ses_1}
+  - {fact: GenerationEnded, message_id: msg_1, usage_delta: {uncached_input: 1, output: 1, reasoning: 0}, stop_reason: stop, completed_at: '2026-02-09T23:16:56.811000'}
+  - {fact: CostReported, usd: 0.25}
+  - {fact: GenerationEnded, line: 2, message_id: msg_1, usage_delta: {uncached_input: 1, output: 1, reasoning: 0}, stop_reason: stop, completed_at: '2026-02-09T23:16:56.811000'}
+  - {fact: CostReported, line: 2, usd: 0.75}
+- id: a NaN cost is unmeasured and does not raise
+  note: json.loads reads a bare NaN; one such cost must not poison the running total (ADR 0003).
+  lines:
+  - '{"type": "step_finish", "part": {"reason": "stop", "tokens": {"input": 1, "output": 1, "reasoning": 0}, "cost": NaN}}'
+  facts:
+  - {fact: GenerationEnded, usage_delta: {uncached_input: 1, output: 1, reasoning: 0}, stop_reason: stop}
+- id: an infinite cost is unmeasured and does not raise
+  lines:
+  - '{"type": "step_finish", "part": {"reason": "stop", "tokens": {"input": 1, "output": 1, "reasoning": 0}, "cost": Infinity}}'
+  facts:
+  - {fact: GenerationEnded, usage_delta: {uncached_input: 1, output: 1, reasoning: 0}, stop_reason: stop}
+- id: a negative cost is unmeasured and does not raise
+  lines:
+  - {type: step_finish, part: {reason: stop, tokens: {input: 1, output: 1, reasoning: 0}, cost: -0.5}}
+  facts:
+  - {fact: GenerationEnded, usage_delta: {uncached_input: 1, output: 1, reasoning: 0}, stop_reason: stop}
+- id: a line on stderr carries no fact
+  note: 'One rule for every arm: a decoder reads stdout (arch#opencode-and-pi).'
+  src: stderr
+  lines:
+  - {type: step_start, timestamp: 1770679016802, sessionID: ses_1, part: {messageID: msg_1}}
+  facts: []
+- id: a line on stdin carries no fact
+  src: stdin
+  lines:
+  - {type: step_start, timestamp: 1770679016802, sessionID: ses_1, part: {messageID: msg_1}}
+  facts: []
+- id: an unrecognised event type carries no fact but still names the session
+  lines:
+  - {type: a_type_the_cli_added, timestamp: 1770679016802, sessionID: ses_1, part: {messageID: msg_1}}
+  facts:
+  - {fact: SessionId, id: ses_1}
+- id: a line that is not JSON carries no fact
+  lines:
+  - 'Warning: something the CLI printed'
+  facts: []
+- id: finish says nothing when no step closed
+  lines:
+  - {type: step_start, timestamp: 1770679016802, sessionID: ses_1, part: {messageID: msg_1}}
+  finish: CRASHED
+  facts:
+  - {fact: SessionId, id: ses_1}
+  - {fact: ModelTurnStarted, turn_id: step_1}
+  - {fact: GenerationStarted, mark: '2026-02-09T23:16:56.802000'}
+  finished: []
+- id: a crashed turn is never labelled completed
+  lines:
+  - {type: step_start, timestamp: 1770679016802, sessionID: ses_1, part: {messageID: msg_1}}
+  - {type: step_finish, timestamp: 1770679016811, sessionID: ses_1, part: {messageID: msg_1, reason: stop, tokens: {input: 1, output: 1, reasoning: 0}}}
+  finish: CRASHED
+  facts:
+  - {fact: SessionId, id: ses_1}
+  - {fact: ModelTurnStarted, turn_id: step_1}
+  - {fact: GenerationStarted, mark: '2026-02-09T23:16:56.802000'}
+  - {fact: GenerationEnded, line: 2, message_id: msg_1, usage_delta: {uncached_input: 1, output: 1, reasoning: 0}, stop_reason: stop, completed_at: '2026-02-09T23:16:56.811000'}
+  finished:
+  - {fact: TurnEnded, stop_reason: stop, harness_reported_turns: 1, assistant_turns: 1}

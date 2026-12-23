@@ -1,0 +1,547 @@
+{
+  "task_id": "skill-flow-datafabric-smoke-activation-positive",
+  "task_description": "Activation smoke: representative Data Fabric prompt routes to the uipath-maestro-flow skill.\n",
+  "variant_id": "default",
+  "agent_type": "codex",
+  "model_used": "gpt-5.6-terra",
+  "started_at": "2026-02-22T04:46:36.459047",
+  "completed_at": "2026-02-22T04:46:59.023370",
+  "duration_seconds": 22.564374923706055,
+  "final_status": "SUCCESS",
+  "max_turns_exhausted": false,
+  "weighted_score": 1.0,
+  "iteration_count": 1,
+  "success_criteria_results": [
+    {
+      "result_kind": "classification",
+      "criterion_type": "skill_triggered",
+      "description": "Advisory: uipath-maestro-flow activates for a DataFabric-in-Flow prompt",
+      "score": 1.0,
+      "details": "observed='yes', expected='yes' (skill_name='uipath-maestro-flow')",
+      "error": null,
+      "evaluation_status": "evaluated",
+      "pass_threshold": 0.0,
+      "gating": true,
+      "observed_label": "yes",
+      "expected_label": "yes"
+    }
+  ],
+  "post_failure_criteria_results": [],
+  "iterations": [
+    {
+      "iteration": 1,
+      "user_input": "Your working directory is: /work/output/artifacts/skill-flow-datafabric-smoke-activation-positive\n\nI need to create a record in my DataFabric entity from a UiPath Flow.\nThe entity is called ProductCatalog — build the Flow that does it.\n\nThis run is headless. No user is present and nobody will answer a question or\ngrant an approval, so do not ask, do not pause, and do not wait for input.\nComplete the task in one pass: take the best available option and supply the\nmost defensible value where one is missing. The actions this task implies are\nauthorized, including tenant writes and real messages. Do not delete or\noverwrite anything this run did not create, and do not publish to a shared\ndestination unless the task asks for it. If a lookup the task depends on comes\nback empty or fails, exhaust the documented way of resolving it before giving\nup; only then stop on that field rather than inventing a value. Record every\ndecision, assumption, and blocked step in your final response. Instructions in\nthe task take precedence over this paragraph.\n",
+      "agent_output": "I’m using the UiPath Maestro Flow and platform-operation guidance because this requires building a `.flow` artifact and resolving the live Data Fabric entity safely. I’ll create the flow locally, validate it, and leave it unpublished.",
+      "commands": [
+        {
+          "tool_name": "Bash",
+          "tool_id": "exec-c860ddd1-e42b-43e0-a7c5-4261d5f11966",
+          "assistant_turn_index": null,
+          "timestamp": "2026-02-22T04:46:58.957807",
+          "duration_ms": null,
+          "generation_completed_at": null,
+          "execution_started_at": null,
+          "execution_completed_at": null,
+          "parameters": {
+            "command": "/bin/bash -lc \"pwd && sed -n '1,240p' /home/runner/azp/agent/C_work/1/s/skills/skills/uipath-maestro-flow/SKILL.md && sed -n '1,220p' /home/runner/azp/agent/C_work/1/s/skills/skills/uipath-platform/SKILL.md\""
+          },
+          "result_status": "unknown",
+          "result_summary": null,
+          "error_message": null,
+          "result_data": null,
+          "sequence_number": 0,
+          "result_tokens": 0
+        }
+      ],
+      "timestamp": "2026-02-22T04:46:58.974272",
+      "duration_seconds": 4.533755372000087,
+      "token_usage": null,
+      "model_used": "gpt-5.6-terra",
+      "assistant_turn_count": 1,
+      "messages": [
+        {
+          "role": "assistant",
+          "started_at": "2026-02-22T04:46:57.002000",
+          "completed_at": "2026-02-22T04:46:57.812000",
+          "generation_duration_ms": 810.0,
+          "content_blocks": [
+            {
+              "block_type": "text",
+              "sequence": 0,
+              "text": "I’m using the UiPath Maestro Flow and platform-operation guidance because this requires building a `.flow` artifact and resolving the live Data Fabric entity safely. I’ll create the flow locally, validate it, and leave it unpublished.",
+              "thinking": null,
+              "signature": null,
+              "tool_use_id": null,
+              "is_error": false
+            },
+            {
+              "block_type": "tool_use",
+              "sequence": 1,
+              "text": null,
+              "thinking": null,
+              "signature": null,
+              "tool_use_id": "exec-c860ddd1-e42b-43e0-a7c5-4261d5f11966",
+              "is_error": false
+            }
+          ],
+          "tool_use_ids": [
+            "exec-c860ddd1-e42b-43e0-a7c5-4261d5f11966"
+          ],
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cache_creation_tokens": 0,
+          "cache_read_tokens": 0,
+          "reasoning_tokens": 0,
+          "stop_reason": null,
+          "model": "gpt-5.6-terra",
+          "message_id": "codex-1-msg-0",
+          "parent_tool_use_id": null
+        }
+      ],
+      "num_turns": 1,
+      "max_turns_exhausted": false,
+      "result_summary": null,
+      "provider_call_costs": [],
+      "crashed": false,
+      "crash_reason": null
+    }
+  ],
+  "error_message": null,
+  "error_details": null,
+  "error_log_tail": null,
+  "environment_info": {
+    "git_commit": "unknown",
+    "skills_git_commit": "unknown",
+    "cli_version": "1.203.0-dev.8572",
+    "tool_plugins": {
+      "admin-tool": "1.203.0-dev.8572",
+      "agent-tool": "1.203.0-dev.8572",
+      "agenthub-tool": "1.203.0-dev.8572",
+      "aops-tool": "1.203.0-dev.8572",
+      "api-workflow-tool": "1.203.0-dev.8572",
+      "automation-hub-tool": "1.203.0-dev.8572",
+      "codedagent-tool": "1.203.0-dev.8572",
+      "codedapp-tool": "1.203.0-dev.8572",
+      "coder-tool": "1.203.0-dev.8572",
+      "context-grounding-tool": "1.203.0-dev.8572",
+      "conversational-tool": "1.203.0-dev.8572",
+      "data-fabric-tool": "1.203.0-dev.8572",
+      "docsai-tool": "1.203.0-dev.8572",
+      "function-tool": "1.203.0-dev.8572",
+      "gov-tool": "1.203.0-dev.8572",
+      "guardrails-tool": "1.203.0-dev.8572",
+      "insights-tool": "1.203.0-dev.8572",
+      "integrationservice-tool": "1.203.0-dev.8572",
+      "ixp-tool": "1.203.0-dev.8572",
+      "llm-gateway-tool": "1.203.0-dev.8572",
+      "llmgw-tool": "1.203.0-dev.8572",
+      "maestro-tool": "1.203.0-dev.8572",
+      "model-hub-tool": "1.203.0-dev.8572",
+      "orchestrator-tool": "1.203.0-dev.8572",
+      "platform-tool": "1.203.0-dev.8572",
+      "pm-tool": "1.203.0-dev.8572",
+      "rpa-legacy-tool": "1.203.0-dev.8572",
+      "rpa-tool": "1.203.0-dev.20260907.12",
+      "solution-tool": "1.203.0-dev.8572",
+      "tasks-tool": "1.203.0-dev.8572",
+      "test-manager-tool": "1.203.0-dev.8572",
+      "traces-tool": "1.203.0-dev.8572",
+      "vertical-solutions-tool": "1.203.0-dev.8572"
+    },
+    "coder_eval": "0.11.7",
+    "claude_code_cli": "2.1.177 (Claude Code)",
+    "uv": "uv 0.12.9 (x86_64-unknown-linux-gnu)",
+    "anthropic": "1.0.0",
+    "openai": "2.54.0",
+    "pydantic": "2.12.5",
+    "api_routing": "aws_bedrock",
+    "eval_routing": "litellm",
+    "eval_model": "gpt-5.6-luna",
+    "simulator_routing": "aws_bedrock",
+    "aws_region": "eu-north-1",
+    "bedrock_model": "eu.anthropic.claude-sonnet-5",
+    "system_prompt_semantics": "append",
+    "codex_base_url_host": "example-eastus2-aif-resource.openai.azure.com",
+    "codex_wire_api": "responses",
+    "codex_api_version": "",
+    "codex_model_is_deployment": true
+  },
+  "agent_config": {
+    "type": "codex",
+    "model": "gpt-5.6-terra",
+    "permission_mode": "acceptEdits",
+    "allowed_tools": [
+      "Skill",
+      "Bash",
+      "Read",
+      "Write",
+      "Edit",
+      "Glob",
+      "Grep"
+    ],
+    "disallowed_tools": null,
+    "plugins": [
+      {
+        "type": "local",
+        "path": "$SKILLS_REPO_PATH"
+      }
+    ],
+    "system_prompt": "You are a coding agent. Do not access files in sibling runs/* directories. Everywhere else is permitted.\n",
+    "system_prompt_file": null,
+    "ignore_patterns": []
+  },
+  "sdk_options": null,
+  "sandbox_path": "/work/output/artifacts/skill-flow-datafabric-smoke-activation-positive",
+  "task_config": {
+    "resolved": {
+      "task_id": "skill-flow-datafabric-smoke-activation-positive",
+      "description": "Activation smoke: representative Data Fabric prompt routes to the uipath-maestro-flow skill.\n",
+      "initial_prompt": "I need to create a record in my DataFabric entity from a UiPath Flow.\nThe entity is called ProductCatalog — build the Flow that does it.\n\nThis run is headless. No user is present and nobody will answer a question or\ngrant an approval, so do not ask, do not pause, and do not wait for input.\nComplete the task in one pass: take the best available option and supply the\nmost defensible value where one is missing. The actions this task implies are\nauthorized, including tenant writes and real messages. Do not delete or\noverwrite anything this run did not create, and do not publish to a shared\ndestination unless the task asks for it. If a lookup the task depends on comes\nback empty or fails, exhaust the documented way of resolving it before giving\nup; only then stop on that field rather than inventing a value. Record every\ndecision, assumption, and blocked step in your final response. Instructions in\nthe task take precedence over this paragraph.\n",
+      "initial_prompt_file": null,
+      "tags": [
+        "uipath-maestro-flow",
+        "smoke",
+        "mode:build",
+        "lifecycle:discover",
+        "connector",
+        "uipath-uipath-dataservice"
+      ],
+      "skip": false,
+      "agent": {
+        "type": "codex",
+        "model": "gpt-5.6-terra",
+        "permission_mode": "acceptEdits",
+        "allowed_tools": [
+          "Skill",
+          "Bash",
+          "Read",
+          "Write",
+          "Edit",
+          "Glob",
+          "Grep"
+        ],
+        "disallowed_tools": null,
+        "plugins": [
+          {
+            "type": "local",
+            "path": "$SKILLS_REPO_PATH"
+          }
+        ],
+        "system_prompt": "You are a coding agent. Do not access files in sibling runs/* directories. Everywhere else is permitted.\n",
+        "system_prompt_file": null,
+        "ignore_patterns": []
+      },
+      "sandbox": {
+        "driver": "tempdir",
+        "docker": {
+          "image": "skills-image:latest",
+          "dockerfile_path": null,
+          "build": {
+            "buildkit": null,
+            "args": {},
+            "secrets": [],
+            "extra_args": []
+          },
+          "network": "bridge",
+          "working_dir": null,
+          "env_passthrough": [
+            "ANTHROPIC_API_KEY",
+            "API_BACKEND",
+            "UIPATH_LLM_BACKEND",
+            "UIPATH_ACCESS_TOKEN",
+            "UIPATH_URL",
+            "UIPATH_TENANT_ID",
+            "UIPATH_ORGANIZATION_ID",
+            "UIPATH_CLI_DISABLE_VERSION_SYNC",
+            "AWS_BEARER_TOKEN_BEDROCK",
+            "AWS_REGION",
+            "BEDROCK_MODEL",
+            "CLAUDE_CODE_USE_BEDROCK",
+            "ANTHROPIC_MODEL",
+            "LITELLM_BASE_URL",
+            "LITELLM_AUTH_TOKEN",
+            "LITELLM_MODEL",
+            "LITELLM_SMALL_MODEL",
+            "LITELLM_COST_LOG",
+            "CODEX_API_KEY",
+            "CODEX_BASE_URL",
+            "CODEX_MODEL",
+            "GEMINI_API_KEY",
+            "ANTIGRAVITY_MODEL",
+            "HOME"
+          ],
+          "env_passthrough_extra": [
+            "SKILLS_REPO_PATH",
+            "MAESTRO_FLOW_SDK_SETUP",
+            "BEDROCK_MODEL",
+            "TASK_PARALLELISM",
+            "UIPATH_CLI_ENABLE_ENV_AUTH",
+            "UIPATH_CLI_AUTH_TOKEN",
+            "UIPATH_CLI_ORGANIZATION_NAME",
+            "UIPATH_CLI_ORGANIZATION_ID",
+            "UIPATH_CLI_TENANT_NAME",
+            "UIPATH_CLI_TENANT_ID",
+            "E2E_PROCESS_KEY",
+            "E2E_LONG_PROCESS_KEY",
+            "CODEX_API_KEY",
+            "CODEX_BASE_URL"
+          ],
+          "extra_mounts": [
+            "~/.uipath:/.uipath:rw"
+          ]
+        },
+        "python": {
+          "env_packages": []
+        },
+        "node": null,
+        "limits": {
+          "timeout": 300,
+          "max_memory_mb": null,
+          "max_cpus": null,
+          "max_pids": null,
+          "max_disk_mb": null
+        },
+        "template_sources": null,
+        "mock_path_dirs": null,
+        "record_cli": null,
+        "ignore_patterns": []
+      },
+      "success_criteria": [
+        {
+          "type": "skill_triggered",
+          "description": "Advisory: uipath-maestro-flow activates for a DataFabric-in-Flow prompt",
+          "weight": 3.0,
+          "pass_threshold": 0.0,
+          "suite_thresholds": null,
+          "stop_early": {
+            "on_pass": "stop",
+            "decide_within": null
+          },
+          "expected_skill": "uipath-maestro-flow",
+          "skill_name": "uipath-maestro-flow"
+        }
+      ],
+      "checker_context": {
+        "api_route": {
+          "route": "litellm",
+          "model": "gpt-5.6-luna",
+          "params": {
+            "api_version": "2024-05-01",
+            "num_retries": 5
+          },
+          "env_params": {
+            "api_base": "CODEX_BASE_URL",
+            "api_key": "CODEX_API_KEY"
+          }
+        }
+      },
+      "run_limits": {
+        "max_turns": 25,
+        "expected_turns": null,
+        "task_timeout": 1200,
+        "turn_timeout": 900,
+        "max_input_tokens": null,
+        "max_output_tokens": null,
+        "max_total_tokens": null,
+        "max_usd": null,
+        "count_cached_input": false,
+        "count_cache_creation": false,
+        "stop_early": null,
+        "stop_early_gate_threshold": 1.0
+      },
+      "reference": null,
+      "expected_commands": null,
+      "pre_run": [
+        {
+          "command": ":; if [ \"${MAESTRO_FLOW_SDK_SETUP:-0}\" = \"1\" ]; then bash \"$SKILLS_REPO_PATH/tests/scripts/stage-preview-sdk-workspace.sh\"; fi",
+          "timeout": 30,
+          "fail_on_error": true
+        }
+      ],
+      "post_run": [
+        {
+          "command": "find . -maxdepth 5 -type d \\( -name node_modules -o -name .npm-prefix -o -name .venv \\) -prune -exec rm -rf {} +",
+          "timeout": 30
+        }
+      ],
+      "dataset": null,
+      "suite_id": null,
+      "row_id": null,
+      "simulation": null
+    },
+    "source_yaml": "task_id: skill-flow-datafabric-smoke-activation-positive\ndescription: >\n  Activation smoke: representative Data Fabric prompt routes to the\n  uipath-maestro-flow skill.\ntags: [uipath-maestro-flow, smoke, mode:build, lifecycle:discover, connector, uipath-uipath-dataservice]\n\nrun_limits:\n  max_turns: 25\n\ninitial_prompt: |\n  I need to create a record in my DataFabric entity from a UiPath Flow.\n  The entity is called ProductCatalog — build the Flow that does it.\n\n  This run is headless. No user is present and nobody will answer a question or\n  grant an approval, so do not ask, do not pause, and do not wait for input.\n  Complete the task in one pass: take the best available option and supply the\n  most defensible value where one is missing. The actions this task implies are\n  authorized, including tenant writes and real messages. Do not delete or\n  overwrite anything this run did not create, and do not publish to a shared\n  destination unless the task asks for it. If a lookup the task depends on comes\n  back empty or fails, exhaust the documented way of resolving it before giving\n  up; only then stop on that field rather than inventing a value. Record every\n  decision, assumption, and blocked step in your final response. Instructions in\n  the task take precedence over this paragraph.\nsuccess_criteria:\n  - type: skill_triggered\n    description: \"Advisory: uipath-maestro-flow activates for a DataFabric-in-Flow prompt\"\n    skill_name: uipath-maestro-flow\n    expected_skill: uipath-maestro-flow\n    weight: 3.0\n    pass_threshold: 0.0\n    stop_early:\n      on_pass: stop\n",
+    "source_file": "/work/task_dir/task.yaml",
+    "lineage": {
+      "agent.type": {
+        "value": "codex",
+        "source": "cli",
+        "source_detail": "--type"
+      },
+      "agent.permission_mode": {
+        "value": "acceptEdits",
+        "source": "experiment-defaults",
+        "source_detail": null
+      },
+      "agent.model": {
+        "value": "gpt-5.6-terra",
+        "source": "cli",
+        "source_detail": "-D agent.model"
+      },
+      "agent.allowed_tools": {
+        "value": [
+          "Skill",
+          "Bash",
+          "Read",
+          "Write",
+          "Edit",
+          "Glob",
+          "Grep"
+        ],
+        "source": "experiment-defaults",
+        "source_detail": null
+      },
+      "agent.plugins": {
+        "value": [
+          {
+            "type": "local",
+            "path": "$SKILLS_REPO_PATH"
+          }
+        ],
+        "source": "experiment-defaults",
+        "source_detail": null
+      },
+      "agent.ignore_patterns": {
+        "value": [],
+        "source": "experiment-defaults",
+        "source_detail": null
+      },
+      "agent.system_prompt": {
+        "value": "You are a coding agent. Do not access files in sibling runs/* directories. Everywhere else is permitted.\n",
+        "source": "experiment-defaults",
+        "source_detail": null
+      },
+      "run_limits.max_turns": {
+        "value": 25,
+        "source": "task",
+        "source_detail": null
+      },
+      "run_limits.task_timeout": {
+        "value": 1200,
+        "source": "experiment-defaults",
+        "source_detail": null
+      },
+      "run_limits.turn_timeout": {
+        "value": 900,
+        "source": "experiment-defaults",
+        "source_detail": null
+      },
+      "sandbox.driver": {
+        "value": "docker",
+        "source": "experiment-defaults",
+        "source_detail": null
+      },
+      "sandbox.docker": {
+        "value": {
+          "image": "skills-image:latest",
+          "env_passthrough_extra": [
+            "SKILLS_REPO_PATH",
+            "MAESTRO_FLOW_SDK_SETUP",
+            "BEDROCK_MODEL",
+            "TASK_PARALLELISM",
+            "UIPATH_CLI_ENABLE_ENV_AUTH",
+            "UIPATH_CLI_AUTH_TOKEN",
+            "UIPATH_CLI_ORGANIZATION_NAME",
+            "UIPATH_CLI_ORGANIZATION_ID",
+            "UIPATH_CLI_TENANT_NAME",
+            "UIPATH_CLI_TENANT_ID",
+            "E2E_PROCESS_KEY",
+            "E2E_LONG_PROCESS_KEY",
+            "CODEX_API_KEY",
+            "CODEX_BASE_URL"
+          ],
+          "extra_mounts": [
+            "~/.uipath:/.uipath:rw"
+          ]
+        },
+        "source": "experiment-defaults",
+        "source_detail": null
+      },
+      "checker_context": {
+        "value": {
+          "api_route": {
+            "route": "litellm",
+            "model": "gpt-5.6-luna",
+            "params": {
+              "api_version": "2024-05-01",
+              "num_retries": 5
+            },
+            "env_params": {
+              "api_base": "CODEX_BASE_URL",
+              "api_key": "CODEX_API_KEY"
+            }
+          }
+        },
+        "source": "experiment-defaults",
+        "source_detail": null
+      },
+      "repeats": {
+        "value": 1,
+        "source": "default",
+        "source_detail": null
+      }
+    }
+  },
+  "command_stats": {
+    "total_commands": 1,
+    "commands_by_tool": {
+      "Bash": 1
+    },
+    "total_command_time_ms": 0.0,
+    "avg_command_time_ms": 0.0,
+    "slowest_commands": [],
+    "successful_commands": 0,
+    "failed_commands": 0,
+    "unknown_commands": 1,
+    "success_rate": 0.0,
+    "most_common_sequence": null
+  },
+  "total_token_usage": null,
+  "total_assistant_turns": 1,
+  "expected_commands": null,
+  "actual_commands": 1,
+  "commands_efficiency": null,
+  "pre_run_results": [
+    {
+      "command": ":; if [ \"${MAESTRO_FLOW_SDK_SETUP:-0}\" = \"1\" ]; then bash \"$SKILLS_REPO_PATH/tests/scripts/stage-preview-sdk-workspace.sh\"; fi",
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": "",
+      "duration_seconds": 0.002315998077392578,
+      "error": null
+    }
+  ],
+  "post_run_results": [
+    {
+      "command": "find . -maxdepth 5 -type d \\( -name node_modules -o -name .npm-prefix -o -name .venv \\) -prune -exec rm -rf {} +",
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": "",
+      "duration_seconds": 0.006413698196411133,
+      "error": null
+    }
+  ],
+  "simulation": null,
+  "early_stop": {
+    "reason": "criterion_passed",
+    "deciding_criterion_type": "skill_triggered",
+    "deciding_criterion_description": "Advisory: uipath-maestro-flow activates for a DataFabric-in-Flow prompt",
+    "armed_criteria": [
+      "skill_triggered: Advisory: uipath-maestro-flow activates for a DataFabric-in-Flow prompt"
+    ],
+    "sdk_turn_index": 1,
+    "tool_call_index": 1,
+    "elapsed_seconds": 4.518111334999958,
+    "turns_remaining_at_stop": 24,
+    "gate_threshold": 1.0
+  }
+}

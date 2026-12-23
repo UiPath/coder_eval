@@ -1,0 +1,271 @@
+{
+ "facts": [
+  {"line": 4, "facts": [{"fact": "ModelTurnStarted", "turn_id": "codex-1-msg-0"}]},
+  {"line": 6, "facts": [{"fact": "ToolStarted", "call_id": "cmd_1", "canonical": "Bash", "native": "commandExecution", "args": {"command": "echo hi"}, "started_at": "2027-01-15T08:00:00.150000"}]},
+  {"line": 7, "facts": [{"fact": "ToolEnded", "call_id": "cmd_1", "status": "success", "output": "Exit code: 0 | Output: hi\n", "completed_at": "2027-01-15T08:00:00.400000", "started_at": "2027-01-15T08:00:00.150000", "reported_duration_ms": 12.0, "args": {"command": "echo hi"}}]},
+  {"line": 8, "facts": [{"fact": "GenerationStarted", "mark": "2027-01-15T08:00:00"}, {"fact": "GenerationEnded", "message_id": "codex-1-msg-0", "blocks": [{"block": {"kind": "thinking", "sequence": 0}, "text": "_Reasoning hidden by OpenAI policy_"}, {"block": {"kind": "tool_use", "sequence": 1, "tool_use_id": "cmd_1"}}], "usage_delta": {"uncached_input": 3, "output": 184, "cache_creation": 14428, "cache_read": 0, "reasoning": 92}, "completed_at": "2027-01-15T08:00:00.400000"}, {"fact": "UsageTotal", "usage": {"uncached_input": 3, "output": 184, "cache_creation": 14428, "cache_read": 0, "reasoning": 92}}]},
+  {"line": 10, "facts": [{"fact": "ProviderRetried", "retry": {"kind": "agent_crash", "code": "response_stream_disconnected", "message": "Reconnecting... 1/5"}}]},
+  {"line": 12, "facts": [{"fact": "ProviderRetried", "retry": {"kind": "agent_crash", "code": "response_stream_disconnected", "message": "Reconnecting... 2/5"}}]},
+  {"line": 13, "facts": [{"fact": "ModelTurnStarted", "turn_id": "codex-1-msg-1"}]},
+  {"line": 14, "facts": [{"fact": "TextDelta", "text": "done"}]},
+  {"line": 15, "facts": [{"fact": "GenerationStarted"}, {"fact": "GenerationEnded", "message_id": "codex-1-msg-1", "blocks": [{"block": {"kind": "text", "sequence": 0}, "text": "done"}], "usage_delta": {"uncached_input": 3, "output": 186, "cache_creation": 5102, "cache_read": 14428, "reasoning": 76}, "completed_at": "2027-01-15T08:00:03.500000"}, {"fact": "UsageTotal", "usage": {"uncached_input": 6, "output": 370, "cache_creation": 19530, "cache_read": 14428, "reasoning": 168}}]},
+  {"line": 17, "facts": [{"fact": "SessionId", "id": "th_1"}, {"fact": "TurnEnded", "result_subtype": "completed", "is_error": false}]},
+  {"finish": "COMPLETED", "facts": []}
+ ],
+ "trajectory": {
+ "schema_version": "ATIF-v1.8",
+ "session_id": "th_1",
+ "trajectory_id": null,
+ "agent": {
+  "name": "codex",
+  "version": "0.156.1",
+  "model_name": null,
+  "tool_definitions": null,
+  "extra": null
+ },
+ "steps": [
+  {
+   "step_id": 1,
+   "timestamp": "2027-01-15T07:59:59.901000Z",
+   "source": "user",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": "go",
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": null,
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1
+    }
+   }
+  },
+  {
+   "step_id": 2,
+   "timestamp": "2027-01-15T08:00:00Z",
+   "source": "agent",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": [],
+   "reasoning_content": "_Reasoning hidden by OpenAI policy_",
+   "tool_calls": [
+    {
+     "tool_call_id": "cmd_1",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "echo hi"
+     },
+     "extra": {
+      "coder_eval": {
+       "canonical_name": "Bash",
+       "assistant_turn_index": 0,
+       "native_name": "commandExecution",
+       "sequence": 0,
+       "issued_at": "2027-01-15T08:00:00.150000Z"
+      }
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "cmd_1",
+      "content": "Exit code: 0 | Output: hi\n",
+      "subagent_trajectory_ref": null,
+      "extra": {
+       "coder_eval": {
+        "status": "success",
+        "execution_started_at": "2027-01-15T08:00:00.150000Z",
+        "execution_completed_at": "2027-01-15T08:00:00.400000Z",
+        "duration_ms": 250.0
+       }
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 14431,
+    "completion_tokens": 184,
+    "cached_tokens": 0,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 0,
+     "started_at": "2027-01-15T08:00:00Z",
+     "completed_at": "2027-01-15T08:00:00.400000Z",
+     "generation_ms": 150.0,
+     "usage": {
+      "uncached_input": 3,
+      "output": 184,
+      "cache_creation": 14428,
+      "cache_read": 0,
+      "reasoning": 92
+     },
+     "message_id": "codex-1-msg-0",
+     "blocks": [
+      {
+       "kind": "thinking",
+       "sequence": 0,
+       "content": "_Reasoning hidden by OpenAI policy_"
+      },
+      {
+       "kind": "tool_use",
+       "sequence": 1,
+       "tool_use_id": "cmd_1"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "step_id": 3,
+   "timestamp": "2027-01-15T08:00:00.400000Z",
+   "source": "agent",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": [
+    {
+     "type": "text",
+     "text": "done",
+     "source": null
+    }
+   ],
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": {
+    "prompt_tokens": 19533,
+    "completion_tokens": 186,
+    "cached_tokens": 14428,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 1,
+     "started_at": "2027-01-15T08:00:00.400000Z",
+     "completed_at": "2027-01-15T08:00:03.500000Z",
+     "generation_ms": 3100.0,
+     "usage": {
+      "uncached_input": 3,
+      "output": 186,
+      "cache_creation": 5102,
+      "cache_read": 14428,
+      "reasoning": 76
+     },
+     "message_id": "codex-1-msg-1",
+     "blocks": [
+      {
+       "kind": "text",
+       "sequence": 0
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "notes": null,
+ "final_metrics": {
+  "total_prompt_tokens": 33964,
+  "total_completion_tokens": 370,
+  "total_cached_tokens": 14428,
+  "total_cost_usd": null,
+  "total_steps": 3,
+  "extra": null
+ },
+ "continued_trajectory_ref": null,
+ "extra": {
+  "coder_eval": {
+   "schema_version": "1",
+   "timing_basis": "cli_epoch_ms",
+   "harness": {
+    "kind": "codex",
+    "version": "0.156.1"
+   },
+   "requested": {},
+   "applied": {},
+   "usage": {
+    "uncached_input": 6,
+    "output": 370,
+    "cache_creation": 19530,
+    "cache_read": 14428,
+    "reasoning": 168
+   },
+   "cost": {
+    "source": "none",
+    "complete": false
+   },
+   "turns": [
+    {
+     "turn": 1,
+     "attempt": 1,
+     "started_at": "2027-01-15T07:59:59.901000Z",
+     "ended_at": "2027-01-15T08:00:04.651000Z",
+     "outcome": "COMPLETED",
+     "hit_tool_call_cap": false,
+     "usage": {
+      "uncached_input": 6,
+      "output": 370,
+      "cache_creation": 19530,
+      "cache_read": 14428,
+      "reasoning": 168
+     },
+     "cost": {
+      "source": "none",
+      "complete": false
+     },
+     "provider_calls": [],
+     "provider_retries": [
+      {
+       "at": "2027-01-15T08:00:01.451000Z",
+       "kind": "agent_crash",
+       "code": "response_stream_disconnected",
+       "message": "Reconnecting... 1/5"
+      },
+      {
+       "at": "2027-01-15T08:00:02.501000Z",
+       "kind": "agent_crash",
+       "code": "response_stream_disconnected",
+       "message": "Reconnecting... 2/5"
+      }
+     ],
+     "harness_reported_turns": 2,
+     "assistant_turns": 2,
+     "final_reply": "done",
+     "timing": {
+      "head_ms": 99.0,
+      "generation_ms": 3250.0,
+      "tool_ms": 250.0,
+      "tail_ms": 1151.0
+     },
+     "duration_ms": 4750.0,
+     "result_subtype": "completed",
+     "is_error": false,
+     "agent_output": "done"
+    }
+   ]
+  }
+ },
+ "subagent_trajectories": null
+}
+}

@@ -1,0 +1,336 @@
+{
+ "facts": [
+  {"line": 4, "facts": [{"fact": "SessionId", "id": "coder-eval-c1278ffdef9c408786fecb8f95fe638f"}]},
+  {"line": 7, "facts": [{"fact": "ModelTurnStarted", "turn_id": "antigravity-1-msg-0"}, {"fact": "GenerationStarted"}]},
+  {"line": 11, "facts": [{"fact": "ToolStarted", "call_id": "coder-eval-c1278ffdef9c408786fecb8f95fe638f:2", "canonical": "Edit", "native": "edit_file", "args": {"file_path": "/workspace/hello.py"}}]},
+  {"line": 13, "facts": [{"fact": "GenerationEnded", "message_id": "antigravity-1-msg-0", "blocks": [{"block": {"kind": "tool_use", "sequence": 0, "tool_use_id": "coder-eval-c1278ffdef9c408786fecb8f95fe638f:2"}}, {"block": {"kind": "thinking", "sequence": 1}, "text": "**Generating the Python script**\n\nI am preparing the simple `hello.py` file to output the required greeting. After drafting the code, I will execute it immediately to verify functionality before finalizing my response with the precise single-word completion command.\n\n"}], "usage_delta": {"uncached_input": 12021, "output": 432, "cache_read": 0, "reasoning": 286}}]},
+  {"line": 16, "facts": [{"fact": "ToolEnded", "call_id": "coder-eval-c1278ffdef9c408786fecb8f95fe638f:2", "status": "success", "output": "[{'start_line': 0, 'end_line': 0, 'lines': [{'text': '#!/usr/bin/env python3', 'action': 'LINE_ACTION_INSERT'}, {'text': 'print(\"Hello, Antigravity!\")', 'action': 'LINE_ACTION_INSERT'}, {'text': '', 'action': 'LINE_ACTION_INSERT'}]}]", "args": {"file_path": "/workspace/hello.py"}}]},
+  {"line": 17, "facts": [{"fact": "ModelTurnStarted", "turn_id": "antigravity-1-msg-1"}, {"fact": "GenerationStarted"}, {"fact": "ToolStarted", "call_id": "coder-eval-c1278ffdef9c408786fecb8f95fe638f:3", "canonical": "Bash", "native": "run_command", "args": {"command": "chmod +x hello.py && ./hello.py", "working_dir": "/workspace"}}]},
+  {"line": 19, "facts": [{"fact": "GenerationEnded", "message_id": "antigravity-1-msg-1", "blocks": [{"block": {"kind": "tool_use", "sequence": 0, "tool_use_id": "coder-eval-c1278ffdef9c408786fecb8f95fe638f:3"}}], "usage_delta": {"uncached_input": 2483, "output": 232, "cache_read": 10145, "reasoning": 104}}]},
+  {"line": 22, "facts": [{"fact": "ToolEnded", "call_id": "coder-eval-c1278ffdef9c408786fecb8f95fe638f:3", "status": "success", "output": "Hello, Antigravity!\r\n", "args": {"command": "chmod +x hello.py && ./hello.py", "working_dir": "/workspace"}}]},
+  {"line": 23, "facts": [{"fact": "ModelTurnStarted", "turn_id": "antigravity-1-msg-2"}, {"fact": "GenerationStarted"}, {"fact": "TextDelta", "text": "done"}]},
+  {"line": 27, "facts": [{"fact": "GenerationEnded", "message_id": "antigravity-1-msg-2", "blocks": [{"block": {"kind": "text", "sequence": 0}, "text": "done"}], "usage_delta": {"uncached_input": 2813, "output": 54, "cache_read": 10139, "reasoning": 53}}]},
+  {"line": 28, "facts": [{"fact": "TurnEnded", "result_subtype": "completed", "is_error": false}]},
+  {"finish": "COMPLETED", "facts": []}
+ ],
+ "trajectory": {
+ "schema_version": "ATIF-v1.8",
+ "session_id": "coder-eval-c1278ffdef9c408786fecb8f95fe638f",
+ "trajectory_id": null,
+ "agent": {
+  "name": "antigravity",
+  "version": "0.1.24",
+  "model_name": null,
+  "tool_definitions": null,
+  "extra": null
+ },
+ "steps": [
+  {
+   "step_id": 1,
+   "timestamp": "2026-01-15T09:00:00.100000Z",
+   "source": "user",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": "go",
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": null,
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1
+    }
+   }
+  },
+  {
+   "step_id": 2,
+   "timestamp": "2026-01-15T09:00:00.600000Z",
+   "source": "agent",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": [],
+   "reasoning_content": "**Generating the Python script**\n\nI am preparing the simple `hello.py` file to output the required greeting. After drafting the code, I will execute it immediately to verify functionality before finalizing my response with the precise single-word completion command.\n\n",
+   "tool_calls": [
+    {
+     "tool_call_id": "coder-eval-c1278ffdef9c408786fecb8f95fe638f:2",
+     "function_name": "Edit",
+     "arguments": {
+      "file_path": "/workspace/hello.py"
+     },
+     "extra": {
+      "coder_eval": {
+       "canonical_name": "Edit",
+       "assistant_turn_index": 0,
+       "native_name": "edit_file",
+       "sequence": 0,
+       "issued_at": "2026-01-15T09:00:01Z"
+      }
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "coder-eval-c1278ffdef9c408786fecb8f95fe638f:2",
+      "content": "[{'start_line': 0, 'end_line': 0, 'lines': [{'text': '#!/usr/bin/env python3', 'action': 'LINE_ACTION_INSERT'}, {'text': 'print(\"Hello, Antigravity!\")', 'action': 'LINE_ACTION_INSERT'}, {'text': '', 'action': 'LINE_ACTION_INSERT'}]}]",
+      "subagent_trajectory_ref": null,
+      "extra": {
+       "coder_eval": {
+        "status": "success",
+        "execution_started_at": "2026-01-15T09:00:01Z",
+        "execution_completed_at": "2026-01-15T09:00:01.500000Z",
+        "duration_ms": 500.0
+       }
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 12021,
+    "completion_tokens": 432,
+    "cached_tokens": 0,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 0,
+     "started_at": "2026-01-15T09:00:00.600000Z",
+     "completed_at": "2026-01-15T09:00:01.200000Z",
+     "generation_ms": 400.0,
+     "usage": {
+      "uncached_input": 12021,
+      "output": 432,
+      "cache_read": 0,
+      "reasoning": 286
+     },
+     "message_id": "antigravity-1-msg-0",
+     "blocks": [
+      {
+       "kind": "tool_use",
+       "sequence": 0,
+       "tool_use_id": "coder-eval-c1278ffdef9c408786fecb8f95fe638f:2"
+      },
+      {
+       "kind": "thinking",
+       "sequence": 1,
+       "content": "**Generating the Python script**\n\nI am preparing the simple `hello.py` file to output the required greeting. After drafting the code, I will execute it immediately to verify functionality before finalizing my response with the precise single-word completion command.\n\n"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "step_id": 3,
+   "timestamp": "2026-01-15T09:00:01.200000Z",
+   "source": "agent",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": [],
+   "reasoning_content": null,
+   "tool_calls": [
+    {
+     "tool_call_id": "coder-eval-c1278ffdef9c408786fecb8f95fe638f:3",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "chmod +x hello.py && ./hello.py",
+      "working_dir": "/workspace"
+     },
+     "extra": {
+      "coder_eval": {
+       "canonical_name": "Bash",
+       "assistant_turn_index": 1,
+       "native_name": "run_command",
+       "sequence": 1,
+       "issued_at": "2026-01-15T09:00:01.600000Z"
+      }
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "coder-eval-c1278ffdef9c408786fecb8f95fe638f:3",
+      "content": "Hello, Antigravity!\r\n",
+      "subagent_trajectory_ref": null,
+      "extra": {
+       "coder_eval": {
+        "status": "success",
+        "execution_started_at": "2026-01-15T09:00:01.600000Z",
+        "execution_completed_at": "2026-01-15T09:00:02.100000Z",
+        "duration_ms": 500.0
+       }
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 12628,
+    "completion_tokens": 232,
+    "cached_tokens": 10145,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 1,
+     "started_at": "2026-01-15T09:00:01.200000Z",
+     "completed_at": "2026-01-15T09:00:01.800000Z",
+     "generation_ms": 100.0,
+     "usage": {
+      "uncached_input": 2483,
+      "output": 232,
+      "cache_read": 10145,
+      "reasoning": 104
+     },
+     "message_id": "antigravity-1-msg-1",
+     "blocks": [
+      {
+       "kind": "tool_use",
+       "sequence": 0,
+       "tool_use_id": "coder-eval-c1278ffdef9c408786fecb8f95fe638f:3"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "step_id": 4,
+   "timestamp": "2026-01-15T09:00:01.800000Z",
+   "source": "agent",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": [
+    {
+     "type": "text",
+     "text": "done",
+     "source": null
+    }
+   ],
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": {
+    "prompt_tokens": 12952,
+    "completion_tokens": 54,
+    "cached_tokens": 10139,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 2,
+     "started_at": "2026-01-15T09:00:01.800000Z",
+     "completed_at": "2026-01-15T09:00:02.600000Z",
+     "generation_ms": 500.0,
+     "usage": {
+      "uncached_input": 2813,
+      "output": 54,
+      "cache_read": 10139,
+      "reasoning": 53
+     },
+     "message_id": "antigravity-1-msg-2",
+     "blocks": [
+      {
+       "kind": "text",
+       "sequence": 0
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "notes": null,
+ "final_metrics": {
+  "total_prompt_tokens": 37601,
+  "total_completion_tokens": 718,
+  "total_cached_tokens": 20284,
+  "total_cost_usd": null,
+  "total_steps": 4,
+  "extra": null
+ },
+ "continued_trajectory_ref": null,
+ "extra": {
+  "coder_eval": {
+   "schema_version": "1",
+   "timing_basis": "turn_clock",
+   "harness": {
+    "kind": "antigravity",
+    "version": "0.1.24"
+   },
+   "requested": {},
+   "applied": {},
+   "usage": {
+    "uncached_input": 17317,
+    "output": 718,
+    "cache_read": 20284,
+    "reasoning": 443
+   },
+   "cost": {
+    "source": "none",
+    "complete": false
+   },
+   "turns": [
+    {
+     "turn": 1,
+     "attempt": 1,
+     "started_at": "2026-01-15T09:00:00.100000Z",
+     "ended_at": "2026-01-15T09:00:03Z",
+     "outcome": "COMPLETED",
+     "hit_tool_call_cap": false,
+     "usage": {
+      "uncached_input": 17317,
+      "output": 718,
+      "cache_read": 20284,
+      "reasoning": 443
+     },
+     "cost": {
+      "source": "none",
+      "complete": false
+     },
+     "provider_calls": [],
+     "provider_retries": [],
+     "harness_reported_turns": 3,
+     "assistant_turns": 3,
+     "final_reply": "done",
+     "timing": {
+      "head_ms": 500.0,
+      "generation_ms": 1000.0,
+      "tool_ms": 1000.0,
+      "tail_ms": 400.0
+     },
+     "duration_ms": 2900.0,
+     "result_subtype": "completed",
+     "is_error": false,
+     "agent_output": "done"
+    }
+   ]
+  }
+ },
+ "subagent_trajectories": null
+}
+}

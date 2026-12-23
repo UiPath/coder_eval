@@ -10,7 +10,7 @@ skill **discovers** the tree and **reports what it resolved** — it never assum
 - **Tasks** — glob `**/*.yaml` and keep the files carrying a `task_id:` key. That key is
   what makes a file a task. A directory named `tasks/` holding only fixtures is not a task
   tree, and a directory named anything at all holding `task_id:` files is.
-- **Runs** — glob `**/run.json`. Each match is one **run directory**; the directory
+- **Runs** — glob `**/plan.json`. Each match is one **run directory**; the directory
   holding them is the **run store**, and that is what you are discovering. (The two are
   easy to conflate, and picking `latest` at the wrong level is the failure that follows.)
 - **Experiments** — YAML carrying a `variants:` key, usually a sibling of the task tree.
@@ -46,7 +46,7 @@ chronologically. Many repositories also keep a `latest` symlink beside them.
 
 When you need "the most recent run" and were given no path: resolve the run store as
 above, then use `latest` **only if it resolves to a directory inside that store which
-contains a `run.json`**; otherwise take the newest run directory by name. Either way say
+contains a `plan.json`**; otherwise take the newest run directory by name. Either way say
 which one you picked and how.
 
 That containment check is not pedantry. A `latest` symlink is repository content, so it
@@ -68,7 +68,7 @@ A repository whose eval tree lives under its test directory:
 ```
 tests/
   tasks/          # *.yaml files carrying task_id:
-  runs/           # one directory per run, each with run.json
+  runs/           # one directory per run, each with plan.json
   experiments/    # variant definitions
 ```
 

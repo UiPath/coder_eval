@@ -113,18 +113,17 @@ Rules that matter:
   existence. A suite of `file_exists` checks passes when the agent writes an empty file.
 - Use `command_executed` sparingly — only when it genuinely matters *how* the result was
   produced. Set `require_success: true` whenever the command's success is what you are
-  grading; the permissive default (`false`) counts a crashed invocation as evidence the
+  grading; unset, it is true on an armed criterion that can live-pass (an explicit `false`
+  there is refused) and `false` otherwise, which counts a crashed invocation as evidence the
   work was done, and survives only for a genuine exception — a probe whose failure is an
-  acceptable outcome. It reads the reported success of the whole tool call (`cmd | tail` can
-  pass when `cmd` fails), so also check the effect of the command.
+  acceptable outcome. `require_success` reads the status of the whole tool call: piping `cmd`
+  into `tail`, or ending with `; true`, succeeds when `cmd` fails. Also check what the command
+  produced, or, for a CLI stubbed with `sandbox.record_cli`, use `cli_called` to see which
+  invocations really ran.
 - When the prompt genuinely must name a literal — a flag like `--json`, an output
   filename — a criterion matching that literal is a **smoke check**, not evidence: it
   only proves the agent typed back what it was told. Keep it if you like, at a low
   weight, and put the weight on a criterion that checks the resulting *behaviour*.
-- Set `read_only: true` on a `run_command` grader that only inspects artifacts: a run
-  whose agent crashed or timed out then still records what the artifacts were worth,
-  instead of scoring nothing. Never set it on a command that writes state or calls a
-  live service — nothing verifies the claim, and the command runs unchanged.
 - `weight` reflects importance: `0.5` nice-to-have, `1.0` standard, `1.5`–`2.0` critical.
   `weight: 0` makes a criterion informational (reported, but excluded from the score and
   the pass/fail gate).

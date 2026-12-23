@@ -1,0 +1,101 @@
+2026-02-26 08:23:14 [WARNING] coder_eval.orchestrator: [timing-orphan-sleep] run_limits.task_timeout (120s) exceeds run_limits.turn_timeout (25s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
+2026-02-26 08:23:14 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js
+2026-02-26 08:23:14 [INFO] coder_eval.orchestrator: API routing: anthropic_direct (judge transport: none)
+2026-02-26 08:23:14 [DEBUG] coder_eval.criteria: Discovered 15 criterion checkers
+2026-02-26 08:23:14 [DEBUG] coder_eval.criteria: Validated 15 criterion checkers
+2026-02-26 08:23:14 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js
+2026-02-26 08:23:14 [DEBUG] coder_eval.orchestrator: Sending prompt: Run exactly this command with Bash and wait for it to finish: python3 -c "import time; time.sleep(30...
+2026-02-26 08:23:14 [DEBUG] coder_eval.agents.claude_code_agent: [coder] Starting agent query stream...
+2026-02-26 08:23:39 [WARNING] coder_eval.agents.claude_code_agent: [coder] Command Bash:toolu_01A7N1tixK1fJsr22NpJu2v5 completed without tool result. Status set to 'unknown'. This may indicate agent interruption or SDK issue.
+2026-02-26 08:23:39 [WARNING] coder_eval.agents.claude_code_agent: [coder] Turn completed with 1 command(s) in 'unknown' status. Messages received: [AssistantMessage=2, RateLimitEvent=1, StreamEvent=59, SystemMessage=45, TaskStartedMessage=1]. This may indicate an SDK message type mismatch or agent interruption.
+2026-02-26 08:23:39 [DEBUG] coder_eval.orchestrator: [timing-orphan-sleep] Drained partial turn record (attempt 1, iteration 1): 1 commands
+2026-02-26 08:23:39 [ERROR] coder_eval.errors.executor: [timing-orphan-sleep] Agent communication failed (non-retryable): agent_timeout - Agent turn timed out after 25s (iteration 1)
+2026-02-26 08:23:39 [DEBUG] coder_eval.evaluation.checker: Criterion 'file_exists' score: 0.00
+2026-02-26 08:23:39 [INFO] coder_eval.evaluation.checker: Criterion 'file_exists' FAILED (score=0.00, threshold=0.90): File 'never.txt' does not exist
+2026-02-26 08:23:39 [ERROR] coder_eval.orchestrator: Evaluation failed: Agent turn timed out after 25s (iteration 1)
+Traceback (most recent call last):
+  File "/Users/runner/src/coder_eval/.venv/lib/python3.13/site-packages/anyio/streams/memory.py", line 117, in receive
+    return self.receive_nowait()
+           ~~~~~~~~~~~~~~~~~~~^^
+  File "/Users/runner/src/coder_eval/.venv/lib/python3.13/site-packages/anyio/streams/memory.py", line 112, in receive_nowait
+    raise WouldBlock
+anyio.WouldBlock
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/Users/runner/src/coder_eval/src/coder_eval/agents/claude_code_agent.py", line 1156, in communicate
+    await self._pump_messages(state, query_kwargs, deadline, should_stop)
+  File "/Users/runner/src/coder_eval/src/coder_eval/agents/claude_code_agent.py", line 1271, in _pump_messages
+    async for message in query(**query_kwargs):
+    ...<8 lines>...
+            break
+  File "/Users/runner/src/coder_eval/.venv/lib/python3.13/site-packages/claude_agent_sdk/query.py", line 123, in query
+    async for message in client.process_query(
+    ...<2 lines>...
+        yield message
+  File "/Users/runner/src/coder_eval/.venv/lib/python3.13/site-packages/claude_agent_sdk/_internal/client.py", line 75, in process_query
+    async for msg in inner:
+        yield msg
+  File "/Users/runner/src/coder_eval/.venv/lib/python3.13/site-packages/claude_agent_sdk/_internal/client.py", line 227, in _process_query_inner
+    async for data in query.receive_messages():
+    ...<2 lines>...
+            yield message
+  File "/Users/runner/src/coder_eval/.venv/lib/python3.13/site-packages/claude_agent_sdk/_internal/query.py", line 847, in receive_messages
+    async for message in self._message_receive:
+    ...<6 lines>...
+        yield message
+  File "/Users/runner/src/coder_eval/.venv/lib/python3.13/site-packages/anyio/abc/_streams.py", line 35, in __anext__
+    return await self.receive()
+           ^^^^^^^^^^^^^^^^^^^^
+  File "/Users/runner/src/coder_eval/.venv/lib/python3.13/site-packages/anyio/streams/memory.py", line 125, in receive
+    await receive_event.wait()
+  File "/Users/runner/src/coder_eval/.venv/lib/python3.13/site-packages/anyio/_backends/_asyncio.py", line 1804, in wait
+    await self._event.wait()
+  File "/opt/homebrew/Cellar/python@3.13/3.13.11/Frameworks/Python.framework/Versions/3.13/lib/python3.13/asyncio/locks.py", line 213, in wait
+    await fut
+asyncio.exceptions.CancelledError
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/Users/runner/src/coder_eval/src/coder_eval/orchestrator.py", line 717, in run
+    success = await self._run_evaluation_with_failure_evidence(
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<3 lines>...
+    )
+    ^
+  File "/Users/runner/src/coder_eval/src/coder_eval/orchestrator.py", line 951, in _run_evaluation_with_failure_evidence
+    return await self._evaluation_loop()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/runner/src/coder_eval/src/coder_eval/orchestrator.py", line 2492, in _evaluation_loop
+    turn_record = await self._communicate_with_retry(
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<3 lines>...
+    )
+    ^
+  File "/Users/runner/src/coder_eval/src/coder_eval/orchestrator.py", line 2244, in _communicate_with_retry
+    turn_record = await execute_with_retry(
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<8 lines>...
+    )
+    ^
+  File "/Users/runner/src/coder_eval/src/coder_eval/errors/executor.py", line 71, in execute_with_retry
+    return await operation()
+           ^^^^^^^^^^^^^^^^^
+  File "/Users/runner/src/coder_eval/src/coder_eval/orchestrator.py", line 2201, in _communicate_attempt
+    return await asyncio.wait_for(coro, timeout=outer_timeout)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.13/3.13.11/Frameworks/Python.framework/Versions/3.13/lib/python3.13/asyncio/tasks.py", line 507, in wait_for
+    return await fut
+           ^^^^^^^^^
+  File "/Users/runner/src/coder_eval/src/coder_eval/agents/claude_code_agent.py", line 1168, in communicate
+    self._finalize_and_raise_timeout(state.finalize, timeout)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/runner/src/coder_eval/src/coder_eval/agent.py", line 147, in _finalize_and_raise_timeout
+    raise TurnTimeoutError(timeout, iteration=self._iteration)
+coder_eval.errors.timeout.TurnTimeoutError: Agent turn timed out after 25s (iteration 1)
+2026-02-26 08:23:39 [DEBUG] coder_eval.utils: Resolved @uipath plugin-tools dir=/opt/homebrew/lib/node_modules/@uipath from `uip` at /opt/homebrew/lib/node_modules/@uipath/cli/dist/index.js
+2026-02-26 08:23:39 [INFO] coder_eval.orchestrator: Running post-run command: rm -rf node_modules .npm-prefix
+2026-02-26 08:23:39 [INFO] coder_eval.orchestrator: Sandbox preserved to: runs/timing-cc-orph2/default/timing-orphan-sleep/00/artifacts/timing-orphan-sleep
+2026-02-26 08:23:39 [INFO] coder_eval.orchestrator: Task finished: status=ERROR duration=26.2s score=0.000 iterations=1

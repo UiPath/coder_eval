@@ -1,0 +1,24 @@
+[project]
+name = "coder-eval-grok"
+version = "0.20.0"
+description = "The Grok Build harness for coder-eval."
+license = "Apache-2.0"
+requires-python = ">=3.13"
+dependencies = ["coder-eval==0.20.0", "pydantic>=2.12.5"]
+
+[project.entry-points."coder_eval.harnesses"]
+"grok-build" = "coder_eval_grok.harness:GrokHarness"
+
+[tool.uv.sources]
+coder-eval = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["coder_eval_grok"]
+
+[tool.hatch.build.targets.sdist.force-include]
+"../../LICENSE" = "LICENSE"
+"../../NOTICE" = "NOTICE"
