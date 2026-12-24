@@ -58,6 +58,11 @@ export function fmtUsd(n: number | null | undefined): string {
     return `$${n.toFixed(digits)}`;
 }
 
+// fmtUsd for a chart axis: the origin reads "$0", not "$0.0000".
+export function fmtUsdTick(n: number): string {
+    return n === 0 ? "$0" : fmtUsd(n);
+}
+
 export function fmtDuration(s: number | null): string {
     if (s == null) return "—";
     // Round once on the total to avoid `1m 60s` from rounding the remainder.

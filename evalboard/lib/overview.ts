@@ -53,6 +53,13 @@ export interface RunPoint {
     // scoped task set. Failures stay in the numerator on purpose. null when
     // nothing in scope passed or no duration was recorded.
     timePerPassedTask: number | null;
+    // Agent USD of every task that ran over the number that passed, over the same
+    // scoped tasks as timePerPassedTask. null when nothing in scope passed or no
+    // task recorded a cost.
+    costPerPassedTask: number | null;
+    // Tasks whose cost is missing or incomplete. Above 0, costPerPassedTask is a
+    // lower bound.
+    costIncompleteTasks: number;
 }
 
 // The % of budgeted tasks whose visible turns stayed within 1.5× their
@@ -152,6 +159,32 @@ export function timePerPassedTaskForTasks(
     if (!passed) return null;
     const total = executed.reduce((a, t) => a + (t.agentSeconds ?? 0), 0);
     return total > 0 ? total / passed : null;
+}
+
+// Agent USD of every task that ran, over the number that passed. The population
+// is timePerPassedTaskForTasks': failures stay in the numerator, and
+// mature-skipped rows leave both sides.
+//
+// Two rules differ from time. A recorded $0 is a real price, so an all-$0 run
+// is 0, and null means no task recorded a cost. And a row with a missing or
+// incomplete cost makes the ratio a lower bound: `incompleteTasks` counts those
+// rows so the chart can say so. Dropping such a run instead would blank most
+// nightlies, where a handful of rows out of a thousand time out.
+export function costPerPassedTaskForTasks(
+    tasks: RunOverviewTask[],
+): { usd: number; incompleteTasks: number } | null {
+    const executed = tasks.filter((t) => !t.matureSkipped);
+    const passed = executed.filter((t) => isPassStatus(t.status)).length;
+    const costs = executed
+        .map((t) => t.agentCostUsd)
+        .filter((c): c is number => c != null);
+    if (!passed || !costs.length) return null;
+    return {
+        usd: costs.reduce((a, c) => a + c, 0) / passed,
+        incompleteTasks: executed.filter(
+            (t) => t.agentCostUsd == null || t.costComplete === false,
+        ).length,
+    };
 }
 
 export interface TagCount {
@@ -434,7 +467,7 @@ export function cachedLoadPerRunFor(source: Source): PerRunLoader {
         if (!loader) {
             loader = unstable_cache(
                 () => loadPerRunForId(id, source),
-                ["evalboard-per-run", source.id, id],
+                ["evalboard-per-run-v2", source.id, id],
                 {
                     revalidate: perRunRevalidate(id),
                     tags: [runCacheTag(source.id, id)],
@@ -811,6 +844,7 @@ export async function getOverview(
         const row = rowFromScoped(id, scoped, overview.harness);
         rows.push(row);
 
+        const cost = costPerPassedTaskForTasks(scoped.tasks);
         const runHarness = normalizeHarness(overview.harness);
         seenHarnesses.add(runHarness);
         runPoints.push({
@@ -827,6 +861,8 @@ export async function getOverview(
                 scoped.tasks,
             ),
             timePerPassedTask: timePerPassedTaskForTasks(scoped.tasks),
+            costPerPassedTask: cost?.usd ?? null,
+            costIncompleteTasks: cost?.incompleteTasks ?? 0,
         });
     }
     runPoints.sort((a, b) => a.timestamp - b.timestamp);

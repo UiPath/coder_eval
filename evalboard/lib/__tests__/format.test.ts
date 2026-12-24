@@ -1,5 +1,16 @@
 import { describe, expect, test } from "vitest";
-import { fmtRunDate, fmtRunTime, fmtTimestamp } from "../format";
+import { fmtRunDate, fmtRunTime, fmtTimestamp, fmtUsdTick } from "../format";
+
+describe("fmtUsdTick", () => {
+    test("reads $0 at the origin and keeps sub-cent ticks apart", () => {
+        expect([0, 0.0025, 0.5, 12.4].map(fmtUsdTick)).toEqual([
+            "$0",
+            "$0.0025",
+            "$0.500",
+            "$12.40",
+        ]);
+    });
+});
 
 describe("fmtRunTime", () => {
     test("reformats a daily-pipeline run id into a readable timestamp", () => {
