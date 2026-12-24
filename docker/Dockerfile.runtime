@@ -32,7 +32,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates curl xz-utils \
  && rm -rf /var/lib/apt/lists/*
 
-ARG NODE_VERSION=22.14.0
+ARG NODE_VERSION=22.24.0
 ARG CLAUDE_CODE_VERSION=2.1.346
 ARG PI_VERSION=0.87.1
 ARG OPENCODE_VERSION=1.19.6

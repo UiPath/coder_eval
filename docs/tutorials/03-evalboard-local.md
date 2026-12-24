@@ -17,7 +17,7 @@ database, no backend, nothing leaves your machine.
 
 - A completed run (do [Tutorial 01](01-first-evaluation.md) first — you need a
   `runs/<timestamp>/` directory with a `run.json`).
-- **Node.js 20+** and **pnpm**. The repo pins pnpm via `packageManager`, so the
+- **Node.js 22+** and **pnpm**. The repo pins pnpm via `packageManager`, so the
   simplest way is Corepack:
   ```bash
   corepack enable    # provides the pinned pnpm
