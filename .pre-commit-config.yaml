@@ -21,7 +21,7 @@ repos:
 
   # Pre-commit built-in hooks
   - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v4.5.0
+    rev: v6.0.0
     hooks:
       - id: trailing-whitespace
         exclude: ^(fixtures/|tasks/samples/|vendors/harbor/tests/fixtures/vnext_trajectory\.json$)  # recorded evidence and verbatim copies, byte-exact
