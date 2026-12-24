@@ -101,7 +101,7 @@ jobs:
         # path; this bearer-token path skips that infra and is the same one
         # the Claude CLI uses directly (exercised end-to-end by the
         # pr-checks.yml smoke job).
-        uses: anthropics/claude-code-action@4845bacbb38b3c4b15d948f035349786f678e068  # v1.0.267
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23  # v1.0.298
         env:
           AWS_BEARER_TOKEN_BEDROCK: ${{ secrets.AWS_BEARER_TOKEN_BEDROCK }}
           AWS_REGION: ${{ secrets.AWS_REGION }}
@@ -152,9 +152,13 @@ jobs:
           #   disk). GITHUB_TOKEN would be persisted to .git/config by checkout,
           #   but the checkout step above sets persist-credentials: false, so it
           #   is not written to the filesystem either.
+          # `--permission-mode acceptEdits` denies a call that is not in the list,
+          # other than a file edit in the workspace. In the action's default auto
+          # mode, a safety review can pass such a call.
           # Residual: readable repo content could be echoed into the PR comment.
           claude_args: >-
             --model ${{ vars.CLAUDE_REVIEWER_MODEL }}
+            --permission-mode acceptEdits
             --allowedTools "Read,Grep,Glob,Bash(git diff:*),mcp__github_comment__update_claude_comment"
           prompt: |
             Review this PR following the guidelines in .github/code_review.md.
