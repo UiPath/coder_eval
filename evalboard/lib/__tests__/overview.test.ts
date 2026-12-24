@@ -376,33 +376,61 @@ describe("costPerPassedTaskForTasks", () => {
     test("divides all cost that ran by the number that passed", () => {
         expect(
             costPerPassedTaskForTasks([
-                task({ totalCostUsd: 1 }),
-                task({ status: "FAILURE", totalCostUsd: 3 }),
+                task({ agentCostUsd: 1 }),
+                task({ status: "FAILURE", agentCostUsd: 3 }),
             ]),
-        ).toBe(4);
+        ).toEqual({ usd: 4, incompleteTasks: 0 });
+    });
+
+    test("counts agent cost, not the whole bill", () => {
+        expect(
+            costPerPassedTaskForTasks([
+                task({ agentCostUsd: 2, totalCostUsd: 5 }),
+            ]),
+        ).toEqual({ usd: 2, incompleteTasks: 0 });
     });
 
     test("mature-skipped passes leave both sides of the ratio", () => {
         expect(
             costPerPassedTaskForTasks([
-                task({ totalCostUsd: 2 }),
-                task({ totalCostUsd: 0, matureSkipped: true }),
+                task({ agentCostUsd: 2 }),
+                task({ agentCostUsd: null, matureSkipped: true }),
             ]),
-        ).toBe(2);
+        ).toEqual({ usd: 2, incompleteTasks: 0 });
     });
 
     test("null when nothing passed", () => {
         expect(
             costPerPassedTaskForTasks([
-                task({ status: "FAILURE", totalCostUsd: 3 }),
+                task({ status: "FAILURE", agentCostUsd: 3 }),
             ]),
         ).toBeNull();
     });
 
     test("null when no task recorded a cost", () => {
         expect(
-            costPerPassedTaskForTasks([task({ totalCostUsd: null })]),
+            costPerPassedTaskForTasks([task({ agentCostUsd: null })]),
         ).toBeNull();
+    });
+
+    test("a recorded $0 is a price, not a missing cost", () => {
+        expect(
+            costPerPassedTaskForTasks([task({ agentCostUsd: 0 })]),
+        ).toEqual({ usd: 0, incompleteTasks: 0 });
+    });
+
+    test("a missing or incomplete cost marks the ratio as a lower bound", () => {
+        expect(
+            costPerPassedTaskForTasks([
+                task({ agentCostUsd: 2 }),
+                task({ agentCostUsd: null }),
+                task({
+                    status: "TIMEOUT",
+                    agentCostUsd: 4,
+                    costComplete: false,
+                }),
+            ]),
+        ).toEqual({ usd: 3, incompleteTasks: 2 });
     });
 });
 

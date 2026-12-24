@@ -53,10 +53,13 @@ export interface RunPoint {
     // scoped task set. Failures stay in the numerator on purpose. null when
     // nothing in scope passed or no duration was recorded.
     timePerPassedTask: number | null;
-    // USD of every task that ran over the number that passed — the cost sibling
-    // of timePerPassedTask, same scoping and same rules. null when nothing in
-    // scope passed or no task recorded a cost.
+    // Agent USD of every task that ran over the number that passed, over the same
+    // scoped tasks as timePerPassedTask. null when nothing in scope passed or no
+    // task recorded a cost.
     costPerPassedTask: number | null;
+    // Tasks whose cost is missing or incomplete. Above 0, costPerPassedTask is a
+    // lower bound.
+    costIncompleteTasks: number;
 }
 
 // The % of budgeted tasks whose visible turns stayed within 1.5× their
@@ -158,26 +161,30 @@ export function timePerPassedTaskForTasks(
     return total > 0 ? total / passed : null;
 }
 
-// USD of every task that ran, over the number that passed. The cost sibling of
-// timePerPassedTaskForTasks, with the same rules: failures stay in the
-// numerator (spend that bought nothing makes the run dearer), and
-// mature-skipped rows leave both sides (carried-forward passes cost nothing
-// because they never ran). A task with no recorded cost adds nothing; a run
-// where no task recorded one is null rather than a fabricated $0.
+// Agent USD of every task that ran, over the number that passed. The population
+// is timePerPassedTaskForTasks': failures stay in the numerator, and
+// mature-skipped rows leave both sides.
+//
+// Two rules differ from time. A recorded $0 is a real price, so an all-$0 run
+// is 0, and null means no task recorded a cost. And a row with a missing or
+// incomplete cost makes the ratio a lower bound: `incompleteTasks` counts those
+// rows so the chart can say so. Dropping such a run instead would blank most
+// nightlies, where a handful of rows out of a thousand time out.
 export function costPerPassedTaskForTasks(
     tasks: RunOverviewTask[],
-): number | null {
+): { usd: number; incompleteTasks: number } | null {
     const executed = tasks.filter((t) => !t.matureSkipped);
     const passed = executed.filter((t) => isPassStatus(t.status)).length;
-    if (!passed) return null;
-    let total = 0;
-    let recorded = false;
-    for (const t of executed) {
-        if (t.totalCostUsd == null) continue;
-        total += t.totalCostUsd;
-        recorded = true;
-    }
-    return recorded ? total / passed : null;
+    const costs = executed
+        .map((t) => t.agentCostUsd)
+        .filter((c): c is number => c != null);
+    if (!passed || !costs.length) return null;
+    return {
+        usd: costs.reduce((a, c) => a + c, 0) / passed,
+        incompleteTasks: executed.filter(
+            (t) => t.agentCostUsd == null || t.costComplete === false,
+        ).length,
+    };
 }
 
 export interface TagCount {
@@ -460,7 +467,7 @@ export function cachedLoadPerRunFor(source: Source): PerRunLoader {
         if (!loader) {
             loader = unstable_cache(
                 () => loadPerRunForId(id, source),
-                ["evalboard-per-run", source.id, id],
+                ["evalboard-per-run-v2", source.id, id],
                 {
                     revalidate: perRunRevalidate(id),
                     tags: [runCacheTag(source.id, id)],
@@ -837,6 +844,7 @@ export async function getOverview(
         const row = rowFromScoped(id, scoped, overview.harness);
         rows.push(row);
 
+        const cost = costPerPassedTaskForTasks(scoped.tasks);
         const runHarness = normalizeHarness(overview.harness);
         seenHarnesses.add(runHarness);
         runPoints.push({
@@ -853,7 +861,8 @@ export async function getOverview(
                 scoped.tasks,
             ),
             timePerPassedTask: timePerPassedTaskForTasks(scoped.tasks),
-            costPerPassedTask: costPerPassedTaskForTasks(scoped.tasks),
+            costPerPassedTask: cost?.usd ?? null,
+            costIncompleteTasks: cost?.incompleteTasks ?? 0,
         });
     }
     runPoints.sort((a, b) => a.timestamp - b.timestamp);

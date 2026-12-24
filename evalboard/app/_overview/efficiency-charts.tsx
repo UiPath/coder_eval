@@ -2,12 +2,12 @@
 
 // The overview's efficiency section, tabbed.
 //
-// Two signals run side by side for now. "Time" is the derived wall-clock line
+// Three signals run side by side for now. "Time" is the derived wall-clock line
 // (lib/timing.ts): expected seconds per task per harness, computed from that
 // task's own passing history by the eval runner and stamped into run.json.
-// "Cost" is the same ratio in dollars: USD of every task that ran over the
-// number that passed. "Turns" is the hand-written predecessor it is meant to replace, kept visible
-// while the new number is being watched rather than trusted.
+// "Turns" is the hand-written predecessor it is meant to replace, kept visible
+// while the new number is being watched rather than trusted. "Cost" is the Time
+// ratio in dollars: agent USD of every task that ran over the number that passed.
 //
 // The tab strip is the seam: retiring the turn budget is deleting the "turns"
 // entry from TABS and the TurnBudgetChart import, with no other edit to this
@@ -15,19 +15,12 @@
 // charts never re-renders the server page or perturbs a shared link.
 
 import { useState } from "react";
-import type { RunPoint } from "@/lib/overview";
 import { TimePerPassedTaskChart } from "./wall-clock-chart";
 import { CostPerPassedTaskChart } from "./cost-chart";
 import { TurnBudgetChart } from "./turn-budget-chart";
+import type { HarnessChartProps } from "./harness-line-chart";
 
 type TabKey = "time" | "cost" | "turns";
-
-interface ChartProps {
-    data: RunPoint[];
-    harnesses: string[];
-    windowStart: number;
-    windowEnd: number;
-}
 
 const TABS: Array<{
     key: TabKey;
@@ -37,7 +30,7 @@ const TABS: Array<{
     title: string;
     // Shown under the heading. `scoped` appends the active-filter note.
     blurb: (scoped: boolean) => string;
-    render: (props: ChartProps) => React.ReactNode;
+    render: (props: HarnessChartProps) => React.ReactNode;
 }> = [
     {
         key: "time",
@@ -53,9 +46,9 @@ const TABS: Array<{
         key: "cost",
         label: "Cost",
         heading: "Cost per Passed Task",
-        title: "Total agent cost (USD) ÷ tasks passed. Every task's cost counts, failures included; only passes count in the denominator, so a run that fails more reads dearer. Mature-skipped tasks never ran and leave both sides.",
+        title: "Agent cost (USD) ÷ tasks passed. Judge and simulator spend is excluded, except on older runs that recorded only the whole bill. Every task's cost counts, failures included; only passes count in the denominator, so a run that fails more reads dearer. Mature-skipped tasks never ran and leave both sides.",
         blurb: (scoped) =>
-            "USD of every task that ran ÷ the number that passed · runs with no recorded cost are omitted rather than plotted at $0" +
+            "Agent USD of every task that ran (judge and simulator excluded) ÷ the number that passed · runs with no recorded cost are omitted · hover a point to see if it is a lower bound" +
             (scoped ? " · scoped to the active filter" : ""),
         render: (props) => <CostPerPassedTaskChart {...props} />,
     },
@@ -74,7 +67,7 @@ const TABS: Array<{
 export function EfficiencyCharts({
     scoped = false,
     ...props
-}: ChartProps & { scoped?: boolean }) {
+}: HarnessChartProps & { scoped?: boolean }) {
     const [active, setActive] = useState<TabKey>(TABS[0].key);
     const tab = TABS.find((t) => t.key === active) ?? TABS[0];
     return (

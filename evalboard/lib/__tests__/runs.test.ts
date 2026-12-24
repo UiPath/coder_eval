@@ -11,6 +11,7 @@ import {
     test,
 } from "vitest";
 import {
+    agentCostFromRaw,
     agentSecondsFromRaw,
     aggregateSubAgentUsage,
     type ArtifactRef,
@@ -551,6 +552,25 @@ describe("agentSecondsFromRaw", () => {
                 agent_wall_ms: null,
                 iterations: [{ duration_seconds: 5 }],
             }),
+        ).toBeNull();
+    });
+});
+
+describe("agentCostFromRaw", () => {
+    test("prefers the agent's spend over the whole bill", () => {
+        expect(
+            agentCostFromRaw({ agent_cost_usd: 2, total_cost_usd: 5 }),
+        ).toBe(2);
+    });
+
+    test("falls back to the whole bill on a run.json that predates the split", () => {
+        expect(agentCostFromRaw({ total_cost_usd: 5 })).toBe(5);
+        expect(agentCostFromRaw({})).toBeNull();
+    });
+
+    test("a stored null stays null rather than falling back", () => {
+        expect(
+            agentCostFromRaw({ agent_cost_usd: null, total_cost_usd: 5 }),
         ).toBeNull();
     });
 });

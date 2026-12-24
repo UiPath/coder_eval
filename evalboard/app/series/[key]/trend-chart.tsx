@@ -11,7 +11,7 @@ import {
     XAxis,
     YAxis,
 } from "recharts";
-import { fmtUsd, fmtUtcDay, fmtUtcMinute } from "@/lib/format";
+import { fmtUsd, fmtUsdTick, fmtUtcDay, fmtUtcMinute } from "@/lib/format";
 import { fmtTaskSeconds } from "@/lib/timing";
 import type { TrendLine, TrendRow } from "@/lib/series";
 
@@ -29,7 +29,7 @@ const TICK: Record<ChartUnit, (v: number) => string> = {
     percent: (v) => `${v}%`,
     share: (v) => `${v}%`,
     points: (v) => `${v > 0 ? "+" : ""}${v}`,
-    usd: (v) => fmtUsd(v),
+    usd: fmtUsdTick,
     seconds: (v) => fmtTaskSeconds(v),
 };
 

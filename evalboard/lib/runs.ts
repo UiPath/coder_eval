@@ -525,7 +525,14 @@ export interface RawTaskResult {
     agent_wall_ms?: number | null;
     setup_ms?: number | null;
     grading_ms?: number | null;
-    total_cost_usd?: number;
+    // The whole bill: agent + judge + simulator.
+    total_cost_usd?: number | null;
+    // The subject agent's spend alone. Absent on run.json written before the
+    // split; null = unpriced.
+    agent_cost_usd?: number | null;
+    // False when any part of the row's cost is a lower bound (a timeout, or
+    // tokens the rate card could not price).
+    cost_complete?: boolean;
     input_tokens?: number | null;
     output_tokens?: number | null;
     cache_creation_input_tokens?: number | null;
@@ -1141,6 +1148,11 @@ export interface RunOverviewTask {
     tags: string[];
     skill: string | null;
     totalCostUsd: number | null;
+    // The agent's spend alone: `totalCostUsd` minus judge and simulator.
+    // Optional so test factories that predate it stay valid.
+    agentCostUsd?: number | null;
+    // False when the recorded cost is a lower bound. Undefined === complete.
+    costComplete?: boolean;
     durationSeconds: number | null;
     // The agent's turns alone: `durationSeconds` minus sandbox setup, pre_run,
     // grading and cleanup. Optional so test factories that predate it stay valid.
@@ -1275,6 +1287,14 @@ export function agentSecondsFromRaw(t: RawTaskResult): number | null {
     return seconds.length ? seconds.reduce((a, d) => a + d, 0) : null;
 }
 
+// The figure that compares harnesses: judge spend belongs to the suite's
+// criteria. A run.json written before the split has only the whole bill, so that
+// is its fallback. A stored null stays null: unpriced, not free.
+export function agentCostFromRaw(t: RawTaskResult): number | null {
+    if (t.agent_cost_usd !== undefined) return t.agent_cost_usd;
+    return t.total_cost_usd ?? null;
+}
+
 export async function readRunOverview(
     id: string,
     source: Source = DEFAULT_SOURCE,
@@ -1292,6 +1312,8 @@ export async function readRunOverview(
                 tags,
                 skill: deriveSkill(t.task_path, tags),
                 totalCostUsd: t.total_cost_usd ?? null,
+                agentCostUsd: agentCostFromRaw(t),
+                costComplete: t.cost_complete ?? true,
                 durationSeconds: t.duration ?? null,
                 agentSeconds: agentSecondsFromRaw(t),
                 weightedScore: t.weighted_score ?? null,

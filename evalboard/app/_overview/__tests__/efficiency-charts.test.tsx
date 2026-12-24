@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { RunPoint } from "@/lib/overview";
+import { costFloorNote } from "../cost-chart";
 import { EfficiencyCharts } from "../efficiency-charts";
 
 function point(overrides: Partial<RunPoint> = {}): RunPoint {
@@ -13,6 +14,7 @@ function point(overrides: Partial<RunPoint> = {}): RunPoint {
         withinExpectedTimeRate: 78,
         timePerPassedTask: 192,
         costPerPassedTask: 1.25,
+        costIncompleteTasks: 0,
         ...overrides,
     };
 }
@@ -27,6 +29,16 @@ function renderCharts(scoped = false) {
             scoped={scoped}
         />,
     );
+}
+
+function expectActiveTab(
+    container: HTMLElement,
+    name: string,
+    metric: string,
+) {
+    expect(screen.getByRole("tab", { selected: true })).toHaveTextContent(name);
+    const charts = [...container.querySelectorAll("[data-metric]")];
+    expect(charts.map((c) => c.getAttribute("data-metric"))).toEqual([metric]);
 }
 
 describe("EfficiencyCharts", () => {
@@ -59,21 +71,25 @@ describe("EfficiencyCharts", () => {
     });
 
     test("the Cost tab shows cost per passed task", () => {
-        renderCharts();
+        const { container } = renderCharts();
         fireEvent.click(screen.getByRole("tab", { name: "Cost" }));
         expect(screen.getByRole("heading")).toHaveTextContent(
             "Cost per Passed Task",
         );
-        expect(screen.getByText(/USD of every task that ran/)).toBeInTheDocument();
+        expect(
+            screen.getByText(/Agent USD of every task that ran/),
+        ).toBeInTheDocument();
+        expectActiveTab(container, "Cost", "costPerPassedTask");
     });
 
     test("switching back restores the wall-clock blurb", () => {
-        renderCharts();
+        const { container } = renderCharts();
         fireEvent.click(screen.getByRole("tab", { name: "Turns" }));
         fireEvent.click(screen.getByRole("tab", { name: "Time" }));
         expect(
-            screen.getByText(/the number that passed/),
+            screen.getByText(/Agent seconds of every task that ran/),
         ).toBeInTheDocument();
+        expectActiveTab(container, "Time", "timePerPassedTask");
     });
 
     test("says so when the numbers are filter-scoped", () => {
@@ -86,5 +102,20 @@ describe("EfficiencyCharts", () => {
     test("no filter note when the window is unscoped", () => {
         renderCharts();
         expect(screen.queryByText(/scoped to the active filter/)).toBeNull();
+    });
+});
+
+describe("costFloorNote", () => {
+    test("marks a run whose cost is a lower bound", () => {
+        expect(costFloorNote(point({ costIncompleteTasks: 1 }))).toBe(
+            "lower bound · 1 task lacks a complete cost",
+        );
+        expect(costFloorNote(point({ costIncompleteTasks: 3 }))).toBe(
+            "lower bound · 3 tasks lack a complete cost",
+        );
+    });
+
+    test("says nothing when every task has a complete cost", () => {
+        expect(costFloorNote(point())).toBeNull();
     });
 });

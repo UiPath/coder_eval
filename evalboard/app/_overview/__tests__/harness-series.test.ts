@@ -23,6 +23,7 @@ function point(
         withinExpectedTimeRate,
         timePerPassedTask: null,
         costPerPassedTask: null,
+        costIncompleteTasks: 0,
     };
 }
 
@@ -140,6 +141,18 @@ describe("pivotByHarness", () => {
         );
         expect(series).toHaveLength(1);
         expect(rows[0][series[0].dataKey]).toBe(0);
+    });
+
+    test("plots a $0 cost and drops an unmeasured one", () => {
+        const { rows } = pivotByHarness(
+            [
+                { ...point("codex", 100, 90), costPerPassedTask: 0 },
+                { ...point("codex", 200, 90), costPerPassedTask: null },
+            ],
+            ["codex"],
+            "costPerPassedTask",
+        );
+        expect(rows).toEqual([{ timestamp: 100, [seriesKey("codex", 0)]: 0 }]);
     });
 
     test("handles an empty window", () => {
