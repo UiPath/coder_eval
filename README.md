@@ -178,7 +178,7 @@ artifacts landed, and fails the step on any task failure:
 
 ```yaml
 - uses: actions/setup-node@v4      # the claude-code agent needs the Claude CLI…
-  with: { node-version: '20' }
+  with: { node-version: '22' }
 - run: npm install -g @anthropic-ai/claude-code
 
 - uses: UiPath/coder_eval@v0       # …then run the gate (@vX.Y.Z pins exactly)

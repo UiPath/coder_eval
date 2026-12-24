@@ -68,7 +68,7 @@ jobs:
       # The action installs no coding-agent runtime — provide it here.
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
       - run: npm install -g @anthropic-ai/claude-code
 
       - id: eval

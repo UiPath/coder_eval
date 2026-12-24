@@ -2,6 +2,9 @@
     "name": "evalboard",
     "private": true,
     "packageManager": "pnpm@10.9.0",
+    "engines": {
+        "node": ">=22"
+    },
     "scripts": {
         "dev": "next dev -p 3030",
         "dev:local": "EVALBOARD_LOCAL_RUNS_DIR=../runs next dev -p 3030",
