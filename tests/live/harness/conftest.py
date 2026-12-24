@@ -62,6 +62,7 @@ from coder_eval.resolve.plan import Plan, compile_plan
 from coder_eval.schema.inputs.enums import ApiBackend, PreservationMode
 from coder_eval.schema.inputs.limits import DEFAULT_STOP_EARLY_GATE_THRESHOLD, RunLimits
 from coder_eval.schema.records.atif import Trajectory
+from coder_eval.schema.records.common import ErrorCategory, Outcome
 from coder_eval.schema.records.extension import TrajectoryExtension, extension_of
 from coder_eval.schema.records.plan import TaskPlan
 from coder_eval.schema.records.stream import HarnessLine, RunnerLine
@@ -551,12 +552,17 @@ class LiveSession:
     async def turn(
         self, *, prompt: str | None = None, adapt: Callable[[LaunchSpec], LaunchSpec] | None = None
     ) -> AttemptResult:
-        """Run one turn, optionally with another prompt and a spec a scenario reshaped."""
+        """Run one turn, optionally with another prompt and a spec a scenario reshaped.
+
+        Raises `ProviderThrottledError` for a turn that a rate limit crashed."""
         assert self.entry.task is not None
         spec = self.spec_for(
             prompt if prompt is not None else (self.entry.task.initial_prompt or ""), self.runner.session
         )
-        return await self.runner.run_turn(adapt(spec) if adapt is not None else spec)
+        attempted = await self.runner.run_turn(adapt(spec) if adapt is not None else spec)
+        if attempted.line.outcome is Outcome.CRASHED and attempted.error_kind is ErrorCategory.AGENT_RATE_LIMIT:
+            raise ProviderThrottledError(attempted.line.error)
+        return attempted
 
     @property
     def trajectory(self) -> Trajectory:
@@ -580,6 +586,10 @@ class LiveSession:
         return [line.line for line in self.lines if isinstance(line, HarnessLine) and line.src == "stdout"]
 
 
+class ProviderThrottledError(Exception):
+    """A live turn that the provider's rate limit ended: it measured nothing about the harness."""
+
+
 @contextlib.asynccontextmanager
 async def live_session(
     task: str,
@@ -599,7 +609,8 @@ async def live_session(
     a scenario cannot run one kind's task against another's decoder. The runner is built with
     ``retries=False``: a live rate limit is `RunLimits`-sized minutes of backoff (agent_rate_limit is
     five attempts, the first after 60 s), so a retrying live suite would stall rather than report;
-    here the attempt fails and the scenario says so.
+    here the attempt fails with `ProviderThrottledError`, and a `cli_live` body runs once more
+    (ADR 0020#rate-limited-live-case-reruns).
     """
     live = LIVE_KINDS[kind]
     plan, entry = compile_one(task, overrides or {}, kind=kind)

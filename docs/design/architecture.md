@@ -714,7 +714,8 @@ and `make quick` the inner loop (ADR 0020); mutation testing is opt-in
 (ADR 0020#action-dogfood-agentless,
 ADR 0027#windows-job-runs-passing, ADR 0027#windows-smoke-runs-hello); the live suites run
 in `live.yml`, one job per group, on a same-repo pull request and on a push to `main` or `develop`
-(ADR 0020#live-jobs-run-per-group, ADR 0020#live-require-fails-unmet), on the models of
+(ADR 0020#live-jobs-run-per-group, ADR 0020#live-require-fails-unmet), and `live-gate` joins them
+(ADR 0020#live-gate-joins-groups), on the models of
 `tests/live/models.py::LIVE_MODELS` (ADR 0020#live-tests-use-haiku).
 
 <a id="docs-site"></a>**The docs site** is the `mkdocs.yml` nav over `docs/`. `make generate`

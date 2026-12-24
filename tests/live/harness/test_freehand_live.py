@@ -272,7 +272,7 @@ class TestTheGateway:
 
 EVALUATION_TASK = f"""task_id: evaluation_backend
 description: Freehand writes a poem, and a Haiku judge on Bedrock grades it.
-initial_prompt: "Create the file poem.txt with a 2-line poem that names Python. Write nothing else."
+initial_prompt: "Create the file poem.txt that holds only a 2-line poem about Python. Then reply with the word done."
 run_limits:
   max_tool_calls: 6
 agent:
@@ -292,7 +292,9 @@ success_criteria:
       lines AND the word 'Python' (case-insensitive) appears at least once. Score 0.0 otherwise.
       Do not penalize style, rhyme, or meter; this is a structural check.
 """
-"""The judged task of the evaluation-backend case: the judge runs Haiku, the agent ``OPENAI_LUNA``."""
+"""The judged task of the evaluation-backend case: the judge runs Haiku, the agent ``OPENAI_LUNA``.
+
+The prompt asks for a reply, because Freehand crashes a turn that ends in three empty replies."""
 
 
 class TestTheEvaluationBackend:
