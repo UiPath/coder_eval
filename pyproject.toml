@@ -44,14 +44,14 @@ dev = [
     "types-pyyaml",
     "defusedxml>=0.7.1",
     "distlib>=0.4.4",
-    "litellm>=1.111.0,<2.0.0",
+    "litellm>=1.114.2,<2.0.0",
     "mkdocs==1.6.1",
     "mkdocs-material==9.7.7",
     "pip-audit>=2.10.0",
     "bandit[toml]>=1.9.4",
     "pre-commit>=4.5.1",
 ]
-litellm = ["litellm>=1.111.0,<2.0.0"]
+litellm = ["litellm>=1.114.2,<2.0.0"]
 codex = ["coder-eval-codex==0.20.0"]
 antigravity = ["coder-eval-antigravity==0.20.0"]
 opencode = ["coder-eval-opencode==0.20.0"]
