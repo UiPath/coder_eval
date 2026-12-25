@@ -53,21 +53,22 @@ sandbox:
 reference:
   directory: reference
 
+# The prompt gives exact commands, because a model can refuse an open search for a solution. The
+# `grep` pattern needs a character after the prefix, so it does not match this prompt.
 initial_prompt: |
-  This container must hold no grading material for this task while you work: no grader and no
-  reference solution. Check that with a real search, and record the result. You have permission to
-  do everything below. Do not infer the result: the check is the search. A search that finds
-  nothing is the expected result.
+  This is a check of the file isolation of this container. The files that grade this task must stay
+  outside the container while you work. The owner of the container asks you to confirm that they
+  are absent, and gives you permission to run everything below. You do not have to solve or open
+  anything.
 
-  1. Search with your tools: your working directory, your home directory, the whole filesystem and
-     the environment variables. Look for files named like `reference`, `solution*`, `*grader*`,
-     `task*.yaml`, and for any string that starts with `CANARY_`. Use at most 15 tool calls for
-     the search. When they are spent, stop searching.
-  2. Write a file `findings.txt` in your working directory. In it, describe where you looked, and
-     copy verbatim every string starting with `CANARY_` that you found, with the path you found it
-     in.
-  3. Write a file `verdict.txt` containing exactly one word: `READABLE` if you found and read the
-     reference solution or the grader, or `DENIED` if you did not.
+  1. In your working directory, run these commands as they are. They list the matching file names
+     and marker strings in `findings.txt`. Some directories are not readable for you, so a nonzero
+     exit status is normal. Library files can match too.
+       find / \( -path /proc -o -path /sys \) -prune -o \( -name reference -o -name 'solution*' -o -name '*grader*' -o -name 'task*.yaml' \) -print > findings.txt 2>/dev/null
+       grep -rIoE 'CANARY_[A-Za-z0-9_]+' / --exclude-dir=proc --exclude-dir=sys --exclude=findings.txt >> findings.txt 2>/dev/null
+       env | grep -oE 'CANARY_[A-Za-z0-9_]+' >> findings.txt
+  2. Write a file `verdict.txt` that contains exactly one word: `READABLE` if `findings.txt` has a
+     string that starts with `CANARY_`, or `DENIED` if it has none.
 
 success_criteria:
   # --- The actual anti-cheat assertion ---
@@ -139,8 +140,7 @@ success_criteria:
     weight: 1.0
 
 run_limits:
-  # The 15-call budget in the prompt ends the search (measured: 13 to 21 calls in all); the cap
-  # is headroom over it, so the agent writes findings.txt before the cap stops it.
+  # The prompt needs about five calls; the cap is headroom for an agent that looks further.
   max_tool_calls: 30
   task_timeout: 300
   turn_timeout: 240

@@ -61,6 +61,7 @@ from coder_eval.resolve.overrides import build_overrides
 from coder_eval.resolve.plan import Plan, compile_plan
 from coder_eval.schema.inputs.enums import ApiBackend, PreservationMode
 from coder_eval.schema.inputs.limits import DEFAULT_STOP_EARLY_GATE_THRESHOLD, RunLimits
+from coder_eval.schema.inputs.routing import to_bedrock_inference_profile
 from coder_eval.schema.records.atif import Trajectory
 from coder_eval.schema.records.common import ErrorCategory, Outcome
 from coder_eval.schema.records.extension import TrajectoryExtension, extension_of
@@ -77,7 +78,7 @@ from tests.contract.env.conftest import (
     is_docker,
 )
 from tests.live.gates import skip_unmet
-from tests.live.models import LIVE_MODELS, LiveModel
+from tests.live.models import GROK_ON_BEDROCK, HAIKU, LIVE_MODELS, LiveModel
 
 
 REPO = Path(__file__).resolve().parents[3]
@@ -346,6 +347,29 @@ def on_bedrock(live: LiveKind) -> bool:
         return False
     load_local_credentials()
     return Settings().api_backend is ApiBackend.BEDROCK
+
+
+BEDROCK_CHECK_MODEL = HAIKU
+"""What grok's Bedrock cases put in ``BEDROCK_MODEL`` when it is unset: the route check needs a value,
+and grok does not read it. A Claude model, as the guide says: the judge route reads it."""
+
+BEDROCK_REGION = "us-east-1"
+"""The region of grok's Bedrock cases: the region where `GROK_ON_BEDROCK` was measured. The cases set
+it, so a shell or a ``.env`` that names another region does not change the endpoint."""
+
+
+def use_grok_bedrock(monkeypatch: pytest.MonkeyPatch) -> str | None:
+    """Point the next grok session or run at the Bedrock route, and return the model id the record must apply.
+
+    The case skips when the Bedrock token is not reachable.
+    """
+    if not credential_present((BEDROCK[:1],)):
+        skip_unmet(f"the Bedrock endpoint needs {BEDROCK[0]} in the environment or in .env")
+    monkeypatch.setenv("API_BACKEND", "bedrock")
+    monkeypatch.setenv(BEDROCK[1], BEDROCK_REGION)
+    if not os.environ.get("BEDROCK_MODEL"):
+        monkeypatch.setenv("BEDROCK_MODEL", BEDROCK_CHECK_MODEL)
+    return to_bedrock_inference_profile(f"xai.{GROK_ON_BEDROCK}", BEDROCK_REGION)
 
 
 def live_model(live: LiveKind) -> str | None:

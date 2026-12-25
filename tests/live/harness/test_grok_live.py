@@ -14,7 +14,6 @@ that could not reach the CLI's refusal still says so in its own summary line.
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 
 import pytest
@@ -22,7 +21,7 @@ from dotenv import dotenv_values
 
 from coder_eval.pipeline.redact import Redactor
 from coder_eval.pipeline.run_store import RunStore
-from coder_eval.schema.inputs.routing import BedrockRoute, DirectRoute, LiteLLMRoute, to_bedrock_inference_profile
+from coder_eval.schema.inputs.routing import BedrockRoute, DirectRoute, LiteLLMRoute
 from coder_eval.schema.records.common import Outcome
 from coder_eval.schema.records.views import turn_entries
 from coder_eval.testing import assert_buckets
@@ -31,15 +30,15 @@ from tests.live.gates import skip_unmet
 from tests.live.harness import cli_live
 from tests.live.harness.cli_live import ALL_BUCKETS, CliSuite
 from tests.live.harness.conftest import (
-    BEDROCK,
     GATEWAY_VARIABLES,
     LIVE_KINDS,
     REPO,
     credential_present,
     live_session,
+    use_grok_bedrock,
     wanted,
 )
-from tests.live.models import GATEWAY, GROK, GROK_ON_BEDROCK, HAIKU
+from tests.live.models import GATEWAY, GROK
 
 
 pytestmark = pytest.mark.live
@@ -55,28 +54,6 @@ SUITE = CliSuite(
     cap_overshoot=None,
 )
 """grok writes all five buckets on every ``usage`` line; a bucket it omits is unmeasured."""
-
-BEDROCK_CHECK_MODEL = HAIKU
-"""What the Bedrock cases put in ``BEDROCK_MODEL`` when it is unset: the route check needs a value,
-and grok does not read it. A Claude model, as the guide says: the judge route reads it."""
-
-BEDROCK_REGION = "us-east-1"
-"""The region of the Bedrock cases: the region where `GROK_ON_BEDROCK` was measured. The cases set
-it, so a shell or a ``.env`` that names another region does not change the endpoint."""
-
-
-def use_bedrock(monkeypatch: pytest.MonkeyPatch) -> str | None:
-    """Point the next session at the Bedrock route, and return the model id the record must apply.
-
-    The case skips when the Bedrock token is not reachable.
-    """
-    if not credential_present((BEDROCK[:1],)):
-        skip_unmet(f"the Bedrock endpoint needs {BEDROCK[0]} in the environment or in .env")
-    monkeypatch.setenv("API_BACKEND", "bedrock")
-    monkeypatch.setenv(BEDROCK[1], BEDROCK_REGION)
-    if not os.environ.get("BEDROCK_MODEL"):
-        monkeypatch.setenv("BEDROCK_MODEL", BEDROCK_CHECK_MODEL)
-    return to_bedrock_inference_profile(f"xai.{GROK_ON_BEDROCK}", BEDROCK_REGION)
 
 
 class TestSmoke:
@@ -110,7 +87,7 @@ class TestPlanMode:
     async def test_plan_mode_writes_nothing(self, driver: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """On the Bedrock route: Azure's content filter blocks the restricted prompt under grok's
         plan-mode instructions, and a blocked turn proves nothing about the mode."""
-        use_bedrock(monkeypatch)
+        use_grok_bedrock(monkeypatch)
         await cli_live.plan_mode(SUITE, driver=driver, tmp_path=tmp_path)
 
 
@@ -133,7 +110,7 @@ class TestEndpoints:
     ) -> None:
         live = LIVE_KINDS[LIVE_KIND]
         if endpoint == "bedrock":
-            expected = use_bedrock(monkeypatch)
+            expected = use_grok_bedrock(monkeypatch)
         else:
             if not credential_present(live.credentials):
                 skip_unmet(f"the Azure endpoint needs {wanted(live)} in the environment or in .env")
