@@ -28,7 +28,7 @@ from typing import Any
 import pytest
 
 from coder_eval.env.plugins import PLUGINS_SUBDIR
-from coder_eval.env.protocol import Environment
+from coder_eval.env.protocol import CommandResult, Environment, why_failed
 from coder_eval.grading.trajectory import all_engaged
 from coder_eval.harness.attempt import AttemptResult
 from coder_eval.schema.records.common import BucketExpectation, Outcome
@@ -444,10 +444,14 @@ PS_TIMEOUT_SECONDS = 30.0
 """How long one in-container process listing may take."""
 
 
+async def _process_listing(env: Environment) -> CommandResult:
+    return await env.exec(["ps", "-o", "args=", "-A"], timeout_seconds=PS_TIMEOUT_SECONDS)
+
+
 async def container_args(env: Environment) -> list[str]:
     """The command line of every process in the container, as ``ps -o args= -A`` prints it."""
-    listing = await env.exec(["ps", "-o", "args=", "-A"], timeout_seconds=PS_TIMEOUT_SECONDS)
-    assert listing.exit_code == 0, f"the container could not be listed, so nothing is proved: {listing.stderr}"
+    listing = await _process_listing(env)
+    assert listing.exit_code == 0, f"the container could not be listed, so nothing is proved: {why_failed(listing)}"
     return [args for line in listing.stdout.splitlines() if (args := line.strip())]
 
 
@@ -455,13 +459,18 @@ async def watch_container(env: Environment, turn: asyncio.Task[Any], *patterns: 
     """Every in-container command line each pattern was a part of while ``turn`` ran, sampled until it ended.
 
     Under docker a vendor binary runs in the container, as the adapter's child, where a host
-    `pgrep` cannot see it; this is `watch_pids` for that case.
+    `pgrep` cannot see it; this is `watch_pids` for that case. The sweep that ends the turn kills
+    every process in the container, a listing in progress included, so a listing that failed is logged
+    and is no sample. The caller asserts that each pattern was seen, or its absence proves nothing.
     """
     seen: dict[str, set[str]] = {pattern: set() for pattern in patterns}
     while not turn.done():
-        listed = await container_args(env)
-        for pattern in patterns:
-            seen[pattern] |= {args for args in listed if pattern in args}
+        listing = await _process_listing(env)
+        if listing.exit_code == 0:
+            for pattern in patterns:
+                seen[pattern] |= {args.strip() for args in listing.stdout.splitlines() if pattern in args}
+        else:
+            logger.warning("a process listing failed while the turn ran: %s", why_failed(listing))
         await asyncio.wait([turn], timeout=WATCH_INTERVAL_SECONDS)
     return seen
 
