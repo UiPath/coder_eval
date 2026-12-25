@@ -600,6 +600,7 @@ async def live_session(
     overrides: Mapping[str, Any] | None = None,
     budgets: RunnerBudgets | None = None,
     limits: RunLimits | None = None,
+    home_files: Mapping[str, str] | None = None,
 ) -> AsyncGenerator[LiveSession]:
     """Compile, start, build and open — and stop the environment however the scenario ends.
 
@@ -610,7 +611,8 @@ async def live_session(
     ``retries=False``: a live rate limit is `RunLimits`-sized minutes of backoff (agent_rate_limit is
     five attempts, the first after 60 s), so a retrying live suite would stall rather than report;
     here the attempt fails with `ProviderThrottledError`, and a `cli_live` body runs once more
-    (ADR 0020#rate-limited-live-case-reruns).
+    (ADR 0020#rate-limited-live-case-reruns). ``home_files`` is the text of each extra file to stage
+    in the agent HOME, by its HOME-relative path.
     """
     live = LIVE_KINDS[kind]
     plan, entry = compile_one(task, overrides or {}, kind=kind)
@@ -634,7 +636,7 @@ async def live_session(
                     no_mount=False,
                 ),
             )
-            provider_files = await _stage_provider_files(environment, build, live, tmp_path)
+            provider_files = await _stage_provider_files(environment, build, live, tmp_path, home_files or {})
             lines: list[HarnessLine | RunnerLine] = []
 
             def sink(line: HarnessLine | RunnerLine) -> None:
@@ -679,9 +681,9 @@ async def live_session(
 
 
 async def _stage_provider_files(
-    env: Environment, build: WorkspaceBuild, live: LiveKind, tmp_path: Path
+    env: Environment, build: WorkspaceBuild, live: LiveKind, tmp_path: Path, extra: Mapping[str, str]
 ) -> tuple[str, ...]:
-    """Put the kind's own provider configuration in the agent HOME, and say where it landed.
+    """Put the kind's own provider configuration and the ``extra`` files in the agent HOME, and say where it landed.
 
     `HomeStep` gives no other dotfile (under docker it copies only the kind's `home_copies`),
     so a CLI that reads its providers from another dotfile gets it
@@ -695,13 +697,14 @@ async def _stage_provider_files(
     Raises:
         RuntimeError: the HOME is the real one (`refuse_the_real_home`).
     """
-    if live.provider_files is None:
+    files = {**(live.provider_files() if live.provider_files is not None else {}), **extra}
+    if not files:
         return ()
-    assert build.home is not None, f"{live} declares provider_files and the workspace built no HOME to stage them in"
+    assert build.home is not None, f"{live} has HOME files and the workspace built no HOME to stage them in"
     refuse_the_real_home(env, build)
     staged = tmp_path / "provider-home"
     written: list[str] = []
-    for relative, text in live.provider_files().items():
+    for relative, text in files.items():
         target = staged / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(text, encoding="utf-8")

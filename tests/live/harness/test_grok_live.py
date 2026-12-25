@@ -37,7 +37,6 @@ from tests.live.harness.conftest import (
     REPO,
     credential_present,
     live_session,
-    on_bedrock,
     wanted,
 )
 from tests.live.models import GATEWAY, GROK, GROK_ON_BEDROCK, HAIKU
@@ -56,14 +55,6 @@ SUITE = CliSuite(
     cap_overshoot=None,
 )
 """grok writes all five buckets on every ``usage`` line; a bucket it omits is unmeasured."""
-
-FILTERED_400 = "API error (status 400 Bad Request): Request failed (HTTP 400)."
-"""The message of grok's error line when Azure's content filter blocks the answer.
-
-Azure's filtered answer is an HTTP 400 whose body is one stream chunk with ``finish_reason:
-content_filter`` and no top-level JSON error object, so grok's error line (``Internal error:
-{"message": …, "http_status": 400}``) holds only this message. A 400 with a top-level JSON error
-object gives its own message (xAI's bad key: ``Incorrect API key provided``)."""
 
 BEDROCK_CHECK_MODEL = HAIKU
 """What the Bedrock cases put in ``BEDROCK_MODEL`` when it is unset: the route check needs a value,
@@ -116,29 +107,11 @@ class TestRestrictedTools:
 
 
 class TestPlanMode:
-    async def test_plan_mode_writes_nothing(self, driver: str, tmp_path: Path) -> None:
-        """On the direct route Azure's content filter can block the restricted prompt under grok's
-        plan-mode instructions (label ``Jailbreak``), and grok reports only `FILTERED_400`. That
-        crash is an `xfail`: the file check and the write check have run by then, and
-        `TestPlanModeOnBedrock` runs the case in full on every live run that has the Bedrock token.
-        A 400 that gives the endpoint's own message still fails.
-        """
-        try:
-            await cli_live.plan_mode(SUITE, driver=driver, tmp_path=tmp_path)
-        except AssertionError as failed:
-            if on_bedrock(LIVE_KINDS[LIVE_KIND]) or FILTERED_400 not in str(failed):
-                raise
-            pytest.xfail(f"the endpoint's content filter blocked the plan-mode turn: {FILTERED_400}")
-
-
-class TestPlanModeOnBedrock:
-    async def test_plan_mode_writes_nothing_on_the_bedrock_route(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """The plan-mode case with no `xfail` for a filtered 400, on the local driver: the
-        workspace stays without the file, and no write succeeds."""
+    async def test_plan_mode_writes_nothing(self, driver: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """On the Bedrock route: Azure's content filter blocks the restricted prompt under grok's
+        plan-mode instructions, and a blocked turn proves nothing about the mode."""
         use_bedrock(monkeypatch)
-        await cli_live.plan_mode(SUITE, driver="local", tmp_path=tmp_path)
+        await cli_live.plan_mode(SUITE, driver=driver, tmp_path=tmp_path)
 
 
 class TestResumeIntoANewProcess:
