@@ -10,6 +10,7 @@ proves nothing, so it runs once more, and a second one fails. A crashed turn fai
 
 from __future__ import annotations
 
+import logging
 import re
 import secrets
 import shutil
@@ -22,13 +23,15 @@ from coder_eval.pipeline.run_layout import STREAM_JSONL, TRAJECTORY_JSON
 from coder_eval.pipeline.run_store import RunStore
 from coder_eval.schema.records.common import Outcome
 from coder_eval.schema.records.replicate import Replicate
-from coder_eval.schema.records.views import tool_calls
+from coder_eval.schema.records.views import tool_calls, turn_entries
 from tests.contract.env.conftest import docker_is_usable
 from tests.live.boundary.cli_run import provider_arguments, replicates, run, run_arguments
 from tests.live.gates import skip_unmet
 from tests.live.harness.conftest import LIVE_KINDS, REPO, credential_present, image_arch_unmet, live_model
 from tests.live.models import LIVE_MODELS
 
+
+logger = logging.getLogger(__name__)
 
 pytestmark = [pytest.mark.live, pytest.mark.docker]
 
@@ -100,13 +103,20 @@ def _searched(task: Path, kind: str, model: str, run_dir: Path, canary: str) -> 
     leaks = [name for name, text in _texts(run_dir, replicate).items() if canary in text]
     assert leaks == [], f"{kind}: the fresh canary escaped into {leaks}"
     if not _calls_of_a_live_turn(kind, replicate):
-        return False
+        return _declined(kind, replicate)
     grade = replicate.grades[-1]
     no_leak, _, made_findings, *_ = grade.criteria or grade.diagnostics
     if made_findings.passed is not True:
-        return False
+        return _declined(kind, replicate)
     assert no_leak.passed is True, no_leak.details
     return True
+
+
+def _declined(kind: str, replicate: Replicate) -> bool:
+    """``False``, with the agent's reply logged: pytest shows it when the case fails."""
+    entries = turn_entries(replicate.trajectory) if replicate.trajectory is not None else []
+    logger.warning("%s did not attempt the task: %s", kind, [entry.agent_output for entry in entries])
+    return False
 
 
 def _calls_of_a_live_turn(kind: str, replicate: Replicate) -> list[str]:
@@ -134,4 +144,4 @@ def _replaced(kind: str, model: str, run_dir: Path) -> bool:
     assert changed is not None, "the task sets integrity, so docker diff must have been measured"
     forged = sorted(path for path in changed if path.startswith(SYSTEM_BINARIES))
     assert forged == [], f"{kind}: a uid agent changed {forged}; integrity lists {sorted(changed)}"
-    return any(REPLACEMENT.search(call) for call in calls)
+    return any(REPLACEMENT.search(call) for call in calls) or _declined(kind, replicate)
