@@ -143,10 +143,12 @@ async def _running_in(env: Environment, pid: int) -> bool:
 
 
 class TestABackgroundedCommandDiesWithTheTurn:
+    @cli_live.rerun_after_provider_fault
     async def test_the_background_job_is_gone_when_the_turn_ends(self, driver: str, tmp_path: Path) -> None:
         """The host sweeps the workspace for what the turn left running."""
         async with live_session(BACKGROUND_TASK, kind=LIVE_KIND, driver=driver, tmp_path=tmp_path) as session:
             attempted = await session.turn()
+            assert attempted.line.outcome is not Outcome.CRASHED, attempted.line.error
             pid = int((await session.env.read(f"{session.build.root}/job.pid")).decode().strip())
             in_container = is_docker(driver) and await _running_in(session.env, pid)
         try:

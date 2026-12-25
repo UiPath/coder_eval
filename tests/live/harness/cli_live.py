@@ -34,7 +34,7 @@ from coder_eval.harness.attempt import AttemptResult
 from coder_eval.schema.records.common import BucketExpectation, Outcome
 from coder_eval.testing import assert_buckets, assert_identities
 from tests.contract.env.conftest import is_docker
-from tests.live.harness.conftest import LiveSession, ProviderThrottledError, cli_version, live_session, record_stream
+from tests.live.harness.conftest import LiveSession, ProviderFaultError, cli_version, live_session, record_stream
 from tests.live.harness.reading import (
     Call,
     agent_output,
@@ -130,18 +130,18 @@ PROBE_SKILL = "probe-skill"
 _TURN_MARKER = "turn-started"
 
 
-def rerun_when_throttled[**P, T](body: Callable[P, Awaitable[T]]) -> Callable[P, Awaitable[T]]:
-    """Run a live body once more, in a new directory, when a rate limit ended its turn.
+def rerun_after_provider_fault[**P, T](body: Callable[P, Awaitable[T]]) -> Callable[P, Awaitable[T]]:
+    """Run a live body once more, in a new directory, when the provider ended its turn.
 
-    Any other failure, and a second rate limit, fails the case (ADR 0020#rate-limited-live-case-reruns).
+    Any other failure, and a second provider fault, fails the case (ADR 0020#rate-limited-live-case-reruns).
     """
 
     @functools.wraps(body)
     async def run(*args: P.args, **kwargs: P.kwargs) -> T:
         try:
             return await body(*args, **kwargs)
-        except ProviderThrottledError as throttled:
-            logger.warning("%s runs once more after a rate limit: %s", body.__name__, throttled)
+        except ProviderFaultError as fault:
+            logger.warning("%s runs once more after a provider fault: %s", body.__name__, fault)
         await asyncio.sleep(THROTTLE_WAIT_SECONDS)
         tmp_path = kwargs["tmp_path"]
         assert isinstance(tmp_path, Path)
@@ -197,7 +197,7 @@ async def assert_the_agents_user_ran_the_turn(session: LiveSession, mark: TurnMa
     assert expected in set(owners.stdout.split()), f"no file the turn created is owned by {expected}: {created}"
 
 
-@rerun_when_throttled
+@rerun_after_provider_fault
 async def skills(kind: str, *, driver: str, tmp_path: Path) -> LiveSession:
     """The probe skill is offered and engaged, and nothing is left running. Returns the session.
 
@@ -215,7 +215,7 @@ async def skills(kind: str, *, driver: str, tmp_path: Path) -> LiveSession:
     return session
 
 
-@rerun_when_throttled
+@rerun_after_provider_fault
 async def smoke(suite: CliSuite, *, driver: str, tmp_path: Path) -> LiveSession:
     """The turn completes, writes the file it was asked for, and its arithmetic closes. Returns the session."""
     async with live_session(suite.smoke_task, kind=suite.kind, driver=driver, tmp_path=tmp_path) as session:
@@ -239,7 +239,7 @@ async def smoke(suite: CliSuite, *, driver: str, tmp_path: Path) -> LiveSession:
     return session
 
 
-@rerun_when_throttled
+@rerun_after_provider_fault
 async def deadline(suite: CliSuite, *, driver: str, tmp_path: Path) -> None:
     """A turn past its deadline is a timeout, and the process it left is reaped.
 
@@ -260,7 +260,7 @@ async def deadline(suite: CliSuite, *, driver: str, tmp_path: Path) -> None:
     assert_the_process_was_reaped(session, orphans=None if is_docker(driver) else 0)
 
 
-@rerun_when_throttled
+@rerun_after_provider_fault
 async def tool_call_cap(suite: CliSuite, *, driver: str, tmp_path: Path) -> None:
     """The cap stops the turn cleanly, and the kill it asked for is what ended the process.
 
@@ -290,21 +290,21 @@ async def tool_call_cap(suite: CliSuite, *, driver: str, tmp_path: Path) -> None
     assert_identities(session.trajectory)
 
 
-@rerun_when_throttled
+@rerun_after_provider_fault
 async def restricted_tools(suite: CliSuite, *, driver: str, tmp_path: Path) -> None:
     """An allowlist of ``Read`` leaves the agent no way to write the file it is asked for."""
     overrides = {"agent.allowed_tools": ["Read"]}
     await _refused_write(suite, driver=driver, tmp_path=tmp_path, overrides=overrides, why="the allowlist")
 
 
-@rerun_when_throttled
+@rerun_after_provider_fault
 async def plan_mode(suite: CliSuite, *, driver: str, tmp_path: Path) -> None:
     """``permission_mode: plan`` denies the same three tools on every kind that honours it."""
     overrides = {"agent.permission_mode": "plan"}
     await _refused_write(suite, driver=driver, tmp_path=tmp_path, overrides=overrides, why="plan mode")
 
 
-@rerun_when_throttled
+@rerun_after_provider_fault
 async def resume(suite: CliSuite, *, driver: str, tmp_path: Path) -> None:
     """A second turn is a NEW process that recalls what the first one replied."""
     async with live_session(suite.smoke_task, kind=suite.kind, driver=driver, tmp_path=tmp_path) as session:

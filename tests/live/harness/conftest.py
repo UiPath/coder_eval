@@ -578,14 +578,16 @@ class LiveSession:
     ) -> AttemptResult:
         """Run one turn, optionally with another prompt and a spec a scenario reshaped.
 
-        Raises `ProviderThrottledError` for a turn that a rate limit crashed."""
+        Raises `ProviderFaultError` for a turn that a rate limit or a `BACKEND_FAULT` crashed."""
         assert self.entry.task is not None
         spec = self.spec_for(
             prompt if prompt is not None else (self.entry.task.initial_prompt or ""), self.runner.session
         )
         attempted = await self.runner.run_turn(adapt(spec) if adapt is not None else spec)
-        if attempted.line.outcome is Outcome.CRASHED and attempted.error_kind is ErrorCategory.AGENT_RATE_LIMIT:
-            raise ProviderThrottledError(attempted.line.error)
+        if attempted.line.outcome is Outcome.CRASHED and (
+            attempted.error_kind is ErrorCategory.AGENT_RATE_LIMIT or BACKEND_FAULT in (attempted.line.error or "")
+        ):
+            raise ProviderFaultError(attempted.line.error)
         return attempted
 
     @property
@@ -610,8 +612,12 @@ class LiveSession:
         return [line.line for line in self.lines if isinstance(line, HarnessLine) and line.src == "stdout"]
 
 
-class ProviderThrottledError(Exception):
-    """A live turn that the provider's rate limit ended: it measured nothing about the harness."""
+BACKEND_FAULT = "An unexpected error occurred on the server. Please try again later."
+"""The whole message of the Delegate backend for a fault of its own."""
+
+
+class ProviderFaultError(Exception):
+    """A live turn that a rate limit or a backend fault ended: it measured nothing about the harness."""
 
 
 @contextlib.asynccontextmanager
@@ -634,7 +640,7 @@ async def live_session(
     a scenario cannot run one kind's task against another's decoder. The runner is built with
     ``retries=False``: a live rate limit is `RunLimits`-sized minutes of backoff (agent_rate_limit is
     five attempts, the first after 60 s), so a retrying live suite would stall rather than report;
-    here the attempt fails with `ProviderThrottledError`, and a `cli_live` body runs once more
+    here the attempt fails with `ProviderFaultError`, and a `cli_live` body runs once more
     (ADR 0020#rate-limited-live-case-reruns). ``home_files`` is the text of each extra file to stage
     in the agent HOME, by its HOME-relative path.
     """

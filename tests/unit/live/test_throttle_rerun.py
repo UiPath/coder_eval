@@ -1,4 +1,4 @@
-"""When a live case runs once more: only after a turn that a rate limit ended, and only once."""
+"""When a live case runs once more: only after a turn that the provider ended, and only once."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import pytest
 
 from coder_eval.schema.records.common import ErrorCategory, Outcome
 from tests.live.harness import cli_live
-from tests.live.harness.conftest import LiveSession, ProviderThrottledError
+from tests.live.harness.conftest import BACKEND_FAULT, LiveSession, ProviderFaultError
 
 
 @pytest.fixture(autouse=True)
@@ -19,7 +19,7 @@ def _no_wait(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _body(failures: list[Exception], seen: list[Path]) -> Any:
-    @cli_live.rerun_when_throttled
+    @cli_live.rerun_after_provider_fault
     async def body(*, tmp_path: Path) -> str:
         seen.append(tmp_path)
         if failures:
@@ -31,14 +31,14 @@ def _body(failures: list[Exception], seen: list[Path]) -> Any:
 
 async def test_a_throttled_case_runs_once_more_in_a_new_directory(tmp_path: Path) -> None:
     seen: list[Path] = []
-    assert await _body([ProviderThrottledError("429")], seen)(tmp_path=tmp_path) == "passed"
+    assert await _body([ProviderFaultError("429")], seen)(tmp_path=tmp_path) == "passed"
     assert seen == [tmp_path, tmp_path / "after-throttle"]
 
 
 async def test_a_second_rate_limit_fails_the_case(tmp_path: Path) -> None:
     seen: list[Path] = []
-    with pytest.raises(ProviderThrottledError, match="again"):
-        await _body([ProviderThrottledError("429"), ProviderThrottledError("again")], seen)(tmp_path=tmp_path)
+    with pytest.raises(ProviderFaultError, match="again"):
+        await _body([ProviderFaultError("429"), ProviderFaultError("again")], seen)(tmp_path=tmp_path)
     assert len(seen) == 2
 
 
@@ -50,18 +50,19 @@ async def test_any_other_failure_does_not_run_again(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    ("outcome", "kind", "throttled"),
+    ("outcome", "kind", "error", "faulted"),
     [
-        (Outcome.CRASHED, ErrorCategory.AGENT_RATE_LIMIT, True),
-        (Outcome.CRASHED, ErrorCategory.AGENT_CRASH, False),
-        (Outcome.TOOL_CALL_CAP, ErrorCategory.AGENT_RATE_LIMIT, False),
-        (Outcome.COMPLETED, None, False),
+        (Outcome.CRASHED, ErrorCategory.AGENT_RATE_LIMIT, "429", True),
+        (Outcome.CRASHED, ErrorCategory.AGENT_CRASH, BACKEND_FAULT, True),
+        (Outcome.CRASHED, ErrorCategory.AGENT_CRASH, "exit 1", False),
+        (Outcome.TOOL_CALL_CAP, ErrorCategory.AGENT_RATE_LIMIT, "429", False),
+        (Outcome.COMPLETED, None, None, False),
     ],
 )
-async def test_a_turn_is_throttled_only_when_a_rate_limit_crashed_it(
-    outcome: Outcome, kind: ErrorCategory | None, throttled: bool
+async def test_a_turn_is_a_provider_fault_only_when_the_provider_crashed_it(
+    outcome: Outcome, kind: ErrorCategory | None, error: str | None, faulted: bool
 ) -> None:
-    attempted = SimpleNamespace(line=SimpleNamespace(outcome=outcome, error="429"), error_kind=kind)
+    attempted = SimpleNamespace(line=SimpleNamespace(outcome=outcome, error=error), error_kind=kind)
 
     async def run_turn(_: object) -> object:
         return attempted
@@ -74,8 +75,8 @@ async def test_a_turn_is_throttled_only_when_a_rate_limit_crashed_it(
             spec_for=lambda *_: None,
         ),
     )
-    if throttled:
-        with pytest.raises(ProviderThrottledError, match="429"):
+    if faulted:
+        with pytest.raises(ProviderFaultError, match=error):
             await LiveSession.turn(session)
     else:
         assert await LiveSession.turn(session) is attempted

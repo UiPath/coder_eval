@@ -39,8 +39,8 @@ ladder (`tests/lint/README.md`) holds a domain invariant that no tool sees.
 - <a id="live-gate-joins-groups"></a>**`live-gate` is the one live check that a ruleset can
   require.** A skipped group reports under another name, so a ruleset that names a group blocks a
   fork's pull request. `live-gate` passes when every group passed or every group was skipped.
-- <a id="rate-limited-live-case-reruns"></a>**A rate-limited case of a `cli` kind runs once more.**
-  The groups share provider quotas, and a rate-limited turn measures nothing about the harness.
+- <a id="rate-limited-live-case-reruns"></a>**A rate-limited `cli` case runs once more**, as
+  does one that a Delegate backend fault ends. Such a turn measures nothing.
 - <a id="live-require-fails-unmet"></a>**In CI a missing prerequisite fails a live test.** The live
   jobs set `LIVE_REQUIRE=1`, so a missing credential, model variable, docker image or fixture is a
   failure (`skip_unmet`), and a session that passes no test fails. Without it, a job with no key
@@ -48,7 +48,8 @@ ladder (`tests/lint/README.md`) holds a domain invariant that no tool sees.
 - <a id="live-tests-use-haiku"></a>**Live tests use the low-cost model of their kind, never
   Opus.** A live suite is a recurring bill. `tests/live/models.py::LIVE_MODELS` is the one map from
   a harness kind to its live model and `-D` overrides.
-  `TestTwoModels` also runs a Sonnet sub-agent.
+  `TestTwoModels` also runs a Sonnet sub-agent. Delegate's grader search runs Haiku:
+  `LUNA` refuses it.
 - <a id="owner-mkdtemp-removes"></a>**The owner of a `mkdtemp` removes it.** Code that makes a temp
   tree removes it on every path, or hands it to the one owner that does. An autouse fixture in the
   root `conftest.py` fails a test that leaves an entry in `tempfile.tempdir`. SIGKILL is accepted.
