@@ -52,7 +52,9 @@ a cap can cut the END line off."""
 TOKEN_PATTERNS: Mapping[str, re.Pattern[str]] = {
     "an anthropic key": re.compile(r"sk-ant-[A-Za-z0-9_-]{20,}"),
     "an openai key": re.compile(r"sk-" + _after_edge(3, backslash=False) + r"(?:proj-|svcacct-)?[A-Za-z0-9_-]{32,}"),
-    "a vendor token": re.compile(r"ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[bap]-[A-Za-z0-9-]{10,}"),
+    "a vendor token": re.compile(
+        r"gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[a-z]-[A-Za-z0-9-]{10,}"
+    ),
     "a cloud key": re.compile(
         r"(?:AKIA|ASIA)"
         + _after_edge(4, backslash=False)

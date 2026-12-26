@@ -47,7 +47,10 @@ SHIPPED = (REPO / "src" / "coder_eval", *(REPO / tree for tree in EXTENSION_TREE
 SAMPLES: dict[str, tuple[str, ...]] = {
     "an anthropic key": ("sk-ant-" + "a" * 30,),
     "an openai key": ("sk-" + "B" * 40,),
-    "a vendor token": ("ghp_" + "c" * 30, "xoxb-" + "1" * 20),
+    "a vendor token": (
+        *(f"gh{kind}_" + "c" * 30 for kind in "pousr"),
+        *(f"xox{kind}-" + "1" * 20 for kind in "bape"),
+    ),
     "a cloud key": ("AKIA" + "D" * 16, "AIza" + "e" * 35),
     "a json web token": ("eyJ" + "f" * 12 + "." + "g" * 12,),
     "a private key": ("-----BEGIN RSA PRIVATE KEY-----\nMIIE" + "h" * 20 + "\n-----END RSA PRIVATE KEY-----",),

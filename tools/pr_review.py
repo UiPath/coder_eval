@@ -2,14 +2,16 @@
 
     uv run python -m tools.pr_review prepare <N> [--allow-fork[=<sha>]]
     uv run python -m tools.pr_review post <N> <comment-file>
-    uv run python -m tools.pr_review clean <N>
+    uv run python -m tools.pr_review clean <N> (--review <directory> | --force)
 
 ``prepare`` checks the pull request out in ``tmp/pr-<N>-worktree`` and prints the path of an
 ``args.json``, the arguments of the axes workflow. ``post`` redacts the comment and publishes it.
-``clean`` removes the checkout. A refusal is a message on stderr and a non-zero exit.
+``clean`` removes the checkout of the review that wrote <directory>. A refusal is a message on stderr
+and a non-zero exit.
 
 Rationale: a pull request is untrusted, so no name or text of it reaches a shell, and the checkout
-holds no symlink and no file that Claude Code loads as an instruction.
+holds no symlink and no file that Claude Code loads as an instruction. The review agents have no
+shell, so ``prepare`` writes what they need from git to files.
 """
 
 from __future__ import annotations
@@ -43,17 +45,21 @@ ANY_COMMIT = "any"
 COMMENT_LIMIT = 65_536
 """The longest review body that GitHub accepts."""
 
-RULE_PATHS = ("CLAUDE.md", ".claude/shared", "docs/design", "docs/adr", "tests/lint")
+RULE_PATHS = (
+    *("CLAUDE.md", ".claude/shared", "docs/design", "docs/adr", "tests/lint"),
+    *("pyproject.toml", "Makefile", "conftest.py", ".github/workflows"),
+)
 INSTRUCTION_FILES = frozenset({"claude.md", "claude.local.md", "agents.md"})
 INSTRUCTION_DIRECTORY = ".claude"
+HISTORY_LIMIT = 100_000
 PACKAGE_ROOTS = ("src", "src/coder_eval", "harnesses", "vendors", "tools", "plugins")
 CODEQL_CHECK = "Analyze"
 _QUOTED = r"\\*(?:\"(?:\\.|\"\"|[^\"\\\n])*(?:\"|\\?$)|'(?:\\.|''|[^'\\\n])*(?:'|\\?$))"
 _FIELD = r"[\w.-]{0,64}(?:AccountKey|SharedAccessKey|Password|Passwd|Pwd|sig|X-Amz-Signature)"
 _SUFFIXED = r"[\w.-]{0,64}[_-](?:key|token|secret|password)"
-_LONG_WITH_DIGIT = r"(?=[^\s&;\"'`,)]*\d)[^\s&;\"'`,)]{8,}"
+_LONG_WITH_DIGIT = r"(?=[^\s&;\"'`,)]{0,200}\d)[^\s&;\"'`,)]{8,}"
 PUBLISHED_SECRETS = re.compile(
-    r"gh[pousr]_\w{20,}|xox[a-z]-[\w-]{10,}|(?<![A-Za-z0-9])sk-[\w-]{16,}"
+    r"(?<![A-Za-z0-9])sk-[\w-]{16,}"
     + r"|(?P<bearer>\bBearer\s+)[\w.~+/=-]{16,}"
     + rf"|(?P<quoted>\b(?:{_FIELD}|{_SUFFIXED})\\*[\"']?\s*[=:]\s*){_QUOTED}"
     + rf"|(?P<field>\b{_FIELD}\s*=\s*)[^\s&;\"'`]+"
@@ -114,33 +120,75 @@ def _lock_path(root: Path, number: int) -> Path:
     return root / "tmp" / f"pr-{number}-lock"
 
 
+def _takeover_path(root: Path, number: int) -> Path:
+    return root / "tmp" / f"pr-{number}-lock-takeover"
+
+
 def _remove_checkout(root: Path, number: int) -> None:
     worktree = worktree_path(root, number)
     removal = ["git", "worktree", "remove", "--force", "--force", str(worktree)]
-    if worktree.exists() and _run(removal, root).returncode:
-        shutil.rmtree(worktree)
-    _git(root, "update-ref", "-d", _head_ref(number))
+    try:
+        if worktree.exists() and _run(removal, root).returncode:
+            shutil.rmtree(worktree)
+    finally:
+        _git(root, "update-ref", "-d", _head_ref(number))
 
 
-def clean(root: Path, number: int) -> None:
-    """Remove the checkout of ``number``, its private ref and its lock; nothing to remove is not an error."""
-    _remove_checkout(root, number)
-    if _lock_path(root, number).exists():
-        _lock_path(root, number).rmdir()
+def _release(root: Path, number: int) -> None:
+    """Remove the checkout, the private ref and the lock; a step that fails does not stop the next one."""
+    try:
+        _remove_checkout(root, number)
+    finally:
+        _lock_path(root, number).unlink(missing_ok=True)
 
 
-def _claim(root: Path, number: int) -> None:
-    """Take the lock of ``number``, or refuse while another review holds one that is not stale."""
+def clean(root: Path, number: int, *, review: Path | None) -> None:
+    """End ``review``, the report directory of `prepare`; ``None`` ends the review of any owner.
+
+    Raises:
+        ReviewError: another review holds the lock, or a step failed.
+    """
+    lock = _lock_path(root, number)
+    if review is not None:
+        if not lock.exists():
+            return
+        if lock.read_text(encoding="utf-8") != review.name:
+            raise ReviewError(f"another review of #{number} is in progress, so its checkout stays")
+    else:
+        _takeover_path(root, number).unlink(missing_ok=True)
+    _release(root, number)
+
+
+def _is_stale(lock: Path) -> bool:
+    return time.time() - lock.stat().st_mtime >= STALE_AFTER_SECONDS
+
+
+def _create(path: Path, text: str) -> None:
+    with path.open("x", encoding="utf-8") as file:
+        file.write(text)
+
+
+def _claim(root: Path, number: int, owner: str) -> None:
+    """Take the lock of ``number`` for ``owner``, or refuse while another review holds one that is not stale.
+
+    The staleness is read again under a second lock, so of two takeovers one cannot remove the
+    lock that the other just made."""
     lock = _lock_path(root, number)
     lock.parent.mkdir(exist_ok=True)
     try:
-        if lock.exists() and time.time() - lock.stat().st_mtime >= STALE_AFTER_SECONDS:
-            lock.rename(lock.with_name(f"{lock.name}-{os.getpid()}")).rmdir()
-        lock.mkdir()
+        if lock.exists() and _is_stale(lock):
+            takeover = _takeover_path(root, number)
+            _create(takeover, owner)
+            try:
+                if _is_stale(lock):
+                    lock.unlink()
+            finally:
+                takeover.unlink()
+        _create(lock, owner)
     except (FileExistsError, FileNotFoundError):
         raise ReviewError(
             f"a review of #{number} can be in progress. If none is, run "
-            + f"`uv run python -m tools.pr_review clean {number}`"
+            + f"`uv run python -m tools.pr_review clean {number} --force`"
         ) from None
 
 
@@ -232,23 +280,49 @@ def _packages(root: Path) -> str:
     )
 
 
+def _is_instruction(name: str) -> bool:
+    *directories, file = name.casefold().split("/")
+    return INSTRUCTION_DIRECTORY in directories or file in INSTRUCTION_FILES
+
+
+def _write_change(worktree: Path, base: str, names: Sequence[str], report: Path) -> dict[str, str]:
+    """Write the diff, the fix commits before the change, and the changed instruction files, which
+    the checkout does not hold. A flat ``.txt`` name keeps Claude Code from loading one."""
+    diff, history, removed = report / "change.diff", report / "fix-commits.txt", report / "removed-files"
+    diff.write_bytes(_checked(["git", "diff", "--no-ext-diff", "--no-textconv", f"{base}..HEAD"], worktree))
+    commits = ["git", "log", "-200", "--no-merges", "-E", "--grep=^fix", "--format==== %h %s%n%b", base]
+    history.write_bytes(_checked(commits, worktree)[:HISTORY_LIMIT])
+    removed.mkdir()
+    for name in filter(_is_instruction, names):
+        shown = _run(["git", "show", f"HEAD:{name}"], worktree)
+        if shown.returncode == 0:
+            (removed / f"{name.replace('/', '__')}.txt").write_bytes(shown.stdout)
+    return {"diffFile": str(diff), "historyFile": str(history), "removedFiles": str(removed)}
+
+
 def _workflow_args(root: Path, number: int, view: Mapping[str, Any], report: Path, stamp: datetime) -> dict[str, Any]:
     worktree, base_ref = worktree_path(root, number), f"refs/remotes/origin/{view['baseRefName']}"
     base = _git(root, "merge-base", base_ref, _head_ref(number))
     names = _changed_files(worktree, base)
+    claim = report / "author-claim.md"
+    claim.write_text(f"{view['title']}\n\n{view['body']}".strip(), encoding="utf-8")
+    change = _write_change(worktree, base, names, report)
     checks, analysed = ci_checks(root, number)
     alerts, functions = codeql_alerts(root, number, analysed=analysed), complexity(worktree, names)
     return {
         "repoRoot": str(worktree),
-        "contractRoot": str(report / "rules"),
-        "untrusted": True,
-        "intent": f"{view['title']}\n\n{view['body']}".strip(),
+        "scope": f"Pull request #{number}",
         "scopeKind": "diff",
-        "diffCommand": f"git diff {base}..HEAD",
         "files": [str(worktree / name) for name in names],
         "packages": _packages(worktree),
         "toolSummary": "\n".join([*checks, f"- {alerts.splitlines()[0]}"]),
         "signals": {"1": functions, "5": f"{functions}\n{alerts}", "3": alerts, "4": alerts, "6": alerts},
+        "pullRequest": {
+            **change,
+            "rulesRoot": str(report / "rules"),
+            "rulePaths": list(RULE_PATHS),
+            "claimFile": str(claim),
+        },
         "meta": {
             "timestamp": stamp.isoformat(timespec="seconds"),
             "sha": _git(worktree, "rev-parse", "HEAD"),
@@ -267,7 +341,7 @@ def _require_consent(number: int, view: Mapping[str, Any], consent: str | None) 
     outside, head = _outside_text(view), view["headRefOid"]
     if outside and consent is None:
         raise ReviewError(
-            f"#{number} {outside}, and the review agents have your shell and your credentials. "
+            f"#{number} {outside}, so its text can try to steer the review. "
             + f"Read its diff first, then give --allow-fork={head}"
         )
     if consent not in (None, ANY_COMMIT, head):
@@ -293,7 +367,7 @@ def prepare(root: Path, number: int, *, consent: str | None) -> Path:
     repository = json.loads(_checked(["gh", "repo", "view", "--json", "defaultBranchRef"], root))
     default = repository["defaultBranchRef"]["name"]
     branches = {view["baseRefName"], default}
-    _claim(root, number)
+    _claim(root, number, report.name)
     try:
         _remove_checkout(root, number)
         refspecs = [f"+refs/heads/{branch}:refs/remotes/origin/{branch}" for branch in sorted(branches)]
@@ -307,8 +381,11 @@ def prepare(root: Path, number: int, *, consent: str | None) -> Path:
         arguments = _workflow_args(root, number, view, report, stamp)
         path = report / "args.json"
         path.write_text(json.dumps(arguments, indent=2), encoding="utf-8")
-    except BaseException:
-        clean(root, number)
+    except BaseException as error:
+        try:
+            _release(root, number)
+        except (ReviewError, OSError) as failure:
+            error.add_note(f"the cleanup failed too: {failure}")
         raise
     return path
 
@@ -382,6 +459,9 @@ def main(argv: Sequence[str] | None = None, root: Path = REPO) -> int:
         steps.add_parser(step).add_argument("number", type=_number)
     steps.choices["prepare"].add_argument("--allow-fork", nargs="?", const=ANY_COMMIT, type=_commit, metavar="SHA")
     steps.choices["post"].add_argument("comment", type=Path)
+    owner = steps.choices["clean"].add_mutually_exclusive_group(required=True)
+    owner.add_argument("--review", type=Path, metavar="DIRECTORY", help="the directory of its args.json")
+    owner.add_argument("--force", action="store_true", help="end the review of any owner")
     options = parser.parse_args(argv)
     try:
         if options.step == "prepare":
@@ -389,9 +469,9 @@ def main(argv: Sequence[str] | None = None, root: Path = REPO) -> int:
         elif options.step == "post":
             post(root, options.number, options.comment, os.environ)
         else:
-            clean(root, options.number)
+            clean(root, options.number, review=options.review)
     except (ReviewError, OSError) as error:
-        print(f"pr_review: {error}", file=sys.stderr)
+        print("; ".join([f"pr_review: {error}", *getattr(error, "__notes__", [])]), file=sys.stderr)
         return 1
     return 0
 

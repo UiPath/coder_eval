@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 
 from coder_eval.pipeline.redact import TOKEN_PATTERNS, Redactor
+from tests.test_review_tooling import PULL_REQUEST
 from tests.unit.pipeline.test_redact import SAMPLES
 from tools import pr_review
 
@@ -85,17 +86,18 @@ def checkout(tmp_path: Path) -> Path:
     origin.mkdir()
     _git(origin, "init", "--quiet", "-b", "main")
     rules = {".claude/shared/review-axes.md": "BASE", "docs/design/a.md": "d", "docs/adr/a.md": "a"}
+    rules |= {"pyproject.toml": "BASE", "Makefile": "m", "conftest.py": "", ".github/workflows/a.yml": "w"}
     _write(origin, {**rules, "CLAUDE.md": "BASE", "tests/lint/README.md": "l", "src/a.py": "x = 1\n" * 20})
     _git(origin, "add", ".")
-    _git(origin, "commit", "--quiet", "-m", "base")
+    _git(origin, "commit", "--quiet", "-m", "fix: base")
     _git(origin, "checkout", "--quiet", "-b", "change")
     _git(origin, "mv", "src/a.py", "docs/moved.md")
     planted = {"sub/claude.md": "EVIL", "sub/.Claude/settings.json": "{}", "Agents.MD": "EVIL", "a$(id).py": "y = 1\n"}
-    _write(origin, {**planted, ".claude/shared/review-axes.md": "LOOSE"})
+    _write(origin, {**planted, ".claude/shared/review-axes.md": "LOOSE", "pyproject.toml": "LOOSE"})
     link = _git(origin, "hash-object", "-w", "--stdin")
     _git(origin, "add", ".")
     _git(origin, "update-index", "--add", "--cacheinfo", f"120000,{link},link")
-    _git(origin, "commit", "--quiet", "-m", "change")
+    _git(origin, "commit", "--quiet", "-m", "fix: change")
     _git(origin, "update-ref", "refs/pull/7/head", "HEAD")
     _git(origin, "checkout", "--quiet", "--force", "main")
     root = tmp_path / "root"
@@ -124,9 +126,10 @@ def test_the_checkout_holds_no_instruction_file_and_no_symlink(checkout: Path) -
 @pytest.mark.usefixtures("cli")
 def test_the_rules_come_from_the_default_branch(checkout: Path) -> None:
     arguments, _ = _prepare(checkout)
-    rules = Path(arguments["contractRoot"])
+    rules = Path(arguments["pullRequest"]["rulesRoot"])
     assert (rules / ".claude/shared/review-axes.md").read_text(encoding="utf-8") == "BASE"
-    assert (rules / "CLAUDE.md").is_file()
+    assert (rules / "pyproject.toml").read_text(encoding="utf-8") == "BASE"
+    assert all((rules / path).exists() for path in arguments["pullRequest"]["rulePaths"])
 
 
 @pytest.mark.usefixtures("cli")
@@ -150,8 +153,17 @@ def test_a_fork_needs_the_flag(checkout: Path, cli: FakeCli) -> None:
 
 
 @pytest.mark.usefixtures("cli")
-def test_no_pull_request_is_trusted(checkout: Path) -> None:
-    assert _prepare(checkout)[0]["untrusted"] is True
+def test_the_agents_get_the_change_as_files(checkout: Path) -> None:
+    change = _prepare(checkout)[0]["pullRequest"]
+    assert set(change) == set(PULL_REQUEST)
+    diff, history = (Path(change[name]).read_text(encoding="utf-8") for name in ("diffFile", "historyFile"))
+    assert "+y = 1" in diff
+    assert "fix: base" in history
+    assert "fix: change" not in history
+    assert Path(change["claimFile"]).read_text(encoding="utf-8") == "T\n\nB"
+    removed = {path.name: path.read_text(encoding="utf-8") for path in Path(change["removedFiles"]).iterdir()}
+    assert removed[".claude__shared__review-axes.md.txt"] == "LOOSE"
+    assert set(removed) >= {"sub__claude.md.txt", "sub__.Claude__settings.json.txt", "Agents.MD.txt"}
 
 
 def test_a_loose_base_branch_does_not_supply_the_rules(checkout: Path, cli: FakeCli) -> None:
@@ -160,7 +172,7 @@ def test_a_loose_base_branch_does_not_supply_the_rules(checkout: Path, cli: Fake
     _write(origin, {".claude/shared/review-axes.md": "LOOSE"})
     _git(origin, "commit", "--quiet", "-am", "loose")
     cli.view["baseRefName"] = "loose"
-    rules = Path(_prepare(checkout)[0]["contractRoot"])
+    rules = Path(_prepare(checkout)[0]["pullRequest"]["rulesRoot"])
     assert (rules / ".claude/shared/review-axes.md").read_text(encoding="utf-8") == "BASE"
 
 
@@ -179,6 +191,62 @@ def test_a_failed_step_leaves_nothing_behind(checkout: Path, cli: FakeCli, step:
     assert _leftovers(checkout) == []
 
 
+@pytest.mark.parametrize("stop", [SystemExit(143), KeyboardInterrupt(), OSError("disk full")])
+def test_an_interrupt_leaves_nothing_behind(
+    checkout: Path, cli: FakeCli, monkeypatch: pytest.MonkeyPatch, stop: BaseException
+) -> None:
+    def interrupted(worktree: Path) -> None:
+        assert worktree.is_dir()
+        raise stop
+
+    monkeypatch.setattr(pr_review, "strip_instructions", interrupted)
+    with pytest.raises(type(stop)):
+        pr_review.prepare(checkout, 7, consent=None)
+    assert _leftovers(checkout) == []
+
+
+def test_a_termination_signal_is_an_interrupt() -> None:
+    with pytest.raises(SystemExit) as stopped:
+        pr_review._stop(15, None)
+    assert stopped.value.code == 143
+
+
+def test_a_failed_cleanup_keeps_the_first_error_and_frees_the_lock(
+    checkout: Path, cli: FakeCli, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def broken(worktree: Path) -> None:
+        cli.fail = "update-ref"
+        raise pr_review.ReviewError("the first error")
+
+    monkeypatch.setattr(pr_review, "strip_instructions", broken)
+    assert pr_review.main(["prepare", "7"], checkout) == 1
+    error = capsys.readouterr().err
+    assert error.startswith("pr_review: the first error; the cleanup failed too: ")
+    assert not (checkout / "tmp/pr-7-lock").exists()
+    assert not pr_review.worktree_path(checkout, 7).exists()
+
+
+@pytest.mark.usefixtures("cli")
+def test_a_review_ends_only_its_own_checkout(checkout: Path) -> None:
+    _, worktree = _prepare(checkout)
+    with pytest.raises(pr_review.ReviewError, match="another review"):
+        pr_review.clean(checkout, 7, review=checkout / "tmp/code-review-older-pr-7")
+    assert worktree.is_dir()
+    pr_review.clean(checkout, 7, review=None)
+    assert _leftovers(checkout) == []
+
+
+@pytest.mark.usefixtures("cli")
+def test_of_two_takeovers_only_one_removes_the_lock(checkout: Path) -> None:
+    _prepare(checkout)
+    os.utime(checkout / "tmp/pr-7-lock", (0, 0))
+    (checkout / "tmp/pr-7-lock-takeover").touch()
+    with pytest.raises(pr_review.ReviewError, match="in progress"):
+        pr_review.prepare(checkout, 7, consent=None)
+    pr_review.clean(checkout, 7, review=None)
+    assert _leftovers(checkout) == []
+
+
 @pytest.mark.usefixtures("cli")
 def test_a_second_review_waits_for_the_first_but_not_for_an_abandoned_one(checkout: Path) -> None:
     _, worktree = _prepare(checkout)
@@ -186,15 +254,15 @@ def test_a_second_review_waits_for_the_first_but_not_for_an_abandoned_one(checko
         pr_review.prepare(checkout, 7, consent=None)
     assert worktree.is_dir()
     os.utime(checkout / "tmp/pr-7-lock", (0, 0))
-    _prepare(checkout)
-    pr_review.clean(checkout, 7)
+    path = pr_review.prepare(checkout, 7, consent=None)
+    pr_review.clean(checkout, 7, review=path.parent)
     assert _leftovers(checkout) == []
-    pr_review.clean(checkout, 7)
+    pr_review.clean(checkout, 7, review=path.parent)
 
 
 def test_an_empty_alert_list_counts_only_after_the_analysis_passed(checkout: Path, cli: FakeCli) -> None:
     assert "CodeQL: 0 open alert(s)" in _prepare(checkout)[0]["toolSummary"]
-    pr_review.clean(checkout, 7)
+    pr_review.clean(checkout, 7, review=None)
     cli.checks = json.dumps([{"name": "Analyze Python code", "bucket": "pending"}])
     summary = _prepare(checkout)[0]["toolSummary"]
     assert "CodeQL: not run" in summary
@@ -202,25 +270,24 @@ def test_an_empty_alert_list_counts_only_after_the_analysis_passed(checkout: Pat
 
 
 def test_two_reviews_that_start_together_do_not_share_a_checkout(checkout: Path, cli: FakeCli) -> None:
-    (checkout / "tmp/pr-7-lock").mkdir(parents=True)
+    (checkout / "tmp").mkdir()
+    (checkout / "tmp/pr-7-lock").touch()
     with pytest.raises(pr_review.ReviewError, match="in progress"):
         pr_review.prepare(checkout, 7, consent=None)
-    assert (checkout / "tmp/pr-7-lock").is_dir()
+    assert (checkout / "tmp/pr-7-lock").is_file()
     assert not [call for call in cli.calls if call[0] == "git"]
 
 
 @pytest.mark.usefixtures("cli")
 def test_the_arguments_name_the_change_from_the_branch_point(checkout: Path) -> None:
     origin = checkout.parent / "origin"
-    branch_point = _git(origin, "rev-parse", "main")
     _write(origin, {"base-only.py": "z = 1\n"})
     _git(origin, "add", ".")
     _git(origin, "commit", "--quiet", "-m", "later")
     arguments, worktree = _prepare(checkout)
-    assert arguments["diffCommand"] == f"git diff {branch_point}..HEAD"
     assert str(worktree / "base-only.py") not in arguments["files"]
     assert arguments["meta"]["sha"] == _git(origin, "rev-parse", "refs/pull/7/head")
-    assert arguments["intent"] == "T\n\nB"
+    assert "base-only.py" not in Path(arguments["pullRequest"]["diffFile"]).read_text(encoding="utf-8")
 
 
 def test_a_head_that_moves_during_the_checkout_is_refused(checkout: Path, cli: FakeCli) -> None:
@@ -281,7 +348,7 @@ def test_the_public_comment_holds_no_token(sample: str) -> None:
     assert not any(pattern.search(public) for pattern in TOKEN_PATTERNS.values())
 
 
-@pytest.mark.parametrize("token", ["gho_" + "a" * 36, "ghs_" + "b" * 36, "xoxe-" + "1" * 12, "sk-" + "c" * 20])
+@pytest.mark.parametrize("token", ["sk-" + "c" * 20])
 def test_the_public_comment_holds_no_token_that_the_local_redactor_keeps(token: str) -> None:
     assert pr_review.public_comment(f"use {token} now", Redactor()) == "use (REDACTED) now"
 
@@ -320,10 +387,14 @@ def test_the_public_comment_has_no_live_markup() -> None:
     assert not any(live in public for live in ("@team", "![", "<img"))
 
 
-def test_a_long_crafted_text_is_redacted_in_linear_time() -> None:
-    started = time.perf_counter()
-    pr_review.public_comment("a-" * 30_000, Redactor())
-    assert time.perf_counter() - started < 10
+@pytest.mark.parametrize("unit", ["a-", "a_key=", "password=", 'a_key="'])
+def test_a_long_crafted_text_is_redacted_in_linear_time(unit: str) -> None:
+    def seconds(length: int) -> float:
+        started = time.process_time()
+        pr_review.PUBLISHED_SECRETS.sub("", unit * (length // len(unit)))
+        return time.process_time() - started
+
+    assert seconds(200_000) < 10
 
 
 def test_a_comment_over_the_github_limit_is_refused() -> None:
@@ -381,7 +452,7 @@ def test_a_consent_that_is_no_commit_is_refused(commit: str) -> None:
 @pytest.mark.parametrize("number", ["0", "7;id", "-1", "x"])
 def test_a_pull_request_is_a_number(number: str) -> None:
     with pytest.raises(SystemExit):
-        pr_review.main(["clean", number])
+        pr_review.main(["clean", number, "--force"])
 
 
 def test_main_prints_one_line_for_a_refusal(checkout: Path, cli: FakeCli, capsys: pytest.CaptureFixture[str]) -> None:
@@ -389,5 +460,11 @@ def test_main_prints_one_line_for_a_refusal(checkout: Path, cli: FakeCli, capsys
     assert pr_review.main(["prepare", "7"], checkout) == 1
     assert capsys.readouterr().err.count("\n") == 1
     assert pr_review.main(["prepare", "7", "--allow-fork"], checkout) == 0
-    assert Path(capsys.readouterr().out.strip()).name == "args.json"
-    assert pr_review.main(["clean", "7"], checkout) == 0
+    path = Path(capsys.readouterr().out.strip())
+    assert path.name == "args.json"
+    assert pr_review.main(["clean", "7", "--review", str(path.parent)], checkout) == 0
+
+
+def test_a_clean_names_its_review_or_forces() -> None:
+    with pytest.raises(SystemExit):
+        pr_review.main(["clean", "7"])

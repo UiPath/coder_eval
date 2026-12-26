@@ -1,0 +1,49 @@
+#!/usr/bin/env python3
+"""Refuse a file access of the agent ``pull-request-reviewer`` outside the pull request under review.
+
+A PreToolUse hook: exit 2 refuses the call and shows stderr to the agent. The agent's own command turns
+each other failure into exit 2.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import sys
+from pathlib import Path
+
+
+ANSWER = "StructuredOutput"
+PATH_ARGUMENT = {"Read": "file_path", "Grep": "path", "Glob": "path"}
+ESCAPING = re.compile(r"\.\.|(?:^|[{,])\s*[/~\\]")
+READABLE = re.compile(r"pr-\d+-worktree|code-review-[^/]*-pr-\d+")
+
+
+def refusal(call: dict[str, object], project: Path) -> str | None:
+    """Why the call is refused, or ``None``. A search with no path would search the user's checkout."""
+    tool, arguments = call["tool_name"], call["tool_input"]
+    if tool == ANSWER:
+        return None
+    if tool not in PATH_ARGUMENT or not isinstance(arguments, dict):
+        return "this agent reads and searches files only"
+    target = arguments.get(PATH_ARGUMENT[tool])
+    if not isinstance(target, str) or not Path(target).is_absolute():
+        return "give an absolute path in the checkout of the pull request"
+    if tool == "Glob" and ESCAPING.search(str(arguments.get("pattern", ""))):
+        return "a glob pattern stays below its path"
+    temporary = (project / "tmp").resolve()
+    resolved = Path(target).resolve()
+    if temporary not in resolved.parents or not READABLE.fullmatch(resolved.relative_to(temporary).parts[0]):
+        return "this file is not part of the review"
+    return None
+
+
+def main() -> int:
+    reason = refusal(json.load(sys.stdin), Path(os.environ["CLAUDE_PROJECT_DIR"]))
+    sys.stderr.write(reason or "")
+    return 2 if reason else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
