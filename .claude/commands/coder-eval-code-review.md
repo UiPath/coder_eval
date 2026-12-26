@@ -251,7 +251,7 @@ mkdir -p <rules>
 git archive "origin/<baseRefName>" -- CLAUDE.md .claude/shared docs/design docs/adr tests/lint | tar -x -C <rules>
 git rev-parse pr-<N>
 git merge-base origin/<baseRefName> pr-<N>
-git -C <wt> diff --name-only <merge-base>..HEAD
+git -C <wt> diff --no-renames --name-only <merge-base>..HEAD
 ```
 
 If the branch `pr-<N>` or the worktree exists before this step, another review can be in
@@ -267,6 +267,8 @@ These options protect the review from the pull request:
 - `<rules>` holds the rules of the base branch, so that a pull request cannot loosen a rule and then
   pass it. If `<rules>/.claude/shared/review-axes.md` does not exist, the base branch has no review
   contract: say so, clean up and stop.
+- `--no-renames` lists the old path of a moved file too, so that code moved into `docs/` does not
+  look like a documentation change. Give the workflow every path of this list, also a deleted one.
 
 ### P2: Collect the checks
 

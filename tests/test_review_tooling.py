@@ -320,6 +320,14 @@ def test_no_other_change_gets_a_reduced_review(tmp_path: Path, change_class: str
     assert "Reduced review" not in result["files"]["99-pr-comment.md"]
 
 
+def test_code_moved_into_the_docs_gets_a_full_review(tmp_path: Path) -> None:
+    command = (REPO / ".claude" / "commands" / "coder-eval-code-review.md").read_text(encoding="utf-8")
+    assert "diff --no-renames --name-only <merge-base>..HEAD" in command
+    scope = WHOLE_PR | {"files": [f"{WORKTREE}/docs/a.md", f"{WORKTREE}/src/a.py"]}
+    result = _run_axes(tmp_path, {"sha": "abc", "changeClass": "trivial — a move"}, scope=scope)
+    assert _axes_run(result["prompts"]) == set(range(1, 9))
+
+
 def test_a_requested_subset_of_axes_is_an_incomplete_review(tmp_path: Path) -> None:
     comment = _run_axes(tmp_path, PR_META, {"items": []}, scope={"axes": [1]})["files"]["99-pr-comment.md"]
     assert "**Incomplete:** only these areas were requested: Code Quality & Simplicity" in comment
