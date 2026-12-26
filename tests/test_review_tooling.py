@@ -277,8 +277,37 @@ def test_the_pr_comment_is_written_for_the_author(tmp_path: Path) -> None:
         "### What's missing",
         "### Checks",
     ]
-    assert "axis" not in comment.lower()
     assert "confirmed" not in comment
+
+
+def _score_rows(comment: str) -> list[str]:
+    return [line for line in comment.splitlines() if line.startswith("|")][2:]
+
+
+def test_the_pr_comment_has_a_score_table_that_adds_up_to_its_totals(tmp_path: Path) -> None:
+    item = {"bucket": "tests", "severity": "low", "triggerFile": "src/a.py", "text": "gap"}
+    raised = {"title": "one | two\nthree"}
+    comment = _run_axes(tmp_path, PR_META, {"items": [item]}, raised)["files"]["99-pr-comment.md"]
+    assert _score_rows(comment) == [
+        r"| 1. Code Quality & Simplicity | 9.5 / 10 | 0 | 0 | 1 | 0 | one \| two three |",
+        "| 2. Types & Records | no result | — | — | — | — | not reviewed |",
+        "| What's missing | — | 0 | 0 | 0 | 1 | — |",
+    ]
+    assert "**Totals:** 🔴 0 · 🟠 0 · 🟡 1 · 🔵 1 " in comment
+    assert "**Overall**: 9.5 / 10 · **Weakest**: Code Quality & Simplicity at 9.5 / 10" in comment
+    assert comment.index("**Incomplete:**") < comment.index("| Axis |") < comment.index("### Blockers")
+
+
+def test_the_score_table_withholds_a_title_about_another_file(tmp_path: Path) -> None:
+    raised = {"title": "PRIVATE-TITLE", "file": "/home/u/secret.py"}
+    comment = _run_axes(tmp_path, PR_META, {"items": []}, raised)["files"]["99-pr-comment.md"]
+    assert "PRIVATE-TITLE" not in comment
+    assert "withheld" in _score_rows(comment)[0]
+
+
+def test_the_score_table_does_not_count_a_failed_search_for_missing_changes(tmp_path: Path) -> None:
+    comment = _run_axes(tmp_path, PR_META)["files"]["99-pr-comment.md"]
+    assert _score_rows(comment)[-1] == "| What's missing | — | — | — | — | — | not checked |"
 
 
 def test_the_pr_comment_starts_with_the_most_severe_items_when_there_are_many(tmp_path: Path) -> None:

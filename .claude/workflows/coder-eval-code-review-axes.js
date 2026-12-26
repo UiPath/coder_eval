@@ -550,13 +550,23 @@ const findingLine = (f, i) => {
   return s
 }
 const list = (xs, empty) => (xs.length ? xs.map(findingLine).join('\n') : empty)
-const top = (n) => {
+const cell = (text) => text.replace(/\s+/g, ' ').replace(/\|/g, '\\|')
+const counted = (c) => SEVERITIES.map((k) => c[k]).join(' | ')
+const top = (n, isShown) => {
   const fs = findings.filter((f) => f.axis === n)
-  return fs.length ? fs[0].title.replace(/\|/g, '\\|') : '—'
+  if (!fs.length) return '—'
+  const shown = fs.find(isShown)
+  return shown ? cell(shown.title) : 'withheld: the file is not in the pull request'
 }
-const table = `| Axis | Score | 🔴 | 🟠 | 🟡 | 🔵 | Top issue |\n|---|---|---|---|---|---|---|\n${scored
-  .map((s) => `| ${s.axis}. ${s.name} | ${s.score} / 10 | ${s.counts.critical} | ${s.counts.high} | ${s.counts.medium} | ${s.counts.low} | ${top(s.axis)} |`)
-  .join('\n')}`
+const axisRow = (ax, isShown) => {
+  const s = scored.find((x) => x.axis === ax.num)
+  return s
+    ? `| ${s.axis}. ${s.name} | ${s.score} / 10 | ${counted(s.counts)} | ${top(s.axis, isShown)} |`
+    : `| ${ax.num}. ${ax.name} | no result | — | — | — | — | not reviewed |`
+}
+const scoreTable = (isShown) =>
+  ['| Axis | Score | 🔴 | 🟠 | 🟡 | 🔵 | Top issue |', '|---|---|---|---|---|---|---|', ...SELECTED.map((ax) => axisRow(ax, isShown))].join('\n')
+const scoreLine = `${overall === null ? 'no axis scored' : `${overall} / 10`} · **Weakest**: ${weakest ? `${weakest.name} at ${weakest.score} / 10` : '—'}`
 const missingItems = (whatsMissing && whatsMissing.items) || []
 const noMissingItems = whatsMissing ? 'Nothing identified.' : 'Not checked: the agent gave no result.'
 const harnessItems = (harnessLoop && harnessLoop.items) || []
@@ -573,9 +583,9 @@ const summaryMd = `## Review Metadata
 
 ## Summary
 
-${table}
+${scoreTable(() => true)}
 
-**Overall**: ${overall === null ? 'no axis scored' : `${overall} / 10`} · **Weakest**: ${weakest ? `${weakest.name} at ${weakest.score} / 10` : '—'}
+**Overall**: ${scoreLine}
 **Totals**: 🔴 ${totals.critical} · 🟠 ${totals.high} · 🟡 ${totals.medium} · 🔵 ${totals.low}
 
 ## Verdict
@@ -690,7 +700,9 @@ const priorities = () => {
   if (open.length <= PRIORITY_COUNT) return ''
   return `### Start with these\n\n${open.slice(0, PRIORITY_COUNT).map((x, i) => `${i + 1}. ${x.text}`).join('\n')}\n\n`
 }
-const commentTotals = Object.fromEntries(SEVERITIES.map((k) => [k, totals[k] + newItems.filter((x) => x.severity === k).length]))
+const newCounts = Object.fromEntries(SEVERITIES.map((k) => [k, newItems.filter((x) => x.severity === k).length]))
+const commentTotals = Object.fromEntries(SEVERITIES.map((k) => [k, totals[k] + newCounts[k]]))
+const missingRow = `| What's missing | — | ${whatsMissing ? counted(newCounts) : '— | — | — | —'} | ${whatsMissing ? '—' : 'not checked'} |`
 const CUT = 'the comment is too long, so its end is cut'
 const renderComment = (gaps) => {
   const text = `## Code review
@@ -699,6 +711,11 @@ const renderComment = (gaps) => {
 **Totals:** 🔴 ${commentTotals.critical} · 🟠 ${commentTotals.high} · 🟡 ${commentTotals.medium} · 🔵 ${commentTotals.low} (findings, and the "What's missing" items that restate none)
 **Reviewed commit:** ${META.sha || '?'}
 ${REDUCED ? `**Reduced review:** only documentation changed, so this review covers ${areas(DOC_AXES)}.\n` : ''}${gaps.length ? `**Incomplete:** ${gaps.join('; ')}\n` : ''}
+${scoreTable(isPublicFinding)}
+${missingRow}
+
+**Overall**: ${scoreLine}
+
 ${priorities()}### Blockers
 
 ${publicFindings(['critical', 'high'])}
