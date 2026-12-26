@@ -151,6 +151,8 @@ Buckets:
 - `display-mapping` — a dict or a view that does not cover a value of a closed set.
 - `nightly-consumers` — the effect on the nightly run, the skills corpus, the Evalboard bridge
   or `coder_eval_uipath` is not stated.
+- `unstated-behaviour` — the change alters a behaviour that a user or a consumer can see, and the
+  author's description does not state it. Use it only when the prompt gives a description.
 
 **Harness loop.** What stops a class of finding from coming back. Follow
 `.claude/shared/review-rubric.md` → **Harness loop** in its order: first a type that makes the
