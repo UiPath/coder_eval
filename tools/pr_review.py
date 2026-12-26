@@ -49,8 +49,8 @@ INSTRUCTION_DIRECTORY = ".claude"
 PACKAGE_ROOTS = ("src", "src/coder_eval", "harnesses", "vendors", "tools", "plugins")
 CODEQL_CHECK = "Analyze"
 _QUOTED = r"\\*(?:\"(?:\\.|\"\"|[^\"\\\n])*(?:\"|\\?$)|'(?:\\.|''|[^'\\\n])*(?:'|\\?$))"
-_FIELD = r"(?:AccountKey|SharedAccessKey|Password|Passwd|Pwd|sig|X-Amz-Signature)"
-_SUFFIXED = r"[\w.-]*[_-](?:key|token|secret|password)"
+_FIELD = r"[\w.-]{0,64}(?:AccountKey|SharedAccessKey|Password|Passwd|Pwd|sig|X-Amz-Signature)"
+_SUFFIXED = r"[\w.-]{0,64}[_-](?:key|token|secret|password)"
 _LONG_WITH_DIGIT = r"(?=[^\s&;\"'`,)]*\d)[^\s&;\"'`,)]{8,}"
 PUBLISHED_SECRETS = re.compile(
     r"gh[pousr]_\w{20,}|xox[a-z]-[\w-]{10,}|(?<![A-Za-z0-9])sk-[\w-]{16,}"
@@ -270,7 +270,7 @@ def _require_consent(number: int, view: Mapping[str, Any], consent: str | None) 
             f"#{number} {outside}, and the review agents have your shell and your credentials. "
             + f"Read its diff first, then give --allow-fork={head}"
         )
-    if consent not in (None, ANY_COMMIT) and not head.startswith(consent):
+    if consent not in (None, ANY_COMMIT, head):
         raise ReviewError(f"#{number} is now at {head}, not at the commit that you allowed")
 
 
@@ -366,8 +366,8 @@ def _number(text: str) -> int:
 
 
 def _commit(text: str) -> str:
-    if text != ANY_COMMIT and not re.fullmatch(r"[0-9a-f]{7,40}", text):
-        raise argparse.ArgumentTypeError("the allowed commit is 7 to 40 hexadecimal digits")
+    if text != ANY_COMMIT and not re.fullmatch(r"[0-9a-f]{40}", text):
+        raise argparse.ArgumentTypeError("the allowed commit is the full SHA, 40 hexadecimal digits")
     return text
 
 

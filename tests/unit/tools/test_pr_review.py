@@ -7,6 +7,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -237,9 +238,10 @@ def test_a_bot_needs_the_flag(checkout: Path, cli: FakeCli) -> None:
 
 def test_a_consent_can_name_one_commit(checkout: Path, cli: FakeCli) -> None:
     cli.view["isCrossRepository"] = True
+    head = _git(checkout.parent / "origin", "rev-parse", "refs/pull/7/head")
     with pytest.raises(pr_review.ReviewError, match="not at the commit"):
-        pr_review.prepare(checkout, 7, consent="0000000")
-    _prepare(checkout, consent=cli.view["headRefOid"][:7])
+        pr_review.prepare(checkout, 7, consent=head[:7])
+    _prepare(checkout, consent=head)
 
 
 def test_open_alerts_and_a_failed_check_reach_the_reviewers(checkout: Path, cli: FakeCli) -> None:
@@ -301,6 +303,10 @@ def test_the_public_comment_holds_no_token_that_the_local_redactor_keeps(token: 
         ("UIPATH_CLIENT_SECRET: abcdefg1", "UIPATH_CLIENT_SECRET: (REDACTED)"),
         ("aws_secret_access_key=abcdefg1", "aws_secret_access_key=(REDACTED)"),
         ("Authorization: Bearer abcdefghijklmnop", "Authorization: Bearer (REDACTED)"),
+        ("PGPASSWORD=letters", "PGPASSWORD=(REDACTED)"),
+        ("MYSQL_PWD=x", "MYSQL_PWD=(REDACTED)"),
+        ("DbPassword=x;y", "DbPassword=(REDACTED);y"),
+        ("DB_PASSWORD=letters", "DB_PASSWORD=(REDACTED)"),
         ("call(cache_key=name, token=t)", "call(cache_key=name, token=t)"),
         ("`password: str` is a field", "`password: str` is a field"),
     ],
@@ -312,6 +318,12 @@ def test_the_public_comment_hides_the_value_of_a_secret_field(text: str, public:
 def test_the_public_comment_has_no_live_markup() -> None:
     public = pr_review.public_comment("@team ![x](https://e.test) <img src=x>", Redactor())
     assert not any(live in public for live in ("@team", "![", "<img"))
+
+
+def test_a_long_crafted_text_is_redacted_in_linear_time() -> None:
+    started = time.perf_counter()
+    pr_review.public_comment("a-" * 30_000, Redactor())
+    assert time.perf_counter() - started < 10
 
 
 def test_a_comment_over_the_github_limit_is_refused() -> None:
@@ -360,7 +372,7 @@ def test_a_failed_post_is_an_error(
     assert capsys.readouterr().err.startswith("pr_review: ")
 
 
-@pytest.mark.parametrize("commit", ["", "main", "abc"])
+@pytest.mark.parametrize("commit", ["", "main", "abcdef0"])
 def test_a_consent_that_is_no_commit_is_refused(commit: str) -> None:
     with pytest.raises(SystemExit):
         pr_review.main(["prepare", "7", f"--allow-fork={commit}"])
