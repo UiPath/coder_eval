@@ -1,0 +1,401 @@
+"""The steps of ``/coder-eval-code-review pr:<N>`` that touch git and GitHub.
+
+    uv run python -m tools.pr_review prepare <N> [--allow-fork[=<sha>]]
+    uv run python -m tools.pr_review post <N> <comment-file>
+    uv run python -m tools.pr_review clean <N>
+
+``prepare`` checks the pull request out in ``tmp/pr-<N>-worktree`` and prints the path of an
+``args.json``, the arguments of the axes workflow. ``post`` redacts the comment and publishes it.
+``clean`` removes the checkout. A refusal is a message on stderr and a non-zero exit.
+
+Rationale: a pull request is untrusted, so no name or text of it reaches a shell, and the checkout
+holds no symlink and no file that Claude Code loads as an instruction.
+"""
+
+from __future__ import annotations
+
+import argparse
+import io
+import json
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tarfile
+import time
+from collections.abc import Mapping, Sequence
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from dotenv import dotenv_values
+
+from coder_eval.pipeline.redact import REDACTED, Redactor
+
+
+REPO = Path(__file__).resolve().parents[1]
+STALE_AFTER_SECONDS = 3 * 3600
+COMMAND_SECONDS = 180
+TIMED_OUT = 124
+ANY_COMMIT = "any"
+COMMENT_LIMIT = 65_536
+"""The longest review body that GitHub accepts."""
+
+RULE_PATHS = ("CLAUDE.md", ".claude/shared", "docs/design", "docs/adr", "tests/lint")
+INSTRUCTION_FILES = frozenset({"claude.md", "claude.local.md", "agents.md"})
+INSTRUCTION_DIRECTORY = ".claude"
+PACKAGE_ROOTS = ("src", "src/coder_eval", "harnesses", "vendors", "tools", "plugins")
+CODEQL_CHECK = "Analyze"
+_QUOTED = r"\\*(?:\"(?:\\.|\"\"|[^\"\\\n])*(?:\"|\\?$)|'(?:\\.|''|[^'\\\n])*(?:'|\\?$))"
+_FIELD = r"[\w.-]{0,64}(?:AccountKey|SharedAccessKey|Password|Passwd|Pwd|sig|X-Amz-Signature)"
+_SUFFIXED = r"[\w.-]{0,64}[_-](?:key|token|secret|password)"
+_LONG_WITH_DIGIT = r"(?=[^\s&;\"'`,)]*\d)[^\s&;\"'`,)]{8,}"
+PUBLISHED_SECRETS = re.compile(
+    r"gh[pousr]_\w{20,}|xox[a-z]-[\w-]{10,}|(?<![A-Za-z0-9])sk-[\w-]{16,}"
+    + r"|(?P<bearer>\bBearer\s+)[\w.~+/=-]{16,}"
+    + rf"|(?P<quoted>\b(?:{_FIELD}|{_SUFFIXED})\\*[\"']?\s*[=:]\s*){_QUOTED}"
+    + rf"|(?P<field>\b{_FIELD}\s*=\s*)[^\s&;\"'`]+"
+    + rf"|(?P<long>\b(?:{_FIELD}|{_SUFFIXED})\\*[\"']?\s*[=:]\s*){_LONG_WITH_DIGIT}",
+    re.IGNORECASE | re.MULTILINE,
+)
+"""Shapes that `Redactor` keeps in a local record and that a public comment must not hold."""
+
+SHOWN_ALERTS = 40
+
+
+class ReviewError(Exception):
+    """The review cannot continue; the message says why."""
+
+
+def _run(argv: Sequence[str], cwd: Path) -> subprocess.CompletedProcess[bytes]:
+    program = shutil.which(argv[0])
+    if program is None:
+        raise ReviewError(f"{argv[0]} is not on PATH")
+    try:
+        return subprocess.run(
+            [program, *argv[1:]],
+            cwd=cwd,
+            env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            check=False,
+            timeout=COMMAND_SECONDS,
+        )
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(argv, TIMED_OUT, b"", f"no answer in {COMMAND_SECONDS} s".encode())
+
+
+def _text(raw: bytes) -> str:
+    return raw.decode("utf-8", errors="replace").strip()
+
+
+def _checked(argv: Sequence[str], cwd: Path) -> bytes:
+    done = _run(argv, cwd)
+    if done.returncode:
+        raise ReviewError(f"{' '.join(argv[:3])} failed: {_text(done.stderr)[-500:]}")
+    return done.stdout
+
+
+def _git(root: Path, *argv: str) -> str:
+    return _text(_checked(["git", *argv], root))
+
+
+def worktree_path(root: Path, number: int) -> Path:
+    return root / "tmp" / f"pr-{number}-worktree"
+
+
+def _head_ref(number: int) -> str:
+    return f"refs/coder-eval-review/pr-{number}"
+
+
+def _lock_path(root: Path, number: int) -> Path:
+    return root / "tmp" / f"pr-{number}-lock"
+
+
+def _remove_checkout(root: Path, number: int) -> None:
+    worktree = worktree_path(root, number)
+    removal = ["git", "worktree", "remove", "--force", "--force", str(worktree)]
+    if worktree.exists() and _run(removal, root).returncode:
+        shutil.rmtree(worktree)
+    _git(root, "update-ref", "-d", _head_ref(number))
+
+
+def clean(root: Path, number: int) -> None:
+    """Remove the checkout of ``number``, its private ref and its lock; nothing to remove is not an error."""
+    _remove_checkout(root, number)
+    if _lock_path(root, number).exists():
+        _lock_path(root, number).rmdir()
+
+
+def _claim(root: Path, number: int) -> None:
+    """Take the lock of ``number``, or refuse while another review holds one that is not stale."""
+    lock = _lock_path(root, number)
+    lock.parent.mkdir(exist_ok=True)
+    try:
+        if lock.exists() and time.time() - lock.stat().st_mtime >= STALE_AFTER_SECONDS:
+            lock.rename(lock.with_name(f"{lock.name}-{os.getpid()}")).rmdir()
+        lock.mkdir()
+    except (FileExistsError, FileNotFoundError):
+        raise ReviewError(
+            f"a review of #{number} can be in progress. If none is, run "
+            + f"`uv run python -m tools.pr_review clean {number}`"
+        ) from None
+
+
+def strip_instructions(worktree: Path) -> None:
+    """Delete each file and directory that Claude Code loads by itself, in any letter case."""
+    for parent, directories, files in os.walk(worktree):
+        for name in [x for x in directories if x.casefold() == INSTRUCTION_DIRECTORY]:
+            shutil.rmtree(Path(parent, name))
+            directories.remove(name)
+        for name in files:
+            if name.casefold() in INSTRUCTION_FILES:
+                Path(parent, name).unlink()
+
+
+def _extract_rules(root: Path, base: str, rules: Path) -> None:
+    archive = _checked(["git", "archive", "--format=tar", base, "--", *RULE_PATHS], root)
+    rules.mkdir(parents=True, exist_ok=True)
+    with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+        tar.extractall(rules, filter="data")
+    if not (rules / ".claude/shared/review-axes.md").is_file():
+        raise ReviewError("the default branch has no .claude/shared/review-axes.md, so it has no review contract")
+
+
+def _changed_files(worktree: Path, base: str) -> list[str]:
+    diff = ["git", "diff", "--no-renames", "--name-only", "-z", f"{base}..HEAD"]
+    names = [os.fsdecode(name) for name in _checked(diff, worktree).split(b"\0") if name]
+    if not names:
+        raise ReviewError("the pull request changes no file")
+    for name in names:
+        if not name.isprintable():
+            raise ReviewError(f"a file name holds a control character: {name!r}")
+    return names
+
+
+def ci_checks(root: Path, number: int) -> tuple[list[str], bool]:
+    """The summary lines of the pull request's checks, and whether its CodeQL analysis passed.
+
+    ``gh`` exits non-zero for a failed or a pending check too, so only its output tells an error."""
+    done = _run(["gh", "pr", "checks", str(number), "--json", "name,bucket"], root)
+    try:
+        checks: list[dict[str, str]] = json.loads(done.stdout)
+    except ValueError:
+        return [f"- CI: not run: {_text(done.stderr)[-200:] or 'gh gave no check'}"], False
+    by_bucket: dict[str, list[str]] = {}
+    for check in checks:
+        by_bucket.setdefault(check["bucket"], []).append(" ".join(check["name"].split())[:100])
+    labels = {"pass": "pass", "fail": "FAIL"}
+    lines = [
+        f"- CI → {labels.get(bucket, f'not run ({bucket})')}: {'; '.join(sorted(names))}"
+        for bucket, names in sorted(by_bucket.items())
+    ]
+    analyses = {bucket for bucket, names in by_bucket.items() if any(x.startswith(CODEQL_CHECK) for x in names)}
+    return lines or ["- CI: not run"], analyses == {"pass"}
+
+
+def codeql_alerts(root: Path, number: int, *, analysed: bool) -> str:
+    """The open alerts; an empty list is a result only when the analysis of this commit passed."""
+    if not analysed:
+        return "CodeQL: not run: the analysis of this commit has not passed"
+    query = ".[] | [.rule.id, .most_recent_instance.location.path, .most_recent_instance.location.start_line] | @tsv"
+    api = ["gh", "api", "repos/{owner}/{repo}/code-scanning/alerts", "-X", "GET"]
+    done = _run(
+        [*api, "-f", "state=open", "-f", f"ref=refs/pull/{number}/merge", "--paginate", "--jq", query],
+        root,
+    )
+    if done.returncode:
+        return f"CodeQL: not run: {_text(done.stderr)[-200:]}"
+    alerts = _text(done.stdout).splitlines()
+    return "\n".join([f"CodeQL: {len(alerts)} open alert(s)", *alerts[:SHOWN_ALERTS]])
+
+
+def complexity(worktree: Path, names: Sequence[str]) -> str:
+    """The functions of grade D or worse in the changed Python files."""
+    paths = [str(worktree / name) for name in names if name.endswith(".py") and (worktree / name).is_file()]
+    if not paths:
+        return "radon: no Python file changed"
+    done = _run(["uvx", "radon", "cc", "-s", "-n", "D", *paths], worktree.parent)
+    if done.returncode:
+        return f"radon: not run: {_text(done.stderr)[-200:]}"
+    return f"radon cc, grade D or worse:\n{_text(done.stdout) or 'none'}"
+
+
+def _packages(root: Path) -> str:
+    return ", ".join(
+        f"{parent}/{child.name}"
+        for parent in PACKAGE_ROOTS
+        for child in sorted((root / parent).glob("*/"))
+        if child.is_dir() and not child.name.startswith(("_", "."))
+    )
+
+
+def _workflow_args(root: Path, number: int, view: Mapping[str, Any], report: Path, stamp: datetime) -> dict[str, Any]:
+    worktree, base_ref = worktree_path(root, number), f"refs/remotes/origin/{view['baseRefName']}"
+    base = _git(root, "merge-base", base_ref, _head_ref(number))
+    names = _changed_files(worktree, base)
+    checks, analysed = ci_checks(root, number)
+    alerts, functions = codeql_alerts(root, number, analysed=analysed), complexity(worktree, names)
+    return {
+        "repoRoot": str(worktree),
+        "contractRoot": str(report / "rules"),
+        "untrusted": True,
+        "intent": f"{view['title']}\n\n{view['body']}".strip(),
+        "scopeKind": "diff",
+        "diffCommand": f"git diff {base}..HEAD",
+        "files": [str(worktree / name) for name in names],
+        "packages": _packages(worktree),
+        "toolSummary": "\n".join([*checks, f"- {alerts.splitlines()[0]}"]),
+        "signals": {"1": functions, "5": f"{functions}\n{alerts}", "3": alerts, "4": alerts, "6": alerts},
+        "meta": {
+            "timestamp": stamp.isoformat(timespec="seconds"),
+            "sha": _git(worktree, "rev-parse", "HEAD"),
+            "branch": f"pr-{number}",
+        },
+    }
+
+
+def _outside_text(view: Mapping[str, Any]) -> str | None:
+    if view["isCrossRepository"]:
+        return "comes from a fork"
+    return "comes from a bot, and its text can quote outsiders" if view["author"].get("is_bot") else None
+
+
+def _require_consent(number: int, view: Mapping[str, Any], consent: str | None) -> None:
+    outside, head = _outside_text(view), view["headRefOid"]
+    if outside and consent is None:
+        raise ReviewError(
+            f"#{number} {outside}, and the review agents have your shell and your credentials. "
+            + f"Read its diff first, then give --allow-fork={head}"
+        )
+    if consent not in (None, ANY_COMMIT, head):
+        raise ReviewError(f"#{number} is now at {head}, not at the commit that you allowed")
+
+
+def prepare(root: Path, number: int, *, consent: str | None) -> Path:
+    """Check ``number`` out and return the path of its ``args.json``.
+
+    A failure leaves no checkout. The rules of the review come from the default branch, so a pull
+    request cannot loosen a rule, or name a base with loose rules, and then pass it.
+
+    Raises:
+        ReviewError: a fork or a bot without ``consent`` (a commit, or `ANY_COMMIT`),
+            a review in progress, a head that moved, or a failed step.
+    """
+    fields = "title,body,baseRefName,isCrossRepository,headRefOid,author"
+    view = json.loads(_checked(["gh", "pr", "view", str(number), "--json", fields], root))
+    _require_consent(number, view, consent)
+    stamp = datetime.now(UTC)
+    report = root / "tmp" / f"code-review-{stamp:%Y%m%dT%H%M%SZ}-pr-{number}"
+    worktree = worktree_path(root, number)
+    repository = json.loads(_checked(["gh", "repo", "view", "--json", "defaultBranchRef"], root))
+    default = repository["defaultBranchRef"]["name"]
+    branches = {view["baseRefName"], default}
+    _claim(root, number)
+    try:
+        _remove_checkout(root, number)
+        refspecs = [f"+refs/heads/{branch}:refs/remotes/origin/{branch}" for branch in sorted(branches)]
+        _git(root, "fetch", "--quiet", "origin", *refspecs, f"+refs/pull/{number}/head:{_head_ref(number)}")
+        if _git(root, "rev-parse", _head_ref(number)) != view["headRefOid"]:
+            raise ReviewError(f"#{number} changed during the checkout, or origin is another repository; try again")
+        inert = ["-c", "core.symlinks=false", "-c", f"core.hooksPath={os.devnull}"]
+        _git(root, *inert, "worktree", "add", "--force", "--detach", str(worktree), _head_ref(number))
+        strip_instructions(worktree)
+        _extract_rules(root, f"refs/remotes/origin/{default}", report / "rules")
+        arguments = _workflow_args(root, number, view, report, stamp)
+        path = report / "args.json"
+        path.write_text(json.dumps(arguments, indent=2), encoding="utf-8")
+    except BaseException:
+        clean(root, number)
+        raise
+    return path
+
+
+def _without_value(found: re.Match[str]) -> str:
+    return "".join(kept for kept in found.groupdict().values() if kept) + REDACTED
+
+
+def public_comment(text: str, redactor: Redactor) -> str:
+    """``text`` with no credential, and with no mention, image or HTML that GitHub acts on."""
+    text = PUBLISHED_SECRETS.sub(_without_value, redactor.redact(text))
+    for pattern, inert in ((r"@(?=[A-Za-z0-9])", "@\u200b"), (r"!\[", "!\u200b["), (r"<(?=[A-Za-z/!?])", "<\u200b")):
+        text = re.sub(pattern, inert, text)
+    if len(text) > COMMENT_LIMIT:
+        raise ReviewError(f"the comment has {len(text)} characters; GitHub accepts {COMMENT_LIMIT}")
+    return text
+
+
+def _env_files(root: Path) -> list[Path]:
+    """The ``.env`` of this checkout and of the main checkout, which a linked worktree does not have."""
+    common = Path(_git(root, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+    return [root / ".env", common.parent / ".env"]
+
+
+def _redactor(root: Path, environ: Mapping[str, str]) -> Redactor:
+    values = {_text(_checked(["gh", "auth", "token"], root))}
+    for source in (environ, *(dotenv_values(path) for path in _env_files(root))):
+        values |= Redactor.from_environ({name: value for name, value in source.items() if value}).values
+    return Redactor(frozenset(values - {""}))
+
+
+def post(root: Path, number: int, comment: Path, environ: Mapping[str, str]) -> None:
+    """Publish ``comment`` as a review comment on the commit that ``args.json`` beside it names.
+
+    It is never an approval or a request for changes.
+
+    Raises:
+        ReviewError: the pull request moved since ``prepare``, or a step failed.
+    """
+    reviewed = json.loads(comment.with_name("args.json").read_text(encoding="utf-8"))["meta"]["sha"]
+    public = comment.with_name("posted-comment.md")
+    text = public_comment(comment.read_text(encoding="utf-8"), _redactor(root, environ))
+    public.write_text(text, encoding="utf-8")
+    view = json.loads(_checked(["gh", "pr", "view", str(number), "--json", "headRefOid"], root))
+    if view["headRefOid"] != reviewed:
+        raise ReviewError(f"#{number} moved to {view['headRefOid']} after the review of {reviewed}: review it again")
+    reviews = ["gh", "api", f"repos/{{owner}}/{{repo}}/pulls/{number}/reviews", "-X", "POST", "-f", "event=COMMENT"]
+    _checked([*reviews, "-f", f"commit_id={reviewed}", "-F", f"body=@{public}"], root)
+
+
+def _number(text: str) -> int:
+    if not re.fullmatch(r"[1-9][0-9]{0,8}", text):
+        raise argparse.ArgumentTypeError("the pull request is a number")
+    return int(text)
+
+
+def _commit(text: str) -> str:
+    if text != ANY_COMMIT and not re.fullmatch(r"[0-9a-f]{40}", text):
+        raise argparse.ArgumentTypeError("the allowed commit is the full SHA, 40 hexadecimal digits")
+    return text
+
+
+def _stop(_signal: int, _frame: object) -> None:
+    raise SystemExit(143)
+
+
+def main(argv: Sequence[str] | None = None, root: Path = REPO) -> int:
+    parser = argparse.ArgumentParser(description="Check out, publish and clean up a pull request review.")
+    steps = parser.add_subparsers(dest="step", required=True)
+    for step in ("prepare", "post", "clean"):
+        steps.add_parser(step).add_argument("number", type=_number)
+    steps.choices["prepare"].add_argument("--allow-fork", nargs="?", const=ANY_COMMIT, type=_commit, metavar="SHA")
+    steps.choices["post"].add_argument("comment", type=Path)
+    options = parser.parse_args(argv)
+    try:
+        if options.step == "prepare":
+            print(prepare(root, options.number, consent=options.allow_fork))
+        elif options.step == "post":
+            post(root, options.number, options.comment, os.environ)
+        else:
+            clean(root, options.number)
+    except (ReviewError, OSError) as error:
+        print(f"pr_review: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, _stop)
+    sys.exit(main())
