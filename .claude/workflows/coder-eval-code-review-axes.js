@@ -608,30 +608,36 @@ const incomplete = [
   ...(canaries.confirmed ? [`the verifier confirmed ${canaries.confirmed} known-false finding(s)`] : []),
   ...(canaries.requested && !canaries.planted ? ['the verifier was not checked'] : []),
   ...(whatsMissing ? [] : ['the "What\'s missing" pass gave no result']),
-  ...(summary ? [] : ['the verdict pass gave no result']),
 ]
 const inScope = new Set((A.files || []).flatMap((f) => [f, f.replace(`${A.repoRoot}/`, '')]))
-const SECRET = /\b(?:sk-[\w-]{16,}|gh[pousr]_\w{20,}|github_pat_\w{20,}|(?:AKIA|ASIA)[A-Z0-9]{16}|xox[a-z]-[\w-]{10,}|eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]+)|-----BEGIN [A-Z ]*PRIVATE KEY-----[^]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g
+// At least the shapes of TOKEN_PATTERNS in src/coder_eval/pipeline/redact.py; tests/test_review_tooling.py compares the two.
+const SECRET = /(?<![A-Za-z0-9])(?:sk-[\w-]{16,}|gh[pousr]_\w{20,}|github_pat_\w{20,}|(?:AKIA|ASIA)[A-Z0-9]{16}|AIza[\w-]{35}|xox[a-z]-[\w-]{10,}|eyJ[\w-]{10,}\.[\w-]{10,}(?:\.[\w-]+)?)|(?<=:\/\/)[^\s\/@:"'`\\]+:[^\s\/@"'`\\]+(?=@)|(?<=(?:sig|X-Amz-Signature|AccountKey|Password)=)[^\s&;"'`]+|-----BEGIN [A-Z ]*PRIVATE KEY-----[^]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g
+const withheld = (n) => (n ? [`- ${n} item(s) withheld: the file is not in the pull request.`] : [])
 const publicFindings = (severities) => {
   const all = findings.filter((f) => severities.includes(f.severity))
   const shown = all.filter((f) => inScope.has(f.file))
   const lines = shown.map((f) => `- ${EMOJI[f.severity]} **[axis ${f.axis}] ${f.title}** — \`${f.file}:${f.line}\` (${f.status})\n   - Recommendation: ${f.recommendation}`)
-  if (shown.length < all.length) lines.push(`- ${all.length - shown.length} finding(s) withheld: the file is not in the pull request. See the local report.`)
-  return lines.join('\n') || 'None.'
+  return [...lines, ...withheld(all.length - shown.length)].join('\n') || 'None.'
 }
+const publicMissing = () => {
+  const shown = missingItems.filter((x) => inScope.has(x.triggerFile))
+  const lines = shown.map((x) => `- ${EMOJI[x.severity]} [${x.bucket}] ${x.text}`)
+  return [...lines, ...withheld(missingItems.length - shown.length)].join('\n') || noMissingItems
+}
+const plain = (t) => t.toLowerCase().replace(/\s+/g, ' ').trim()
+const restates = (x) => findings.some((f) => plain(x.restatesFinding || '') === plain(`axis ${f.axis}: ${f.title}`) && rank(f) <= rank(x))
+const notCheckedAxes = done.filter(({ r }) => r.notChecked && r.notChecked !== 'none').map(({ ax }) => ax.num)
 const publicTable = `| Axis | Score | 🔴 | 🟠 | 🟡 | 🔵 |\n|---|---|---|---|---|---|\n${scored
   .map((s) => `| ${s.axis}. ${s.name} | ${s.score} / 10 | ${s.counts.critical} | ${s.counts.high} | ${s.counts.medium} | ${s.counts.low} |`)
   .join('\n')}`
-const withMissing = (k) => totals[k] + missingItems.filter((x) => x.severity === k && !/^axis \d/i.test(x.restatesFinding || '')).length
+const withMissing = (k) => totals[k] + missingItems.filter((x) => x.severity === k && !restates(x)).length
 const prCommentMd = () => {
   const text = `## Code review
 
-**Change class:** ${META.changeClass}
+**Change class:** ${META.changeClass.replace(/\s+/g, ' ')}
 **Totals**: 🔴 ${withMissing('critical')} · 🟠 ${withMissing('high')} · 🟡 ${withMissing('medium')} · 🔵 ${withMissing('low')} (findings, and the "What's missing" items that restate none)
 **Overall**: ${overall === null ? 'no axis scored' : `${overall} / 10`} · **Reviewed commit**: ${META.sha || '?'}
 ${incomplete.length ? `**Incomplete:** ${incomplete.join('; ')}\n` : ''}
-${(summary && summary.verdict) || '(no verdict)'}
-
 ${publicTable}
 
 ### Critical & High
@@ -648,7 +654,7 @@ ${publicFindings(['low'])}
 
 ### What's missing
 
-${missingItems.map((x) => `- ${EMOJI[x.severity]} [${x.bucket}] ${x.text}`).join('\n') || noMissingItems}
+${publicMissing()}
 
 ### Automated checks
 
@@ -656,12 +662,14 @@ ${A.toolSummary || 'none'}
 
 ### Not checked
 
-${[...notChecked, ...missingAxes.map((n) => `axis ${n}: no result`)].map((x) => `- ${x}`).join('\n') || 'none'}
+${notCheckedAxes.length ? `- Axes that could not check everything: ${notCheckedAxes.join(', ')}` : missingAxes.length ? '' : 'none'}${missingAxes.map((n) => `\n- axis ${n}: no result`).join('')}
 `
   const publicText = [A.repoRoot, CONTRACT_ROOT]
     .reduce((t, root) => t.replaceAll(`${root}/`, ''), text)
     .replace(SECRET, '[redacted]')
     .replace(/@(?=[A-Za-z0-9])/g, '@\u200b')
+    .replace(/!\[/g, '!\u200b[')
+    .replace(/<(?=[A-Za-z/!?])/g, '<\u200b')
   return publicText.length > COMMENT_LIMIT ? `${publicText.slice(0, COMMENT_LIMIT)}\n\n_(cut at the comment size limit)_\n` : publicText
 }
 

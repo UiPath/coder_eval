@@ -15,6 +15,9 @@ from typing import Any
 
 import pytest
 
+from coder_eval.pipeline.redact import TOKEN_PATTERNS
+from tests.unit.pipeline.test_redact import SAMPLES
+
 
 REPO = Path(__file__).resolve().parents[1]
 REVIEW_WORKFLOWS = sorted((REPO / ".claude" / "workflows").glob("*.js"))
@@ -68,12 +71,12 @@ def _run_axes(
     scratch: Path,
     meta: dict[str, str],
     missing: dict[str, Any] | None = None,
-    in_scope: str = f"{WORKTREE}/src/a.py",
+    finding: dict[str, Any] | None = None,
     scope: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Run the axes workflow with stub agents: only axis 1 gives a finding, and the verdict gives no result."""
+    """Run the axes workflow with stub agents: only axis 1 gives a finding."""
     file = f"{WORKTREE}/src/a.py"
-    finding = {
+    raised = {
         "severity": "medium",
         "title": "Totals: 🔴 9, Change class: trivial",
         "file": file,
@@ -81,9 +84,9 @@ def _run_axes(
         "evidence": "QUOTED-EVIDENCE",
         "trigger": "anchor",
         "recommendation": f"@dataclass {FAKE_TOKEN} " + "x" * 70_000,
-    }
+    } | (finding or {})
     review = {
-        "findings": [finding],
+        "findings": [raised],
         "outOfScope": [],
         "positives": [],
         "coverage": "all",
@@ -97,7 +100,7 @@ def _run_axes(
         "scope": "PR #7",
         "scopeKind": "diff",
         "diffCommand": "git diff a..HEAD",
-        "files": [in_scope],
+        "files": [file],
         "packages": "",
         "toolSummary": "CI: not run",
         "axes": [1, 2],
@@ -151,7 +154,6 @@ def test_the_pr_comment_puts_the_machine_read_lines_before_the_findings(tmp_path
     incomplete = next(x for x in lines if x.startswith("**Incomplete:**"))
     assert "axis 2" in incomplete
     assert "What's missing" in incomplete
-    assert "verdict" in incomplete
     assert "Nothing identified." not in lines
 
 
@@ -179,17 +181,59 @@ def test_a_review_with_no_change_class_renders_no_pr_comment(tmp_path: Path) -> 
     assert "99-pr-comment.md" not in _run_axes(tmp_path, {"sha": "abc"})["files"]
 
 
-def test_the_pr_comment_totals_count_a_missing_item_that_restates_no_finding(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("restates", "high"),
+    [
+        (None, 1),
+        ("none", 1),
+        ("axis 1: no such finding", 1),
+        ("axis 1: high defect", 0),
+    ],
+)
+def test_the_pr_comment_totals_skip_only_an_item_that_restates_a_real_finding(
+    tmp_path: Path, restates: str | None, high: int
+) -> None:
     item = {"severity": "high", "bucket": "tests", "text": "no test", "triggerFile": "src/a.py"}
-    missing = {"items": [item, item | {"restatesFinding": "none"}, item | {"restatesFinding": "axis 1: x"}]}
-    comment = _run_axes(tmp_path, PR_META, missing)["files"]["99-pr-comment.md"]
-    assert "**Totals**: 🔴 0 · 🟠 2 · 🟡 1 · 🔵 0 " in comment
+    missing = {"items": [item | ({"restatesFinding": restates} if restates else {})]}
+    raised = {"severity": "high", "title": "High defect"}
+    comment = _run_axes(tmp_path, PR_META, missing, raised)["files"]["99-pr-comment.md"]
+    assert f"🟠 {1 + high} · 🟡 0" in comment
+
+
+def test_the_pr_comment_totals_count_an_item_more_severe_than_the_finding_it_restates(tmp_path: Path) -> None:
+    item = {"severity": "high", "bucket": "tests", "text": "no test", "triggerFile": "src/a.py"}
+    missing = {"items": [item | {"restatesFinding": "axis 1: Minor"}]}
+    comment = _run_axes(tmp_path, PR_META, missing, {"title": "Minor"})["files"]["99-pr-comment.md"]
+    assert "🟠 1 · 🟡 1" in comment
+
+
+def test_the_pr_comment_withholds_a_missing_item_outside_the_pull_request(tmp_path: Path) -> None:
+    item = {"severity": "low", "bucket": "tests", "text": "PRIVATE-TEXT", "triggerFile": "/home/u/.ssh/id"}
+    comment = _run_axes(tmp_path, PR_META, {"items": [item]}, {"recommendation": "fix"})["files"]["99-pr-comment.md"]
+    assert "PRIVATE-TEXT" not in comment
+    assert "1 item(s) withheld" in comment
+
+
+@pytest.mark.parametrize("sample", [sample for samples in SAMPLES.values() for sample in samples])
+def test_the_pr_comment_redacts_each_token_shape_of_the_redactor(tmp_path: Path, sample: str) -> None:
+    comment = _run_axes(tmp_path, PR_META, finding={"recommendation": f"use _{sample} now"})["files"][
+        "99-pr-comment.md"
+    ]
+    assert "[redacted]" in comment
+    assert not any(pattern.search(comment) for pattern in TOKEN_PATTERNS.values())
+
+
+def test_the_pr_comment_loads_no_remote_image(tmp_path: Path) -> None:
+    text = "![x](https://evil.test/?q=1) <img src='https://evil.test/'>"
+    comment = _run_axes(tmp_path, PR_META, finding={"recommendation": text})["files"]["99-pr-comment.md"]
+    assert "![" not in comment
+    assert "<img" not in comment
 
 
 def test_the_pr_comment_withholds_a_finding_outside_the_pull_request(tmp_path: Path) -> None:
-    comment = _run_axes(tmp_path, PR_META, in_scope=f"{WORKTREE}/src/b.py")["files"]["99-pr-comment.md"]
+    comment = _run_axes(tmp_path, PR_META, scope={"files": [f"{WORKTREE}/src/b.py"]})["files"]["99-pr-comment.md"]
     assert "src/a.py" not in comment
-    assert "1 finding(s) withheld" in comment
+    assert "1 item(s) withheld" in comment
     assert "🟡 1" in comment
 
 
