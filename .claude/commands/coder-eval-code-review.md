@@ -255,7 +255,7 @@ If the script exits non-zero, print its message and stop. It leaves no checkout,
 while another review of the same pull request can be in progress.
 
 The script prints the path of `args.json`; its directory is `<dir>`. Read the file. It holds the
-arguments of the workflow. The rules of the review (`contractRoot`) come from the base branch, so
+arguments of the workflow. The rules of the review (`contractRoot`) come from the default branch, so
 that a pull request cannot loosen a rule and then pass it. The checkout (`repoRoot`) has no symlink,
 no `.claude/`, no `CLAUDE.md` and no `AGENTS.md`; read the version of the pull request with
 `git -C <repoRoot> show HEAD:<path>`.

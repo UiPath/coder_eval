@@ -31,7 +31,7 @@ from typing import Any
 
 from dotenv import dotenv_values
 
-from coder_eval.pipeline.redact import Redactor
+from coder_eval.pipeline.redact import REDACTED, Redactor
 
 
 REPO = Path(__file__).resolve().parents[1]
@@ -44,6 +44,14 @@ INSTRUCTION_FILES = frozenset({"claude.md", "claude.local.md", "agents.md"})
 INSTRUCTION_DIRECTORY = ".claude"
 PACKAGE_ROOTS = ("src/coder_eval", "harnesses", "vendors", "tools", "plugins")
 CODEQL_CHECK = "Analyze"
+PUBLISHED_SECRETS = re.compile(
+    r"gh[pousr]_\w{20,}|xox[a-z]-[\w-]{10,}|(?<![A-Za-z0-9])sk-[\w-]{16,}"
+    + r"|(?<=sig=)[^\s&;\"'`]+|(?<=X-Amz-Signature=)[^\s&;\"'`]+"
+    + r"|(?<=AccountKey=)[^\s&;\"'`]+|(?<=Password=)[^\s&;\"'`]+",
+    re.IGNORECASE,
+)
+"""Shapes that `Redactor` keeps in a local record and that a public comment must not hold."""
+
 SHOWN_ALERTS = 40
 
 
@@ -118,7 +126,7 @@ def _extract_rules(root: Path, base: str, rules: Path) -> None:
     with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
         tar.extractall(rules, filter="data")
     if not (rules / ".claude/shared/review-axes.md").is_file():
-        raise ReviewError("the base branch has no .claude/shared/review-axes.md, so it has no review contract")
+        raise ReviewError("the default branch has no .claude/shared/review-axes.md, so it has no review contract")
 
 
 def _changed_files(worktree: Path, base: str) -> list[str]:
@@ -126,6 +134,9 @@ def _changed_files(worktree: Path, base: str) -> list[str]:
     names = [os.fsdecode(name) for name in _checked(diff, worktree).split(b"\0") if name]
     if not names:
         raise ReviewError("the pull request changes no file")
+    for name in names:
+        if not name.isprintable():
+            raise ReviewError(f"a file name holds a control character: {name!r}")
     return names
 
 
@@ -195,7 +206,7 @@ def _workflow_args(root: Path, number: int, view: Mapping[str, Any], report: Pat
     return {
         "repoRoot": str(worktree),
         "contractRoot": str(report / "rules"),
-        "untrusted": bool(view["isCrossRepository"]),
+        "untrusted": True,
         "intent": f"{view['title']}\n\n{view['body']}".strip(),
         "scopeKind": "diff",
         "diffCommand": f"git diff {base}..HEAD",
@@ -214,8 +225,8 @@ def _workflow_args(root: Path, number: int, view: Mapping[str, Any], report: Pat
 def prepare(root: Path, number: int, *, allow_fork: bool) -> Path:
     """Check ``number`` out and return the path of its ``args.json``.
 
-    A failure leaves no checkout. The rules of the review come from the base branch, so a pull
-    request cannot loosen a rule and then pass it.
+    A failure leaves no checkout. The rules of the review come from the default branch, so a pull
+    request cannot loosen a rule, or name a base with loose rules, and then pass it.
 
     Raises:
         ReviewError: a fork without ``allow_fork``, a review in progress, or a failed step.
@@ -230,14 +241,18 @@ def prepare(root: Path, number: int, *, allow_fork: bool) -> Path:
     _refuse_running_review(root, number)
     stamp = datetime.now(UTC)
     report = root / "tmp" / f"code-review-{stamp:%Y%m%dT%H%M%SZ}-pr-{number}"
-    worktree, base_ref = worktree_path(root, number), f"refs/remotes/origin/{view['baseRefName']}"
+    worktree = worktree_path(root, number)
+    default = json.loads(_checked(["gh", "repo", "view", "--json", "defaultBranchRef"], root))["defaultBranchRef"][
+        "name"
+    ]
+    branches = {view["baseRefName"], default}
     try:
-        refspecs = [f"+refs/heads/{view['baseRefName']}:{base_ref}", f"+refs/pull/{number}/head:{_head_ref(number)}"]
-        _git(root, "fetch", "--quiet", "origin", *refspecs)
+        refspecs = [f"+refs/heads/{branch}:refs/remotes/origin/{branch}" for branch in sorted(branches)]
+        _git(root, "fetch", "--quiet", "origin", *refspecs, f"+refs/pull/{number}/head:{_head_ref(number)}")
         inert = ["-c", "core.symlinks=false", "-c", f"core.hooksPath={os.devnull}"]
         _git(root, *inert, "worktree", "add", "--force", "--detach", str(worktree), _head_ref(number))
         strip_instructions(worktree)
-        _extract_rules(root, base_ref, report / "rules")
+        _extract_rules(root, f"refs/remotes/origin/{default}", report / "rules")
         arguments = _workflow_args(root, number, view, report, stamp)
         path = report / "args.json"
         path.write_text(json.dumps(arguments, indent=2), encoding="utf-8")
@@ -249,7 +264,7 @@ def prepare(root: Path, number: int, *, allow_fork: bool) -> Path:
 
 def public_comment(text: str, redactor: Redactor) -> str:
     """``text`` with no credential, and with no mention, image or HTML that GitHub acts on."""
-    text = redactor.redact(text)
+    text = PUBLISHED_SECRETS.sub(REDACTED, redactor.redact(text))
     for pattern, inert in ((r"@(?=[A-Za-z0-9])", "@\u200b"), (r"!\[", "!\u200b["), (r"<(?=[A-Za-z/!?])", "<\u200b")):
         text = re.sub(pattern, inert, text)
     if len(text) > COMMENT_LIMIT:
@@ -261,7 +276,8 @@ def post(root: Path, number: int, comment: Path, environ: Mapping[str, str]) -> 
     """Publish ``comment`` as a review comment, never as an approval or a request for changes."""
     known = {name: value for name, value in dotenv_values(root / ".env").items() if value}
     texts = [Redactor.from_environ(source) for source in (known, environ)]
-    redactor = Redactor(frozenset().union(*(source.values for source in texts)))
+    token = _text(_run(["gh", "auth", "token"], root).stdout)
+    redactor = Redactor(frozenset({token} - {""}).union(*(source.values for source in texts)))
     public = comment.with_name("posted-comment.md")
     public.write_text(public_comment(comment.read_text(encoding="utf-8"), redactor), encoding="utf-8")
     _checked(["gh", "pr", "review", str(number), "--comment", "--body-file", str(public)], root)
