@@ -161,9 +161,39 @@ def test_the_agents_get_the_change_as_files(checkout: Path) -> None:
     assert "fix: base" in history
     assert "fix: change" not in history
     assert Path(change["claimFile"]).read_text(encoding="utf-8") == "T\n\nB"
-    removed = {path.name: path.read_text(encoding="utf-8") for path in Path(change["removedFiles"]).iterdir()}
-    assert removed[".claude__shared__review-axes.md.txt"] == "LOOSE"
-    assert set(removed) >= {"sub__claude.md.txt", "sub__.Claude__settings.json.txt", "Agents.MD.txt"}
+
+
+@pytest.mark.usefixtures("cli")
+def test_no_changed_instruction_file_replaces_another(checkout: Path) -> None:
+    origin = checkout.parent / "origin"
+    _git(origin, "checkout", "--quiet", "--force", "change")
+    _write(origin, {".claude/x__y.md": "ONE", ".claude/x/y.md": "TWO"})
+    _git(origin, "rm", "--quiet", "CLAUDE.md")
+    _git(origin, "add", ".")
+    _git(origin, "commit", "--quiet", "-m", "more")
+    _git(origin, "update-ref", "refs/pull/7/head", "HEAD")
+    removed = Path(_prepare(checkout)[0]["pullRequest"]["removedFiles"])
+    index = dict(line.split(": ")[::-1] for line in (removed / "index.txt").read_text(encoding="utf-8").splitlines())
+    texts = {name: (removed / file).read_text(encoding="utf-8") for name, file in index.items() if ".txt" in file}
+    assert texts[".claude/x__y.md"] == "ONE"
+    assert texts[".claude/x/y.md"] == "TWO"
+    assert texts[".claude/shared/review-axes.md"] == "LOOSE"
+    assert set(texts) >= {"sub/claude.md", "sub/.Claude/settings.json", "Agents.MD"}
+    assert index["CLAUDE.md"] == "no copy, see the diff"
+
+
+@pytest.mark.usefixtures("cli")
+def test_a_change_cannot_hide_its_code_as_binary(checkout: Path) -> None:
+    origin = checkout.parent / "origin"
+    _git(origin, "checkout", "--quiet", "--force", "change")
+    _write(origin, {".gitattributes": "* -diff\n", "marked.py": "MARKED = 1\n", "nul.py": "NUL = 1\n#\0\n"})
+    _git(origin, "add", ".")
+    _git(origin, "commit", "--quiet", "-m", "hide")
+    _git(origin, "update-ref", "refs/pull/7/head", "HEAD")
+    diff = Path(_prepare(checkout)[0]["pullRequest"]["diffFile"]).read_bytes()
+    assert b"+MARKED = 1" in diff
+    assert b"+NUL = 1" in diff
+    assert b"\0" not in diff
 
 
 def test_a_loose_base_branch_does_not_supply_the_rules(checkout: Path, cli: FakeCli) -> None:

@@ -28,8 +28,10 @@ def refusal(call: dict[str, object], project: Path) -> str | None:
     if tool not in PATH_ARGUMENT or not isinstance(arguments, dict):
         return "this agent reads and searches files only"
     target = arguments.get(PATH_ARGUMENT[tool])
-    if not isinstance(target, str) or not Path(target).is_absolute():
+    if not isinstance(target, str) or target != target.strip() or not Path(target).is_absolute():
         return "give an absolute path in the checkout of the pull request"
+    if any(part.strip() == ".." for part in re.split(r"[/\\]", target)):
+        return "give a path with no .. in it"
     if tool == "Glob" and ESCAPING.search(str(arguments.get("pattern", ""))):
         return "a glob pattern stays below its path"
     temporary = (project / "tmp").resolve()

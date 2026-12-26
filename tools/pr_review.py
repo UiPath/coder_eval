@@ -287,16 +287,22 @@ def _is_instruction(name: str) -> bool:
 
 def _write_change(worktree: Path, base: str, names: Sequence[str], report: Path) -> dict[str, str]:
     """Write the diff, the fix commits before the change, and the changed instruction files, which
-    the checkout does not hold. A flat ``.txt`` name keeps Claude Code from loading one."""
+    the checkout does not hold. A numbered name keeps Claude Code from loading one, and keeps one from
+    replacing another; ``index.txt`` gives the path of each. ``--text`` shows a file that the change
+    marks as binary, and no NUL byte is left that hides the diff from a search."""
     diff, history, removed = report / "change.diff", report / "fix-commits.txt", report / "removed-files"
-    diff.write_bytes(_checked(["git", "diff", "--no-ext-diff", "--no-textconv", f"{base}..HEAD"], worktree))
+    show = ["git", "diff", "--text", "--no-renames", "--no-ext-diff", "--no-textconv", f"{base}..HEAD"]
+    diff.write_bytes(_checked(show, worktree).replace(b"\0", b"?"))
     commits = ["git", "log", "-200", "--no-merges", "-E", "--grep=^fix", "--format==== %h %s%n%b", base]
     history.write_bytes(_checked(commits, worktree)[:HISTORY_LIMIT])
     removed.mkdir()
-    for name in filter(_is_instruction, names):
+    index: list[str] = []
+    for number, name in enumerate(filter(_is_instruction, names)):
         shown = _run(["git", "show", f"HEAD:{name}"], worktree)
+        index.append(f"{number:04d}.txt: {name}" if shown.returncode == 0 else f"no copy, see the diff: {name}")
         if shown.returncode == 0:
-            (removed / f"{name.replace('/', '__')}.txt").write_bytes(shown.stdout)
+            (removed / f"{number:04d}.txt").write_bytes(shown.stdout.replace(b"\0", b"?"))
+    (removed / "index.txt").write_text("\n".join(index), encoding="utf-8")
     return {"diffFile": str(diff), "historyFile": str(history), "removedFiles": str(removed)}
 
 
@@ -362,7 +368,7 @@ def prepare(root: Path, number: int, *, consent: str | None) -> Path:
     view = json.loads(_checked(["gh", "pr", "view", str(number), "--json", fields], root))
     _require_consent(number, view, consent)
     stamp = datetime.now(UTC)
-    report = root / "tmp" / f"code-review-{stamp:%Y%m%dT%H%M%SZ}-pr-{number}"
+    report = root / "tmp" / f"code-review-{stamp:%Y%m%dT%H%M%S.%fZ}-pr-{number}"
     worktree = worktree_path(root, number)
     repository = json.loads(_checked(["gh", "repo", "view", "--json", "defaultBranchRef"], root))
     default = repository["defaultBranchRef"]["name"]
