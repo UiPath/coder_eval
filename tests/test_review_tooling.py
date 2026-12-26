@@ -578,6 +578,7 @@ def project(tmp_path: Path) -> Path:
     [
         ("Read", {"file_path": "tmp/pr-7-worktree/src/a.py"}),
         ("Read", {"file_path": "tmp/code-review-x-pr-7/change.diff"}),
+        ("Grep", {"path": "tmp/pr-7-worktree", "pattern": "a\tb"}),
         ("Grep", {"path": "tmp/pr-7-worktree", "pattern": "/x|\\.\\./"}),
         ("Glob", {"path": "tmp/pr-7-worktree", "pattern": "**/*.py"}),
         ("StructuredOutput", {"findings": []}),
@@ -601,6 +602,9 @@ def test_a_review_agent_reads_the_review(project: Path, tool: str, arguments: di
         ("Read", {"file_path": "/P/tmp/pr-7-worktree/src/../a"}),
         ("Grep", {"path": "/P/tmp/pr-7-worktree/.. ", "pattern": "KEY"}),
         ("Grep", {"path": "/P/tmp/pr-7-worktree/.. /", "pattern": "KEY"}),
+        ("Grep", {"path": "/P/tmp/pr-7-worktree/..\ufeff", "pattern": "KEY"}),
+        ("Grep", {"path": "/P/tmp/pr-7-worktree/..\u00a0", "pattern": "KEY"}),
+        ("Glob", {"path": "/P/tmp/pr-7-worktree", "pattern": "\ufeff/P/.env"}),
         ("Read", {"file_path": "/P/tmp"}),
         ("Read", {"file_path": "tmp/pr-7-worktree/a"}),
         ("Read", {}),
