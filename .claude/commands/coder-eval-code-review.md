@@ -1,5 +1,5 @@
 ---
-description: Review uncommitted changes, a described set of files or the whole codebase — simple (one reviewer agent), full (a lens workflow with evidence checks) or axes (a scored 8-axis workflow) — then fix every Medium+ finding; or review a pull request, report only (pr:<N> [--post-comment] [--allow-fork])
+description: Review uncommitted changes, a described set of files or the whole codebase — simple (one reviewer agent), full (a lens workflow with evidence checks) or axes (a scored 8-axis workflow) — then fix every Medium+ finding; or review a pull request, report only (pr:<N> [--post-comment] [--allow-fork[=<sha>]])
 ---
 
 ## Context
@@ -224,7 +224,7 @@ it (e.g. `fix: code review fixes for <change>`).
 
 ## Pull request scope
 
-Input: `pr:<N> [axis:<list>] [--post-comment] [--allow-fork]`. `<N>` is digits only; refuse any
+Input: `pr:<N> [axis:<list>] [--post-comment] [--allow-fork[=<sha>]]`. `<N>` is digits only; refuse any
 other value. The review always uses the axes workflow, because automation reads its totals. If the
 input also has `simple` or `full`, refuse it and stop.
 
@@ -246,13 +246,14 @@ Rules for the whole section:
 uv run python -m tools.pr_review prepare <N>
 ```
 
-Add `--allow-fork` only when the input has it. Without it, the script refuses a pull request from a
-fork: anyone can write one, the review agents have the shell and the credentials of the user, and
-only a prompt tells them to execute nothing. The flag is the consent of the user, so never add it
-yourself.
+Add `--allow-fork`, or `--allow-fork=<sha>`, only when the input has it. Without it, the script
+refuses a pull request from a fork or from a bot: its text can come from anyone, the review agents
+have the shell and the credentials of the user, and only a prompt tells them to execute nothing. The
+flag is the consent of the user, so never add it yourself. With a `<sha>`, the consent covers that
+commit only.
 
-If the script exits non-zero, print its message and stop. It leaves no checkout, and it refuses
-while another review of the same pull request can be in progress.
+If the script exits non-zero, print its message and stop. A refusal leaves no checkout. If the
+script was killed or timed out, run the `clean` command of P4 first.
 
 The script prints the path of `args.json`; its directory is `<dir>`. Read the file. It holds the
 arguments of the workflow. The rules of the review (`contractRoot`) come from the default branch, so
@@ -298,14 +299,19 @@ With `--post-comment`, post the file that the workflow rendered:
 uv run python -m tools.pr_review post <N> <dir>/99-pr-comment.md
 ```
 
-The script redacts credentials and neutralises mentions, images and HTML before it publishes. Never
+The script refuses if the pull request has a commit that the review did not read. It redacts
+credentials and neutralises mentions, images and HTML before it publishes. Never
 post the file in another way: it is not redacted. If the script fails, post nothing and print its
 message. Without `--post-comment`, print the command and do not run it. If the workflow gave no
 result, post nothing and say that the review failed. Never approve, and never request changes.
 
-Automation reads these lines of the comment, in this order and before all finding text:
-`**Change class:** <class> — <reason>`, `**Totals:** 🔴 <n> · 🟠 <n> · 🟡 <n> · 🔵 <n>` and, only
-when a part of the review is missing, `**Incomplete:** <reasons>`.
+Automation reads these lines of the comment, in this order and before all finding text. Other text
+can follow the last count, and `**Reduced review:**` can come before `**Incomplete:**`:
+
+- `**Change class:** <class> — <reason>`
+- `**Totals:** 🔴 <n> · 🟠 <n> · 🟡 <n> · 🔵 <n>`
+- `**Reviewed commit:** <sha>`; before an approval, compare it with the head of the pull request
+- `**Incomplete:** <reasons>`, only when a part of the review is missing
 
 After P1, always clean up, also when a later step fails:
 
@@ -313,5 +319,5 @@ After P1, always clean up, also when a later step fails:
 uv run python -m tools.pr_review clean <N>
 ```
 
-Then print the verdict, `commentTotals`, the Critical and High findings, `incomplete`, the canary
+Then print the verdict, `commentTotals`, the Critical and High findings, `incomplete`, `notChecked`, the canary
 result and `<dir>`.

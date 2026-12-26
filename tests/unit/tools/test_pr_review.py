@@ -6,6 +6,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -46,7 +47,7 @@ class FakeCli:
 
     def __init__(self, *, fork: bool = False) -> None:
         self.view: dict[str, Any] = {"title": "T", "body": "B", "baseRefName": "main", "isCrossRepository": fork}
-        self.view |= {"defaultBranchRef": {"name": "main"}}
+        self.view |= {"defaultBranchRef": {"name": "main"}, "author": {"is_bot": False}}
         self.checks = json.dumps(CHECKS)
         self.alerts = ""
         self.calls: list[list[str]] = []
@@ -59,6 +60,8 @@ class FakeCli:
             return subprocess.CompletedProcess(argv, 1, b"", b"broken")
         if argv[0] == "git":
             return self._real(argv, cwd)
+        if argv[2] == "view" and "headRefOid" not in self.view:
+            self.view["headRefOid"] = _git(cwd.parent / "origin", "rev-parse", "refs/pull/7/head")
         answer = {"view": json.dumps(self.view), "checks": self.checks}.get(argv[2], "")
         if argv[1] == "api":
             answer = self.alerts
@@ -99,8 +102,8 @@ def checkout(tmp_path: Path) -> Path:
     return root
 
 
-def _prepare(root: Path, *, allow_fork: bool = False) -> tuple[dict[str, Any], Path]:
-    path = pr_review.prepare(root, 7, allow_fork=allow_fork)
+def _prepare(root: Path, *, consent: str | None = None) -> tuple[dict[str, Any], Path]:
+    path = pr_review.prepare(root, 7, consent=consent)
     return json.loads(path.read_text(encoding="utf-8")), pr_review.worktree_path(root, 7)
 
 
@@ -140,9 +143,9 @@ def test_a_crafted_file_name_is_one_argument(checkout: Path, cli: FakeCli) -> No
 def test_a_fork_needs_the_flag(checkout: Path, cli: FakeCli) -> None:
     cli.view["isCrossRepository"] = True
     with pytest.raises(pr_review.ReviewError, match="--allow-fork"):
-        pr_review.prepare(checkout, 7, allow_fork=False)
+        pr_review.prepare(checkout, 7, consent=None)
     assert all(call[0] != "git" for call in cli.calls)
-    assert _prepare(checkout, allow_fork=True)[1].is_dir()
+    assert _prepare(checkout, consent=pr_review.ANY_COMMIT)[1].is_dir()
 
 
 @pytest.mark.usefixtures("cli")
@@ -171,7 +174,7 @@ def test_a_file_name_with_a_line_break_is_refused(tmp_path: Path, monkeypatch: p
 def test_a_failed_step_leaves_nothing_behind(checkout: Path, cli: FakeCli, step: str) -> None:
     cli.fail = step
     with pytest.raises(pr_review.ReviewError):
-        pr_review.prepare(checkout, 7, allow_fork=False)
+        pr_review.prepare(checkout, 7, consent=None)
     assert _leftovers(checkout) == []
 
 
@@ -179,9 +182,9 @@ def test_a_failed_step_leaves_nothing_behind(checkout: Path, cli: FakeCli, step:
 def test_a_second_review_waits_for_the_first_but_not_for_an_abandoned_one(checkout: Path) -> None:
     _, worktree = _prepare(checkout)
     with pytest.raises(pr_review.ReviewError, match="in progress"):
-        pr_review.prepare(checkout, 7, allow_fork=False)
+        pr_review.prepare(checkout, 7, consent=None)
     assert worktree.is_dir()
-    os.utime(worktree, (0, 0))
+    os.utime(checkout / "tmp/pr-7-lock", (0, 0))
     _prepare(checkout)
     pr_review.clean(checkout, 7)
     assert _leftovers(checkout) == []
@@ -195,6 +198,74 @@ def test_an_empty_alert_list_counts_only_after_the_analysis_passed(checkout: Pat
     summary = _prepare(checkout)[0]["toolSummary"]
     assert "CodeQL: not run" in summary
     assert "not run (pending): Analyze Python code" in summary
+
+
+def test_two_reviews_that_start_together_do_not_share_a_checkout(checkout: Path, cli: FakeCli) -> None:
+    (checkout / "tmp/pr-7-lock").mkdir(parents=True)
+    with pytest.raises(pr_review.ReviewError, match="in progress"):
+        pr_review.prepare(checkout, 7, consent=None)
+    assert (checkout / "tmp/pr-7-lock").is_dir()
+    assert not [call for call in cli.calls if call[0] == "git"]
+
+
+@pytest.mark.usefixtures("cli")
+def test_the_arguments_name_the_change_from_the_branch_point(checkout: Path) -> None:
+    origin = checkout.parent / "origin"
+    branch_point = _git(origin, "rev-parse", "main")
+    _write(origin, {"base-only.py": "z = 1\n"})
+    _git(origin, "add", ".")
+    _git(origin, "commit", "--quiet", "-m", "later")
+    arguments, worktree = _prepare(checkout)
+    assert arguments["diffCommand"] == f"git diff {branch_point}..HEAD"
+    assert str(worktree / "base-only.py") not in arguments["files"]
+    assert arguments["meta"]["sha"] == _git(origin, "rev-parse", "refs/pull/7/head")
+    assert arguments["intent"] == "T\n\nB"
+
+
+def test_a_head_that_moves_during_the_checkout_is_refused(checkout: Path, cli: FakeCli) -> None:
+    cli.view["headRefOid"] = "0" * 40
+    with pytest.raises(pr_review.ReviewError, match="changed during the checkout"):
+        pr_review.prepare(checkout, 7, consent=None)
+    assert _leftovers(checkout) == []
+
+
+def test_a_bot_needs_the_flag(checkout: Path, cli: FakeCli) -> None:
+    cli.view["author"] = {"is_bot": True}
+    with pytest.raises(pr_review.ReviewError, match="comes from a bot"):
+        pr_review.prepare(checkout, 7, consent=None)
+
+
+def test_a_consent_can_name_one_commit(checkout: Path, cli: FakeCli) -> None:
+    cli.view["isCrossRepository"] = True
+    with pytest.raises(pr_review.ReviewError, match="not at the commit"):
+        pr_review.prepare(checkout, 7, consent="0000000")
+    _prepare(checkout, consent=cli.view["headRefOid"][:7])
+
+
+def test_open_alerts_and_a_failed_check_reach_the_reviewers(checkout: Path, cli: FakeCli) -> None:
+    cli.alerts = "py/a\tsrc/a.py\t1\npy/b\tsrc/b.py\t2\n"
+    cli.checks = json.dumps([*CHECKS, {"name": "Unit tests", "bucket": "fail"}])
+    arguments, _ = _prepare(checkout)
+    assert "CodeQL: 2 open alert(s)" in arguments["toolSummary"]
+    assert "- CI → FAIL: Unit tests" in arguments["toolSummary"]
+    assert all("py/b\tsrc/b.py" in arguments["signals"][axis] for axis in ("3", "4", "5", "6"))
+
+
+@pytest.mark.parametrize(("program", "text"), [("api", "CodeQL: not run"), ("radon", "radon: not run")])
+def test_a_signal_that_fails_is_not_run(checkout: Path, cli: FakeCli, program: str, text: str) -> None:
+    cli.fail = program
+    assert text in _prepare(checkout)[0]["signals"]["5"]
+
+
+def test_one_analysis_that_did_not_pass_is_enough_to_distrust_the_alerts(tmp_path: Path, cli: FakeCli) -> None:
+    cli.checks = json.dumps([*CHECKS, {"name": "Analyze actions", "bucket": "fail"}])
+    assert pr_review.ci_checks(tmp_path, 7)[1] is False
+
+
+def test_a_command_that_hangs_is_a_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(pr_review, "COMMAND_SECONDS", 0.2)
+    done = pr_review._run([sys.executable, "-c", "import time; time.sleep(30)"], tmp_path)
+    assert done.returncode == pr_review.TIMED_OUT
 
 
 def test_an_error_of_gh_is_not_a_check_result(tmp_path: Path, cli: FakeCli) -> None:
@@ -224,6 +295,13 @@ def test_the_public_comment_holds_no_token_that_the_local_redactor_keeps(token: 
         ('Password="S3 CRET;1" x', "Password=(REDACTED) x"),
         ("password = 'S3CRET' x", "password = (REDACTED) x"),
         ('{"password": "S3CRET"}', '{"password": (REDACTED)}'),
+        (r"{\"password\": \"S3CRET\"}", r"{\"password\": (REDACTED)"),
+        ('Password="S3""CRET" x', "Password=(REDACTED) x"),
+        ('Password="S3CRET and no end', "Password=(REDACTED)"),
+        ("UIPATH_CLIENT_SECRET: abcdefg1", "UIPATH_CLIENT_SECRET: (REDACTED)"),
+        ("aws_secret_access_key=abcdefg1", "aws_secret_access_key=(REDACTED)"),
+        ("Authorization: Bearer abcdefghijklmnop", "Authorization: Bearer (REDACTED)"),
+        ("call(cache_key=name, token=t)", "call(cache_key=name, token=t)"),
         ("`password: str` is a field", "`password: str` is a field"),
     ],
 )
@@ -241,14 +319,51 @@ def test_a_comment_over_the_github_limit_is_refused() -> None:
         pr_review.public_comment("x" * 70_000, Redactor())
 
 
-def test_post_redacts_the_credentials_of_the_shell_and_of_the_env_file(tmp_path: Path, cli: FakeCli) -> None:
-    (tmp_path / ".env").write_text("FILE_TOKEN=file-value-1@x\n", encoding="utf-8")
-    comment = tmp_path / "99-pr-comment.md"
+@pytest.fixture
+def review(checkout: Path) -> Path:
+    """The comment file of a finished review of pull request 7, in a linked worktree of the user."""
+    head = _git(checkout.parent / "origin", "rev-parse", "refs/pull/7/head")
+    comment = checkout / "99-pr-comment.md"
     comment.write_text("a shell-value-2 b file-value-1@x c live-gh-login d", encoding="utf-8")
-    pr_review.post(tmp_path, 7, comment, {"SHELL_TOKEN": "shell-value-2"})
+    comment.with_name("args.json").write_text(json.dumps({"meta": {"sha": head}}), encoding="utf-8")
+    return comment
+
+
+def test_post_redacts_and_names_the_reviewed_commit(
+    checkout: Path, cli: FakeCli, review: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (checkout / ".env").write_text("FILE_TOKEN=file-value-1@x\n", encoding="utf-8")
+    monkeypatch.setenv("SHELL_TOKEN", "shell-value-2")
+    linked = checkout.parent / "linked"
+    _git(checkout, "worktree", "add", "--quiet", "--detach", str(linked))
+    assert pr_review.main(["post", "7", str(review)], linked) == 0
     argv = cli.calls[-1]
-    assert argv[:5] == ["gh", "pr", "review", "7", "--comment"]
-    assert Path(argv[-1]).read_text(encoding="utf-8") == "a (REDACTED) b (REDACTED) c (REDACTED) d"
+    assert argv[2].endswith("/pulls/7/reviews")
+    assert {"event=COMMENT", f"commit_id={cli.view['headRefOid']}"} <= set(argv)
+    body = argv[-1].removeprefix("body=@")
+    assert Path(body).read_text(encoding="utf-8") == "a (REDACTED) b (REDACTED) c (REDACTED) d"
+
+
+def test_post_refuses_a_pull_request_that_moved(checkout: Path, cli: FakeCli, review: Path) -> None:
+    cli.view["headRefOid"] = "0" * 40
+    with pytest.raises(pr_review.ReviewError, match="review it again"):
+        pr_review.post(checkout, 7, review, {})
+    assert not [call for call in cli.calls if "POST" in call]
+
+
+@pytest.mark.parametrize("step", ["auth", "POST"])
+def test_a_failed_post_is_an_error(
+    checkout: Path, cli: FakeCli, review: Path, step: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    cli.fail = step
+    assert pr_review.main(["post", "7", str(review)], checkout) == 1
+    assert capsys.readouterr().err.startswith("pr_review: ")
+
+
+@pytest.mark.parametrize("commit", ["", "main", "abc"])
+def test_a_consent_that_is_no_commit_is_refused(commit: str) -> None:
+    with pytest.raises(SystemExit):
+        pr_review.main(["prepare", "7", f"--allow-fork={commit}"])
 
 
 @pytest.mark.parametrize("number", ["0", "7;id", "-1", "x"])

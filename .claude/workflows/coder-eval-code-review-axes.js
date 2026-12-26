@@ -227,7 +227,8 @@ const isPlainDoc = (f) => /^(?:docs\/(?!adr\/|design\/)(?:.*\/)?)?[^/]+\.md$/i.t
 const CHANGE_CLASSES = ['trivial', 'simple', 'complex']
 const PULL_REQUEST = META.changeClass !== undefined
 if (PULL_REQUEST && !CHANGE_CLASSES.includes(META.changeClass)) throw new Error(`meta.changeClass is one of ${CHANGE_CLASSES.join(', ')}, not ${JSON.stringify(META.changeClass)}`)
-if (PULL_REQUEST && typeof A.untrusted !== 'boolean') throw new Error('untrusted is a boolean for a pull request')
+if (PULL_REQUEST && A.untrusted !== true) throw new Error('untrusted is true for a pull request')
+if (PULL_REQUEST && (!A.contractRoot || A.contractRoot === A.repoRoot)) throw new Error('contractRoot is set, and is not repoRoot, for a pull request')
 const DOC_AXES = [4, 7, 8]
 const CHOSEN = Array.isArray(A.axes) && A.axes.length ? A.axes : null
 const REDUCED =
@@ -645,7 +646,7 @@ const incomplete = [
   ...(missingAxes.length ? [`no result for: ${areas(missingAxes)}`] : []),
   ...(HISTORY_ON && !probesRes ? ['the search for repeated past mistakes gave no result'] : []),
   ...(canaries.confirmed ? ['the check of the findings was not reliable'] : []),
-  ...(canaries.requested && (!canaries.planted || canaries.unconfirmed) ? ['the check of the findings was not tested'] : []),
+  ...(!canaries.confirmed && canaries.refuted < canaries.requested ? ['the check of the findings was not tested'] : []),
   ...(verifiedAll.some((f) => f.reason === NO_VERDICT) ? ['some findings were not checked'] : []),
   ...(mergeFailed ? ['repeated findings were not merged'] : []),
   ...(whatsMissing ? [] : ['the search for missing changes gave no result']),
@@ -722,7 +723,9 @@ ${A.toolSummary || 'none'}
 }
 const prCommentMd = () => {
   const text = renderComment(incomplete)
-  return text.length > COMMENT_LIMIT ? `${renderComment([...incomplete, CUT]).slice(0, COMMENT_LIMIT)}\n\n_(cut at the comment size limit)_\n` : text
+  if (text.length <= COMMENT_LIMIT) return text
+  const long = renderComment([...incomplete, CUT])
+  return `${long.slice(0, long.lastIndexOf('\n', COMMENT_LIMIT))}\n\n_(cut at the comment size limit)_\n`
 }
 
 const result = {

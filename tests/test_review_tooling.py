@@ -7,6 +7,7 @@ it inside an ``async function`` with each leading ``export`` removed.
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -42,7 +43,7 @@ const agent = async (prompt, { label }) => {
 }
 """
 
-pytestmark = pytest.mark.skipif(NODE is None, reason="node is not on PATH")
+pytestmark = pytest.mark.skipif(NODE is None and "CI" not in os.environ, reason="node is not on PATH")
 
 
 def _workflow_function(script: Path) -> str:
@@ -251,7 +252,7 @@ def test_a_local_review_has_no_separate_rules(tmp_path: Path) -> None:
 
 
 def test_the_default_run_of_trusted_code_allows_a_narrow_test(tmp_path: Path) -> None:
-    prompts = _run_axes(tmp_path, PR_META, scope={"untrusted": False})["prompts"]
+    prompts = _run_axes(tmp_path, {"sha": "abc"}, scope={"untrusted": False})["prompts"]
     assert any("narrow pytest selection" in p for p in prompts)
 
 
@@ -339,7 +340,10 @@ def test_a_document_outside_the_checkout_gets_no_reduced_review(tmp_path: Path) 
         ({"changeClass": "trivial-ish"}, {}),
         ({"changeClass": ""}, {}),
         ({"changeClass": "complex"}, {"untrusted": None}),
-        ({"changeClass": "complex"}, {"untrusted": "false"}),
+        ({"changeClass": "complex"}, {"untrusted": "true"}),
+        ({"changeClass": "complex"}, {"untrusted": False}),
+        ({"changeClass": "complex"}, {"contractRoot": None}),
+        ({"changeClass": "complex"}, {"contractRoot": WORKTREE}),
     ],
 )
 def test_a_pull_request_with_an_unknown_class_or_trust_is_refused(
@@ -403,6 +407,7 @@ def test_a_review_with_every_result_is_complete(tmp_path: Path) -> None:
         (LOW, _complete("confirmed"), "the check of the findings was not reliable"),
         (LOW, _complete("unconfirmed"), "the check of the findings was not tested"),
         (LOW, {"canaries:prepare": None}, "the check of the findings was not tested"),
+        (LOW, {"canaries:prepare": {"canaries": []}}, "the check of the findings was not tested"),
         ({}, {}, "some findings were not checked"),
         (LOW, {"review:axis2": EMPTY_AXIS | {"findings": [CANARY | LOW]}, "merge": None}, "were not merged"),
         (LOW, {"review:axis3": None}, "no result for: Test Health"),
