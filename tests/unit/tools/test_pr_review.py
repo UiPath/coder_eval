@@ -208,23 +208,27 @@ def test_the_public_comment_holds_no_token(sample: str) -> None:
     assert not any(pattern.search(public) for pattern in TOKEN_PATTERNS.values())
 
 
+@pytest.mark.parametrize("token", ["gho_" + "a" * 36, "ghs_" + "b" * 36, "xoxe-" + "1" * 12, "sk-" + "c" * 20])
+def test_the_public_comment_holds_no_token_that_the_local_redactor_keeps(token: str) -> None:
+    assert pr_review.public_comment(f"use {token} now", Redactor()) == "use (REDACTED) now"
+
+
 @pytest.mark.parametrize(
-    "secret",
+    ("text", "public"),
     [
-        "gho_" + "a" * 36,
-        "ghs_" + "b" * 36,
-        "xoxe-" + "1" * 12,
-        "sk-" + "c" * 20,
-        "?sig=abc%2Fdef",
-        "X-Amz-Signature=0a1b2c",
-        "AccountKey=abc/def==",
-        "password=hunter2!",
+        ("?sig=S3CRET%2F&se=1", "?sig=(REDACTED)&se=1"),
+        ("X-Amz-Signature=S3CRET", "X-Amz-Signature=(REDACTED)"),
+        ("AccountKey=S3CRET==;x", "AccountKey=(REDACTED);x"),
+        ("SharedAccessKey=S3CRET;x", "SharedAccessKey=(REDACTED);x"),
+        ("Pwd=S3CRET;x", "Pwd=(REDACTED);x"),
+        ('Password="S3 CRET;1" x', "Password=(REDACTED) x"),
+        ("password = 'S3CRET' x", "password = (REDACTED) x"),
+        ('{"password": "S3CRET"}', '{"password": (REDACTED)}'),
+        ("`password: str` is a field", "`password: str` is a field"),
     ],
 )
-def test_the_public_comment_holds_no_secret_that_the_local_redactor_keeps(secret: str) -> None:
-    public = pr_review.public_comment(f"use {secret} now", Redactor())
-    assert secret not in public
-    assert "(REDACTED) now" in public
+def test_the_public_comment_hides_the_value_of_a_secret_field(text: str, public: str) -> None:
+    assert pr_review.public_comment(text, Redactor()) == public
 
 
 def test_the_public_comment_has_no_live_markup() -> None:

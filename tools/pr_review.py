@@ -46,8 +46,8 @@ PACKAGE_ROOTS = ("src/coder_eval", "harnesses", "vendors", "tools", "plugins")
 CODEQL_CHECK = "Analyze"
 PUBLISHED_SECRETS = re.compile(
     r"gh[pousr]_\w{20,}|xox[a-z]-[\w-]{10,}|(?<![A-Za-z0-9])sk-[\w-]{16,}"
-    + r"|(?<=sig=)[^\s&;\"'`]+|(?<=X-Amz-Signature=)[^\s&;\"'`]+"
-    + r"|(?<=AccountKey=)[^\s&;\"'`]+|(?<=Password=)[^\s&;\"'`]+",
+    + r"|(?P<name>(?:AccountKey|SharedAccessKey|Password|Pwd|sig|X-Amz-Signature)[\"']?\s*)"
+    + r"(?:(?P<sign>[=:]\s*)(?:\"[^\"\n]*\"|'[^'\n]*')|(?P<equals>=\s*)[^\s&;\"'`]+)",
     re.IGNORECASE,
 )
 """Shapes that `Redactor` keeps in a local record and that a public comment must not hold."""
@@ -262,9 +262,13 @@ def prepare(root: Path, number: int, *, allow_fork: bool) -> Path:
     return path
 
 
+def _without_value(found: re.Match[str]) -> str:
+    return "".join(found[group] or "" for group in ("name", "sign", "equals")) + REDACTED
+
+
 def public_comment(text: str, redactor: Redactor) -> str:
     """``text`` with no credential, and with no mention, image or HTML that GitHub acts on."""
-    text = PUBLISHED_SECRETS.sub(REDACTED, redactor.redact(text))
+    text = PUBLISHED_SECRETS.sub(_without_value, redactor.redact(text))
     for pattern, inert in ((r"@(?=[A-Za-z0-9])", "@\u200b"), (r"!\[", "!\u200b["), (r"<(?=[A-Za-z/!?])", "<\u200b")):
         text = re.sub(pattern, inert, text)
     if len(text) > COMMENT_LIMIT:
