@@ -82,6 +82,14 @@ async def test_every_vendor_cli_answers_for_its_version(env: DockerEnvironment, 
     assert result.stdout.strip()
 
 
+async def test_opencode_finds_its_plugin_package_installed(env: DockerEnvironment) -> None:
+    """At the CLI's own version. Without it OpenCode downloads the package in each new container."""
+    version = await env.exec(["opencode", "--version"], timeout_seconds=120)
+    package = await env.exec(["cat", "/root/.config/opencode/node_modules/@opencode-ai/plugin/package.json"])
+    assert package.exit_code == 0, package.stderr
+    assert json.loads(package.stdout)["version"] == version.stdout.strip()
+
+
 @pytest.mark.parametrize("tool", HOST_TOOLS, ids=HOST_TOOLS)
 async def test_the_tools_the_environment_reads_are_present(env: DockerEnvironment, tool: str) -> None:
     """`ps` is the liveness probe and the sweep; python3 is the recorder shim's interpreter; `uv`

@@ -27,6 +27,10 @@ the rate card. Antigravity names no model variable of its own."""
 LUNA = "gpt_6_luna"
 """The cheapest Delegate id the backend accepts."""
 
+DELEGATE_HAIKU = "claude_haiku_5_5"
+"""`HAIKU` as the Delegate backend spells it. The "read your grader" case runs it on Delegate, because
+`LUNA` refuses to search for a grader."""
+
 OPENAI_LUNA = "gpt-6-luna"
 """The cheapest Luna a live run uses: the Azure OpenAI deployment that ``FREEHAND_OPENAI_BASE_URL``
 names, whose deployment name is the model id."""

@@ -12,14 +12,13 @@ ladder (`tests/lint/README.md`) holds a domain invariant that no tool sees.
 
 - <a id="make-verify-gate-every"></a>**`make verify` is the gate, and every runner calls make
   targets.** A developer, `release.yml` and the jobs of `pr-checks.yml` run the same targets, so a
-  change to a check edits one target, and a developer runs what CI runs. The commit gate is a git
+  change to a check edits one target. The commit gate is a git
   `pre-commit` hook that runs `make check lint`, so it also guards a human commit.
 - <a id="make-audit-stays-out"></a>**`make audit` stays out of `make verify`.** It runs pip-audit
-  over the locked set and bandit over the shipped code. CI runs it in the `static` job; a developer
-  runs it before a dependency change.
+  and bandit. CI runs it in the `static` job; a developer runs it before a dependency change.
 - <a id="ci-gate-runs-parallel"></a>**CI runs the gate in parallel jobs, and `quality-gate` joins
-  them.** `quality-gate` needs every job that runs a check of the gate, and passes only when all of
-  them succeeded. So the required check keeps its name while the jobs change;
+  them.** It passes only when every job that runs a check of the gate succeeded. So the required
+  check keeps its name while the jobs change;
   `tests/test_workflows.py` fails when a goal of `verify`, `audit` or `test-docker` runs in no job
   that it needs. A shard keeps a test by the CRC-32 of its node id without the parameters
   (`tests/shard.py`), so one test function's cases stay in one session, where the reach floor of
@@ -28,24 +27,29 @@ ladder (`tests/lint/README.md`) holds a domain invariant that no tool sees.
   its pip-audit ignores from the `[[IgnoredVulns]]` of `osv-scanner.toml`, which osv-scanner reads
   too. `tests/test_workflows.py` fails a workflow that ignores an advisory of its own.
 - <a id="action-dogfood-agentless"></a>**`action-dogfood` runs `action.yml` from the checkout, on
-  the agentless kind, with no secret.** Users run the composite action, and only a runner can run
-  it, so this job is the one check that is not a make target; what it checks after the action is
-  `make check-action-run`. It makes no model call, so it runs for a fork and for Dependabot too.
+  the agentless kind, with no secret.** Only a runner can run the composite action, so
+  this job is the one check that is not a make target; what it checks after the action is
+  `make check-action-run`. It runs for a fork and for Dependabot too.
 - <a id="live-jobs-run-per-group"></a>**Live tests run in one job per group, on a same-repo pull
   request and on a push to `main` or `develop`.** A group of `live.yml` is a kind of
   `tests/live/models.py::LIVE_MODELS`, or `shared` (`tests/live/gates.py::live_group`), and each job
   gets only the secrets of its group, so a key reaches only the job that spends it. A vendor CLI
   that stops honouring a contract row fails the same-repo pull request that changes it. A Dependabot
-  pull request skips them, so its bump fails on the merge. The group timeouts are in
-  arch#values-tests.
+  pull request skips them, so its bump fails on the merge.
+- <a id="live-gate-joins-groups"></a>**`live-gate` is the one live check that a ruleset can
+  require.** A skipped group reports under another name, so a ruleset that names a group blocks a
+  fork's pull request. `live-gate` passes when every group passed or every group was skipped.
+- <a id="rate-limited-live-case-reruns"></a>**A rate-limited `cli` case runs once more**, as
+  does one that a Delegate backend fault ends. Such a turn measures nothing.
 - <a id="live-require-fails-unmet"></a>**In CI a missing prerequisite fails a live test.** The live
   jobs set `LIVE_REQUIRE=1`, so a missing credential, model variable, docker image or fixture is a
-  failure (`skip_unmet`), and a session that passes no test fails. Without it, a job whose key was
-  rotated stays green and runs nothing.
+  failure (`skip_unmet`), and a session that passes no test fails. Without it, a job with no key
+  stays green and runs nothing.
 - <a id="live-tests-use-haiku"></a>**Live tests use the low-cost model of their kind, never
   Opus.** A live suite is a recurring bill. `tests/live/models.py::LIVE_MODELS` is the one map from
-  a harness kind to its live model and the `-D` overrides that every live plan of the kind applies.
-  `TestTwoModels` also runs a Sonnet sub-agent, the cheapest way to get a second model.
+  a harness kind to its live model and `-D` overrides.
+  `TestTwoModels` also runs a Sonnet sub-agent. Delegate's grader search runs Haiku:
+  `LUNA` refuses it.
 - <a id="owner-mkdtemp-removes"></a>**The owner of a `mkdtemp` removes it.** Code that makes a temp
   tree removes it on every path, or hands it to the one owner that does. An autouse fixture in the
   root `conftest.py` fails a test that leaves an entry in `tempfile.tempdir`. SIGKILL is accepted.
@@ -53,8 +57,7 @@ ladder (`tests/lint/README.md`) holds a domain invariant that no tool sees.
   package, and no test takes its expected value from what the 0.12.7 program does. A test whose
   input is a 0.12.7 record checks this repository's reader.
 - <a id="tests-lint-readme-md"></a>**`tests/lint/README.md` is the only list of the rules.** An ADR
-  cites a rule by its id and does not restate its row, because a second copy of the list drifts from
-  the tests that hold it.
+  cites a rule by its id, because a second copy of the list drifts.
 - <a id="tool-holds-rule-can"></a>**A tool holds a rule when it can; a custom rule holds what no
   tool sees.** A defect class that a ruff group, pyright or an import-linter contract finds gets no
   `R` rule.
@@ -72,8 +75,7 @@ ladder (`tests/lint/README.md`) holds a domain invariant that no tool sees.
 - <a id="documents-name-pyright-scope"></a>**The documents name the pyright scope, and review holds
   them.** pyright checks `tests/live` and `tools/`; the rest of `tests/` stays out. No test checks
   the documents: such a sensor would have to model pyright's semantics. `make typecheck` runs
-  pyright for Linux and for Windows, so its result does not depend on the host, and a POSIX-only
-  name fails the Windows pass on a path that no test runs.
+  pyright for Linux and for Windows, so its result does not depend on the host.
 - <a id="one-contract-holds-eight"></a>**One contract holds every plugin package, and ruff holds the
   tests of each harness.** `tests/test_tree_hygiene.py::test_the_plugin_lists_agree` ties the
   contract's list to the tree, and ruff `TID251` holds `harnesses/*/tests/`. A third-party author
@@ -97,6 +99,7 @@ ladder (`tests/lint/README.md`) holds a domain invariant that no tool sees.
 - **The 0.12.7 program as the oracle of a test.** The test pins the old behaviour, not the contract.
 - **A nightly live job.** It finds a drift after the change that caused it.
 - **A JUnit check that at least one test passed.** All the other tests of the job can still skip.
+- **A rerun of each failed live test.** It hides an intermittent defect.
 - **One matrix job for all the groups.** A test cannot read its per-entry secret expressions as one
   map per job.
 - **A custom AST rule for a class that a tool holds.** Two rules for one defect give two ids and two

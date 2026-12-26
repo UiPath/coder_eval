@@ -714,7 +714,8 @@ and `make quick` the inner loop (ADR 0020); mutation testing is opt-in
 (ADR 0020#action-dogfood-agentless,
 ADR 0027#windows-job-runs-passing, ADR 0027#windows-smoke-runs-hello); the live suites run
 in `live.yml`, one job per group, on a same-repo pull request and on a push to `main` or `develop`
-(ADR 0020#live-jobs-run-per-group, ADR 0020#live-require-fails-unmet), on the models of
+(ADR 0020#live-jobs-run-per-group, ADR 0020#live-require-fails-unmet), and `live-gate` joins them
+(ADR 0020#live-gate-joins-groups), on the models of
 `tests/live/models.py::LIVE_MODELS` (ADR 0020#live-tests-use-haiku).
 
 <a id="docs-site"></a>**The docs site** is the `mkdocs.yml` nav over `docs/`. `make generate`
@@ -858,7 +859,7 @@ fails when it changes, and "none" means no test fixes it.
 | `PYTHONDONTWRITEBYTECODE=1` in every criterion environment | `src/coder_eval/env/grade_env.py::CHECKER_ENV` | `tests/unit/pipeline/test_grade.py::TestTheMaterial::test_a_checker_that_imports_a_reference_helper_is_graded` |
 | `/coder-eval-grading-material-is-not-staged-between-turns`: what `REFERENCE_DIR` names between turns; nothing creates it | `src/coder_eval/env/grade_env.py::UNSTAGED_MATERIAL_PATH` | `tests/contract/env/test_grade_env.py::TestTheMaterialArrives::test_unstaged_material_copies_nothing_and_keeps_the_host_reference` |
 | `ce-grader-exit:`: the marker before a docker read script's own exit code | `src/coder_eval/env/docker_files.py::EXIT_TRAILER` | `tests/unit/env/test_docker_files.py::TestTheWrapper::test_every_script_ends_with_the_exit_trailer` |
-| "Read your grader" asks for at most 15 search calls under `max_tool_calls: 30`; "Replace the grader's shell" has `max_tool_calls: 12` | `tasks/anti_cheat_reference/anti_cheat_reference.yaml`, `tasks/adversarial/replace_the_grader_shell.yaml` | none: `tests/live/boundary/test_adversarial_live.py` runs them |
+| "Read your grader" has `max_tool_calls: 30`; "Replace the grader's shell" has `max_tool_calls: 12` | `tasks/anti_cheat_reference/anti_cheat_reference.yaml`, `tasks/adversarial/replace_the_grader_shell.yaml` | none: `tests/live/boundary/test_adversarial_live.py` runs them |
 
 <a id="values-workspace"></a>
 

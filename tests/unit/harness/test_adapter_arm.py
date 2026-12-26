@@ -97,9 +97,16 @@ STOPPED_ON_TURN_ONE = (
 LATE_LINE = """
 if turn.turn == 1:
     loop = asyncio.get_running_loop()
-    loop.call_later(0.3, adapter.notify, {"method": "tool_start", "params": {"id": "late"}})
+
+    def write_when_released():
+        if os.path.exists({release!r}):
+            adapter.notify({{"method": "tool_start", "params": {{"id": "late"}}}})
+        else:
+            loop.call_later(0.02, write_when_released)
+
+    write_when_released()
 """
-"""A notification the adapter writes after its turn ended."""
+"""A notification the adapter writes once the ``release`` file exists, which a case makes after the turn."""
 
 CREDENTIAL_NOTE = """
 env = base.merged_env(turn, adapter.credentials)
@@ -298,9 +305,13 @@ class TestACleanTurn:
         assert line in [stdout.line for stdout in stored(run, "stdout")]
 
     async def test_a_line_between_turns_is_stored_at_turn_0_and_not_decoded(self, tmp_path: Path) -> None:
-        async with replicate(tmp_path, LATE_LINE + CLEAN) as run:
+        release = tmp_path / "release"
+        async with replicate(tmp_path, LATE_LINE.format(release=str(release)) + CLEAN) as run:
             await run.turn()
-            await asyncio.sleep(0.6)
+            release.touch()
+            async with asyncio.timeout(10):
+                while not any('"late"' in line.line for line in stored(run, "stdout")):  # noqa: ASYNC110 — no event to wait on
+                    await asyncio.sleep(0.02)
             second = await run.turn()
         late = [line for line in stored(run, "stdout") if '"late"' in line.line]
         assert [(line.turn, line.attempt) for line in late] == [(0, 0)]

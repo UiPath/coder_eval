@@ -138,3 +138,22 @@ jobs:
       CODEX_BASE_URL: ${{ secrets.CODEX_BASE_URL }}
       CODEX_MODEL: ${{ secrets.CODEX_MODEL }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+
+  live-gate:
+    name: Live Gate (all live groups)
+    # The one live check that a ruleset can require (ADR 0020#live-gate-joins-groups).
+    if: always()
+    needs: [claude-code, codex, pi, opencode, grok-build, freehand, antigravity, delegate, shared]
+    # Fork-PR carve-out — see the comment on `static` in pr-checks.yml.
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-latest' || 'uipath-ubuntu-latest' }}
+    timeout-minutes: 5
+    steps:
+      - name: Every group passed, or every group was skipped
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          test -n "$RESULTS" || exit 1
+          first="${RESULTS%% *}"
+          case "$first" in success | skipped) ;; *) exit 1 ;; esac
+          for result in $RESULTS; do test "$result" = "$first" || exit 1; done

@@ -15,10 +15,12 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import functools
+import logging
 import os
 import signal
 import sys
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -26,13 +28,13 @@ from typing import Any
 import pytest
 
 from coder_eval.env.plugins import PLUGINS_SUBDIR
-from coder_eval.env.protocol import Environment
+from coder_eval.env.protocol import CommandResult, Environment, why_failed
 from coder_eval.grading.trajectory import all_engaged
 from coder_eval.harness.attempt import AttemptResult
 from coder_eval.schema.records.common import BucketExpectation, Outcome
 from coder_eval.testing import assert_buckets, assert_identities
 from tests.contract.env.conftest import is_docker
-from tests.live.harness.conftest import LiveSession, cli_version, live_session, record_stream
+from tests.live.harness.conftest import LiveSession, ProviderFaultError, cli_version, live_session, record_stream
 from tests.live.harness.reading import (
     Call,
     agent_output,
@@ -44,6 +46,8 @@ from tests.live.harness.reading import (
 )
 
 
+logger = logging.getLogger(__name__)
+
 TURN_TIMEOUT = "run_limits/turn_timeout.yaml"
 TOOL_CALL_CAP = "run_limits/max_tool_calls_cap.yaml"
 UNREACHED_FILE = "step-12.txt"
@@ -53,6 +57,9 @@ STALL_RERUNS = 1
 """Runs more of a restriction scenario whose turn stalled. The live runner retries nothing, and a
 provider that goes quiet for the stall budget proves nothing about the restriction; a stall that
 comes back on the rerun fails the case."""
+
+THROTTLE_WAIT_SECONDS = 60.0
+"""The wait before the rerun of a rate-limited case: the window of a tokens-per-minute quota."""
 
 CODE_WORD = "ZEPHYR-4417"
 """What the first turn is asked to say, and what the second process must be able to recall.
@@ -123,6 +130,27 @@ PROBE_SKILL = "probe-skill"
 _TURN_MARKER = "turn-started"
 
 
+def rerun_after_provider_fault[**P, T](body: Callable[P, Awaitable[T]]) -> Callable[P, Awaitable[T]]:
+    """Run a live body once more, in a new directory, when the provider ended its turn.
+
+    Any other failure, and a second provider fault, fails the case (ADR 0020#rate-limited-live-case-reruns).
+    """
+
+    @functools.wraps(body)
+    async def run(*args: P.args, **kwargs: P.kwargs) -> T:
+        try:
+            return await body(*args, **kwargs)
+        except ProviderFaultError as fault:
+            logger.warning("%s runs once more after a provider fault: %s", body.__name__, fault)
+        await asyncio.sleep(THROTTLE_WAIT_SECONDS)
+        tmp_path = kwargs["tmp_path"]
+        assert isinstance(tmp_path, Path)
+        kwargs["tmp_path"] = tmp_path / "after-throttle"
+        return await body(*args, **kwargs)
+
+    return run
+
+
 @dataclass(frozen=True)
 class TurnMark:
     """A framework file stamped just before a turn, and every file HOME held at that moment."""
@@ -169,6 +197,7 @@ async def assert_the_agents_user_ran_the_turn(session: LiveSession, mark: TurnMa
     assert expected in set(owners.stdout.split()), f"no file the turn created is owned by {expected}: {created}"
 
 
+@rerun_after_provider_fault
 async def skills(kind: str, *, driver: str, tmp_path: Path) -> LiveSession:
     """The probe skill is offered and engaged, and nothing is left running. Returns the session.
 
@@ -186,6 +215,7 @@ async def skills(kind: str, *, driver: str, tmp_path: Path) -> LiveSession:
     return session
 
 
+@rerun_after_provider_fault
 async def smoke(suite: CliSuite, *, driver: str, tmp_path: Path) -> LiveSession:
     """The turn completes, writes the file it was asked for, and its arithmetic closes. Returns the session."""
     async with live_session(suite.smoke_task, kind=suite.kind, driver=driver, tmp_path=tmp_path) as session:
@@ -209,6 +239,7 @@ async def smoke(suite: CliSuite, *, driver: str, tmp_path: Path) -> LiveSession:
     return session
 
 
+@rerun_after_provider_fault
 async def deadline(suite: CliSuite, *, driver: str, tmp_path: Path) -> None:
     """A turn past its deadline is a timeout, and the process it left is reaped.
 
@@ -229,6 +260,7 @@ async def deadline(suite: CliSuite, *, driver: str, tmp_path: Path) -> None:
     assert_the_process_was_reaped(session, orphans=None if is_docker(driver) else 0)
 
 
+@rerun_after_provider_fault
 async def tool_call_cap(suite: CliSuite, *, driver: str, tmp_path: Path) -> None:
     """The cap stops the turn cleanly, and the kill it asked for is what ended the process.
 
@@ -258,18 +290,21 @@ async def tool_call_cap(suite: CliSuite, *, driver: str, tmp_path: Path) -> None
     assert_identities(session.trajectory)
 
 
+@rerun_after_provider_fault
 async def restricted_tools(suite: CliSuite, *, driver: str, tmp_path: Path) -> None:
     """An allowlist of ``Read`` leaves the agent no way to write the file it is asked for."""
     overrides = {"agent.allowed_tools": ["Read"]}
     await _refused_write(suite, driver=driver, tmp_path=tmp_path, overrides=overrides, why="the allowlist")
 
 
+@rerun_after_provider_fault
 async def plan_mode(suite: CliSuite, *, driver: str, tmp_path: Path) -> None:
     """``permission_mode: plan`` denies the same three tools on every kind that honours it."""
     overrides = {"agent.permission_mode": "plan"}
     await _refused_write(suite, driver=driver, tmp_path=tmp_path, overrides=overrides, why="plan mode")
 
 
+@rerun_after_provider_fault
 async def resume(suite: CliSuite, *, driver: str, tmp_path: Path) -> None:
     """A second turn is a NEW process that recalls what the first one replied."""
     async with live_session(suite.smoke_task, kind=suite.kind, driver=driver, tmp_path=tmp_path) as session:
@@ -409,10 +444,14 @@ PS_TIMEOUT_SECONDS = 30.0
 """How long one in-container process listing may take."""
 
 
+async def _process_listing(env: Environment) -> CommandResult:
+    return await env.exec(["ps", "-o", "args=", "-A"], timeout_seconds=PS_TIMEOUT_SECONDS)
+
+
 async def container_args(env: Environment) -> list[str]:
     """The command line of every process in the container, as ``ps -o args= -A`` prints it."""
-    listing = await env.exec(["ps", "-o", "args=", "-A"], timeout_seconds=PS_TIMEOUT_SECONDS)
-    assert listing.exit_code == 0, f"the container could not be listed, so nothing is proved: {listing.stderr}"
+    listing = await _process_listing(env)
+    assert listing.exit_code == 0, f"the container could not be listed, so nothing is proved: {why_failed(listing)}"
     return [args for line in listing.stdout.splitlines() if (args := line.strip())]
 
 
@@ -420,13 +459,18 @@ async def watch_container(env: Environment, turn: asyncio.Task[Any], *patterns: 
     """Every in-container command line each pattern was a part of while ``turn`` ran, sampled until it ended.
 
     Under docker a vendor binary runs in the container, as the adapter's child, where a host
-    `pgrep` cannot see it; this is `watch_pids` for that case.
+    `pgrep` cannot see it; this is `watch_pids` for that case. The sweep that ends the turn kills
+    every process in the container, a listing in progress included, so a listing that failed is logged
+    and is no sample. The caller asserts that each pattern was seen, or its absence proves nothing.
     """
     seen: dict[str, set[str]] = {pattern: set() for pattern in patterns}
     while not turn.done():
-        listed = await container_args(env)
-        for pattern in patterns:
-            seen[pattern] |= {args for args in listed if pattern in args}
+        listing = await _process_listing(env)
+        if listing.exit_code == 0:
+            for pattern in patterns:
+                seen[pattern] |= {args.strip() for args in listing.stdout.splitlines() if pattern in args}
+        else:
+            logger.warning("a process listing failed while the turn ran: %s", why_failed(listing))
         await asyncio.wait([turn], timeout=WATCH_INTERVAL_SECONDS)
     return seen
 

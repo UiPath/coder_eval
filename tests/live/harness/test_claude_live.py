@@ -62,6 +62,14 @@ TWO_MODELS = "agents/claude_two_models_test.yaml"
 TURN_TIMEOUT = "run_limits/turn_timeout.yaml"
 TOOL_CALL_CAP = "run_limits/max_tool_calls_cap.yaml"
 
+SESSION_COUNTERS: Mapping[str, str] = {
+    "uncached_input": "inputTokens",
+    "output": "outputTokens",
+    "cache_creation": "cacheCreationInputTokens",
+    "cache_read": "cacheReadInputTokens",
+}
+"""Each billed bucket, and the ``modelUsage`` counter that holds its session total."""
+
 REPORTED: Mapping[str, BucketExpectation] = {
     "uncached_input": "reported",
     "output": "reported",
@@ -107,6 +115,12 @@ def _payloads(session: LiveSession) -> list[dict[str, Any]]:
         if isinstance(payload, dict):
             found.append(payload)
     return found
+
+
+def _session_tokens(result: Mapping[str, Any]) -> dict[str, int]:
+    """The session total of each billed bucket that a `result` line reports, over every model."""
+    models = result["modelUsage"].values()
+    return {bucket: sum(model[counter] for model in models) for bucket, counter in SESSION_COUNTERS.items()}
 
 
 def _tool_use_blocks(session: LiveSession) -> int:
@@ -389,7 +403,7 @@ class TestResumeIntoANewProcess:
 
         One adapter serves both turns, and each turn spawns its own CLI, which the adapter names on
         its stderr. The CLI's totals are the session's, so each turn's own share must add up to the
-        last ones.
+        last ones. The CLI can bill a request that it does not stream, so a turn can have a residual.
         """
         async with live_session(HELLO_DATE, kind=LIVE_KIND, driver=driver, tmp_path=tmp_path) as session:
             first = await session.turn(prompt=f"Reply with {CODE_WORD} and nothing else.")
@@ -406,12 +420,11 @@ class TestResumeIntoANewProcess:
         assert first.line.outcome is Outcome.COMPLETED, first.line.error
         assert second.line.outcome is Outcome.COMPLETED, second.line.error
         assert [entry.turn for entry in entries] == [1, 2]
-        session_cache_read = sum(model["cacheReadInputTokens"] for model in results[-1]["modelUsage"].values())
         turn_costs = [entry.cost.usd for entry in entries if entry.cost and entry.cost.usd is not None]
         assert len(turn_costs) == 2, "each turn prices itself"
         assert sum(turn_costs) == pytest.approx(results[-1]["total_cost_usd"])
-        assert sum(entry.usage.cache_read or 0 for entry in entries) == session_cache_read
-        assert entries[1].reconciliation is None, "a resumed turn books its own share, not the session's"
+        booked = {bucket: sum(getattr(entry.usage, bucket) or 0 for entry in entries) for bucket in SESSION_COUNTERS}
+        assert booked == _session_tokens(results[-1]), "a resumed turn books its own share, not the session's"
         assert len(spawned) == 1, "one adapter serves the replicate"
         assert len(children) == 2, "a resumed turn is a NEW CLI process, which is the whole measurement"
         assert len(set(children)) == 2, children
