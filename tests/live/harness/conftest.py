@@ -194,6 +194,8 @@ class LiveKind:
     route_secrets: tuple[str, ...] = ()
     """Secrets the launch reads from `Settings` for its route, never from the child's environment:
     not forwarded, but a value no recording may quote (the Bedrock token)."""
+    host_home_files: Mapping[str, str] = field(default_factory=dict)
+    """The text of each file that the empty HOME of a credential run starts with, by its relative path."""
 
     @property
     def names(self) -> tuple[str, ...]:
@@ -211,6 +213,22 @@ class LiveKind:
         return (*self.names, *self.plain) if self.in_environment else self.plain
 
 
+def opencode_plugin_placeholder() -> dict[str, str]:
+    """The files that tell OpenCode its plugin package is installed, with no package behind them.
+
+    OpenCode downloads the package into a HOME without it, and a model request of the turn waits until
+    the download ends. The framework image has the real package. No live case loads a custom tool,
+    which is what imports it.
+    """
+    package = {"dependencies": {"@opencode-ai/plugin": "*"}}
+    lock = {"lockfileVersion": 3, "packages": {"": package}}
+    return {
+        ".config/opencode/package.json": json.dumps(package),
+        ".config/opencode/package-lock.json": json.dumps(lock),
+        ".config/opencode/node_modules/.keep": "",
+    }
+
+
 LIVE_KINDS: dict[str, LiveKind] = {
     "claude-code": LiveKind(
         credentials=tuple((name,) for name in CREDENTIALS),
@@ -219,7 +237,9 @@ LIVE_KINDS: dict[str, LiveKind] = {
         route_secrets=BEDROCK[:1],
     ),
     "pi": LiveKind(credentials=(AZURE,), model=LIVE_MODELS["pi"], provider_files=pi_provider_files),
-    "opencode": LiveKind(credentials=(AZURE,), model=LIVE_MODELS["opencode"]),
+    "opencode": LiveKind(
+        credentials=(AZURE,), model=LIVE_MODELS["opencode"], host_home_files=opencode_plugin_placeholder()
+    ),
     "codex": LiveKind(
         credentials=(CODEX,), model=LIVE_MODELS["codex"], endpoints=(CODEX_ENDPOINT,), in_environment=False
     ),
@@ -757,7 +777,7 @@ def refuse_the_real_home(env: Environment, build: WorkspaceBuild) -> None:
 
 
 def host_home_for(tmp_path: Path, live: LiveKind) -> Path:
-    """The agent's host HOME: an empty directory, unless the login is what pays.
+    """The agent's host HOME: a directory with the kind's `host_home_files` only, unless the login is what pays.
 
     Under docker the kind's `home_copies` are copied from it; on the local driver it
     *is* the HOME.
@@ -768,6 +788,10 @@ def host_home_for(tmp_path: Path, live: LiveKind) -> Path:
         return Path.home()
     home = tmp_path / "host-home"
     home.mkdir(exist_ok=True)
+    for relative, text in live.host_home_files.items():
+        target = home / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
     return home
 
 

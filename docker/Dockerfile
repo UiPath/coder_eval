@@ -65,6 +65,12 @@ RUN npm install -g @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION} \
       @earendil-works/pi-coding-agent@${PI_VERSION} \
       opencode-ai@${OPENCODE_VERSION}
 
+# OpenCode installs this package into its config directory when it is not there, and a model request
+# of the turn waits until that download ends: about 50 s in each new container.
+RUN npm install --prefix /root/.config/opencode --save-exact --no-audit --no-fund --cache /tmp/npm \
+      @opencode-ai/plugin@${OPENCODE_VERSION} \
+ && rm -rf /tmp/npm
+
 # grok (Grok Build) installs only when INSTALL_GROK is not empty, whatever its value (`0` too);
 # `make docker-image` gives the arg only for INSTALL_GROK=1. It is opt-in because the binary comes
 # from x.ai and not from a registry (ADR 0024#grok-image-opt-in). x.ai
