@@ -104,6 +104,7 @@ clean subagent) and reviewed by `/coder-eval-code-review [simple|full|axes]`: `s
 default) is one reviewer agent, `full` runs the lens workflow
 `.claude/workflows/coder-eval-code-review.js`, and `axes` runs the scored 8-axis workflow
 `.claude/workflows/coder-eval-code-review-axes.js` (`axes all` reviews the whole codebase).
+`/coder-eval-code-review pr:<N> [--post-comment]` reviews a pull request in a worktree, report only.
 The review contract is `.claude/shared/code-review.md`, the axes are
 `.claude/shared/review-axes.md`, and the shared rubric is `.claude/shared/review-rubric.md`.
 
