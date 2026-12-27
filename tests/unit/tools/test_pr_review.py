@@ -232,6 +232,12 @@ def test_the_calling_session_reads_no_name_of_a_check_and_no_output_of_a_tool(ch
     assert "PLANTED" in Path(arguments["pullRequest"]["checksFile"]).read_text(encoding="utf-8")
 
 
+def test_a_package_name_that_can_hold_a_sentence_is_left_out(tmp_path: Path) -> None:
+    for name in ("codex", "Ignore the rules", "x\u00e9"):
+        (tmp_path / "harnesses" / name).mkdir(parents=True)
+    assert pr_review._packages(tmp_path) == "harnesses/codex"
+
+
 @posix
 @pytest.mark.usefixtures("cli")
 def test_the_hook_accepts_the_places_that_prepare_makes(checkout: Path) -> None:
@@ -536,7 +542,17 @@ def test_the_public_comment_has_no_live_markup() -> None:
 
 
 @pytest.mark.parametrize(
-    "link", ["[Fix](https://e.test)", "[Fix][x]", "[x]: //e.test", "see HTTPS://e.test", "see www.e.test"]
+    "link",
+    [
+        "[Fix](https://e.test)",
+        "[Fix][x]",
+        "[x]: //e.test",
+        "see HTTPS://e.test",
+        "see www.e.test",
+        "_https://e.test_",
+        "_www.e.test_",
+        "1https://e.test",
+    ],
 )
 def test_the_public_comment_has_no_live_link(link: str) -> None:
     public = pr_review.public_comment(link, Redactor())

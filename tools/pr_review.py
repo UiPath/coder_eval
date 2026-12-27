@@ -14,7 +14,7 @@ and a non-zero exit.
 Rationale: a pull request is untrusted, so no name or text of it reaches a shell, and the checkout
 holds no symlink and no file that Claude Code loads as an instruction. The review agents have no
 shell, so ``prepare`` writes what they need from git and GitHub to files. The session that calls this
-script has a shell, so no text of the pull request or of an agent is in ``args.json`` or in the output.
+script has a shell, so of the pull request and the agents it gets only counts and file names (`FILE_NAME`).
 """
 
 from __future__ import annotations
@@ -66,7 +66,7 @@ CHECK_RESULTS = {
     **{bucket: f"not run ({bucket})" for bucket in ("cancel", "pending", "skipping")},
 }
 FILE_NAME = re.compile(r"[\w./@+=,()\[\]{}$#%~&'-]{1,250}", re.ASCII)
-"""A name with no space, because the calling session reads the names and a sentence could steer it."""
+"""The calling session reads the names, so one has no space and no line break. Words that a hyphen joins still pass."""
 REPORT_FILE = re.compile(r"\d\d-[a-z-]+\.md|results\.json")
 _QUOTED = r"\\*(?:\"(?:\\.|\"\"|[^\"\\\n])*(?:\"|\\?$)|'(?:\\.|''|[^'\\\n])*(?:'|\\?$))"
 _FIELD = r"[\w.-]{0,64}(?:AccountKey|SharedAccessKey|Password|Passwd|Pwd|sig|X-Amz-Signature)"
@@ -85,7 +85,7 @@ PUBLISHED_SECRETS = re.compile(
 SHOWN_ALERTS = 40
 SEVERITIES = ("critical", "high", "medium", "low")
 LIVE_MARKUP = re.compile(
-    r"@(?=[a-z0-9])|!(?=\[)|<(?=[a-z/!?])|\](?=[(\[:])|\b(?:https?|ftp)(?=://)|\bwww(?=\.)", re.IGNORECASE
+    r"@(?=[a-z0-9])|!(?=\[)|<(?=[a-z/!?])|\](?=[(\[:])|(?:https?|ftp)(?=://)|www(?=\.)", re.IGNORECASE
 )
 """What makes GitHub act on a text. A zero-width space goes after each match, so the reader sees no change."""
 
@@ -318,7 +318,7 @@ def _packages(root: Path) -> str:
         f"{parent}/{child.name}"
         for parent in PACKAGE_ROOTS
         for child in sorted((root / parent).glob("*/"))
-        if child.is_dir() and not child.name.startswith(("_", "."))
+        if child.is_dir() and not child.name.startswith(("_", ".")) and FILE_NAME.fullmatch(child.name)
     )
 
 
