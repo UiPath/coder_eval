@@ -21,10 +21,19 @@ The Evalboard, `coder_eval_uipath` and user scripts read the 0.12.7 run layout
   `variant.json` and `suite.json` as views of the index.** `reports/publish.py::publish` writes them
   after `run.json`, through `RunStore`, from `pipeline/legacy/rollups.py::legacy_rollups` over the
   index, the plan and the last grades. Each count, rate and mean is the 0.12.7 formula over the
-  rows. A suite's `criterion_aggregates` are the stored `SuiteVerdict`'s, with `per_label` and
-  `confusion` moved into `details`, so `suite.json` and `run.json` show the same metrics. A gated
-  suite with no measured row has `passed: false` in `suite.json`, as 0.12 wrote it, and `run.json`
-  carries the reason. No module of `coder_eval` reads these files back.
+  rows, except the measured evidence (ADR 0030#bridge-rollups-measure-as-run-json). A suite's
+  `criterion_aggregates` are the stored `SuiteVerdict`'s, with `per_label` and `confusion` moved
+  into `details`, so `suite.json` and `run.json` show the same metrics. A gated suite with no
+  measured row has `passed: false` in `suite.json`, as 0.12 wrote it, and `run.json` carries the
+  reason. No module of `coder_eval` reads these files back.
+- <a id="bridge-rollups-measure-as-run-json"></a>**The bridge roll-ups take the measured evidence of
+  the bridge `run.json` keys.** A row is evidence when it is not ungraded and has a grade, as
+  `pipeline/legacy/bridge.py::legacy_tally` counts it. The 0.0 that the bridge writes for a crash
+  with no grade is not evidence. When the rows of a variant or a suite include ungraded rows and no
+  evidence, it has no rate and no mean in `experiment.json`, `variant.json` and `suite.json`, and
+  the variant's entries have no score, so they win no task and set no spread. A task that has no
+  evidence in any variant is a tie. A variant's `tasks_measured` counts its tasks that have
+  evidence.
 - <a id="migrate-converts-0-12"></a>**`migrate` converts a run in the 0.12.7 record shape, and
   refuses a run in the current layout.** It converts a run that 0.11.5 to 0.12.20 write, without the
   keys that ADR 0030#migrate-drops-unset-0-12-keys drops. It does not carry the 0.12 error phase, so
@@ -67,6 +76,9 @@ The Evalboard, `coder_eval_uipath` and user scripts read the 0.12.7 run layout
 - **`migrate` drops the 0.12.5–0.12.19 keys whatever their value.** A context window or an egress
   allowlist changed what the agent could do; dropping a set value loses that fact.
 - **The current models get fields for the 0.12.5–0.12.19 keys.** No harness or driver applies them.
+- **The bridge roll-ups keep the 0.12.7 evidence, a score that is not `null`.** A crash with no grade
+  then makes a set measured in `experiment.json` and `suite.json` and not in the bridge `run.json`
+  keys of the same run.
 - **`migrate` resolves the judge route from this host's settings.** It would grade with another
   judge than the one that ran.
 

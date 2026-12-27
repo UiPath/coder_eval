@@ -16,7 +16,7 @@ tenant id have stand-ins of the same length. The bot e-mail has a shorter stand-
 | `runs/` | 22 replicate directories (`task.json`, logs, judge transcripts, and the `run.json` of their run), one per observed (harness, status, driver, dialog, early-stop) group, without `artifacts/` and without files over 2 MB. `MANIFEST.json` lists them, with paths relative to this directory | `tests/contract/schema/` (the bridge gate, the reindex, the migration), `tests/unit/pipeline/test_migrate.py`, the `migrate` CLI tests, the report and grading tests |
 | `migrate/` | one run with its `artifacts/`, for the `migrate` then `evaluate` round trip | `tests/contract/pipeline/test_migrate_evaluate_round_trip.py` |
 | `v0_12_20/` | `runs012/`: one agentless run that the 0.12.20 CLI wrote, without `artifacts/` and the HTML renderings; `resolved_by_kind.json`: the resolved task that the 0.12.20 `TaskDefinition` dumps for each kind (see below) | `tests/contract/pipeline/test_migrate_0_12_20.py` |
-| `rollups/ab/` | an agentless experiment (inputs) and the `experiment.json` and `suite.json` files that the 0.12.16 code wrote for one vNext run of it (`expected/`); 0.12.16's shapes and aggregation code equal 0.12.7's | `tests/contract/schema/test_legacy_rollups_parity.py` |
+| `rollups/ab/` | an agentless experiment (inputs) and the `experiment.json` and `suite.json` files that the 0.12.16 code wrote for one vNext run of it (`expected/`); 0.12.16's shapes and aggregation code equal 0.12.7's. The parity test changes one value, `tasks_measured` (ADR 0030#bridge-rollups-measure-as-run-json) | `tests/contract/schema/test_legacy_rollups_parity.py` |
 
 Absent on purpose: `artifacts/` trees under `runs/` (size), and HTML renderings (derived).
 

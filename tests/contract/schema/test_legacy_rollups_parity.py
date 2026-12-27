@@ -1,6 +1,7 @@
 """The 0.12.7 roll-up files that the bridge writes equal 0.12.7's own: on the migrated fixture runs,
 and on an agentless two-variant run whose expected files the 0.12.16 code wrote
-(ADR 0030#bridge-writes-0-12-rollups). The masks are named on each test.
+(ADR 0030#bridge-writes-0-12-rollups). The masks are named on each test, and `GOLDEN_TASKS_MEASURED`
+is the one value that differs.
 """
 
 from __future__ import annotations
@@ -28,6 +29,10 @@ GOLDEN_VARIANTS = ("pos", "neg")
 GOLDEN_SUITE = "label-suite"
 DURATION_KEYS = ("duration_seconds", "average_duration", "total_duration_seconds")
 """The values that change from run to run; `_masked` hides each when it is a number that is not negative."""
+GOLDEN_TASKS_MEASURED = 5
+"""Each golden variant's ``tasks_measured``. 0.12.16 wrote 6, because it counted the 0.0 of the
+``broken`` task, a ``BUILD_FAILED`` with no grade. The bridge takes the evidence of ``run.json``
+(ADR 0030#bridge-rollups-measure-as-run-json), so that task is not measured."""
 
 
 def _read(path: Path) -> Any:
@@ -102,18 +107,25 @@ def golden_run(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return run_dir
 
 
+def _with_run_json_evidence(aggregate: dict[str, Any]) -> dict[str, Any]:
+    return aggregate | {"tasks_measured": GOLDEN_TASKS_MEASURED}
+
+
 def test_the_golden_experiment_matches_what_0_12_16_wrote(golden_run: Path) -> None:
-    """Masked: the duration values (`DURATION_KEYS`)."""
+    """Masked: the duration values (`DURATION_KEYS`). Changed: `GOLDEN_TASKS_MEASURED`."""
     new, expected = _read(golden_run / EXPERIMENT_JSON), _read(GOLDEN / "expected" / EXPERIMENT_JSON)
+    expected["variant_aggregates"] = {
+        variant: _with_run_json_evidence(aggregate) for variant, aggregate in expected["variant_aggregates"].items()
+    }
     assert compare(_masked(new), _masked(expected)) == []
     assert new_keys(new, expected) == []
 
 
 @pytest.mark.parametrize("variant", GOLDEN_VARIANTS)
 def test_each_golden_variant_json_matches_what_0_12_16_wrote(golden_run: Path, variant: str) -> None:
-    """Masked: the duration values (`DURATION_KEYS`)."""
+    """Masked: the duration values (`DURATION_KEYS`). Changed: `GOLDEN_TASKS_MEASURED`."""
     new = _read(golden_run / variant / VARIANT_JSON)
-    expected = _read(GOLDEN / "expected" / EXPERIMENT_JSON)["variant_aggregates"][variant]
+    expected = _with_run_json_evidence(_read(GOLDEN / "expected" / EXPERIMENT_JSON)["variant_aggregates"][variant])
     assert compare(_masked(new), _masked(expected)) == []
     assert new_keys(new, expected) == []
 

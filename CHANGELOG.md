@@ -141,8 +141,13 @@ The run directory and its records are new (`docs/RECORD_FORMAT.md`). A run also 
 roll-ups that Evalboard reads. In `task_results`, `task.json` and `suite.json`, a row that is not
 ungraded and has no measured weighted score (a crash, a timeout, a budget stop, a build failure, a
 refusal) has `weighted_score` 0.0, as 0.12.7 wrote; an ungraded row and a migrated `null` stay
-null; the typed row in `rows` keeps the score unmeasured. In `error_details`, `is_retryable`
-(`ExecutionError.retryable`) is true when the error's kind has a retry in the retry table, also when
+null; the typed row in `rows` keeps the score unmeasured. That 0.0 is not a verdict: in
+`experiment.json`, `variant.json` and `suite.json`, a variant or a suite whose rows include ungraded
+rows and no other row with a grade has no pass rate and no mean, as in `run.json`, and that
+variant's `variant_results` have a `null` `weighted_score`; `tasks_measured` counts the tasks with
+a grade on a row that is not ungraded, and a task with none in any variant is a tie. In
+`error_details`, `is_retryable` (`ExecutionError.retryable`) is true when the error's kind has a
+retry in the retry table, also when
 the retry option or the tool-call guard stopped the retry. For an error of the same kind on the
 first dialog iteration, this is the value that 0.12 wrote; 0.12 read the kind's retries at the
 dialog iteration of the error, so on a later iteration it could write false.
