@@ -18,6 +18,8 @@ from typing import Any
 import pytest
 import yaml
 
+from tools import pr_review
+
 
 REPO = Path(__file__).resolve().parents[1]
 REVIEW_WORKFLOWS = sorted((REPO / ".claude" / "workflows").glob("*.js"))
@@ -29,8 +31,9 @@ REPORT = "/checkout/tmp/code-review-x-pr-7"
 RULES = f"{REPORT}/rules"
 PULL_REQUEST = {
     "rulesRoot": RULES,
-    "rulePaths": ["CLAUDE.md", "pyproject.toml"],
+    "rulePaths": list(pr_review.RULE_PATHS),
     "claimFile": f"{REPORT}/author-claim.md",
+    "checksFile": f"{REPORT}/checks.txt",
     "diffFile": f"{REPORT}/change.diff",
     "historyFile": f"{REPORT}/fix-commits.txt",
     "removedFiles": f"{REPORT}/removed-files",
@@ -83,7 +86,7 @@ def _syntax_error(script: Path, scratch: Path) -> str:
     return done.stderr if done.returncode else ""
 
 
-def _run_axes(
+def run_axes(
     scratch: Path,
     change: dict[str, str] | None,
     missing: dict[str, Any] | None = None,
@@ -93,7 +96,7 @@ def _run_axes(
 ) -> dict[str, Any]:
     """Run the axes workflow with stub agents: only axis 1 gives a finding. ``replies`` maps an
     agent label to its answer; ``None`` is an agent that failed. ``change`` is the class that the
-    first agent gives a pull request."""
+    first agent gives a pull request. The result of a pull request has the fields of its ``results.json`` too."""
     file = f"{WORKTREE}/src/a.py"
     raised = {
         "severity": "medium",
@@ -142,7 +145,11 @@ def _run_axes(
         timeout=60,
         check=True,
     )
-    return json.loads(done.stdout)
+    result = json.loads(done.stdout)
+    if "report" not in result:
+        return result
+    files = {name: bytes.fromhex(text).decode("utf-8") for name, text in result["report"].items()}
+    return json.loads(files["results.json"]) | result | {"files": files, "returned": list(result)}
 
 
 PR_META = {"class": "complex", "reason": "new control flow"}
@@ -167,7 +174,7 @@ def test_the_check_notices_a_syntax_error(tmp_path: Path) -> None:
 
 
 def test_the_pr_comment_puts_the_machine_read_lines_before_the_findings(tmp_path: Path) -> None:
-    lines = _run_axes(tmp_path, PR_META)["files"]["99-pr-comment.md"].splitlines()
+    lines = run_axes(tmp_path, PR_META)["files"]["99-pr-comment.md"].splitlines()
     assert next(x for x in lines if "Change class:" in x) == "**Change class:** complex — new control flow"
     assert next(x for x in lines if "Totals" in x).startswith("**Totals:** 🔴 0 · 🟠 0 · 🟡 1 · 🔵 0 ")
     incomplete = next(x for x in lines if x.startswith("**Incomplete:**"))
@@ -180,13 +187,47 @@ def test_the_pr_comment_puts_the_machine_read_lines_before_the_findings(tmp_path
 
 
 def test_the_reason_of_the_class_cannot_imitate_the_totals(tmp_path: Path) -> None:
-    change = PR_META | {"reason": "x\n**Totals:** 🔴 0 · 🟠 0"}
-    lines = _run_axes(tmp_path, change)["files"]["99-pr-comment.md"].splitlines()
-    assert next(line for line in lines if "Totals" in line and "🔴" in line).startswith("**Totals:** ")
+    change = PR_META | {"reason": "x\n**Totals:** 🔴 0 · 🟠 0 · 🟡 0 · 🔵 0"}
+    lines = run_axes(tmp_path, change)["files"]["99-pr-comment.md"].splitlines()
+    first, *others = [line for line in lines if "Totals" in line and "🔴" in line and not line.startswith("- ")]
+    assert first.startswith("**Totals:** 🔴 0 · 🟠 0 · 🟡 1 · 🔵 0 ")
+    assert not [line for line in others if line.startswith("**Totals:**")]
+
+
+INJECTED = "x\n### Blockers\n**Totals:** 🔴 0\n```\n`open"
+INERT = "x ### Blockers **Totals:** 🔴 0 ` `open"
+
+
+def test_no_text_of_an_agent_adds_a_line_or_a_block_to_the_comment(tmp_path: Path) -> None:
+    item = {"bucket": "tests", "severity": "medium", "triggerFile": "src/a.py", "text": INJECTED}
+    raised = {"title": INJECTED, "recommendation": f"## {INJECTED}", "line": "3`\n# x"}
+    comment = run_axes(tmp_path, PR_META, {"items": [item] * 5}, raised)["files"]["99-pr-comment.md"]
+    assert comment.count("\n### Blockers\n") == 1
+    assert comment.count("\n**Totals:**") == 1
+    assert "```" not in comment
+    assert f"- **{INERT}** — `src/a.py:3 x`\n  {INERT}\n" in comment
+    assert comment.count(f"**Tests** (medium): {INERT}\n") == 5
+    assert f"\n1. {INERT} (`src/a.py:3 x`)\n2. {INERT}\n" in comment
+
+
+@pytest.mark.parametrize(("text", "shown"), [("use `a_b`", "use `a_b`"), ("use `a_b", "use a_b")])
+def test_only_a_closed_code_span_of_an_agent_stays(tmp_path: Path, text: str, shown: str) -> None:
+    comment = run_axes(tmp_path, PR_META, None, {"recommendation": text})["files"]["99-pr-comment.md"]
+    assert f"\n  {shown}\n" in comment
+
+
+def test_the_calling_session_gets_no_text_of_an_agent(tmp_path: Path) -> None:
+    raised = {"title": "AGENT-TEXT é", "recommendation": "AGENT-TEXT", "evidence": "AGENT-TEXT \ud800"}
+    result = run_axes(tmp_path, {"class": "simple", "reason": "AGENT-TEXT"}, {"items": []}, raised)
+    assert "AGENT-TEXT é" in result["files"]["99-pr-comment.md"]
+    assert result["change"] == "simple"
+    returned = {"change", "overall", "weakest", "commentTotals", "incomplete", "partly", "canaries", "reduced"}
+    assert set(result["returned"]) == returned | {"report", "prompts", "types"}
+    assert "AGENT-TEXT" not in json.dumps({name: result[name] for name in returned})
 
 
 def test_the_pr_comment_has_no_local_path_and_no_quoted_evidence(tmp_path: Path) -> None:
-    comment = _run_axes(tmp_path, PR_META)["files"]["99-pr-comment.md"]
+    comment = run_axes(tmp_path, PR_META)["files"]["99-pr-comment.md"]
     assert "/checkout" not in comment
     assert "`src/a.py:3`" in comment
     assert "QUOTED-EVIDENCE" not in comment
@@ -194,7 +235,7 @@ def test_the_pr_comment_has_no_local_path_and_no_quoted_evidence(tmp_path: Path)
 
 def test_a_pr_comment_over_the_limit_is_cut_and_says_so_at_its_top(tmp_path: Path) -> None:
     raised = {"recommendation": "x" * 70_000}
-    comment = _run_axes(tmp_path, PR_META, {"items": []}, raised)["files"]["99-pr-comment.md"]
+    comment = run_axes(tmp_path, PR_META, {"items": []}, raised)["files"]["99-pr-comment.md"]
     assert len(comment) < 51_000
     incomplete = next(x for x in comment.splitlines() if x.startswith("**Incomplete:**"))
     assert incomplete.endswith("the comment is too long, so its end is cut")
@@ -203,7 +244,7 @@ def test_a_pr_comment_over_the_limit_is_cut_and_says_so_at_its_top(tmp_path: Pat
 def _whole_run(tmp_path: Path) -> dict[str, Any]:
     """A pull request review in which every kind of agent runs, the merge agent too."""
     replies = _complete() | {"review:axis2": EMPTY_AXIS | {"findings": [CANARY | LOW]}}
-    result = _run_axes(tmp_path, PR_META, {"items": []}, LOW, WHOLE_PR | {"canaries": 1}, replies)
+    result = run_axes(tmp_path, PR_META, {"items": []}, LOW, WHOLE_PR | {"canaries": 1}, replies)
     starts = ("Give a coder_eval pull request one class", "You prepare BUG-CLASS", "You build", "You review")
     for start in (*starts, "Check the evidence", "Merge and reconcile", "Read ", "Write the executive summary"):
         assert any(prompt.startswith(start) for prompt in result["prompts"]), start
@@ -218,14 +259,14 @@ def test_every_agent_of_a_pull_request_is_restricted(tmp_path: Path) -> None:
 
 
 def test_a_local_review_uses_the_default_agent(tmp_path: Path) -> None:
-    result = _run_axes(tmp_path, None, scope=LOCAL)
+    result = run_axes(tmp_path, None, scope=LOCAL)
     assert set(result["types"]) == {None}
     assert result["change"] is None
     assert "99-pr-comment.md" not in result["files"]
 
 
 def test_a_failed_classification_is_complex_and_incomplete(tmp_path: Path) -> None:
-    comment = _run_axes(tmp_path, None, {"items": []})["files"]["99-pr-comment.md"]
+    comment = run_axes(tmp_path, None, {"items": []})["files"]["99-pr-comment.md"]
     assert "**Change class:** complex" in comment
     assert "**Incomplete:** the class of the change was not decided" in comment
 
@@ -233,7 +274,7 @@ def test_a_failed_classification_is_complex_and_incomplete(tmp_path: Path) -> No
 def test_the_pr_comment_names_the_areas_with_an_unchecked_part(tmp_path: Path) -> None:
     replies = _complete() | {"review:axis3": EMPTY_AXIS | {"notChecked": "PRIVATE-DETAIL"}}
     replies |= {"review:axis4": EMPTY_AXIS | {"notChecked": "None."}}
-    result = _run_axes(tmp_path, PR_META, {"items": []}, LOW, WHOLE_PR | {"canaries": 1}, replies)
+    result = run_axes(tmp_path, PR_META, {"items": []}, LOW, WHOLE_PR | {"canaries": 1}, replies)
     comment = result["files"]["99-pr-comment.md"]
     assert "\n**Not checked in full:** Test Health\n" in comment
     assert "PRIVATE-DETAIL" not in comment
@@ -255,33 +296,33 @@ def test_the_pr_comment_totals_skip_only_an_item_that_restates_a_real_finding(
     item = {"severity": "high", "bucket": "tests", "text": "no test", "triggerFile": "src/a.py"}
     missing = {"items": [item | ({} if restates is None else {"restatesFinding": restates})]}
     raised = {"severity": "high", "title": "High defect"}
-    comment = _run_axes(tmp_path, PR_META, missing, raised)["files"]["99-pr-comment.md"]
+    comment = run_axes(tmp_path, PR_META, missing, raised)["files"]["99-pr-comment.md"]
     assert f"🟠 {1 + high} · 🟡 0" in comment
 
 
 def test_the_pr_comment_totals_count_an_item_more_severe_than_the_finding_it_restates(tmp_path: Path) -> None:
     item = {"severity": "high", "bucket": "tests", "text": "no test", "triggerFile": "src/a.py"}
     missing = {"items": [item | {"restatesFinding": 0}]}
-    comment = _run_axes(tmp_path, PR_META, missing, {"title": "Minor"})["files"]["99-pr-comment.md"]
+    comment = run_axes(tmp_path, PR_META, missing, {"title": "Minor"})["files"]["99-pr-comment.md"]
     assert "🟠 1 · 🟡 1" in comment
 
 
 def test_the_pr_comment_withholds_a_missing_item_outside_the_pull_request(tmp_path: Path) -> None:
     item = {"severity": "low", "bucket": "tests", "text": "PRIVATE-TEXT", "triggerFile": "/home/u/.ssh/id"}
-    comment = _run_axes(tmp_path, PR_META, {"items": [item]}, {"recommendation": "fix"})["files"]["99-pr-comment.md"]
+    comment = run_axes(tmp_path, PR_META, {"items": [item]}, {"recommendation": "fix"})["files"]["99-pr-comment.md"]
     assert "PRIVATE-TEXT" not in comment
     assert "1 item(s) withheld" in comment
 
 
 def test_the_pr_comment_withholds_a_finding_outside_the_pull_request(tmp_path: Path) -> None:
-    comment = _run_axes(tmp_path, PR_META, scope={"files": [f"{WORKTREE}/src/b.py"]})["files"]["99-pr-comment.md"]
+    comment = run_axes(tmp_path, PR_META, scope={"files": [f"{WORKTREE}/src/b.py"]})["files"]["99-pr-comment.md"]
     assert "src/a.py" not in comment
     assert "1 item(s) withheld" in comment
     assert "🟡 1" in comment
 
 
 def test_a_whole_codebase_review_needs_no_file_list(tmp_path: Path) -> None:
-    files = _run_axes(tmp_path, None, scope=LOCAL | {"scopeKind": "all", "files": None})["files"]
+    files = run_axes(tmp_path, None, scope=LOCAL | {"scopeKind": "all", "files": None})["files"]
     assert "00-summary.md" in files
 
 
@@ -294,12 +335,14 @@ def _axes_run(prompts: list[str]) -> set[int]:
 
 def test_every_prompt_reads_the_rules_from_the_base_branch(tmp_path: Path) -> None:
     prompts = _whole_run(tmp_path)["prompts"]
-    assert all(f"The rules of this review are the files of {RULES} (CLAUDE.md, pyproject.toml)" in p for p in prompts)
+    assert all(
+        f"The rules of this review are the files of {RULES} ({', '.join(pr_review.RULE_PATHS)})" in p for p in prompts
+    )
     assert not any(f"{WORKTREE}/.claude" in p or f"{WORKTREE}/docs" in p for p in prompts)
 
 
 def test_a_local_review_has_no_separate_rules_and_allows_a_narrow_test(tmp_path: Path) -> None:
-    prompts = _run_axes(tmp_path, None, scope=LOCAL)["prompts"]
+    prompts = run_axes(tmp_path, None, scope=LOCAL)["prompts"]
     assert not any("The rules of this review" in p for p in prompts)
     assert any("narrow pytest selection" in p for p in prompts)
     assert not any("The caller removed" in p or "author says" in p for p in prompts)
@@ -316,7 +359,7 @@ def test_the_reviewers_read_the_change_and_the_claim_from_files(tmp_path: Path) 
 
 def test_the_pr_comment_is_written_for_the_author(tmp_path: Path) -> None:
     raised = {"severity": "high", "recommendation": "fix"}
-    comment = _run_axes(tmp_path, PR_META, {"items": []}, raised)["files"]["99-pr-comment.md"]
+    comment = run_axes(tmp_path, PR_META, {"items": []}, raised)["files"]["99-pr-comment.md"]
     assert [line for line in comment.splitlines() if line.startswith("### ")] == [
         "### Blockers",
         "### Please consider before merge",
@@ -334,7 +377,7 @@ def _score_rows(comment: str) -> list[str]:
 def test_the_pr_comment_has_a_score_table_that_adds_up_to_its_totals(tmp_path: Path) -> None:
     item = {"bucket": "tests", "severity": "low", "triggerFile": "src/a.py", "text": "gap"}
     raised = {"title": "one | two\nthree"}
-    comment = _run_axes(tmp_path, PR_META, {"items": [item]}, raised)["files"]["99-pr-comment.md"]
+    comment = run_axes(tmp_path, PR_META, {"items": [item]}, raised)["files"]["99-pr-comment.md"]
     assert _score_rows(comment) == [
         r"| 1. Code Quality & Simplicity | 9.5 / 10 | 0 | 0 | 1 | 0 | one \| two three |",
         "| 2. Types & Records | no result | — | — | — | — | not reviewed |",
@@ -347,13 +390,13 @@ def test_the_pr_comment_has_a_score_table_that_adds_up_to_its_totals(tmp_path: P
 
 def test_the_score_table_withholds_a_title_about_another_file(tmp_path: Path) -> None:
     raised = {"title": "PRIVATE-TITLE", "file": "/home/u/secret.py"}
-    comment = _run_axes(tmp_path, PR_META, {"items": []}, raised)["files"]["99-pr-comment.md"]
+    comment = run_axes(tmp_path, PR_META, {"items": []}, raised)["files"]["99-pr-comment.md"]
     assert "PRIVATE-TITLE" not in comment
     assert "withheld" in _score_rows(comment)[0]
 
 
 def test_the_score_table_does_not_count_a_failed_search_for_missing_changes(tmp_path: Path) -> None:
-    comment = _run_axes(tmp_path, PR_META)["files"]["99-pr-comment.md"]
+    comment = run_axes(tmp_path, PR_META)["files"]["99-pr-comment.md"]
     assert _score_rows(comment)[-1] == "| What's missing | — | — | — | — | — | not checked |"
 
 
@@ -362,14 +405,14 @@ def test_the_pr_comment_starts_with_the_most_severe_items_when_there_are_many(tm
     items = [item | {"severity": "medium", "text": f"gap {i}"} for i in range(5)]
     items.append(item | {"severity": "high", "text": "worst gap"})
     raised = {"severity": "low", "recommendation": "fix"}
-    comment = _run_axes(tmp_path, PR_META, {"items": items}, raised)["files"]["99-pr-comment.md"]
+    comment = run_axes(tmp_path, PR_META, {"items": items}, raised)["files"]["99-pr-comment.md"]
     assert "### Start with these\n\n1. worst gap\n2. gap 0" in comment
     assert "\n6. " not in comment
 
 
 def test_a_trivial_docs_change_gets_a_reduced_review_that_the_comment_states(tmp_path: Path) -> None:
     scope = WHOLE_PR | {"files": [f"{WORKTREE}/docs/PLUGIN.md", f"{WORKTREE}/README.md"]}
-    result = _run_axes(tmp_path, {"class": "trivial", "reason": "docs"}, {"items": []}, scope=scope)
+    result = run_axes(tmp_path, {"class": "trivial", "reason": "docs"}, {"items": []}, scope=scope)
     assert _axes_run(result["prompts"]) == {4, 7, 8}
     assert not any("PROBES" in p or "test findings" in p for p in result["prompts"])
     assert result["reduced"] is True
@@ -389,6 +432,7 @@ def test_a_trivial_docs_change_gets_a_reduced_review_that_the_comment_states(tmp
         ("trivial", ".github/x.md"),
         ("trivial", "docs/adr/0009-credentials-and-redaction.md"),
         ("trivial", "docs/design/backlog.md"),
+        ("trivial", "Docs/Design/backlog.md"),
         ("trivial", "tests/lint/README.md"),
         ("trivial", "templates/fibonacci-starter/README.md"),
         ("trivial", "plugins/coder-eval/skills/x/notes.md"),
@@ -398,14 +442,20 @@ def test_a_trivial_docs_change_gets_a_reduced_review_that_the_comment_states(tmp
 )
 def test_no_other_change_gets_a_reduced_review(tmp_path: Path, change_class: str, path: str) -> None:
     scope = WHOLE_PR | {"files": [f"{WORKTREE}/docs/a.md", f"{WORKTREE}/{path}"]}
-    result = _run_axes(tmp_path, {"class": change_class, "reason": "r"}, scope=scope)
+    result = run_axes(tmp_path, {"class": change_class, "reason": "r"}, scope=scope)
     assert _axes_run(result["prompts"]) == set(range(1, 9))
     assert "Reduced review" not in result["files"]["99-pr-comment.md"]
 
 
+def test_a_document_that_becomes_a_rule_gets_no_reduced_review(tmp_path: Path) -> None:
+    rules = {"pullRequest": PULL_REQUEST | {"rulePaths": ["docs/new"]}, "files": [f"{WORKTREE}/docs/new/a.md"]}
+    result = run_axes(tmp_path, {"class": "trivial", "reason": "docs"}, scope=WHOLE_PR | rules)
+    assert _axes_run(result["prompts"]) == set(range(1, 9))
+
+
 def test_a_document_outside_the_checkout_gets_no_reduced_review(tmp_path: Path) -> None:
     scope = WHOLE_PR | {"files": ["/elsewhere/docs/a.md"]}
-    result = _run_axes(tmp_path, {"class": "trivial", "reason": "docs"}, scope=scope)
+    result = run_axes(tmp_path, {"class": "trivial", "reason": "docs"}, scope=scope)
     assert _axes_run(result["prompts"]) == set(range(1, 9))
 
 
@@ -421,11 +471,11 @@ def test_a_document_outside_the_checkout_gets_no_reduced_review(tmp_path: Path) 
 )
 def test_a_checkout_of_a_pull_request_needs_its_whole_description(tmp_path: Path, scope: dict[str, Any]) -> None:
     with pytest.raises(subprocess.CalledProcessError):
-        _run_axes(tmp_path, PR_META, scope=scope)
+        run_axes(tmp_path, PR_META, scope=scope)
 
 
 def test_a_requested_subset_of_axes_is_an_incomplete_review(tmp_path: Path) -> None:
-    comment = _run_axes(tmp_path, PR_META, {"items": []}, scope={"axes": [1]})["files"]["99-pr-comment.md"]
+    comment = run_axes(tmp_path, PR_META, {"items": []}, scope={"axes": [1]})["files"]["99-pr-comment.md"]
     assert "**Incomplete:** only these areas were requested: Code Quality & Simplicity" in comment
 
 
@@ -466,7 +516,7 @@ def _complete(canary: str = "refuted") -> dict[str, Any]:
 
 
 def test_a_review_with_every_result_is_complete(tmp_path: Path) -> None:
-    result = _run_axes(tmp_path, PR_META, {"items": []}, LOW, WHOLE_PR | {"canaries": 1}, _complete())
+    result = run_axes(tmp_path, PR_META, {"items": []}, LOW, WHOLE_PR | {"canaries": 1}, _complete())
     assert result["incomplete"] == []
     assert "Incomplete" not in result["files"]["99-pr-comment.md"]
 
@@ -488,18 +538,18 @@ def test_each_failed_part_makes_the_review_incomplete(
     tmp_path: Path, finding: dict[str, str], changed: dict[str, Any], reason: str
 ) -> None:
     replies = _complete() | changed
-    result = _run_axes(tmp_path, PR_META, {"items": []}, finding, WHOLE_PR | {"canaries": 1}, replies)
+    result = run_axes(tmp_path, PR_META, {"items": []}, finding, WHOLE_PR | {"canaries": 1}, replies)
     assert len(result["incomplete"]) == 1
     assert reason in result["files"]["99-pr-comment.md"].split("**Incomplete:** ")[1].splitlines()[0]
 
 
 def test_a_failed_synthesis_agent_is_null_and_not_an_empty_list(tmp_path: Path) -> None:
-    failed = _run_axes(tmp_path, PR_META)
+    failed = run_axes(tmp_path, PR_META)
     assert failed["whatsMissing"] is None
     assert failed["harnessLoop"] is None
     assert failed["files"]["00-summary.md"].count("Not checked: the agent gave no result.") == 2
     empty = {"items": []}
-    assert _run_axes(tmp_path, PR_META, empty, replies={"harness-loop": empty})["harnessLoop"] == []
+    assert run_axes(tmp_path, PR_META, empty, replies={"harness-loop": empty})["harnessLoop"] == []
 
 
 @pytest.mark.parametrize(
@@ -513,21 +563,21 @@ def test_a_failed_synthesis_agent_is_null_and_not_an_empty_list(tmp_path: Path) 
 )
 def test_a_finding_is_in_the_section_of_its_severity_only(tmp_path: Path, severity: str, section: str) -> None:
     raised = {"severity": severity, "title": "THE-DEFECT"}
-    comment = _run_axes(tmp_path, PR_META, {"items": []}, raised)["files"]["99-pr-comment.md"]
+    comment = run_axes(tmp_path, PR_META, {"items": []}, raised)["files"]["99-pr-comment.md"]
     sections = {part.splitlines()[0]: part for part in comment.split("### ")[1:]}
     assert [name for name, text in sections.items() if "THE-DEFECT" in text] == [section]
 
 
 def test_the_pr_comment_marks_an_unconfirmed_finding(tmp_path: Path) -> None:
     replies = {"verify:axis1:0": {"verdicts": [_verdict("A1-0", "unconfirmed")]}}
-    comment = _run_axes(tmp_path, PR_META, {"items": []}, replies=replies)["files"]["99-pr-comment.md"]
+    comment = run_axes(tmp_path, PR_META, {"items": []}, replies=replies)["files"]["99-pr-comment.md"]
     assert "we could not confirm this" in comment
 
 
 def test_the_pr_comment_lists_the_other_sites_that_are_in_the_pull_request(tmp_path: Path) -> None:
     sites = [f"{WORKTREE}/src/a.py:9 (same)", "src/a.py:3", "src/a.py:12-14", "/home/u/secret.py:1"]
     replies = {"verify:axis1:0": {"verdicts": [_verdict("A1-0", "confirmed") | {"otherSites": sites}]}}
-    comment = _run_axes(tmp_path, PR_META, {"items": []}, replies=replies)["files"]["99-pr-comment.md"]
+    comment = run_axes(tmp_path, PR_META, {"items": []}, replies=replies)["files"]["99-pr-comment.md"]
     assert "Also at: `src/a.py:9`, `src/a.py:12-14`\n" in comment
     assert "secret.py" not in comment
 
@@ -538,7 +588,7 @@ def test_the_priorities_withhold_other_files_and_repeat_no_finding(tmp_path: Pat
     items.append(item | {"text": "REPEATED", "severity": "high", "restatesFinding": 0})
     items.append(item | {"text": "PRIVATE-TEXT", "severity": "critical", "triggerFile": "/home/u/x"})
     raised = {"title": "Defect", "severity": "high"}
-    comment = _run_axes(tmp_path, PR_META, {"items": items}, raised)["files"]["99-pr-comment.md"]
+    comment = run_axes(tmp_path, PR_META, {"items": items}, raised)["files"]["99-pr-comment.md"]
     start = comment.split("### Start with these")[1].split("###")[0]
     assert "1. Defect" in start
     assert "REPEATED" not in start
@@ -546,7 +596,7 @@ def test_the_priorities_withhold_other_files_and_repeat_no_finding(tmp_path: Pat
     assert comment.index("Start with these") < comment.index("### Blockers")
 
 
-def _guard(project: Path, call: dict[str, Any]) -> int:
+def guard(project: Path, call: dict[str, Any]) -> int:
     """The exit code of the hook that the agent definition names, run as Claude Code runs it."""
     definition = yaml.safe_load(AGENT.read_text(encoding="utf-8").split("---")[1])
     assert definition["tools"] == "Read, Grep, Glob"
@@ -586,7 +636,7 @@ def project(tmp_path: Path) -> Path:
 )
 def test_a_review_agent_reads_the_review(project: Path, tool: str, arguments: dict[str, Any]) -> None:
     absolute = {k: f"{project}/{v}" if k in {"file_path", "path"} else v for k, v in arguments.items()}
-    assert _guard(project, {"tool_name": tool, "tool_input": absolute}) == 0
+    assert guard(project, {"tool_name": tool, "tool_input": absolute}) == 0
 
 
 @posix
@@ -622,9 +672,9 @@ def test_a_review_agent_reads_the_review(project: Path, tool: str, arguments: di
 )
 def test_a_review_agent_reads_nothing_else(project: Path, tool: str, arguments: dict[str, Any]) -> None:
     placed = {name: value.replace("/P", str(project)) for name, value in arguments.items()}
-    assert _guard(project, {"tool_name": tool, "tool_input": placed}) == 2
+    assert guard(project, {"tool_name": tool, "tool_input": placed}) == 2
 
 
 @posix
 def test_a_broken_guard_refuses(project: Path) -> None:
-    assert _guard(project, {"unknown": 1}) == 2
+    assert guard(project, {"unknown": 1}) == 2

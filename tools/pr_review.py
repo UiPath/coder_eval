@@ -1,22 +1,26 @@
 """The steps of ``/coder-eval-code-review pr:<N>`` that touch git and GitHub.
 
     uv run python -m tools.pr_review prepare <N> [--allow-fork[=<sha>]]
+    uv run python -m tools.pr_review report <N> <directory> <workflow-output>
     uv run python -m tools.pr_review post <N> <comment-file>
     uv run python -m tools.pr_review clean <N> (--review <directory> | --force)
 
 ``prepare`` checks the pull request out in ``tmp/pr-<N>-worktree`` and prints the path of an
-``args.json``, the arguments of the axes workflow. ``post`` redacts the comment and publishes it.
+``args.json``, the arguments of the axes workflow. ``report`` writes the report files that the
+workflow returned to <directory>, the directory of ``args.json``. ``post`` redacts the comment and publishes it.
 ``clean`` removes the checkout of the review that wrote <directory>. A refusal is a message on stderr
 and a non-zero exit.
 
 Rationale: a pull request is untrusted, so no name or text of it reaches a shell, and the checkout
 holds no symlink and no file that Claude Code loads as an instruction. The review agents have no
-shell, so ``prepare`` writes what they need from git to files.
+shell, so ``prepare`` writes what they need from git and GitHub to files. The session that calls this
+script has a shell, so no text of the pull request or of an agent is in ``args.json`` or in the output.
 """
 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import io
 import json
 import os
@@ -35,6 +39,8 @@ from typing import Any
 from dotenv import dotenv_values
 
 from coder_eval.pipeline.redact import REDACTED, Redactor
+from coder_eval.schema.inputs.credentials import CREDENTIAL_SUFFIXES
+from coder_eval_adapter.spawn import TASKKILL_TIMEOUT_SECONDS, taskkill_argv
 
 
 REPO = Path(__file__).resolve().parents[1]
@@ -54,9 +60,17 @@ INSTRUCTION_DIRECTORY = ".claude"
 HISTORY_LIMIT = 100_000
 PACKAGE_ROOTS = ("src", "src/coder_eval", "harnesses", "vendors", "tools", "plugins")
 CODEQL_CHECK = "Analyze"
+CHECK_RESULTS = {
+    "pass": "pass",
+    "fail": "FAIL",
+    **{bucket: f"not run ({bucket})" for bucket in ("cancel", "pending", "skipping")},
+}
+FILE_NAME = re.compile(r"[\w./@+=,()\[\]{}$#%~&'-]{1,250}", re.ASCII)
+"""A name with no space, because the calling session reads the names and a sentence could steer it."""
+REPORT_FILE = re.compile(r"\d\d-[a-z-]+\.md|results\.json")
 _QUOTED = r"\\*(?:\"(?:\\.|\"\"|[^\"\\\n])*(?:\"|\\?$)|'(?:\\.|''|[^'\\\n])*(?:'|\\?$))"
 _FIELD = r"[\w.-]{0,64}(?:AccountKey|SharedAccessKey|Password|Passwd|Pwd|sig|X-Amz-Signature)"
-_SUFFIXED = r"[\w.-]{0,64}[_-](?:key|token|secret|password)"
+_SUFFIXED = rf"[\w.-]{{0,64}}[_-](?:{'|'.join(suffix.removeprefix('_') for suffix in CREDENTIAL_SUFFIXES)})"
 _LONG_WITH_DIGIT = r"(?=[^\s&;\"'`,)]{0,200}\d)[^\s&;\"'`,)]{8,}"
 PUBLISHED_SECRETS = re.compile(
     r"(?<![A-Za-z0-9])sk-[\w-]{16,}"
@@ -69,28 +83,55 @@ PUBLISHED_SECRETS = re.compile(
 """Shapes that `Redactor` keeps in a local record and that a public comment must not hold."""
 
 SHOWN_ALERTS = 40
+SEVERITIES = ("critical", "high", "medium", "low")
+LIVE_MARKUP = re.compile(
+    r"@(?=[a-z0-9])|!(?=\[)|<(?=[a-z/!?])|\](?=[(\[:])|\b(?:https?|ftp)(?=://)|\bwww(?=\.)", re.IGNORECASE
+)
+"""What makes GitHub act on a text. A zero-width space goes after each match, so the reader sees no change."""
 
 
 class ReviewError(Exception):
     """The review cannot continue; the message says why."""
 
 
+def _kill_tree(process: subprocess.Popen[bytes]) -> None:
+    if sys.platform == "win32":
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            subprocess.run(
+                taskkill_argv(process.pid),
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                check=False,
+                timeout=TASKKILL_TIMEOUT_SECONDS,
+            )
+        process.kill()
+    else:
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(process.pid, signal.SIGKILL)
+
+
 def _run(argv: Sequence[str], cwd: Path) -> subprocess.CompletedProcess[bytes]:
     program = shutil.which(argv[0])
     if program is None:
         raise ReviewError(f"{argv[0]} is not on PATH")
-    try:
-        return subprocess.run(
-            [program, *argv[1:]],
-            cwd=cwd,
-            env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            check=False,
-            timeout=COMMAND_SECONDS,
-        )
-    except subprocess.TimeoutExpired:
-        return subprocess.CompletedProcess(argv, TIMED_OUT, b"", f"no answer in {COMMAND_SECONDS} s".encode())
+    with subprocess.Popen(
+        [program, *argv[1:]],
+        cwd=cwd,
+        env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        start_new_session=True,
+    ) as process:
+        try:
+            stdout, stderr = process.communicate(timeout=COMMAND_SECONDS)
+        except subprocess.TimeoutExpired:
+            _kill_tree(process)
+            return subprocess.CompletedProcess(argv, TIMED_OUT, b"", f"no answer in {COMMAND_SECONDS} s".encode())
+        except BaseException:
+            _kill_tree(process)
+            raise
+    return subprocess.CompletedProcess(argv, process.returncode, stdout, stderr)
 
 
 def _text(raw: bytes) -> str:
@@ -212,36 +253,37 @@ def _extract_rules(root: Path, base: str, rules: Path) -> None:
         raise ReviewError("the default branch has no .claude/shared/review-axes.md, so it has no review contract")
 
 
-def _changed_files(worktree: Path, base: str) -> list[str]:
-    diff = ["git", "diff", "--no-renames", "--name-only", "-z", f"{base}..HEAD"]
-    names = [os.fsdecode(name) for name in _checked(diff, worktree).split(b"\0") if name]
+def _changed_files(root: Path, base: str, head: str) -> list[str]:
+    diff = ["git", "diff", "--no-renames", "--name-only", "-z", f"{base}..{head}"]
+    names = [os.fsdecode(name) for name in _checked(diff, root).split(b"\0") if name]
     if not names:
         raise ReviewError("the pull request changes no file")
-    for name in names:
-        if not name.isprintable():
-            raise ReviewError(f"a file name holds a control character: {name!r}")
+    refused = sum(not FILE_NAME.fullmatch(name) for name in names)
+    if refused:
+        raise ReviewError(
+            f"{refused} changed file(s) have a name that is too long, or that holds a space, a control character "
+            + "or a character outside ASCII; review this pull request by hand"
+        )
     return names
 
 
-def ci_checks(root: Path, number: int) -> tuple[list[str], bool]:
-    """The summary lines of the pull request's checks, and whether its CodeQL analysis passed.
+def ci_checks(root: Path, number: int) -> tuple[str, str, bool]:
+    """The count of the pull request's checks by result, their names, and whether its CodeQL analysis passed.
 
     ``gh`` exits non-zero for a failed or a pending check too, so only its output tells an error."""
     done = _run(["gh", "pr", "checks", str(number), "--json", "name,bucket"], root)
     try:
         checks: list[dict[str, str]] = json.loads(done.stdout)
     except ValueError:
-        return [f"- CI: not run: {_text(done.stderr)[-200:] or 'gh gave no check'}"], False
+        return "CI: not run", f"CI: not run: {_text(done.stderr)[-200:] or 'gh gave no check'}", False
     by_bucket: dict[str, list[str]] = {}
     for check in checks:
-        by_bucket.setdefault(check["bucket"], []).append(" ".join(check["name"].split())[:100])
-    labels = {"pass": "pass", "fail": "FAIL"}
-    lines = [
-        f"- CI → {labels.get(bucket, f'not run ({bucket})')}: {'; '.join(sorted(names))}"
-        for bucket, names in sorted(by_bucket.items())
-    ]
+        result = CHECK_RESULTS.get(check["bucket"], "not run")
+        by_bucket.setdefault(result, []).append(" ".join(check["name"].split())[:100])
+    counts = ", ".join(f"{len(names)} {result}" for result, names in sorted(by_bucket.items()))
+    lines = [f"CI → {result}: {'; '.join(sorted(names))}" for result, names in sorted(by_bucket.items())]
     analyses = {bucket for bucket, names in by_bucket.items() if any(x.startswith(CODEQL_CHECK) for x in names)}
-    return lines or ["- CI: not run"], analyses == {"pass"}
+    return f"CI: {counts or 'not run'}", "\n".join(lines), analyses == {"pass"}
 
 
 def codeql_alerts(root: Path, number: int, *, analysed: bool) -> str:
@@ -285,6 +327,21 @@ def _is_instruction(name: str) -> bool:
     return INSTRUCTION_DIRECTORY in directories or file in INSTRUCTION_FILES
 
 
+def _write_signals(root: Path, number: int, names: Sequence[str], report: Path) -> dict[str, Any]:
+    """Write the results of the automated checks, and return the counts and the file for each axis."""
+    counts, checks, analysed = ci_checks(root, number)
+    alerts = codeql_alerts(root, number, analysed=analysed)
+    texts = {"checks": checks, "codeql": alerts, "radon": complexity(worktree_path(root, number), names)}
+    for name, text in texts.items():
+        (report / f"{name}.txt").write_text(text, encoding="utf-8")
+    codeql, radon = f"Read {report / 'codeql.txt'}.", f"Read {report / 'radon.txt'}."
+    analysis = alerts.splitlines()[0] if re.match(r"CodeQL: \d", alerts) else "CodeQL: not run"
+    return {
+        "toolSummary": f"- {counts}\n- {analysis}",
+        "signals": {"1": radon, "5": f"{radon} {codeql}", "3": codeql, "4": codeql, "6": codeql},
+    }
+
+
 def _write_change(worktree: Path, base: str, names: Sequence[str], report: Path) -> dict[str, str]:
     """Write the diff, the fix commits before the change, and the changed instruction files, which
     the checkout does not hold. A numbered name keeps Claude Code from loading one, and keeps one from
@@ -306,31 +363,29 @@ def _write_change(worktree: Path, base: str, names: Sequence[str], report: Path)
     return {"diffFile": str(diff), "historyFile": str(history), "removedFiles": str(removed)}
 
 
-def _workflow_args(root: Path, number: int, view: Mapping[str, Any], report: Path, stamp: datetime) -> dict[str, Any]:
-    worktree, base_ref = worktree_path(root, number), f"refs/remotes/origin/{view['baseRefName']}"
-    base = _git(root, "merge-base", base_ref, _head_ref(number))
-    names = _changed_files(worktree, base)
+def _workflow_args(
+    root: Path, number: int, view: Mapping[str, Any], report: Path, base: str, names: Sequence[str]
+) -> dict[str, Any]:
+    worktree = worktree_path(root, number)
     claim = report / "author-claim.md"
     claim.write_text(f"{view['title']}\n\n{view['body']}".strip(), encoding="utf-8")
     change = _write_change(worktree, base, names, report)
-    checks, analysed = ci_checks(root, number)
-    alerts, functions = codeql_alerts(root, number, analysed=analysed), complexity(worktree, names)
     return {
+        **_write_signals(root, number, names, report),
         "repoRoot": str(worktree),
         "scope": f"Pull request #{number}",
         "scopeKind": "diff",
         "files": [str(worktree / name) for name in names],
         "packages": _packages(worktree),
-        "toolSummary": "\n".join([*checks, f"- {alerts.splitlines()[0]}"]),
-        "signals": {"1": functions, "5": f"{functions}\n{alerts}", "3": alerts, "4": alerts, "6": alerts},
         "pullRequest": {
             **change,
             "rulesRoot": str(report / "rules"),
             "rulePaths": list(RULE_PATHS),
             "claimFile": str(claim),
+            "checksFile": str(report / "checks.txt"),
         },
         "meta": {
-            "timestamp": stamp.isoformat(timespec="seconds"),
+            "timestamp": datetime.now(UTC).isoformat(timespec="seconds"),
             "sha": _git(worktree, "rev-parse", "HEAD"),
             "branch": f"pr-{number}",
         },
@@ -367,8 +422,7 @@ def prepare(root: Path, number: int, *, consent: str | None) -> Path:
     fields = "title,body,baseRefName,isCrossRepository,headRefOid,author"
     view = json.loads(_checked(["gh", "pr", "view", str(number), "--json", fields], root))
     _require_consent(number, view, consent)
-    stamp = datetime.now(UTC)
-    report = root / "tmp" / f"code-review-{stamp:%Y%m%dT%H%M%S.%fZ}-pr-{number}"
+    report = root / "tmp" / f"code-review-{datetime.now(UTC):%Y%m%dT%H%M%S.%fZ}-pr-{number}"
     worktree = worktree_path(root, number)
     repository = json.loads(_checked(["gh", "repo", "view", "--json", "defaultBranchRef"], root))
     default = repository["defaultBranchRef"]["name"]
@@ -380,11 +434,13 @@ def prepare(root: Path, number: int, *, consent: str | None) -> Path:
         _git(root, "fetch", "--quiet", "origin", *refspecs, f"+refs/pull/{number}/head:{_head_ref(number)}")
         if _git(root, "rev-parse", _head_ref(number)) != view["headRefOid"]:
             raise ReviewError(f"#{number} changed during the checkout, or origin is another repository; try again")
+        base = _git(root, "merge-base", f"refs/remotes/origin/{view['baseRefName']}", _head_ref(number))
+        names = _changed_files(root, base, _head_ref(number))
         inert = ["-c", "core.symlinks=false", "-c", f"core.hooksPath={os.devnull}"]
         _git(root, *inert, "worktree", "add", "--force", "--detach", str(worktree), _head_ref(number))
         strip_instructions(worktree)
         _extract_rules(root, f"refs/remotes/origin/{default}", report / "rules")
-        arguments = _workflow_args(root, number, view, report, stamp)
+        arguments = _workflow_args(root, number, view, report, base, names)
         path = report / "args.json"
         path.write_text(json.dumps(arguments, indent=2), encoding="utf-8")
     except BaseException as error:
@@ -396,15 +452,37 @@ def prepare(root: Path, number: int, *, consent: str | None) -> Path:
     return path
 
 
+def write_report(number: int, report: Path, output: Path) -> str:
+    """Write the files that the workflow returned in ``output`` to ``report``, and return their counts.
+
+    Raises:
+        ReviewError: ``report`` is not the directory of a review of ``number``, or ``output`` has no report.
+    """
+    if not report.name.endswith(f"-pr-{number}") or not (report / "args.json").is_file():
+        raise ReviewError(f"{report} is not the report directory of a review of #{number}")
+    try:
+        answer = json.loads(output.read_text(encoding="utf-8"))
+        result = answer.get("result", answer)
+        result = json.loads(result) if isinstance(result, str) else result
+        files = {name: bytes.fromhex(text) for name, text in result["report"].items()}
+        counts = [f"{result['commentTotals'][severity]:d} {severity}" for severity in SEVERITIES]
+    except (ValueError, KeyError, AttributeError, TypeError):
+        raise ReviewError("the workflow gave no report") from None
+    if not all(REPORT_FILE.fullmatch(name) for name in files):
+        raise ReviewError("the workflow named a file that is not a report file")
+    for name, text in files.items():
+        (report / name).write_bytes(text)
+    return f"{len(files)} files in {report}: {', '.join(counts)}"
+
+
 def _without_value(found: re.Match[str]) -> str:
     return "".join(kept for kept in found.groupdict().values() if kept) + REDACTED
 
 
 def public_comment(text: str, redactor: Redactor) -> str:
-    """``text`` with no credential, and with no mention, image or HTML that GitHub acts on."""
+    """``text`` with no credential, and with no mention, link, image or HTML that GitHub acts on."""
     text = PUBLISHED_SECRETS.sub(_without_value, redactor.redact(text))
-    for pattern, inert in ((r"@(?=[A-Za-z0-9])", "@\u200b"), (r"!\[", "!\u200b["), (r"<(?=[A-Za-z/!?])", "<\u200b")):
-        text = re.sub(pattern, inert, text)
+    text = LIVE_MARKUP.sub("\\g<0>\u200b", text)
     if len(text) > COMMENT_LIMIT:
         raise ReviewError(f"the comment has {len(text)} characters; GitHub accepts {COMMENT_LIMIT}")
     return text
@@ -461,9 +539,11 @@ def _stop(_signal: int, _frame: object) -> None:
 def main(argv: Sequence[str] | None = None, root: Path = REPO) -> int:
     parser = argparse.ArgumentParser(description="Check out, publish and clean up a pull request review.")
     steps = parser.add_subparsers(dest="step", required=True)
-    for step in ("prepare", "post", "clean"):
+    for step in ("prepare", "report", "post", "clean"):
         steps.add_parser(step).add_argument("number", type=_number)
     steps.choices["prepare"].add_argument("--allow-fork", nargs="?", const=ANY_COMMIT, type=_commit, metavar="SHA")
+    steps.choices["report"].add_argument("directory", type=Path)
+    steps.choices["report"].add_argument("output", type=Path, help="the output file of the workflow")
     steps.choices["post"].add_argument("comment", type=Path)
     owner = steps.choices["clean"].add_mutually_exclusive_group(required=True)
     owner.add_argument("--review", type=Path, metavar="DIRECTORY", help="the directory of its args.json")
@@ -472,6 +552,8 @@ def main(argv: Sequence[str] | None = None, root: Path = REPO) -> int:
     try:
         if options.step == "prepare":
             print(prepare(root, options.number, consent=options.allow_fork))
+        elif options.step == "report":
+            print(write_report(options.number, options.directory, options.output))
         elif options.step == "post":
             post(root, options.number, options.comment, os.environ)
         else:
@@ -482,6 +564,11 @@ def main(argv: Sequence[str] | None = None, root: Path = REPO) -> int:
     return 0
 
 
-if __name__ == "__main__":
+def run() -> int:
+    """`main` for a process of its own: a SIGTERM stops the running command and cleans up."""
     signal.signal(signal.SIGTERM, _stop)
-    sys.exit(main())
+    return main()
+
+
+if __name__ == "__main__":
+    sys.exit(run())

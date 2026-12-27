@@ -12,8 +12,8 @@ export const meta = {
   ],
 }
 
-// args: { repoRoot, scope, scopeKind: 'all'|'diff', diffCommand? (for diff, not for a pull request), files: [absolute paths] | [], packages, toolSummary, signals?: {<axis num>: text}, meta: {timestamp, sha, branch}, pullRequest? (written by tools/pr_review.py: {rulesRoot, rulePaths, claimFile, diffFile, historyFile, removedFiles}; set = untrusted code: each agent is a pull-request-reviewer, the rules come from rulesRoot, and 99-pr-comment.md is rendered), axes?: [nums], canaries? (default 2, 0 = off), history? (default true) }
-// Returns { scored, overall, weakest, totals, findings, refuted, reconciled, outOfScope, positives, coverage, missingAxes, whatsMissing, harnessLoop, summary, probes, canaries, stats, incomplete, reduced, change, commentTotals, files }; whatsMissing or harnessLoop is null when its agent gave no result. The caller writes `files` and fixes.
+// args: { repoRoot, scope, scopeKind: 'all'|'diff', diffCommand? (for diff, not for a pull request), files: [absolute paths] | [], packages, toolSummary, signals?: {<axis num>: text}, meta: {timestamp, sha, branch}, pullRequest? (written by tools/pr_review.py: {rulesRoot, rulePaths, claimFile, checksFile, diffFile, historyFile, removedFiles}; set = untrusted code: each agent is a pull-request-reviewer, the rules come from rulesRoot, and 99-pr-comment.md is rendered), axes?: [nums], canaries? (default 2, 0 = off), history? (default true) }
+// Returns { scored, overall, weakest, totals, findings, refuted, reconciled, outOfScope, positives, coverage, missingAxes, whatsMissing, harnessLoop, summary, probes, canaries, stats, incomplete, reduced, change, commentTotals, files }; whatsMissing or harnessLoop is null when its agent gave no result. The caller writes `files` and fixes. For a pull request it returns only { change, overall, weakest, commentTotals, incomplete, partly, canaries, reduced, report }: no text of an agent, because the caller has a shell; `report` is `files` as hexadecimal UTF-8, for `tools/pr_review.py report`.
 
 const AXES = [
   { num: 1, name: 'Code Quality & Simplicity', slug: '01-code-quality' },
@@ -231,11 +231,12 @@ function parseArgs(text) {
 const A = typeof args === 'string' ? parseArgs(args) : args
 const META = A.meta || {}
 const relative = (f) => f.replace(`${A.repoRoot}/`, '')
-const isPlainDoc = (f) => /^(?:docs\/(?!adr\/|design\/)(?:.*\/)?)?[^/]+\.md$/i.test(f) && !/(^|\/)(CLAUDE|CLAUDE\.local|AGENTS|SKILL)\.md$/i.test(f)
 const PR = A.pullRequest
+const isRule = (f) => PR.rulePaths.some((rule) => `${f}/`.toLowerCase().startsWith(`${rule}/`.toLowerCase()))
+const isPlainDoc = (f) => /^(?:docs\/(?:.*\/)?)?[^/]+\.md$/i.test(f) && !/(^|\/)(CLAUDE|CLAUDE\.local|AGENTS|SKILL)\.md$/i.test(f) && !isRule(f)
 if (!PR && /\/pr-\d+-worktree$/.test(A.repoRoot)) throw new Error('pullRequest is set for the checkout of a pull request')
 if (PR) {
-  const missing = ['rulesRoot', 'claimFile', 'diffFile', 'historyFile', 'removedFiles'].filter((k) => typeof PR[k] !== 'string' || !PR[k])
+  const missing = ['rulesRoot', 'claimFile', 'checksFile', 'diffFile', 'historyFile', 'removedFiles'].filter((k) => typeof PR[k] !== 'string' || !PR[k])
   if (missing.length || !Array.isArray(PR.rulePaths)) throw new Error(`pullRequest needs ${missing.join(', ') || 'rulePaths'}`)
   if (PR.rulesRoot === A.repoRoot) throw new Error('pullRequest.rulesRoot is not repoRoot')
 }
@@ -302,7 +303,7 @@ ${PR ? `The caller removed each \`.claude/\` directory, CLAUDE.md, CLAUDE.local.
 ${A.packages}
 
 ## Automated checks (run by the caller)
-${A.toolSummary || 'No automated check result was given: nothing is machine-verified.'}
+${A.toolSummary || 'No automated check result was given: nothing is machine-verified.'}${PR ? `\nThe name of each CI check is in ${PR.checksFile}.` : ''}
 A check that is not listed did not run: do not describe its subject as verified.`
 
 const readOnly = `Report only: do not edit, stage or commit anything. Read ${rubric} → "Checker stance" and adopt it. ${guard}`
@@ -435,7 +436,7 @@ const canaries = {
   unconfirmed: canaryResults.filter((c) => c.status === 'unconfirmed').length,
 }
 for (const c of canaryResults.filter((x) => x.status === 'confirmed' || x.status === 'corrected')) {
-  log(`Verifier CONFIRMED a known-false canary: "${c.title}" (${c.file}:${c.line}) — it is false because: ${c.refutingEvidence}`)
+  log(PR ? 'Verifier CONFIRMED a known-false canary' : `Verifier CONFIRMED a known-false canary: "${c.title}" (${c.file}:${c.line}) — it is false because: ${c.refutingEvidence}`)
 }
 if (CANARY_COUNT && !canaries.planted) log('No canary planted: the verifier is unchecked this run')
 
@@ -574,7 +575,12 @@ const findingLine = (f, i) => {
   return s
 }
 const list = (xs, empty) => (xs.length ? xs.map(findingLine).join('\n') : empty)
-const cell = (text) => text.replace(/\s+/g, ' ').replace(/\|/g, '\\|')
+// One line that starts no markdown block and leaves no code span open. `tools/pr_review.py post` makes links inert.
+const inline = (text) => {
+  const line = text.replace(/\s+/g, ' ').replace(/`{3,}/g, '`').replace(/^(?:\s|>|[-#=+*|]+(?:\s|$))+/, '')
+  return (line.match(/`/g) || []).length % 2 ? line.replaceAll('`', '') : line
+}
+const cell = (text) => inline(text).replace(/\|/g, '\\|')
 const counted = (c) => SEVERITIES.map((k) => c[k]).join(' | ')
 const top = (n, isShown) => {
   const fs = findings.filter((f) => f.axis === n)
@@ -704,21 +710,22 @@ const publicSites = (f) => {
   const others = [...new Set(sites)].filter((site) => site !== own)
   return others.length ? `\n  Also at: ${others.map((site) => `\`${site}\``).join(', ')}` : ''
 }
+const place = (f) => `\`${f.file}:${f.line.replace(/[^\w:.,/ -]/g, '')}\``
 const publicFindings = (severities) =>
   publicList(
     findings.filter((f) => severities.includes(f.severity)),
     isPublicFinding,
-    (f) => `- **${f.title}** — \`${f.file}:${f.line}\`${f.status === 'unconfirmed' ? ' _(we could not confirm this; please check)_' : ''}\n  ${f.recommendation}${publicSites(f)}`,
+    (f) => `- **${inline(f.title)}** — ${place(f)}${f.status === 'unconfirmed' ? ' _(we could not confirm this; please check)_' : ''}\n  ${inline(f.recommendation)}${publicSites(f)}`,
   ) || 'None.'
 const publicMissing = () =>
-  publicList(missingItems, isPublicItem, (x) => `- **${BUCKET_LABEL[x.bucket]}** (${x.severity}): ${x.text}`) || noMissingItems
+  publicList(missingItems, isPublicItem, (x) => `- **${BUCKET_LABEL[x.bucket]}** (${x.severity}): ${inline(x.text)}`) || noMissingItems
 const restates = (x) => restated(x) !== undefined && rank(restated(x)) <= rank(x)
 const newItems = missingItems.filter((x) => !restates(x))
 const PRIORITY_COUNT = 5
 const priorities = () => {
   const open = [
-    ...findings.filter(isPublicFinding).map((f) => ({ severity: f.severity, text: `${f.title} (\`${f.file}:${f.line}\`)` })),
-    ...newItems.filter(isPublicItem).map((x) => ({ severity: x.severity, text: x.text })),
+    ...findings.filter(isPublicFinding).map((f) => ({ severity: f.severity, text: `${inline(f.title)} (${place(f)})` })),
+    ...newItems.filter(isPublicItem).map((x) => ({ severity: x.severity, text: inline(x.text) })),
   ]
     .filter((x) => x.severity !== 'low')
     .sort((a, b) => rank(a) - rank(b))
@@ -798,4 +805,10 @@ const files = { '00-summary.md': summaryMd }
 for (const s of scored) files[`${s.slug}.md`] = axisMd(s)
 if (PR) files['99-pr-comment.md'] = prCommentMd()
 files['results.json'] = JSON.stringify({ meta: META, scope: A.scope, ...result }, null, 2)
+const hex = (text) =>
+  Array.from(encodeURIComponent(text.replace(/\p{Surrogate}/gu, '?')).matchAll(/%(..)|(.)/g), ([, byte, char]) => byte || char.charCodeAt(0).toString(16)).join('')
+if (PR) {
+  const report = Object.fromEntries(Object.entries(files).map(([name, text]) => [name, hex(text)]))
+  return { change: change.class, overall, weakest: result.weakest, commentTotals, incomplete, partly: partly.map(({ ax }) => ax.num), canaries, reduced: REDUCED, report }
+}
 return { ...result, files }
