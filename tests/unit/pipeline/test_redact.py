@@ -82,8 +82,19 @@ def test_a_snake_case_name_is_not_a_vendor_token(name: str) -> None:
     assert Redactor().redact(f"def {name}():") == f"def {name}():"
 
 
-def test_a_vendor_token_after_a_letter_is_redacted() -> None:
-    assert Redactor().redact("tokenghp_" + "c" * 36) == f"token{REDACTED}"
+@pytest.mark.parametrize("before", ["", " ", "token", "\x1b[0m"])
+@pytest.mark.parametrize(
+    "token",
+    [
+        "ghp_" + "c" * 36,
+        "ghs_" + "a" * 20 + "_" + "b" * 40,
+        "ghs_12345_" + "d" * 40,
+        "ghs_12345_eyJ" + "f" * 30 + "." + "g-_" * 12 + "." + "h-_" * 12,
+    ],
+    ids=["plain", "late-underscore", "app-id", "app-id-and-jwt"],
+)
+def test_a_vendor_token_is_redacted_to_its_end(before: str, token: str) -> None:
+    assert Redactor().redact(f"{before}{token} after") == f"{before}{REDACTED} after"
 
 
 class TestTheUrlPassword:
