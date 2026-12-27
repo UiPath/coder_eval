@@ -19,7 +19,7 @@ from pydantic import ValidationError
 from coder_eval.env.workspace import EnvWorkspace
 from coder_eval.grading import scoring
 from coder_eval.grading.checkers import CheckerMisuseError, Evidence
-from coder_eval.grading.reference import NO_REFERENCE_DIR, ReferenceComparison, ReferenceFileError, read_reference_file
+from coder_eval.grading.reference import ReferenceComparison, ReferenceFileError, read_reference_file
 from coder_eval.pipeline.legacy.reader import normalise_legacy
 from coder_eval.schema.inputs.criteria import ReferenceComparisonCriterion
 from coder_eval.schema.records.grade import CriterionResult
@@ -56,22 +56,15 @@ def reference(tmp_path: Path, **files: str) -> Path:
     return directory
 
 
-class TestWithoutAReference:
-    async def test_no_reference_directory_scores_zero_and_says_so(self, workspace: EnvWorkspace, plant: Plant) -> None:
-        plant(**{"solution.py": SOLUTION})
-        result = await compare(workspace, None)
-        assert score_of(result) == 0.0
-        assert result.error == NO_REFERENCE_DIR
-
-    async def test_no_reference_directory_never_passes_even_at_a_threshold_of_zero(
-        self, workspace: EnvWorkspace, plant: Plant
+class TestTheReferenceSideEscalates:
+    @pytest.mark.parametrize("threshold", [0.0, 1.0])
+    async def test_a_missing_reference_directory_escalates(
+        self, workspace: EnvWorkspace, plant: Plant, threshold: float
     ) -> None:
         plant(**{"solution.py": SOLUTION})
-        result = await compare(workspace, None, pass_threshold=0.0)
-        assert (score_of(result), result.passed) == (0.0, False)
+        with pytest.raises(CheckerMisuseError, match="reference directory"):
+            await compare(workspace, None, pass_threshold=threshold)
 
-
-class TestTheReferenceSideEscalates:
     async def test_a_missing_reference_file_escalates(self, workspace: EnvWorkspace, tmp_path: Path) -> None:
         with pytest.raises(CheckerMisuseError, match="could not be read"):
             await compare(workspace, reference(tmp_path))
