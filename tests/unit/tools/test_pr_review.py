@@ -94,7 +94,7 @@ def checkout(tmp_path: Path) -> Path:
     _git(origin, "mv", "src/a.py", "docs/moved.md")
     planted = {"sub/claude.md": "EVIL", "sub/.Claude/settings.json": "{}", "Agents.MD": "EVIL", "a$(id).py": "y = 1\n"}
     _write(origin, {**planted, ".claude/shared/review-axes.md": "LOOSE", "pyproject.toml": "LOOSE"})
-    link = _git(origin, "hash-object", "-w", "--stdin")
+    link = _git(origin, "hash-object", "-w", "CLAUDE.md")
     _git(origin, "add", ".")
     _git(origin, "update-index", "--add", "--cacheinfo", f"120000,{link},link")
     _git(origin, "commit", "--quiet", "-m", "fix: change")

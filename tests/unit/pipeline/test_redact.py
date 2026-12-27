@@ -49,7 +49,8 @@ SAMPLES: dict[str, tuple[str, ...]] = {
     "an openai key": ("sk-" + "B" * 40,),
     "a vendor token": (
         *(f"gh{kind}_" + "c" * 30 for kind in "pousr"),
-        *(f"xox{kind}-" + "1" * 20 for kind in "bape"),
+        "ghs_" + "12345_" * 6,
+        *(f"xox{kind}-" + "1" * 20 for kind in "bapers"),
     ),
     "a cloud key": ("AKIA" + "D" * 16, "AIza" + "e" * 35),
     "a json web token": ("eyJ" + "f" * 12 + "." + "g" * 12,),
@@ -74,6 +75,15 @@ def test_every_shape_has_a_sample() -> None:
 )
 def test_each_token_shape_is_redacted_with_no_environ(shape: str, sample: str) -> None:
     assert Redactor().redact(f"before {sample} after") == f"before {REDACTED_FORM.get(shape, REDACTED)} after"
+
+
+@pytest.mark.parametrize("name", ["highs_and_lows_for_each_month", "weighs_the_result_of_each_task"])
+def test_a_snake_case_name_is_not_a_vendor_token(name: str) -> None:
+    assert Redactor().redact(f"def {name}():") == f"def {name}():"
+
+
+def test_a_vendor_token_after_a_letter_is_redacted() -> None:
+    assert Redactor().redact("tokenghp_" + "c" * 36) == f"token{REDACTED}"
 
 
 class TestTheUrlPassword:
