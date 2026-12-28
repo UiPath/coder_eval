@@ -25,6 +25,7 @@ from tests.live.harness.conftest import (
     image_arch_unmet,
     live_model,
     missing_model,
+    write_files,
 )
 from tests.live.models import LIVE_MODELS
 
@@ -68,12 +69,9 @@ def _host_home(kind: str, tmp_path: Path) -> Path:
 
     Pi finds its model only in such a file, so with the real HOME of a CI runner every probe crashes.
     """
-    provider_files = LIVE_KINDS[kind].provider_files
-    if provider_files is None:
+    provider_files = LIVE_KINDS[kind].provider_files()
+    if not provider_files:
         return Path.home()
     home = host_home_for(tmp_path, LIVE_KINDS[kind])
-    for relative, text in provider_files().items():
-        target = home / relative
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(text, encoding="utf-8")
+    write_files(home, provider_files)
     return home

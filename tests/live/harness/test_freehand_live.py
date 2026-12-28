@@ -25,7 +25,7 @@ from dotenv import dotenv_values
 
 from coder_eval.pipeline.redact import Redactor
 from coder_eval.pipeline.run_store import RunStore
-from coder_eval.schema.inputs.routing import BedrockRoute, DirectRoute, LiteLLMRoute, to_bedrock_inference_profile
+from coder_eval.schema.inputs.routing import BedrockRoute, DirectRoute, LiteLLMRoute
 from coder_eval.schema.records.common import BucketExpectation, Measured, Outcome
 from coder_eval.schema.records.stream import HarnessLine
 from coder_eval.schema.records.views import agent_steps, turn_entries
@@ -35,7 +35,16 @@ from tests.live.boundary import cli_run
 from tests.live.gates import skip_unmet
 from tests.live.harness import cli_live
 from tests.live.harness.cli_live import PROBE_SKILL, CliSuite
-from tests.live.harness.conftest import BEDROCK, GATEWAY_VARIABLES, LIVE_KINDS, REPO, credential_present, live_session
+from tests.live.harness.conftest import (
+    BEDROCK,
+    BEDROCK_REGION,
+    GATEWAY_VARIABLES,
+    LIVE_KINDS,
+    REPO,
+    credential_present,
+    live_session,
+    use_bedrock,
+)
 from tests.live.harness.reading import assert_the_kill_ended_the_turn, calls_of
 from tests.live.models import GATEWAY, HAIKU, OPENAI_LUNA
 
@@ -63,10 +72,6 @@ SUITE = CliSuite(
 
 MAX_TURNS_CAP = "run_limits/max_turns_cap.yaml"
 
-BEDROCK_REGION = "us-east-1"
-"""The region of the Bedrock case. The case sets it, so a shell or a ``.env`` that names another
-region does not change the endpoint."""
-
 ENDPOINT_BUCKETS: dict[str, dict[str, BucketExpectation]] = {
     "direct": REPORTED,
     "openai": MEASURED,
@@ -81,20 +86,6 @@ PROVIDER_OVERRIDES: dict[str, dict[str, str]] = {
     "bedrock": {},
 }
 """The overrides of each endpoint case: only the OpenAI case changes the provider and the model."""
-
-
-def use_bedrock(monkeypatch: pytest.MonkeyPatch) -> str | None:
-    """Point the next session at the Bedrock route, and return the model id the record must apply.
-
-    The case skips when the Bedrock token is not reachable.
-    """
-    if not credential_present((BEDROCK[:1],)):
-        skip_unmet(f"the Bedrock endpoint needs {BEDROCK[0]} in the environment or in .env")
-    monkeypatch.setenv("API_BACKEND", "bedrock")
-    monkeypatch.setenv(BEDROCK[1], BEDROCK_REGION)
-    if not os.environ.get("BEDROCK_MODEL"):
-        monkeypatch.setenv("BEDROCK_MODEL", HAIKU)
-    return to_bedrock_inference_profile(HAIKU, BEDROCK_REGION)
 
 
 class TestSmoke:
@@ -185,7 +176,7 @@ class TestEndpoints:
     ) -> None:
         live = LIVE_KINDS[LIVE_KIND]
         if endpoint == "bedrock":
-            expected = use_bedrock(monkeypatch)
+            expected = use_bedrock(monkeypatch, HAIKU)
         else:
             if not credential_present(live.credentials):
                 skip_unmet(f"the {endpoint} endpoint needs {' and '.join(live.names)} in the environment or in .env")

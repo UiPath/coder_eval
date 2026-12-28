@@ -35,10 +35,10 @@ from tests.live.harness.conftest import (
     REPO,
     credential_present,
     live_session,
-    use_grok_bedrock,
+    use_bedrock,
     wanted,
 )
-from tests.live.models import GATEWAY, GROK
+from tests.live.models import GATEWAY, GROK, GROK_BEDROCK_ID
 
 
 pytestmark = pytest.mark.live
@@ -87,7 +87,7 @@ class TestPlanMode:
     async def test_plan_mode_writes_nothing(self, driver: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """On the Bedrock route: Azure's content filter blocks the restricted prompt under grok's
         plan-mode instructions, and a blocked turn proves nothing about the mode."""
-        use_grok_bedrock(monkeypatch)
+        use_bedrock(monkeypatch, GROK_BEDROCK_ID)
         await cli_live.plan_mode(SUITE, driver=driver, tmp_path=tmp_path)
 
 
@@ -110,7 +110,7 @@ class TestEndpoints:
     ) -> None:
         live = LIVE_KINDS[LIVE_KIND]
         if endpoint == "bedrock":
-            expected = use_grok_bedrock(monkeypatch)
+            expected = use_bedrock(monkeypatch, GROK_BEDROCK_ID)
         else:
             if not credential_present(live.credentials):
                 skip_unmet(f"the Azure endpoint needs {wanted(live)} in the environment or in .env")

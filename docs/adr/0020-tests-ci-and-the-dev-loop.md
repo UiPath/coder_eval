@@ -46,10 +46,10 @@ ladder (`tests/lint/README.md`) holds a domain invariant that no tool sees.
   failure (`skip_unmet`), and a session that passes no test fails. Without it, a job with no key
   stays green and runs nothing.
 - <a id="live-tests-use-haiku"></a>**Live tests use the low-cost model of their kind, never
-  Opus.** A live suite is a recurring bill. `tests/live/models.py::LIVE_MODELS` is the one map from
-  a harness kind to its live model and `-D` overrides.
-  `TestTwoModels` also runs a Sonnet sub-agent. Delegate's grader search runs Haiku:
-  `LUNA` refuses it.
+  Opus.** A live suite is a recurring bill. `tests/live/models.py::LIVE_MODELS` maps a
+  harness kind to its live model and `-D` overrides. Two exceptions: `TestTwoModels` also runs a
+  Sonnet sub-agent, and `SEARCH_MODELS` gives Delegate's grader search Haiku (`LUNA` refuses
+  it).
 - <a id="owner-mkdtemp-removes"></a>**The owner of a `mkdtemp` removes it.** Code that makes a temp
   tree removes it on every path, or hands it to the one owner that does. An autouse fixture in the
   root `conftest.py` fails a test that leaves an entry in `tempfile.tempdir`. SIGKILL is accepted.

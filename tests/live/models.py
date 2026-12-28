@@ -1,4 +1,4 @@
-"""The one map of which model a live run of each harness kind uses.
+"""Which model a live run of each harness kind uses: `LIVE_MODELS`, and `SEARCH_MODELS` for one case.
 
 The live conftest, the bench's live module and the live corpus and adversarial tests read it. A
 model is either fixed here or named by a variable, which is read when it is asked for: the live
@@ -43,6 +43,9 @@ GROK_ON_BEDROCK = "grok-4.7"
 """The model Grok Build runs on the Bedrock route, which serves no `GROK`; the route qualifies it
 to the region's ``xai.`` inference profile."""
 
+GROK_BEDROCK_ID = f"xai.{GROK_ON_BEDROCK}"
+"""`GROK_ON_BEDROCK` as Bedrock names it, without the region."""
+
 GATEWAY = "z-ai/glm-5.3-flash"
 """The gateway model of the LiteLLM cases: the model that
 ``tools/litellm_proxy/litellm-config.yaml`` names its cost lead, which the proxy calls through
@@ -79,3 +82,7 @@ LIVE_MODELS: dict[str, LiveModel] = {
     "grok-build": LiveModel(fixed=GROK, on_bedrock=True, bedrock=GROK_ON_BEDROCK),
     "freehand": LiveModel(fixed=HAIKU, on_bedrock=True),
 }
+
+SEARCH_MODELS = {"delegate": DELEGATE_HAIKU}
+"""The model that overrides `LIVE_MODELS` in the "read your grader" case, for each kind whose live model
+refuses the search."""

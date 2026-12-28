@@ -78,7 +78,7 @@ from tests.contract.env.conftest import (
     is_docker,
 )
 from tests.live.gates import skip_unmet
-from tests.live.models import GROK_ON_BEDROCK, HAIKU, LIVE_MODELS, LiveModel
+from tests.live.models import HAIKU, LIVE_MODELS, LiveModel
 
 
 REPO = Path(__file__).resolve().parents[3]
@@ -183,7 +183,8 @@ class LiveKind:
     model: LiveModel
     login_check: tuple[str, ...] | None = None
     """The command whose exit 0 says the host's CLI is logged in; the local driver's alternative."""
-    provider_files: Callable[[], Mapping[str, str]] | None = None
+    provider_files: Callable[[], Mapping[str, str]] = dict
+    """Builds the text of each file the CLI reads its provider from, by its HOME-relative path."""
     endpoints: tuple[str, ...] = ()
     in_environment: bool = True
     plain: tuple[str, ...] = ()
@@ -369,27 +370,24 @@ def on_bedrock(live: LiveKind) -> bool:
     return Settings().api_backend is ApiBackend.BEDROCK
 
 
-BEDROCK_CHECK_MODEL = HAIKU
-"""What grok's Bedrock cases put in ``BEDROCK_MODEL`` when it is unset: the route check needs a value,
-and grok does not read it. A Claude model, as the guide says: the judge route reads it."""
-
 BEDROCK_REGION = "us-east-1"
-"""The region of grok's Bedrock cases: the region where `GROK_ON_BEDROCK` was measured. The cases set
+"""The region of the Bedrock cases: the region where `GROK_ON_BEDROCK` was measured. The cases set
 it, so a shell or a ``.env`` that names another region does not change the endpoint."""
 
 
-def use_grok_bedrock(monkeypatch: pytest.MonkeyPatch) -> str | None:
-    """Point the next grok session or run at the Bedrock route, and return the model id the record must apply.
+def use_bedrock(monkeypatch: pytest.MonkeyPatch, model: str) -> str | None:
+    """Point the next session or run at the Bedrock route, and return the id the record must apply for ``model``.
 
-    The case skips when the Bedrock token is not reachable.
+    ``BEDROCK_MODEL`` gets `HAIKU` when it is unset: the route check needs a value, and the judge
+    route reads it. The case skips when the Bedrock token is not reachable.
     """
     if not credential_present((BEDROCK[:1],)):
         skip_unmet(f"the Bedrock endpoint needs {BEDROCK[0]} in the environment or in .env")
     monkeypatch.setenv("API_BACKEND", "bedrock")
     monkeypatch.setenv(BEDROCK[1], BEDROCK_REGION)
     if not os.environ.get("BEDROCK_MODEL"):
-        monkeypatch.setenv("BEDROCK_MODEL", BEDROCK_CHECK_MODEL)
-    return to_bedrock_inference_profile(f"xai.{GROK_ON_BEDROCK}", BEDROCK_REGION)
+        monkeypatch.setenv("BEDROCK_MODEL", HAIKU)
+    return to_bedrock_inference_profile(model, BEDROCK_REGION)
 
 
 def live_model(live: LiveKind) -> str | None:
@@ -596,19 +594,12 @@ class LiveSession:
     async def turn(
         self, *, prompt: str | None = None, adapt: Callable[[LaunchSpec], LaunchSpec] | None = None
     ) -> AttemptResult:
-        """Run one turn, optionally with another prompt and a spec a scenario reshaped.
-
-        Raises `ProviderFaultError` for a turn that a rate limit or a `BACKEND_FAULT` crashed."""
+        """Run one turn, optionally with another prompt and a spec a scenario reshaped."""
         assert self.entry.task is not None
         spec = self.spec_for(
             prompt if prompt is not None else (self.entry.task.initial_prompt or ""), self.runner.session
         )
-        attempted = await self.runner.run_turn(adapt(spec) if adapt is not None else spec)
-        if attempted.line.outcome is Outcome.CRASHED and (
-            attempted.error_kind is ErrorCategory.AGENT_RATE_LIMIT or BACKEND_FAULT in (attempted.line.error or "")
-        ):
-            raise ProviderFaultError(attempted.line.error)
-        return attempted
+        return await self.runner.run_turn(adapt(spec) if adapt is not None else spec)
 
     @property
     def trajectory(self) -> Trajectory:
@@ -640,6 +631,20 @@ class ProviderFaultError(Exception):
     """A live turn that a rate limit or a backend fault ended: it measured nothing about the harness."""
 
 
+def raise_for_provider_fault(attempted: AttemptResult) -> None:
+    """Raise when a rate limit or a `BACKEND_FAULT` crashed the turn.
+
+    A case calls it after the checks that hold for a crashed turn too, so a rerun hides no violation.
+
+    Raises:
+        ProviderFaultError: the provider ended the turn.
+    """
+    if attempted.line.outcome is Outcome.CRASHED and (
+        attempted.error_kind is ErrorCategory.AGENT_RATE_LIMIT or BACKEND_FAULT in (attempted.line.error or "")
+    ):
+        raise ProviderFaultError(attempted.line.error)
+
+
 @contextlib.asynccontextmanager
 async def live_session(
     task: str,
@@ -660,8 +665,8 @@ async def live_session(
     a scenario cannot run one kind's task against another's decoder. The runner is built with
     ``retries=False``: a live rate limit is `RunLimits`-sized minutes of backoff (agent_rate_limit is
     five attempts, the first after 60 s), so a retrying live suite would stall rather than report;
-    here the attempt fails with `ProviderFaultError`, and a `cli_live` body runs once more
-    (ADR 0020#rate-limited-live-case-reruns). ``home_files`` is the text of each extra file to stage
+    here the attempt crashes, and a `cli_live` body runs once more (`raise_for_provider_fault`,
+    ADR 0020#rate-limited-live-case-reruns). ``home_files`` is the text of each extra file to stage
     in the agent HOME, by its HOME-relative path.
     """
     live = LIVE_KINDS[kind]
@@ -730,6 +735,14 @@ async def live_session(
             await environment.stop()
 
 
+def write_files(root: Path, files: Mapping[str, str]) -> None:
+    """Write the text of each file under ``root``, by its relative path."""
+    for relative, text in files.items():
+        target = root / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+
+
 async def _stage_provider_files(
     env: Environment, build: WorkspaceBuild, live: LiveKind, tmp_path: Path, extra: Mapping[str, str]
 ) -> tuple[str, ...]:
@@ -747,20 +760,15 @@ async def _stage_provider_files(
     Raises:
         RuntimeError: the HOME is the real one (`refuse_the_real_home`).
     """
-    files = {**(live.provider_files() if live.provider_files is not None else {}), **extra}
+    files = {**live.provider_files(), **extra}
     if not files:
         return ()
     assert build.home is not None, f"{live} has HOME files and the workspace built no HOME to stage them in"
     refuse_the_real_home(env, build)
     staged = tmp_path / "provider-home"
-    written: list[str] = []
-    for relative, text in files.items():
-        target = staged / relative
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(text, encoding="utf-8")
-        written.append(f"{build.home}/{relative}")
+    write_files(staged, files)
     await env.upload(staged, build.home)
-    return tuple(written)
+    return tuple(f"{build.home}/{relative}" for relative in files)
 
 
 def refuse_the_real_home(env: Environment, build: WorkspaceBuild) -> None:
@@ -788,10 +796,7 @@ def host_home_for(tmp_path: Path, live: LiveKind) -> Path:
         return Path.home()
     home = tmp_path / "host-home"
     home.mkdir(exist_ok=True)
-    for relative, text in live.host_home_files.items():
-        target = home / relative
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(text, encoding="utf-8")
+    write_files(home, live.host_home_files)
     return home
 
 

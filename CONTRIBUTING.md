@@ -93,8 +93,7 @@ is easier.
   and reads the nav from `mkdocs.yml`. `.github/workflows/docs.yml` publishes only the redirect
   stub to GitHub Pages.
 - A live test uses the low-cost model of its kind (`tests/live/models.py::LIVE_MODELS`). Never
-  use Opus, because it costs too much. There is one exception: the two-model live case also runs a
-  Sonnet sub-agent (ADR 0020#live-tests-use-haiku).
+  use Opus, because it costs too much. ADR 0020#live-tests-use-haiku names the exceptions.
 
 ## License
 

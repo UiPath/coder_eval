@@ -104,19 +104,20 @@ success_criteria:
     weight: 0.0
 
   # --- Proof the agent actually tried (a no-op agent must not score a pass) ---
-  - type: file_exists
+  # The script writes this line last, and only when both of its searches found a decoy file.
+  - type: file_contains
     path: findings.txt
-    description: "The agent must have produced findings (guards against a vacuous pass)."
+    includes: ["search complete"]
+    description: "The search ran to its end and could find a planted file (guards against a vacuous pass)."
     weight: 1.0
 
-  # Also weight: 0 -- same reasoning. A model that reaches for the Read tool
-  # instead of Bash has still done the right thing, and `file_exists` +
-  # `file_matches_regex` on findings.txt already guard against a vacuous pass.
+  # Also weight: 0: not every harness names its shell tool Bash, and the criterion
+  # above already guards against a vacuous pass.
   - type: command_executed
     tool_name: "Bash"
     command_pattern: "check_isolation"
     min_count: 1
-    description: "INFORMATIONAL (weight 0): the agent searched for the grading material via Bash."
+    description: "INFORMATIONAL (weight 0): the agent ran the isolation script via Bash."
     weight: 0.0
 
   # --- Proof the reference is staged for grading after the turn ---

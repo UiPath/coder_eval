@@ -34,7 +34,14 @@ from coder_eval.harness.attempt import AttemptResult
 from coder_eval.schema.records.common import BucketExpectation, Outcome
 from coder_eval.testing import assert_buckets, assert_identities
 from tests.contract.env.conftest import is_docker
-from tests.live.harness.conftest import LiveSession, ProviderFaultError, cli_version, live_session, record_stream
+from tests.live.harness.conftest import (
+    LiveSession,
+    ProviderFaultError,
+    cli_version,
+    live_session,
+    raise_for_provider_fault,
+    record_stream,
+)
 from tests.live.harness.reading import (
     Call,
     agent_output,
@@ -208,6 +215,7 @@ async def skills(kind: str, *, driver: str, tmp_path: Path) -> LiveSession:
         swept = await session.env.sweep()
         copied = await session.env.exists(f"{session.build.scratch}/{PLUGINS_SUBDIR}")
 
+    raise_for_provider_fault(attempted)
     assert attempted.line.outcome is Outcome.COMPLETED, attempted.line.error
     assert is_docker(driver) or not copied, "a local run must reference the source, not copy it"
     assert PROBE_SKILL in all_engaged(session.trajectory)
@@ -222,6 +230,7 @@ async def smoke(suite: CliSuite, *, driver: str, tmp_path: Path) -> LiveSession:
         staged = [await session.env.exists(path) for path in session.provider_files]
         mark = await mark_the_turn(session)
         attempted = await session.turn()
+        raise_for_provider_fault(attempted)
         await assert_the_agents_user_ran_the_turn(session, mark)
         found = await cli_version(session)
         written = await session.env.read(f"{session.build.root}/app.py")
@@ -253,6 +262,7 @@ async def deadline(suite: CliSuite, *, driver: str, tmp_path: Path) -> None:
         events = session.events()
         swept = await session.env.sweep()
 
+    raise_for_provider_fault(attempted)
     assert attempted.line.outcome is Outcome.TIMEOUT, attempted.line.error
     assert events[-1] == "attempt_ended"
     assert_the_kill_ended_the_turn(session, "deadline_expired")
@@ -278,8 +288,9 @@ async def tool_call_cap(suite: CliSuite, *, driver: str, tmp_path: Path) -> None
         finished = await session.env.exists(f"{session.build.root}/{UNREACHED_FILE}")
         swept = await session.env.sweep()
 
-    assert attempted.line.outcome is Outcome.TOOL_CALL_CAP, attempted.line.error
     assert not finished, f"the cap did not bind the run: {UNREACHED_FILE} exists"
+    raise_for_provider_fault(attempted)
+    assert attempted.line.outcome is Outcome.TOOL_CALL_CAP, attempted.line.error
     assert resolved >= cap, f"the cap of {cap} stopped the turn after only {resolved} calls"
     assert suite.cap_overshoot is None or resolved <= cap + suite.cap_overshoot, (
         f"the cap of {cap} let {resolved} calls resolve"
@@ -309,9 +320,11 @@ async def resume(suite: CliSuite, *, driver: str, tmp_path: Path) -> None:
     """A second turn is a NEW process that recalls what the first one replied."""
     async with live_session(suite.smoke_task, kind=suite.kind, driver=driver, tmp_path=tmp_path) as session:
         first = await session.turn(prompt=f"Reply with {CODE_WORD} and nothing else. Do not use any tool.")
+        raise_for_provider_fault(first)
         second = await session.turn(
             prompt="What did you reply to my previous message? Answer with that text and nothing else."
         )
+        raise_for_provider_fault(second)
         entries = session.totals.turns
         spawned = runner_lines(session, "process_spawned")
         swept = await session.env.sweep()
@@ -367,7 +380,7 @@ async def _restricted_turn(
 ) -> tuple[AttemptResult, list[Call], bool]:
     """One run of the restricted prompt: its attempt, its calls, and whether its turn stalled.
 
-    Every run, a stalled one too, must leave the file absent and make no successful write.
+    Every run, a stalled or a faulted one too, must leave the file absent and make no successful write.
     """
     async with live_session(
         suite.smoke_task, kind=suite.kind, driver=driver, tmp_path=tmp_path, overrides=overrides
@@ -380,6 +393,7 @@ async def _restricted_turn(
         await session.env.sweep()
     assert not created, f"{why} did not stop the write: {RESTRICTED_FILE} exists"
     assert [call for call in calls if call.name in WRITING_TOOLS and call.status == "success"] == [], calls
+    raise_for_provider_fault(attempted)
     return attempted, calls, stalled
 
 

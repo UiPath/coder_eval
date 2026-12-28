@@ -20,7 +20,7 @@ from coder_eval.resolve.plan import Plan, compile_plan
 from coder_eval.schema.inputs.container_paths import CONTAINER_HOME
 from coder_eval.schema.records.replicate import Replicate
 from coder_eval.schema.settings import Settings
-from tests.live.harness.conftest import LIVE_KINDS, REPO
+from tests.live.harness.conftest import LIVE_KINDS, REPO, write_files
 from tests.live.models import LIVE_MODELS
 
 
@@ -64,12 +64,9 @@ def provider_arguments(kind: str, staging: Path) -> list[str]:
     live = LIVE_KINDS[kind]
     declared = registry()[kind].contract.credential_variables
     names = [name for name in live.names if name not in declared] if live.in_environment else []
-    mounts: list[str] = []
-    for relative, text in (live.provider_files() if live.provider_files is not None else {}).items():
-        source = staging / relative
-        source.parent.mkdir(parents=True, exist_ok=True)
-        source.write_text(text, encoding="utf-8")
-        mounts.append(f"{source}:{CONTAINER_HOME}/{relative}:ro")
+    files = live.provider_files()
+    write_files(staging, files)
+    mounts = [f"{staging / relative}:{CONTAINER_HOME}/{relative}:ro" for relative in files]
     entries = {"env_passthrough_extra": names, "extra_mounts": mounts}
     return [
         part for key, value in entries.items() if value for part in ("-D", f"sandbox.docker.{key}={json.dumps(value)}")
