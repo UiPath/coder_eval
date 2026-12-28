@@ -252,7 +252,8 @@ the consent of the user, so never add it yourself. With a `<sha>`, the consent c
 commit only.
 
 If an earlier review of the pull request was posted from this checkout and was complete, the new review
-is a follow-up: it checks each open item of the earlier one and reviews only what changed since. Add
+is a follow-up: it checks each open item of the earlier one and reviews only what changed since. A
+pull request with another base gets a full review. Add
 `--full` only when the input has it: the script then ignores the earlier review.
 
 If the script exits non-zero, print its message and stop. A refusal leaves no checkout. If the

@@ -12,7 +12,7 @@ export const meta = {
   ],
 }
 
-// args: { repoRoot, scope, scopeKind: 'all'|'diff', diffCommand? (for diff, not for a pull request), files: [absolute paths] | [], packages, toolSummary, signals?: {<axis num>: text}, meta: {timestamp, sha, branch}, pullRequest? (written by tools/pr_review.py: {rulesRoot, rulePaths, claimFile, checksFile, diffFile, historyFile, removedFiles, earlier?: {file, sinceFile, sha, changed, items}}; set = untrusted code: each agent is a pull-request-reviewer, the rules come from rulesRoot, and 99-pr-comment.md is rendered), axes?: [nums], canaries? (default 2, 0 = off), history? (default true) }
+// args: { repoRoot, scope, scopeKind: 'all'|'diff', diffCommand? (for diff, not for a pull request), files: [absolute paths] | [], packages, toolSummary, signals?: {<axis num>: text}, meta: {timestamp, sha, branch}, pullRequest? (written by tools/pr_review.py: {rulesRoot, rulePaths, claimFile, checksFile, diffFile, historyFile, removedFiles, earlier?: {file, sinceFile, sha, changed, items, partly}}; set = untrusted code: each agent is a pull-request-reviewer, the rules come from rulesRoot, and 99-pr-comment.md is rendered), axes?: [nums], canaries? (default 2, 0 = off), history? (default true) }
 // Returns { scored, overall, weakest, totals, findings, refuted, reconciled, outOfScope, positives, coverage, missingAxes, whatsMissing, harnessLoop, summary, probes, canaries, stats, incomplete, reduced, change, commentTotals, files }; whatsMissing or harnessLoop is null when its agent gave no result. The caller writes `files` and fixes. For a pull request it returns only { change, overall, weakest, commentTotals, incomplete, partly, canaries, reduced, fixed, stillOpen, report }: no text of an agent, because the caller has a shell; `report` is `files` as hexadecimal UTF-8, for `tools/pr_review.py report`.
 
 const AXES = [
@@ -441,20 +441,29 @@ const applyVerdict = (f, v) => {
 }
 
 const EARLIER_BATCH = 10
-const checkEarlier = () =>
+const askEarlier = (wanted, label) =>
   parallel(
-    chunk(earlierItems.map((_, i) => i), EARLIER_BATCH).map((indexes, j) => () =>
+    chunk(wanted, EARLIER_BATCH).map((indexes, j) => () =>
       ask(
         `Check whether ${indexes.length} item(s) of an earlier review of a coder_eval pull request are fixed. ${readOnly}
 
-${EARLIER_REVIEW.file} is a JSON list. Take the items with \`index\` ${indexes[0]} to ${indexes.at(-1)}. The changes since that review are in ${EARLIER_REVIEW.sinceFile}; the code as it is now is in ${A.repoRoot}. Return one entry per item, with its \`index\`:
+${EARLIER_REVIEW.file} is a JSON list. Take the items with \`index\` ${indexes.join(', ')}. The changes since that review are in ${EARLIER_REVIEW.sinceFile}; the code as it is now is in ${A.repoRoot}. Return one entry per item, with its \`index\`:
 - fixed: the code as it is now does not have the defect. Put the file:line and the quoted code or test that shows it in \`fixedBy\`. Without that quote, the item stays open. A statement of the author is not a fix.
 - open: the defect is still there, or you cannot show that it is gone.
 Copy \`title\`, \`file\` and \`recommendation\` from the item, correct what the change made wrong, and give the \`line\` and the \`evidence\` of the code as it is now.`,
-        { label: `earlier:${j}`, phase: 'Verify', schema: EARLIER },
+        { label: `${label}:${j}`, phase: 'Verify', schema: EARLIER },
       ).then((r) => ((r && r.items) || []).filter((x) => indexes.includes(x.index))),
     ),
-  )
+  ).then((all) => new Map(all.flatMap((x) => x || []).map((x) => [x.index, x])))
+const isFixed = (x) => Boolean(x) && !UNCHANGED && x.status === 'fixed' && x.fixedBy.trim().length > 0
+// A wrong "fixed" removes a finding that blocks an approval, so a second agent must agree on one of medium or above.
+async function checkEarlier() {
+  const first = await askEarlier(earlierItems.map((_, i) => i), 'earlier')
+  const claimed = [...first.keys()].filter((i) => VERIFY.has(earlierItems[i].severity) && isFixed(first.get(i)))
+  const second = await askEarlier(claimed, 'confirm-fixed')
+  for (const i of claimed) if (!isFixed(second.get(i))) first.set(i, { ...first.get(i), status: 'open' })
+  return first
+}
 
 const chunk = (xs, n) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n))
 
@@ -509,9 +518,8 @@ for (const c of canaryResults.filter((x) => x.status === 'confirmed' || x.status
 if (CANARY_COUNT && !canaries.planted) log('No canary planted: the verifier is unchecked this run')
 
 const refuted = done.flatMap((x) => x.r.verified.filter((f) => f.status === 'refuted'))
-const answers = new Map((await earlierRun).flatMap((x) => x || []).map((x) => [x.index, x]))
+const answers = await earlierRun
 const earlier = earlierItems.map((item, index) => ({ ...answers.get(index), ...item, answered: answers.has(index) }))
-const isFixed = (x) => x.status === 'fixed' && x.fixedBy.trim().length > 0
 const fixed = earlier.filter((x) => x.answered && isFixed(x))
 const stillOpen = earlier.filter((x) => x.answered && !isFixed(x))
 const unanswered = earlier.filter((x) => !x.answered)
@@ -628,6 +636,7 @@ const positives = done.flatMap(({ r }) => r.positives)
 const partly = done.filter(({ r }) => !/^\s*none\b[\s.]*$/i.test(r.notChecked))
 const notChecked = partly.map(({ ax, r }) => `axis ${ax.num}: ${r.notChecked}`)
 const verifiedAll = done.flatMap(({ r }) => r.verified)
+const partlyAxes = AXES.map((x) => x.num).filter((n) => partly.some(({ ax }) => ax.num === n) || (EARLIER_REVIEW && EARLIER_REVIEW.partly.includes(n)))
 const stat = (s) => verifiedAll.filter((f) => f.status === s).length
 const stats = {
   raisedPerAxis: Object.fromEntries(done.map(({ ax, r }) => [ax.num, r.findings.length])),
@@ -859,7 +868,7 @@ ${scoreTable(isPublicFinding)}
 ${missingRow}
 
 **Overall**: ${scoreLine}
-${partly.length ? `**Not checked in full:** ${areas(partly.map(({ ax }) => ax.num))}\n` : ''}
+${partlyAxes.length ? `**Not checked in full:** ${areas(partlyAxes)}\n` : ''}
 ${priorities()}### Blockers
 
 ${publicFindings(['critical', 'high'])}
@@ -913,6 +922,7 @@ const result = {
   stats,
   fixed,
   openItems,
+  partly: partlyAxes,
 }
 const files = { '00-summary.md': summaryMd }
 for (const s of scored) files[`${s.slug}.md`] = axisMd(s)
@@ -923,6 +933,6 @@ const hex = (text) =>
   Array.from(encodeURIComponent(text.replace(/\p{Surrogate}/gu, '?')).matchAll(/%(..)|(.)/g), ([, byte, char]) => byte || char.charCodeAt(0).toString(16)).join('')
 if (PR) {
   const report = Object.fromEntries(Object.entries(files).map(([name, text]) => [name, hex(text)]))
-  return { change: change.class, overall, weakest: result.weakest, commentTotals, incomplete, partly: partly.map(({ ax }) => ax.num), canaries, reduced: REDUCED, fixed: fixed.length, stillOpen: stillOpen.length, report }
+  return { change: change.class, overall, weakest: result.weakest, commentTotals, incomplete, partly: partlyAxes, canaries, reduced: REDUCED, fixed: fixed.length, stillOpen: stillOpen.length, report }
 }
 return { ...result, files }

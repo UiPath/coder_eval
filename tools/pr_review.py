@@ -376,21 +376,30 @@ def _reports(root: Path, number: int) -> list[Path]:
     return sorted((x.parent for x in (root / "tmp").glob(f"code-review-*-pr-{number}/posted.json")), reverse=True)
 
 
-def _earlier(root: Path, number: int, names: Sequence[str], report: Path) -> dict[str, Any] | None:
+def _earlier(
+    root: Path, number: int, names: Sequence[str], report: Path, meta: Mapping[str, str]
+) -> dict[str, Any] | None:
     """What the newest published review leaves to check, or ``None`` when a full review is due: no such
-    review, an incomplete one, or a commit that this repository does not have."""
+    review, an incomplete one, a commit that this repository does not have, or another base: then the change
+    is another one, also when no file differs."""
     last = next(iter(_reports(root, number)), None)
     if last is None:
         return None
     try:
         results, before = (json.loads((last / x).read_text(encoding="utf-8")) for x in ("results.json", "args.json"))
         sha, items, seen = before["meta"]["sha"], results["openItems"], set(before["files"])
-        keys = [item["key"] for item in items]
-        complete = not results["incomplete"] and COMMIT.fullmatch(sha) and all(map(ITEM_KEY.fullmatch, keys))
+        keys, partly = [item["key"] for item in items], [int(axis) for axis in results["partly"]]
+        base = before["meta"]["base"]
+        same_base = COMMIT.fullmatch(base) and before["meta"]["baseBranch"] == meta["baseBranch"]
+        complete = (
+            same_base and not results["incomplete"] and COMMIT.fullmatch(sha) and all(map(ITEM_KEY.fullmatch, keys))
+        )
     except (OSError, ValueError, KeyError, TypeError):
         return None
     worktree = worktree_path(root, number)
     if not complete or _run(["git", "cat-file", "-e", f"{sha}^{{commit}}"], root).returncode:
+        return None
+    if _run(["git", "merge-base", "--is-ancestor", base, meta["base"]], root).returncode:
         return None
     since = ["git", "--literal-pathspecs", "diff", "--no-renames", "--no-ext-diff", "--no-textconv"]
     touched = {os.fsdecode(x) for x in _checked([*since, "--name-only", "-z", f"{sha}..HEAD"], worktree).split(b"\0")}
@@ -406,6 +415,7 @@ def _earlier(root: Path, number: int, names: Sequence[str], report: Path) -> dic
         "sha": sha,
         "changed": [str(worktree / x) for x in names if x in touched or str(worktree / x) not in seen],
         "items": keys,
+        "partly": partly,
     }
 
 
@@ -440,7 +450,14 @@ def _workflow_args(
     claim = report / "author-claim.md"
     claim.write_text(f"{view['title']}\n\n{view['body']}".strip(), encoding="utf-8")
     change = _write_change(worktree, base, names, report)
-    earlier = None if full else _earlier(root, number, names, report)
+    meta = {
+        "timestamp": datetime.now(UTC).isoformat(timespec="seconds"),
+        "sha": _git(worktree, "rev-parse", "HEAD"),
+        "branch": f"pr-{number}",
+        "base": base,
+        "baseBranch": view["baseRefName"],
+    }
+    earlier = None if full else _earlier(root, number, names, report, meta)
     return {
         **_write_signals(root, number, names, report),
         "repoRoot": str(worktree),
@@ -456,11 +473,7 @@ def _workflow_args(
             "checksFile": str(report / "checks.txt"),
             **({"earlier": earlier} if earlier else {}),
         },
-        "meta": {
-            "timestamp": datetime.now(UTC).isoformat(timespec="seconds"),
-            "sha": _git(worktree, "rev-parse", "HEAD"),
-            "branch": f"pr-{number}",
-        },
+        "meta": meta,
     }
 
 

@@ -576,7 +576,10 @@ QUIET = {"probes": {"probes": []}, "canaries:prepare": {"canaries": []}, "merge"
 
 def _follow_up(*items: str, changed: tuple[str, ...] = (SINCE,)) -> dict[str, Any]:
     earlier = {"file": f"{REPORT}/earlier.json", "sinceFile": f"{REPORT}/since.diff", "sha": "e" * 40}
-    return {"pullRequest": PULL_REQUEST | {"earlier": earlier | {"changed": list(changed), "items": list(items)}}}
+    return {
+        "pullRequest": PULL_REQUEST
+        | {"earlier": earlier | {"changed": list(changed), "items": list(items), "partly": [6]}}
+    }
 
 
 def _again(index: int, status: str, fixed_by: str = "") -> dict[str, Any]:
@@ -588,6 +591,7 @@ def test_a_follow_up_review_counts_what_is_still_open_and_names_what_is_fixed(tm
     items = ["high 1 plausible", "medium 2 seen", "low tests plausible", "medium 1 plausible"]
     answers = [_again(0, "open"), _again(1, "fixed", "src/a.py:8 code"), _again(2, "open"), _again(3, "fixed", " ")]
     replies = QUIET | {"earlier:0": {"items": answers}, "review:axis2": EMPTY_AXIS}
+    replies |= {"confirm-fixed:0": {"items": [answers[1]]}}
     result = run_axes(tmp_path, PR_META, {"items": []}, LOW, _follow_up(*items), replies)
     comment = result["files"]["99-pr-comment.md"]
     assert result["commentTotals"] == {"critical": 0, "high": 1, "medium": 1, "low": 2}
@@ -597,7 +601,19 @@ def test_a_follow_up_review_counts_what_is_still_open_and_names_what_is_fixed(tm
     assert "- **OLD-0** — `src/a.py:8` _(still open)_\n" in comment
     assert "- **Tests** (low) _(still open)_: OLD-2" in comment
     assert "OLD-3" in comment.split("### Fixed")[0]
+    assert "**Not checked in full:** Process Lifecycle & Errors\n" in comment
     assert "Review only what changed since then" in next(p for p in result["prompts"] if "**Axis 1" in p)
+
+
+@pytest.mark.parametrize("second", [None, "open", "fixed"])
+@pytest.mark.parametrize("severity", ["medium", "low"])
+def test_a_second_agent_confirms_the_fix_of_a_finding_that_matters(
+    tmp_path: Path, severity: str, second: str | None
+) -> None:
+    replies: dict[str, Any] = QUIET | {"earlier:0": {"items": [_again(0, "fixed", "code")]}}
+    replies["confirm-fixed:0"] = second and {"items": [_again(0, second, "code")]}
+    result = run_axes(tmp_path, PR_META, {"items": []}, LOW, _follow_up(f"{severity} 1 seen"), replies)
+    assert result["fixed"] == (severity == "low" or second == "fixed")
 
 
 def test_an_earlier_item_with_no_answer_is_counted_and_makes_the_review_incomplete(tmp_path: Path) -> None:
@@ -609,7 +625,7 @@ def test_an_earlier_item_with_no_answer_is_counted_and_makes_the_review_incomple
 
 
 def test_a_push_that_changes_no_file_of_the_pull_request_costs_no_new_review(tmp_path: Path) -> None:
-    replies = {"earlier:0": {"items": [_again(0, "open")]}}
+    replies = {"earlier:0": {"items": [_again(0, "fixed", "code")]}}
     scope = WHOLE_PR | _follow_up("medium 3 seen", changed=())
     result = run_axes(tmp_path, PR_META, None, scope=scope, replies=replies)
     assert [p.split(" ")[0] for p in result["prompts"]] == ["Give", "Check"]
