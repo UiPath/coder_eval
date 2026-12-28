@@ -17,7 +17,7 @@ what passes every guard.
 - <a id="one-predicate-names-credential"></a>**One predicate names a credential.**
   `is_credential_name` is true, case-insensitively, for each environment name of a `Settings` field
   marked `CREDENTIAL`, and for each name with a credential suffix
-  (`schema/inputs/credentials.py::_CREDENTIAL_SUFFIXES`), plugin credentials included. The registry
+  (`schema/inputs/credentials.py::CREDENTIAL_SUFFIXES`), plugin credentials included. The registry
   refuses a harness that declares a credential name the predicate does not match, in its
   `HarnessSettings` or in its `credential_variables`.
 - <a id="resolution-never-sees-credential"></a>**Resolution never sees a credential-named

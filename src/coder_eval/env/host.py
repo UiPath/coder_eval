@@ -93,15 +93,15 @@ def forget(procs: Iterable[asyncio.subprocess.Process]) -> None:
 def _sweep_at_exit() -> None:
     for proc in list(_SPAWNED):
         if proc.returncode is None:
-            if POSIX:
-                signal_group(proc.pid, signal.SIGKILL)  # pyright: ignore[reportAttributeAccessIssue] — `POSIX` guards it
-            else:
-                _taskkill_now(proc.pid)
+            kill_tree_now(proc.pid)
     _SPAWNED.clear()
 
 
-def _taskkill_now(pid: int) -> None:
-    """``taskkill /T /F`` an unreaped process's tree at interpreter exit; a failure is ignored."""
+def kill_tree_now(pid: int) -> None:
+    """Kill an unreaped process that leads its own group, with its tree, without an event loop; a failure is ignored."""
+    if POSIX:
+        signal_group(pid, signal.SIGKILL)  # pyright: ignore[reportAttributeAccessIssue] — `POSIX` guards it
+        return
     with contextlib.suppress(OSError, subprocess.SubprocessError):
         subprocess.run(  # noqa: S603 — a fixed argv; the pid is ours (its handle is unreaped)
             taskkill_argv(pid),

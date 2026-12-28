@@ -208,15 +208,49 @@ def test_an_all_infra_execute_run_reads_as_0_12_7_did() -> None:
     assert fields["tasks_measured"] == 0
 
 
-def test_the_run_header_and_the_variant_rollup_count_the_same_errors() -> None:
+_MIGRATED_NULL = grade(
+    weighted_score=Unmeasured(), verdict="FAIL", grader=Grader(where="host", trigger="migrate", workspace="path")
+)
+_NOT_GRADED = {"status": FinalStatus.NOT_GRADED, "category": "ungraded", "weighted_score": Unmeasured()}
+
+
+@pytest.mark.parametrize(
+    ("first", "first_grade", "crash_grade", "measured", "pass_rate"),
+    [
+        ({}, grade(), None, 1, 0.5),
+        (_NOT_GRADED, None, None, 0, None),
+        (_NOT_GRADED, None, grade(weighted_score=Unmeasured(), verdict="FAIL"), 1, 0.0),
+        ({}, grade(), _MIGRATED_NULL, 1, 0.5),
+        (_NOT_GRADED, None, _MIGRATED_NULL, 0, None),
+    ],
+    ids=[
+        "a success and a crash",
+        "an ungraded row and a crash",
+        "an ungraded row and a graded crash",
+        "a success and a migrated null",
+        "an ungraded row and a migrated null",
+    ],
+)
+def test_the_run_header_and_the_variant_rollup_agree(
+    first: dict[str, Any],
+    first_grade: Grade | None,
+    crash_grade: Grade | None,
+    measured: int,
+    pass_rate: float | None,
+) -> None:
+    """With one variant and one replicate per task, the two views count the same rows."""
     keys = [ReplicateKey(variant_id="default", task_id=task_id, replicate=0) for task_id in ("a", "b")]
-    rows = [_row(key=keys[0], task_id="a"), _infra(key=keys[1], task_id="b")]
+    rows = [
+        _row(key=keys[0], task_id="a", has_grade=first_grade is not None, **first),
+        _infra(key=keys[1], task_id="b", has_grade=crash_grade is not None, weighted_score=Unmeasured()),
+    ]
+    grades = [first_grade, crash_grade]
     index, run_plan = _index(*rows), plan(tasks=[task_plan(key=key) for key in keys])
-    header = bridge_fields(index, run_plan, [None, None], None)
-    rollups = legacy_rollups(index, run_plan, [None, None], lambda key: key.task_id)
-    aggregate = rollups.experiment["variant_aggregates"]["default"]
-    assert {name: header[name] for name in COUNTERS} == {name: aggregate[name] for name in COUNTERS}
-    assert header["tasks_error"] == 1
+    header = bridge_fields(index, run_plan, grades, None)
+    aggregate = legacy_rollups(index, run_plan, grades, lambda key: key.task_id).experiment["variant_aggregates"]
+    names = (*COUNTERS, "tasks_measured", "pass_rate")
+    assert {name: header[name] for name in names} == {name: aggregate["default"][name] for name in names}
+    assert (header["tasks_error"], header["tasks_measured"], header["pass_rate"]) == (1, measured, pass_rate)
 
 
 def test_an_unmeasured_rate_is_null_and_a_measured_one_a_number() -> None:
