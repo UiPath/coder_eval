@@ -21,7 +21,7 @@ from coder_eval.schema.settings import CREDENTIAL_FIELDS, Settings, environment_
 WITHHELD = "(the expanded path is withheld deliberately: it may hold a credential)"
 """Said the same way at every sink that had to stop naming an expanded value."""
 
-_CREDENTIAL_SUFFIXES = ("_KEY", "_TOKEN", "_SECRET", "_PASSWORD")
+CREDENTIAL_SUFFIXES = ("_KEY", "_TOKEN", "_SECRET", "_PASSWORD")
 """What a host variable this project has never heard of is named when it holds a credential."""
 
 
@@ -41,7 +41,7 @@ def credential_names() -> frozenset[str]:
 def is_credential_name(name: str) -> bool:
     """Whether resolution must never see this variable. The one predicate both callers read."""
     upper = name.upper()
-    return upper in credential_names() or upper.endswith(_CREDENTIAL_SUFFIXES)
+    return upper in credential_names() or upper.endswith(CREDENTIAL_SUFFIXES)
 
 
 def credential_free_environ(environ: Mapping[str, str]) -> dict[str, str]:

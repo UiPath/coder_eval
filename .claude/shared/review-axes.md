@@ -32,12 +32,13 @@ script cannot read a file, so change the two together.
 
 The **Severity rubric** of `.claude/shared/review-rubric.md` is the one scale. These rows are
 examples on that scale, so that each axis calibrates the same way. If an anchor and the rubric
-disagree, the rubric wins. When you are torn between two levels, pick the lower one.
+disagree, the rubric wins. When you are torn between two levels, pick the lower one, except under
+the **Axis 8 blocker rule** below.
 
 | Axis | 🔴 Critical | 🟠 High | 🟡 Medium | 🔵 Low |
 |------|-------------|---------|-----------|--------|
 | **1** | Dead code on a live path that makes a reader believe a wrong contract | Duplicated logic in 4 or more sites; a new flag, enum or alias layer for state that existing state already gives; a second source of truth for one number | Duplication in 2–3 sites; a special case where a general mechanism exists; an abstraction for one call site | A name; a comment that restates code |
-| **2** | A type hole that lets a malformed task YAML pass validation and run with a different meaning | A YAML-facing model with no `extra="forbid"`; a record model that is not frozen; `Any` in an SPI type that plugins implement; a `0` that stands for unmeasured | A free `str` where a `Literal` exists; a `# type: ignore` with no reason; a field description that contradicts the validator | A missing annotation on a private helper |
+| **2** | A type hole that lets a malformed task YAML pass validation and run with a different meaning | A record model that is not frozen; `Any` in an SPI type that plugins implement; a `0` that stands for unmeasured | A YAML-facing model with no `extra="forbid"`; a free `str` where a `Literal` exists; a `# type: ignore` with no reason; a field description that contradicts the validator | A missing annotation on a private helper |
 | **3** | No test for a status or failure path that decides `final_status` | A logic fix with no regression test; a decoder change with no replayed stream; a test that passes when the behaviour is wrong; a flaky test that hides a race | A missing edge case for one criterion or one parser; a mock without `spec=` | A duplicate test; test readability |
 | **4** (CVSS v3.1) | 9.0–10.0: grading material readable by the agent; a secret in a log or a record; agent text run as root by a grade | 7.0–8.9: an unquoted value in shell text that a task YAML controls; a credential on a command line; a workflow with write permission that runs untrusted code | 4.0–6.9: untrusted text in a judge prompt without the fence; a scrub that misses one variable; a known-vulnerable dependency off our call paths | 0.1–3.9: a `# nosec` without its reason |
 | **5** | A coupling that breaks an extension point (the kernel assumes one harness kind) | A second writer for a fact on disk; I/O, a clock or pricing in a decoder; a layer import worked around with a local import; a vendor SDK on the host | Drift between two harnesses that implement one contract; a mode flag where a type would hold the boundary | A module that could split for cohesion but is not painful now |
@@ -151,6 +152,8 @@ Buckets:
 - `display-mapping` — a dict or a view that does not cover a value of a closed set.
 - `nightly-consumers` — the effect on the nightly run, the skills corpus, the Evalboard bridge
   or `coder_eval_uipath` is not stated.
+- `unstated-behaviour` — the change alters a behaviour that a user or a consumer can see, and the
+  author's description does not state it. Use it only when the prompt gives a description.
 
 **Harness loop.** What stops a class of finding from coming back. Follow
 `.claude/shared/review-rubric.md` → **Harness loop** in its order: first a type that makes the

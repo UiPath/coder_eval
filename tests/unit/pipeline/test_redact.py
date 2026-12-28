@@ -47,7 +47,11 @@ SHIPPED = (REPO / "src" / "coder_eval", *(REPO / tree for tree in EXTENSION_TREE
 SAMPLES: dict[str, tuple[str, ...]] = {
     "an anthropic key": ("sk-ant-" + "a" * 30,),
     "an openai key": ("sk-" + "B" * 40,),
-    "a vendor token": ("ghp_" + "c" * 30, "xoxb-" + "1" * 20),
+    "a vendor token": (
+        *(f"gh{kind}_" + "c" * 30 for kind in "pousr"),
+        "ghs_" + "12345_" * 6,
+        *(f"xox{kind}-" + "1" * 20 for kind in "bapers"),
+    ),
     "a cloud key": ("AKIA" + "D" * 16, "AIza" + "e" * 35),
     "a json web token": ("eyJ" + "f" * 12 + "." + "g" * 12,),
     "a private key": ("-----BEGIN RSA PRIVATE KEY-----\nMIIE" + "h" * 20 + "\n-----END RSA PRIVATE KEY-----",),
@@ -71,6 +75,46 @@ def test_every_shape_has_a_sample() -> None:
 )
 def test_each_token_shape_is_redacted_with_no_environ(shape: str, sample: str) -> None:
     assert Redactor().redact(f"before {sample} after") == f"before {REDACTED_FORM.get(shape, REDACTED)} after"
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "highs_and_lows_for_each_month",
+        "weighs_the_result_of_each_task",
+        "ghs_and_lows_for_each_month",
+        "highs_2024_monthly_temperature_by_city",
+        "highs_2024_01_monthly_temperature_by_city",
+        "weighs_10_samples_of_each_result",
+        "ghs_2024_monthly_temperature_by_city",
+        "xoxo-hugs-and-kisses",
+        "xoxb-your-bot-token-here",
+    ],
+)
+def test_a_name_of_words_is_not_a_vendor_token(name: str) -> None:
+    assert Redactor().redact(f"def {name}():") == f"def {name}():"
+
+
+@pytest.mark.parametrize("before", ["", " ", "token", "\x1b[0m"])
+@pytest.mark.parametrize(
+    "token",
+    [
+        "ghp_" + "c" * 36,
+        "ghs_" + "a" * 20 + "_" + "b" * 40,
+        "ghs_12345_eyJ" + "f" * 30 + "." + "g-_" * 12 + "." + "h-_" * 12,
+    ],
+    ids=["plain", "late-underscore", "app-id-and-jwt"],
+)
+def test_a_vendor_token_is_redacted_to_its_end(before: str, token: str) -> None:
+    assert Redactor().redact(f"{before}{token} after") == f"{before}{REDACTED} after"
+
+
+@pytest.mark.parametrize("last", ["1", "D"])
+@pytest.mark.parametrize("start", ["ghs_abc_", "ghs_12345_"])
+def test_a_vendor_token_with_an_early_underscore_is_redacted_at_a_word_edge(start: str, last: str) -> None:
+    token = start + "d" * 30 + last
+    assert Redactor().redact(f'"{token}"') == f'"{REDACTED}"'
+    assert Redactor().redact(f"hi{token}") == f"hi{token}"
 
 
 class TestTheUrlPassword:

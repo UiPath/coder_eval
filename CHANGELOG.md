@@ -96,6 +96,9 @@ stop. With `match_on: simple_commands`, the body after a `function NAME` header 
 `coproc NAME` before a compound command (`{`, `while`, `until`, `if`, `for`, `select`, `case`,
 `[[`) and the command after `coproc` are simple commands, and a `>|` or `<&` redirection is removed
 with its target, so the target is not a command.
+`plan`, `run` and `export` refuse a task that holds a GitHub token (`ghp_`, `gho_`, `ghu_`, `ghs_`,
+`ghr_` or `github_pat_`) or a Slack token (`xoxb-`, `xoxp-` and the other `xox` prefixes) inline, and
+records and output show each one as `(REDACTED)`.
 A judge call through LiteLLM records the cache write of its prompt as `cache_creation` (0.12 booked
 it as fresh input), and a fresh input that the cache counts exceed is unmeasured, not `0`. Under
 docker the default `env_passthrough` has no `CODEX_API_KEY`, `GEMINI_API_KEY` or `TYPESAFE_API_KEY`:

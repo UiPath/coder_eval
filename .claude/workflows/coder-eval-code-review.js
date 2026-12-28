@@ -151,7 +151,7 @@ const readOnly = `Report only: do not edit, stage or commit anything. Read ${rub
 
 const probesPrompt = `You prepare BUG-CLASS PROBES for a review of a coder_eval change. Do not review code. ${readOnly}
 
-1. Read the recent fix commits: \`git -C ${A.repoRoot} log -200 --no-merges -E --grep='^fix' --format='=== %h %s%n%b' | grep -v -E '^(Co-Authored-By|Signed-off-by):' | head -c 100000\`.
+1. Read the recent fix commits: \`uv run python -m tools.pr_review history\` (run from ${A.repoRoot}).
 2. Read the \`## Defects\` table of ${A.repoRoot}/docs/design/backlog.md.
 3. Group the defects into CLASSES: the same mistake in a different place.
 
