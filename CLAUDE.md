@@ -77,8 +77,7 @@ package that imports the standard library only (R16); the host imports its proto
 ## Rules
 
 - Live tests use the low-cost model of their kind (`tests/live/models.py::LIVE_MODELS`).
-  Never Opus. There is one exception: the two-model live case also runs a Sonnet
-  sub-agent (ADR 0020#live-tests-use-haiku).
+  Never Opus. ADR 0020#live-tests-use-haiku names the exceptions.
 - A live test spends money on a real model. Ask before a live run.
 - No module over 800 lines and no class over 600 lines, in every shipped package. The
   package has no line total (ADR 0020#size-budget-module-limit). No function over 50 statements, in

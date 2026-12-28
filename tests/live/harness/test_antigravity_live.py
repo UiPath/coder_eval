@@ -303,19 +303,24 @@ class TestTheBackgroundedJob:
 
         The task asks for a four-minute foreground sleep; the binary backgrounds it and the model
         sends a finished reply, so the host closes the turn at :data:`CLOSE_FRACTION` of its budget
-        and the adapter marks it idle (arch#antigravity). The close is not a kill: no interrupt, and
-        the adapter is kept, so its one exit is the runner's close at turn 0. Each "left over" claim
-        is paired with the same pattern matching while the turn ran: a host `pgrep` locally, a `ps`
-        in the container under docker, where the binary runs as the adapter's child. On docker the
-        sweep reaches the sleep; locally a sleep that outlived the binary is the kill order's known
-        residual, killed in the ``finally`` and recorded as an `xfail` after every other claim has
-        held.
+        and the adapter marks it idle (arch#antigravity). ``Agent`` is denied, because a turn with
+        an active subagent is left to its deadline (ADR 0018#antigravity-runs-local-harness). The
+        close is not a kill: no interrupt, and the adapter is kept, so its one exit is the runner's
+        close at turn 0. Each "left over" claim is paired with the same pattern matching while the
+        turn ran: a host `pgrep` locally, a `ps` in the container under docker, where the binary
+        runs as the adapter's child. On docker the sweep reaches the sleep; locally a sleep that
+        outlived the binary is the kill order's known residual, killed in the ``finally`` and
+        recorded as an `xfail` after every other claim has held.
         """
         before = await cli_live.host_pids(BINARY)
         sleeping = await cli_live.host_pids(SLEEPER)
         try:
             async with live_session(
-                TURN_TIMEOUT, kind=LIVE_KIND, driver=driver, tmp_path=tmp_path, overrides={}
+                TURN_TIMEOUT,
+                kind=LIVE_KIND,
+                driver=driver,
+                tmp_path=tmp_path,
+                overrides={"agent.disallowed_tools": ["Agent"]},
             ) as session:
                 turn = asyncio.create_task(session.turn())
                 if is_docker(driver):

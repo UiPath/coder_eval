@@ -61,7 +61,9 @@ from coder_eval.resolve.overrides import build_overrides
 from coder_eval.resolve.plan import Plan, compile_plan
 from coder_eval.schema.inputs.enums import ApiBackend, PreservationMode
 from coder_eval.schema.inputs.limits import DEFAULT_STOP_EARLY_GATE_THRESHOLD, RunLimits
+from coder_eval.schema.inputs.routing import to_bedrock_inference_profile
 from coder_eval.schema.records.atif import Trajectory
+from coder_eval.schema.records.common import ErrorCategory, Outcome
 from coder_eval.schema.records.extension import TrajectoryExtension, extension_of
 from coder_eval.schema.records.plan import TaskPlan
 from coder_eval.schema.records.stream import HarnessLine, RunnerLine
@@ -76,7 +78,7 @@ from tests.contract.env.conftest import (
     is_docker,
 )
 from tests.live.gates import skip_unmet
-from tests.live.models import LIVE_MODELS, LiveModel
+from tests.live.models import HAIKU, LIVE_MODELS, LiveModel
 
 
 REPO = Path(__file__).resolve().parents[3]
@@ -181,7 +183,8 @@ class LiveKind:
     model: LiveModel
     login_check: tuple[str, ...] | None = None
     """The command whose exit 0 says the host's CLI is logged in; the local driver's alternative."""
-    provider_files: Callable[[], Mapping[str, str]] | None = None
+    provider_files: Callable[[], Mapping[str, str]] = dict
+    """Builds the text of each file the CLI reads its provider from, by its HOME-relative path."""
     endpoints: tuple[str, ...] = ()
     in_environment: bool = True
     plain: tuple[str, ...] = ()
@@ -192,6 +195,8 @@ class LiveKind:
     route_secrets: tuple[str, ...] = ()
     """Secrets the launch reads from `Settings` for its route, never from the child's environment:
     not forwarded, but a value no recording may quote (the Bedrock token)."""
+    host_home_files: Mapping[str, str] = field(default_factory=dict)
+    """The text of each file that the empty HOME of a credential run starts with, by its relative path."""
 
     @property
     def names(self) -> tuple[str, ...]:
@@ -209,6 +214,22 @@ class LiveKind:
         return (*self.names, *self.plain) if self.in_environment else self.plain
 
 
+def opencode_plugin_placeholder() -> dict[str, str]:
+    """The files that tell OpenCode its plugin package is installed, with no package behind them.
+
+    OpenCode downloads the package into a HOME without it, and a model request of the turn waits until
+    the download ends. The framework image has the real package. No live case loads a custom tool,
+    which is what imports it.
+    """
+    package = {"dependencies": {"@opencode-ai/plugin": "*"}}
+    lock = {"lockfileVersion": 3, "packages": {"": package}}
+    return {
+        ".config/opencode/package.json": json.dumps(package),
+        ".config/opencode/package-lock.json": json.dumps(lock),
+        ".config/opencode/node_modules/.keep": "",
+    }
+
+
 LIVE_KINDS: dict[str, LiveKind] = {
     "claude-code": LiveKind(
         credentials=tuple((name,) for name in CREDENTIALS),
@@ -217,7 +238,9 @@ LIVE_KINDS: dict[str, LiveKind] = {
         route_secrets=BEDROCK[:1],
     ),
     "pi": LiveKind(credentials=(AZURE,), model=LIVE_MODELS["pi"], provider_files=pi_provider_files),
-    "opencode": LiveKind(credentials=(AZURE,), model=LIVE_MODELS["opencode"]),
+    "opencode": LiveKind(
+        credentials=(AZURE,), model=LIVE_MODELS["opencode"], host_home_files=opencode_plugin_placeholder()
+    ),
     "codex": LiveKind(
         credentials=(CODEX,), model=LIVE_MODELS["codex"], endpoints=(CODEX_ENDPOINT,), in_environment=False
     ),
@@ -345,6 +368,26 @@ def on_bedrock(live: LiveKind) -> bool:
         return False
     load_local_credentials()
     return Settings().api_backend is ApiBackend.BEDROCK
+
+
+BEDROCK_REGION = "us-east-1"
+"""The region of the Bedrock cases: the region where `GROK_ON_BEDROCK` was measured. The cases set
+it, so a shell or a ``.env`` that names another region does not change the endpoint."""
+
+
+def use_bedrock(monkeypatch: pytest.MonkeyPatch, model: str) -> str | None:
+    """Point the next session or run at the Bedrock route, and return the id the record must apply for ``model``.
+
+    ``BEDROCK_MODEL`` gets `HAIKU` when it is unset: the route check needs a value, and the judge
+    route reads it. The case skips when the Bedrock token is not reachable.
+    """
+    if not credential_present((BEDROCK[:1],)):
+        skip_unmet(f"the Bedrock endpoint needs {BEDROCK[0]} in the environment or in .env")
+    monkeypatch.setenv("API_BACKEND", "bedrock")
+    monkeypatch.setenv(BEDROCK[1], BEDROCK_REGION)
+    if not os.environ.get("BEDROCK_MODEL"):
+        monkeypatch.setenv("BEDROCK_MODEL", HAIKU)
+    return to_bedrock_inference_profile(model, BEDROCK_REGION)
 
 
 def live_model(live: LiveKind) -> str | None:
@@ -580,6 +623,28 @@ class LiveSession:
         return [line.line for line in self.lines if isinstance(line, HarnessLine) and line.src == "stdout"]
 
 
+BACKEND_FAULT = "An unexpected error occurred on the server. Please try again later."
+"""The whole message of the Delegate backend for a fault of its own."""
+
+
+class ProviderFaultError(Exception):
+    """A live turn that a rate limit or a backend fault ended: it measured nothing about the harness."""
+
+
+def raise_for_provider_fault(attempted: AttemptResult) -> None:
+    """Raise when a rate limit or a `BACKEND_FAULT` crashed the turn.
+
+    A case calls it after the checks that hold for a crashed turn too, so a rerun hides no violation.
+
+    Raises:
+        ProviderFaultError: the provider ended the turn.
+    """
+    if attempted.line.outcome is Outcome.CRASHED and (
+        attempted.error_kind is ErrorCategory.AGENT_RATE_LIMIT or BACKEND_FAULT in (attempted.line.error or "")
+    ):
+        raise ProviderFaultError(attempted.line.error)
+
+
 @contextlib.asynccontextmanager
 async def live_session(
     task: str,
@@ -590,6 +655,7 @@ async def live_session(
     overrides: Mapping[str, Any] | None = None,
     budgets: RunnerBudgets | None = None,
     limits: RunLimits | None = None,
+    home_files: Mapping[str, str] | None = None,
 ) -> AsyncGenerator[LiveSession]:
     """Compile, start, build and open — and stop the environment however the scenario ends.
 
@@ -599,7 +665,9 @@ async def live_session(
     a scenario cannot run one kind's task against another's decoder. The runner is built with
     ``retries=False``: a live rate limit is `RunLimits`-sized minutes of backoff (agent_rate_limit is
     five attempts, the first after 60 s), so a retrying live suite would stall rather than report;
-    here the attempt fails and the scenario says so.
+    here the attempt crashes, and a `cli_live` body runs once more (`raise_for_provider_fault`,
+    ADR 0020#rate-limited-live-case-reruns). ``home_files`` is the text of each extra file to stage
+    in the agent HOME, by its HOME-relative path.
     """
     live = LIVE_KINDS[kind]
     plan, entry = compile_one(task, overrides or {}, kind=kind)
@@ -623,7 +691,7 @@ async def live_session(
                     no_mount=False,
                 ),
             )
-            provider_files = await _stage_provider_files(environment, build, live, tmp_path)
+            provider_files = await _stage_provider_files(environment, build, live, tmp_path, home_files or {})
             lines: list[HarnessLine | RunnerLine] = []
 
             def sink(line: HarnessLine | RunnerLine) -> None:
@@ -667,10 +735,18 @@ async def live_session(
             await environment.stop()
 
 
+def write_files(root: Path, files: Mapping[str, str]) -> None:
+    """Write the text of each file under ``root``, by its relative path."""
+    for relative, text in files.items():
+        target = root / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+
+
 async def _stage_provider_files(
-    env: Environment, build: WorkspaceBuild, live: LiveKind, tmp_path: Path
+    env: Environment, build: WorkspaceBuild, live: LiveKind, tmp_path: Path, extra: Mapping[str, str]
 ) -> tuple[str, ...]:
-    """Put the kind's own provider configuration in the agent HOME, and say where it landed.
+    """Put the kind's own provider configuration and the ``extra`` files in the agent HOME, and say where it landed.
 
     `HomeStep` gives no other dotfile (under docker it copies only the kind's `home_copies`),
     so a CLI that reads its providers from another dotfile gets it
@@ -684,19 +760,15 @@ async def _stage_provider_files(
     Raises:
         RuntimeError: the HOME is the real one (`refuse_the_real_home`).
     """
-    if live.provider_files is None:
+    files = {**live.provider_files(), **extra}
+    if not files:
         return ()
-    assert build.home is not None, f"{live} declares provider_files and the workspace built no HOME to stage them in"
+    assert build.home is not None, f"{live} has HOME files and the workspace built no HOME to stage them in"
     refuse_the_real_home(env, build)
     staged = tmp_path / "provider-home"
-    written: list[str] = []
-    for relative, text in live.provider_files().items():
-        target = staged / relative
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(text, encoding="utf-8")
-        written.append(f"{build.home}/{relative}")
+    write_files(staged, files)
     await env.upload(staged, build.home)
-    return tuple(written)
+    return tuple(f"{build.home}/{relative}" for relative in files)
 
 
 def refuse_the_real_home(env: Environment, build: WorkspaceBuild) -> None:
@@ -713,7 +785,7 @@ def refuse_the_real_home(env: Environment, build: WorkspaceBuild) -> None:
 
 
 def host_home_for(tmp_path: Path, live: LiveKind) -> Path:
-    """The agent's host HOME: an empty directory, unless the login is what pays.
+    """The agent's host HOME: a directory with the kind's `host_home_files` only, unless the login is what pays.
 
     Under docker the kind's `home_copies` are copied from it; on the local driver it
     *is* the HOME.
@@ -724,6 +796,7 @@ def host_home_for(tmp_path: Path, live: LiveKind) -> Path:
         return Path.home()
     home = tmp_path / "host-home"
     home.mkdir(exist_ok=True)
+    write_files(home, live.host_home_files)
     return home
 
 

@@ -30,7 +30,7 @@ from coder_eval.spi import ErrorCategory
 from tests.contract.env.conftest import is_docker
 from tests.live.harness import cli_live
 from tests.live.harness.cli_live import ALL_BUCKETS, PS_TIMEOUT_SECONDS, CliSuite
-from tests.live.harness.conftest import live_session
+from tests.live.harness.conftest import live_session, raise_for_provider_fault
 
 
 pytestmark = pytest.mark.live
@@ -143,10 +143,13 @@ async def _running_in(env: Environment, pid: int) -> bool:
 
 
 class TestABackgroundedCommandDiesWithTheTurn:
+    @cli_live.rerun_after_provider_fault
     async def test_the_background_job_is_gone_when_the_turn_ends(self, driver: str, tmp_path: Path) -> None:
         """The host sweeps the workspace for what the turn left running."""
         async with live_session(BACKGROUND_TASK, kind=LIVE_KIND, driver=driver, tmp_path=tmp_path) as session:
             attempted = await session.turn()
+            raise_for_provider_fault(attempted)
+            assert attempted.line.outcome is not Outcome.CRASHED, attempted.line.error
             pid = int((await session.env.read(f"{session.build.root}/job.pid")).decode().strip())
             in_container = is_docker(driver) and await _running_in(session.env, pid)
         try:

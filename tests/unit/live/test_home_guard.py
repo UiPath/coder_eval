@@ -6,6 +6,7 @@ and write into it are checked here, where no model call is needed.
 
 from __future__ import annotations
 
+import json
 from collections.abc import AsyncIterator
 from pathlib import Path, PurePosixPath
 
@@ -50,3 +51,13 @@ class TestTheHostHome:
         assert home == tmp_path / "host-home"
         assert home.is_dir()
         assert list(home.iterdir()) == []
+
+    def test_an_opencode_home_says_that_the_plugin_package_is_installed(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        live = LIVE_KINDS["opencode"]
+        for name in live.credentials[0]:
+            monkeypatch.setenv(name, "test")
+        config = host_home_for(tmp_path, live) / ".config/opencode"
+        assert "@opencode-ai/plugin" in json.loads((config / "package.json").read_text())["dependencies"]
+        assert (config / "node_modules").is_dir()

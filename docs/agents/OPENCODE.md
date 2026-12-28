@@ -42,6 +42,10 @@ accepts OpenCode 1.18.0 and later (see
 framework image supplies a pinned CLI, 1.19.6. Use 1.19.6 or later on the host too: 1.18.30 never
 sends a retry whose waits pass about 9 s, so a 429 or a 5xx in a turn ends as a 120 s stall.
 
+OpenCode installs the npm package `@opencode-ai/plugin` (about 60 MB) into `~/.config/opencode` when
+it is not there, and a model request of the turn can wait about a minute for it. The framework image
+has the package. On the host, the first run installs it.
+
 > The `opencode-ai` package on **PyPI** is an HTTP client for `opencode serve`. This harness
 > does not use it.
 

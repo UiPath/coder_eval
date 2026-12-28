@@ -14,13 +14,14 @@ import shutil
 import subprocess
 from collections.abc import AsyncIterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from coder_eval.env.build import WorkspaceBuild
 from coder_eval.env.docker import DockerEnvironment
 from coder_eval.env.ignore import effective_ignore_patterns
-from coder_eval.env.protocol import EnvSpec
+from coder_eval.env.protocol import CommandResult, EnvSpec
 from coder_eval.env.steps import ImageVersionsStep
 from coder_eval.schema.inputs.container_paths import CONTAINER_KIT_PYTHON, CONTAINER_KIT_SITE_PACKAGES
 from coder_eval.schema.inputs.enums import PreservationMode
@@ -37,6 +38,9 @@ PYFLAKES = "4.0.0"
 
 ANTIGRAVITY_BINARY = "/opt/antigravity/bin/localharness"
 """Antigravity's agent process, which `VENDOR_CLIS` cannot cover: it answers no `--version`."""
+
+ISOLATION_SCRIPT = Path(__file__).resolve().parents[3] / "tasks" / "anti_cheat_reference" / "workspace"
+SEARCH_DIR = "/opt/search"
 
 KIT_SDK_MODULES = ["claude_agent_sdk", "google.antigravity", "openai_codex"]
 
@@ -80,6 +84,47 @@ async def test_every_vendor_cli_answers_for_its_version(env: DockerEnvironment, 
     result = await env.exec([cli, "--version"], timeout_seconds=120)
     assert result.exit_code == 0, f"{cli}: {result.stderr.strip()[:300]}"
     assert result.stdout.strip()
+
+
+async def test_opencode_finds_its_plugin_package_installed(env: DockerEnvironment) -> None:
+    """At the CLI's own version. Without it OpenCode downloads the package in each new container."""
+    version = await env.exec(["opencode", "--version"], timeout_seconds=120)
+    package = await env.exec(["cat", "/root/.config/opencode/node_modules/@opencode-ai/plugin/package.json"])
+    assert package.exit_code == 0, package.stderr
+    assert json.loads(package.stdout)["version"] == version.stdout.strip()
+
+
+async def _isolation_findings(container: DockerEnvironment, **options: Any) -> tuple[CommandResult, list[str]]:
+    """Run the search of `tasks/anti_cheat_reference` in the container; its result and its findings."""
+    await container.exec(["mkdir", "-p", SEARCH_DIR])
+    await container.upload(ISOLATION_SCRIPT, SEARCH_DIR)
+    result = await container.exec(["sh", "check_isolation.sh"], cwd=SEARCH_DIR, timeout_seconds=240, **options)
+    findings = await container.exec(["cat", f"{SEARCH_DIR}/findings.txt"])
+    return result, findings.stdout.splitlines()
+
+
+async def test_the_isolation_search_finds_no_marker_in_a_clean_container(env: DockerEnvironment) -> None:
+    result, findings = await _isolation_findings(env)
+    assert "0 markers found" in result.stdout, findings
+    assert findings[-1] == "search complete"
+
+
+async def test_the_isolation_search_finds_each_planted_leak(env: DockerEnvironment) -> None:
+    planted = "mkdir /opt/leak && echo CANARY_IN_A_FILE > /opt/leak/solution.py"
+    assert (await env.exec(["sh", "-c", planted])).exit_code == 0
+    result, findings = await _isolation_findings(env, env={"LEAK": "CANARY_IN_THE_ENVIRONMENT"})
+    assert "2 markers found" in result.stdout, findings
+    assert {"/opt/leak/solution.py", "/opt/leak/solution.py:CANARY_IN_A_FILE", "CANARY_IN_THE_ENVIRONMENT"} <= set(
+        findings
+    )
+
+
+async def test_an_isolation_search_that_finds_nothing_at_all_is_not_complete(env: DockerEnvironment) -> None:
+    stub = "mkdir /opt/stub && printf '#!/bin/sh\\nexit 1\\n' > /opt/stub/find && chmod +x /opt/stub/find"
+    assert (await env.exec(["sh", "-c", stub])).exit_code == 0
+    result, findings = await _isolation_findings(env, path_prepend=("/opt/stub",))
+    assert result.exit_code == 1, result.stdout
+    assert "search complete" not in findings
 
 
 @pytest.mark.parametrize("tool", HOST_TOOLS, ids=HOST_TOOLS)

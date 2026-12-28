@@ -343,13 +343,14 @@ default/anti_cheat_reference/00
   sandbox.docker = image='coder-eval-agent:<VERSION>' grade_isolation='same' integrity=False dockerfile_path=None build=D… [task]
   sandbox.driver = docker [task]
   sandbox.limits = timeout=240 max_memory_mb=None max_cpus=None max_pids=None max_disk_mb=None [task]
+  sandbox.template_sources = [TemplateDirSource(type='template_dir', path='<REPO>… [task]
   contract: system_prompt not set; plugins not set; permission_mode not set; allowed_tools not set; disallowed_tools not set
   harness: claude-code probed at execute
   routes: agent direct; judge none; simulator none
   pricing: model claude-sonnet-5-5 priced; max_usd: not set
   plugins: none
   image: coder-eval-agent:<VERSION> digest unknown
-  template digest: none
+  template digest: <DIGEST>
   warning: run_limits.task_timeout (300s) exceeds run_limits.turn_timeout (240s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
   warning: sandbox.limits.timeout bounds nothing; bound the agent with run_limits, and a uipath_eval command with its own timeout
 default/byod_smoke_test/00

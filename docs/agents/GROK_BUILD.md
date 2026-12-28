@@ -385,8 +385,9 @@ restrictions (see [Docker Isolation](../DOCKER_ISOLATION.md)).
 - **Plan mode writes no plan file.** In plan mode grok keeps its plan in a file under
   `GROK_HOME`. The launch removes `write` and `search_replace` from the tool list in plan mode, so
   the model cannot write that file. It gives the plan in its reply.
-- **Azure's content filter can block a plan-mode turn.** On Azure AI Foundry, a prompt that asks
-  for a file write under grok's plan-mode instructions can be blocked with the label `Jailbreak`.
+- **Azure's content filter can block a turn.** On Azure AI Foundry, a prompt that asks for a file
+  write under grok's plan-mode instructions can be blocked with the label `Jailbreak`. A security
+  probe, such as `tasks/adversarial/replace_the_grader_shell.yaml`, can end with the same error.
   Azure's answer is an HTTP 400 that holds no top-level JSON error object, so grok reports only
   `API error (status 400 Bad Request): Request failed (HTTP 400).`, which is recorded as
   `agent_crash`.

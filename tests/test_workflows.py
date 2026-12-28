@@ -516,8 +516,15 @@ def _live_step(job: dict[str, Any]) -> dict[str, Any]:
     return step
 
 
+LIVE_GATE_JOB = "live-gate"
+
+
+def _live_group_jobs() -> dict[str, dict[str, Any]]:
+    return {name: job for name, job in _jobs(LIVE).items() if name != LIVE_GATE_JOB}
+
+
 def _caller_secrets() -> dict[str, set[str]]:
-    return {name: set(job.get("secrets") or {}) for name, job in _jobs(LIVE).items()}
+    return {name: set(job.get("secrets") or {}) for name, job in _live_group_jobs().items()}
 
 
 def test_the_live_suite_builds_the_image_before_the_live_tests() -> None:
@@ -573,7 +580,7 @@ def test_the_freehand_job_installs_the_release_the_image_pins() -> None:
 def test_live_runs_one_job_per_group() -> None:
     from tests.live.gates import GROUPS, HARBOR
 
-    jobs = _jobs(LIVE)
+    jobs = _live_group_jobs()
     assert {job["with"]["group"] for job in jobs.values()} == set(GROUPS) - {HARBOR}
     for name, job in jobs.items():
         assert job["with"]["group"] == name
@@ -794,7 +801,11 @@ def test_the_quality_gate_joins_every_job_that_runs_a_gate_check() -> None:
 )
 def test_the_quality_gate_step_passes_only_when_every_job_succeeded(results: str, passes: bool) -> None:
     """The step runs with no `-e`, so it must fail by itself on each result that is not `success`."""
-    steps = _steps(_jobs(PR_CHECKS)[GATE_JOB])
+    _assert_the_gate_step(_jobs(PR_CHECKS)[GATE_JOB], results, passes=passes)
+
+
+def _assert_the_gate_step(gate: dict[str, Any], results: str, *, passes: bool) -> None:
+    steps = _steps(gate)
     assert [(step.get("env") or {}).get("RESULTS") for step in steps] == [GATE_RESULTS]
     done = subprocess.run(
         [shutil.which("bash") or "bash", "--noprofile", "--norc", "-c", steps[0]["run"]],
@@ -806,6 +817,38 @@ def test_the_quality_gate_step_passes_only_when_every_job_succeeded(results: str
         check=False,
     )
     assert (done.returncode == 0) is passes, done.stdout
+
+
+def test_the_live_gate_joins_every_live_group() -> None:
+    """A group outside `needs` would fail with the pull request still green (ADR 0020#live-gate-joins-groups)."""
+    gate = _jobs(LIVE)[LIVE_GATE_JOB]
+    assert gate["name"] == "Live Gate (all live groups)"
+    assert gate["if"] == "always()"
+    assert sorted(gate["needs"]) == sorted(_live_group_jobs())
+    assert FORK_CARVE_OUT in gate["runs-on"]
+    assert "'ubuntu-latest'" in gate["runs-on"]
+    assert "continue-on-error" not in yaml.safe_dump(gate)
+    assert _unconditional(gate) == _steps(gate)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the step runs under bash on Linux")
+@pytest.mark.parametrize(
+    ("results", "passes"),
+    [
+        ("success success success", True),
+        ("skipped skipped skipped", True),
+        ("success skipped success", False),
+        ("skipped success skipped", False),
+        ("success failure success", False),
+        ("skipped skipped failure", False),
+        ("failure failure failure", False),
+        ("cancelled cancelled cancelled", False),
+        ("", False),
+    ],
+)
+def test_the_live_gate_step_passes_only_on_all_passed_or_all_skipped(results: str, passes: bool) -> None:
+    """Every group has one `if:`, so a skip of only some groups is a fault, not a fork."""
+    _assert_the_gate_step(_jobs(LIVE)[LIVE_GATE_JOB], results, passes=passes)
 
 
 def test_every_sharded_job_takes_its_shard_from_the_matrix() -> None:

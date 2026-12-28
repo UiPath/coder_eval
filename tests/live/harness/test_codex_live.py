@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -69,6 +70,8 @@ this case's subject. The override takes the path a ``-D`` does, so the compiled 
 image ships ``rg`` now. The effort makes the smoke prove that the real binary accepts an effort on
 ``turn/start`` together with the pinned output cap and web search."""
 SUBAGENT = "agents/codex_subagent_test.yaml"
+SPAWN_V2 = {f"{CODEX_HOME_SUBDIR}/config.toml": "[features]\nmulti_agent_v2 = true\n"}
+"""The Codex config that offers the v2 spawn. Without it the model's catalog entry selects the version."""
 MOCK_PATH = "mock_path_dirs_smoke.yaml"
 MOCK_MARKER = "MOCK_PATH_OK from say_hello"
 """What the task's own mock ``say_hello`` prints, and a real command never would."""
@@ -254,19 +257,17 @@ class TestSubagent:
         and notifies each generation as a ``coder_eval/rollout`` line, so the nested steps are a
         replay of stored bytes like every other step (arch#codex).
         """
-        await _nested_thread(driver, tmp_path, "subagent", {})
+        await _nested_thread(driver, tmp_path, "subagent")
 
     async def test_a_v2_spawn_nests_the_child_s_commands(self, driver: str, tmp_path: Path) -> None:
         """A v2 spawn opens the child as a v1 spawn does, and the child's script is its commands.
 
-        The model selects the spawn shape (ADR 0018#codex-v2-spawn-started-item). A code-mode
+        `SPAWN_V2` selects the spawn shape (ADR 0018#codex-v2-spawn-started-item). A code-mode
         script that wrote records is recorded as the commands it ran, so no nested `exec` is left
-        (ADR 0018#codex-child-rows-from-records). A v1 spawn, or a script that wrote no record, is
-        an `xfail`.
+        (ADR 0018#codex-child-rows-from-records). A script that wrote no record is an `xfail`.
         """
-        nested, spawned = await _nested_thread(driver, tmp_path, "subagent_v2", {})
-        if not any("agent_path" in arguments for arguments in spawned):
-            pytest.xfail(f"the model spawned through v1: {spawned}")
+        nested, spawned = await _nested_thread(driver, tmp_path, "subagent_v2", home_files=SPAWN_V2)
+        assert all("agent_path" in arguments for arguments in spawned), f"a spawn went through v1: {spawned}"
         names = [call.function_name for step in nested for call in step.tool_calls or []]
         if "exec" in names:
             pytest.xfail(f"a child script wrote no records, so it stays one exec row: {names}")
@@ -274,14 +275,16 @@ class TestSubagent:
 
 
 async def _nested_thread(
-    driver: str, tmp_path: Path, name: str, overrides: dict[str, Any]
+    driver: str, tmp_path: Path, name: str, home_files: Mapping[str, str] | None = None
 ) -> tuple[list[Step], list[dict[str, Any]]]:
     """Run the sub-agent task and hold its nested steps to its spawns and its mined rollouts.
 
     A model that spawns no sub-agent is an `xfail`, never a skip. Returns the nested steps and
     the arguments of each spawn call.
     """
-    async with live_session(SUBAGENT, kind=LIVE_KIND, driver=driver, tmp_path=tmp_path, overrides=overrides) as session:
+    async with live_session(
+        SUBAGENT, kind=LIVE_KIND, driver=driver, tmp_path=tmp_path, home_files=home_files
+    ) as session:
         attempted = await session.turn()
         nested = nested_steps(session)
         spawns = {
