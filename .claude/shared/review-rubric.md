@@ -75,7 +75,8 @@ And the general items:
 The one severity scale of every review: `/coder-eval-code-review` (every mode, and its
 workflows; the axis anchors of `shared/review-axes.md` are examples on this scale) and the per-phase and final reviews of `/coder-eval-implement-plan`. Calibrate by
 **impact if shipped**, not by fix difficulty and not by confidence. When torn between two
-levels, pick the lower one.
+levels, pick the lower one. There is one exception: a change that can alter a score or `final_status`
+for identical agent output is Critical or High (the **Axis 8 blocker rule** of `shared/review-axes.md`).
 
 - 🔴 **Critical** — data loss; a secret or credential leak; grading material in the agent's environment; a corrupted or torn record; a silently wrong `EvaluationResult`; a security hole reachable in production; a crash on a common path.
 - 🟠 **High** — incorrect behaviour on a realistic input; an unhandled error path; a race condition; a resource leak (subprocess, container, temp directory, file handle); a broad `except` that swallows a specific error class; a broken invariant from the project hot list or the seven rules; a logic fix without a regression test; a change that a consumer can see (0.12 behaviour the skills corpus depends on, a record key, the Evalboard bridge) that no CHANGELOG line states.
