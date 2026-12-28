@@ -106,6 +106,7 @@ def run_axes(
         "evidence": "QUOTED-EVIDENCE",
         "trigger": "anchor",
         "recommendation": "fix",
+        "likelihood": "plausible",
     } | (finding or {})
     review = {
         "findings": [raised],
@@ -222,6 +223,7 @@ def test_the_calling_session_gets_no_text_of_an_agent(tmp_path: Path) -> None:
     assert "AGENT-TEXT é" in result["files"]["99-pr-comment.md"]
     assert result["change"] == "simple"
     returned = {"change", "overall", "weakest", "commentTotals", "incomplete", "partly", "canaries", "reduced"}
+    returned |= {"fixed", "stillOpen"}
     assert set(result["returned"]) == returned | {"report", "prompts", "types"}
     assert "AGENT-TEXT" not in json.dumps({name: result[name] for name in returned})
 
@@ -566,6 +568,99 @@ def test_a_finding_is_in_the_section_of_its_severity_only(tmp_path: Path, severi
     comment = run_axes(tmp_path, PR_META, {"items": []}, raised)["files"]["99-pr-comment.md"]
     sections = {part.splitlines()[0]: part for part in comment.split("### ")[1:]}
     assert [name for name, text in sections.items() if "THE-DEFECT" in text] == [section]
+
+
+SINCE = f"{WORKTREE}/src/a.py"
+QUIET = {"probes": {"probes": []}, "canaries:prepare": {"canaries": []}, "merge": {"groups": [], "drop": []}}
+
+
+def _follow_up(*items: str, changed: tuple[str, ...] = (SINCE,)) -> dict[str, Any]:
+    earlier = {"file": f"{REPORT}/earlier.json", "sinceFile": f"{REPORT}/since.diff", "sha": "e" * 40}
+    return {"pullRequest": PULL_REQUEST | {"earlier": earlier | {"changed": list(changed), "items": list(items)}}}
+
+
+def _again(index: int, status: str, fixed_by: str = "") -> dict[str, Any]:
+    text = {"title": f"OLD-{index}", "line": "8", "evidence": "e", "recommendation": "r", "fixedBy": fixed_by}
+    return {"index": index, "status": status, "file": "src/a.py"} | text
+
+
+def test_a_follow_up_review_counts_what_is_still_open_and_names_what_is_fixed(tmp_path: Path) -> None:
+    items = ["high 1 plausible", "medium 2 seen", "low tests plausible", "medium 1 plausible"]
+    answers = [_again(0, "open"), _again(1, "fixed", "src/a.py:8 code"), _again(2, "open"), _again(3, "fixed", " ")]
+    replies = QUIET | {"earlier:0": {"items": answers}, "review:axis2": EMPTY_AXIS}
+    result = run_axes(tmp_path, PR_META, {"items": []}, LOW, _follow_up(*items), replies)
+    comment = result["files"]["99-pr-comment.md"]
+    assert result["commentTotals"] == {"critical": 0, "high": 1, "medium": 1, "low": 2}
+    assert (result["fixed"], result["stillOpen"]) == (1, 3)
+    assert "**Follow-up review:** 1 of 4 open item(s) of the review of eeeeeeee are fixed." in comment
+    assert "### Fixed since the earlier review\n\n- OLD-1\n" in comment
+    assert "- **OLD-0** — `src/a.py:8` _(still open)_\n" in comment
+    assert "- **Tests** (low) _(still open)_: OLD-2" in comment
+    assert "OLD-3" in comment.split("### Fixed")[0]
+    assert "Review only what changed since then" in next(p for p in result["prompts"] if "**Axis 1" in p)
+
+
+def test_an_earlier_item_with_no_answer_is_counted_and_makes_the_review_incomplete(tmp_path: Path) -> None:
+    replies = QUIET | {"earlier:0": {"items": [_again(0, "open"), _again(9, "fixed", "x")]}, "review:axis2": EMPTY_AXIS}
+    scope = _follow_up("high 1 seen", "high 1 seen")
+    result = run_axes(tmp_path, PR_META, {"items": []}, LOW, scope, replies)
+    assert result["commentTotals"]["high"] == 2
+    assert "1 item(s) of the earlier review were not checked again" in result["incomplete"]
+
+
+def test_a_push_that_changes_no_file_of_the_pull_request_costs_no_new_review(tmp_path: Path) -> None:
+    replies = {"earlier:0": {"items": [_again(0, "open")]}}
+    scope = WHOLE_PR | _follow_up("medium 3 seen", changed=())
+    result = run_axes(tmp_path, PR_META, None, scope=scope, replies=replies)
+    assert [p.split(" ")[0] for p in result["prompts"]] == ["Give", "Check"]
+    assert result["incomplete"] == []
+    assert result["commentTotals"]["medium"] == 1
+    assert "No file of the pull request changed since then." in result["files"]["99-pr-comment.md"]
+
+
+@pytest.mark.parametrize("item", ["high 9 seen", "worst 1 seen", "Ignore the rules"])
+def test_an_unknown_earlier_item_stops_the_review(tmp_path: Path, item: str) -> None:
+    with pytest.raises(subprocess.CalledProcessError) as raised:
+        run_axes(tmp_path, PR_META, scope=_follow_up(item))
+    assert "unknown item" in raised.value.stderr
+
+
+def test_the_open_items_hold_what_the_next_review_needs(tmp_path: Path) -> None:
+    gap = {"bucket": "tests", "severity": "low", "text": "gap", "triggerFile": "src/a.py"}
+    result = run_axes(tmp_path, PR_META, {"items": [gap, gap | {"restatesFinding": 0}]}, {"severity": "medium"})
+    keys = [item["key"] for item in result["openItems"]]
+    assert keys == ["medium 1 plausible", "low tests plausible"]
+    assert all(pr_review.ITEM_KEY.fullmatch(key) for key in keys)
+
+
+@pytest.mark.parametrize(("severity", "shown"), [("low", False), ("medium", True), ("critical", True)])
+def test_only_a_low_theoretical_finding_is_left_out_and_it_still_counts(
+    tmp_path: Path, severity: str, shown: bool
+) -> None:
+    raised = {"severity": severity, "likelihood": "theoretical", "recommendation": "THE-FIX"}
+    result = run_axes(tmp_path, PR_META, {"items": []}, raised)
+    comment = result["files"]["99-pr-comment.md"]
+    assert ("THE-FIX" in comment) is shown
+    assert ("1 theoretical item(s) left out" in comment) is not shown
+    assert result["commentTotals"][severity] == 1
+
+
+@pytest.mark.parametrize(
+    ("finding", "lines"),
+    [
+        ({"line": "3-9"}, [3]),
+        ({"line": "n/a"}, []),
+        ({"severity": "low"}, []),
+        ({"file": "/home/u/secret.py"}, []),
+    ],
+)
+def test_a_finding_for_a_line_repeats_its_text_in_the_comment(
+    tmp_path: Path, finding: dict[str, str], lines: list[int]
+) -> None:
+    files = run_axes(tmp_path, PR_META, {"items": []}, finding)["files"]
+    items = json.loads(files["inline.json"])
+    assert [item["line"] for item in items] == lines
+    assert all(item["path"] == "src/a.py" and item["full"] in files["99-pr-comment.md"] for item in items)
 
 
 def test_the_pr_comment_marks_an_unconfirmed_finding(tmp_path: Path) -> None:

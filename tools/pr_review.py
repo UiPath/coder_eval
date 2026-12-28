@@ -1,15 +1,19 @@
 """The steps of ``/coder-eval-code-review pr:<N>`` that touch git and GitHub.
 
-    uv run python -m tools.pr_review prepare <N> [--allow-fork[=<sha>]]
+    uv run python -m tools.pr_review prepare <N> [--allow-fork[=<sha>]] [--full]
     uv run python -m tools.pr_review report <N> <directory> <workflow-output>
     uv run python -m tools.pr_review post <N> <comment-file>
     uv run python -m tools.pr_review clean <N> (--review <directory> | --force)
 
 ``prepare`` checks the pull request out in ``tmp/pr-<N>-worktree`` and prints the path of an
 ``args.json``, the arguments of the axes workflow. ``report`` writes the report files that the
-workflow returned to <directory>, the directory of ``args.json``. ``post`` redacts the comment and publishes it.
+workflow returned to <directory>, the directory of ``args.json``. ``post`` redacts the comment and publishes it,
+with a finding on its line where GitHub shows that line, and hides the review that it replaces.
 ``clean`` removes the checkout of the review that wrote <directory>. A refusal is a message on stderr
 and a non-zero exit.
+
+A review that ``post`` published and that was complete is the start of the next one: ``prepare`` then asks for
+a check of its open items and a review of what changed since. ``--full`` ignores it.
 
 Rationale: a pull request is untrusted, so no name or text of it reaches a shell, and the checkout
 holds no symlink and no file that Claude Code loads as an instruction or as a configuration. The review agents have no
@@ -66,7 +70,13 @@ CHECK_RESULTS = {
 }
 FILE_NAME = re.compile(r"[\w./@+=,()\[\]{}$#%~&'-]{1,250}", re.ASCII)
 """The calling session reads the names, so one has no space and no line break. Words that a hyphen joins still pass."""
-REPORT_FILE = re.compile(r"\d\d-[a-z-]+\.md|results\.json")
+REPORT_FILE = re.compile(r"\d\d-[a-z-]+\.md|results\.json|inline\.json")
+COMMIT = re.compile(r"[0-9a-f]{40}")
+ITEM_KEY = re.compile(r"(?:critical|high|medium|low) (?:[1-8]|[a-z-]{1,30}) (?:seen|plausible|theoretical)")
+"""What the calling session reads of an item of an earlier review: no text of an agent."""
+HUNK = re.compile(rb"@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
+SHARED_FILES = frozenset({"CHANGELOG.md", "uv.lock"})
+"""Most pull requests change these, so a common one says nothing."""
 _QUOTED = r"\\*(?:\"(?:\\.|\"\"|[^\"\\\n])*(?:\"|\\?$)|'(?:\\.|''|[^'\\\n])*(?:'|\\?$))"
 _FIELD = r"[\w.-]{0,64}(?:AccountKey|SharedAccessKey|Password|Passwd|Pwd|sig|X-Amz-Signature)"
 _SUFFIXED = rf"[\w.-]{{0,64}}[_-](?:{'|'.join(suffix.removeprefix('_') for suffix in CREDENTIAL_SUFFIXES)})"
@@ -303,6 +313,19 @@ def complexity(worktree: Path, names: Sequence[str]) -> str:
     return f"radon cc, grade D or worse:\n{_text(done.stdout) or 'none'}"
 
 
+def overlaps(root: Path, number: int, names: Sequence[str]) -> str:
+    """The other open pull requests that change a file of this one; only numbers and counts."""
+    done = _run(["gh", "pr", "list", "--state", "open", "--limit", "100", "--json", "number,files"], root)
+    try:
+        others: list[dict[str, Any]] = json.loads(done.stdout)
+    except ValueError:
+        return "Open pull requests that change the same files: not run"
+    own = set(names) - SHARED_FILES
+    shared = {x["number"]: len(own & {file["path"] for file in x["files"]}) for x in others if x["number"] != number}
+    found = [f"#{other} ({count})" for other, count in sorted(shared.items()) if count]
+    return f"Open pull requests that change the same files (number of files): {', '.join(found) or 'none'}"
+
+
 def _packages(root: Path) -> str:
     return ", ".join(
         f"{parent}/{child.name}"
@@ -327,8 +350,62 @@ def _write_signals(root: Path, number: int, names: Sequence[str], report: Path) 
     codeql, radon = f"Read {report / 'codeql.txt'}.", f"Read {report / 'radon.txt'}."
     analysis = alerts.splitlines()[0] if re.match(r"CodeQL: \d", alerts) else "CodeQL: not run"
     return {
-        "toolSummary": f"- {counts}\n- {analysis}",
+        "toolSummary": f"- {counts}\n- {analysis}\n- {overlaps(root, number, names)}",
         "signals": {"1": radon, "5": f"{radon} {codeql}", "3": codeql, "4": codeql, "6": codeql},
+    }
+
+
+def shown_lines(diff: bytes) -> dict[str, list[tuple[int, int]]]:
+    """The line ranges of the new files that a diff shows. The counts of a hunk tell its text from a header."""
+    ranges: dict[str, list[tuple[int, int]]] = {}
+    name, old, new = "", 0, 0
+    for line in diff.split(b"\n"):
+        if old > 0 or new > 0:
+            old -= line[:1] in (b" ", b"-")
+            new -= line[:1] in (b" ", b"+")
+        elif line.startswith(b"+++ b/"):
+            name = os.fsdecode(line[6:]).rstrip("\t")
+        elif found := HUNK.match(line):
+            old, start, new = int(found[1] or 1), int(found[2]), int(found[3] or 1)
+            ranges.setdefault(name, []).append((start, start + new - 1))
+    return ranges
+
+
+def _reports(root: Path, number: int) -> list[Path]:
+    """The report directories of the published reviews of ``number``, the newest first."""
+    return sorted((x.parent for x in (root / "tmp").glob(f"code-review-*-pr-{number}/posted.json")), reverse=True)
+
+
+def _earlier(root: Path, number: int, names: Sequence[str], report: Path) -> dict[str, Any] | None:
+    """What the newest published review leaves to check, or ``None`` when a full review is due: no such
+    review, an incomplete one, or a commit that this repository does not have."""
+    last = next(iter(_reports(root, number)), None)
+    if last is None:
+        return None
+    try:
+        results, before = (json.loads((last / x).read_text(encoding="utf-8")) for x in ("results.json", "args.json"))
+        sha, items, seen = before["meta"]["sha"], results["openItems"], set(before["files"])
+        keys = [item["key"] for item in items]
+        complete = not results["incomplete"] and COMMIT.fullmatch(sha) and all(map(ITEM_KEY.fullmatch, keys))
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    worktree = worktree_path(root, number)
+    if not complete or _run(["git", "cat-file", "-e", f"{sha}^{{commit}}"], root).returncode:
+        return None
+    since = ["git", "--literal-pathspecs", "diff", "--no-renames", "--no-ext-diff", "--no-textconv"]
+    touched = {os.fsdecode(x) for x in _checked([*since, "--name-only", "-z", f"{sha}..HEAD"], worktree).split(b"\0")}
+    edited = [name for name in names if name in touched]
+    text = _checked([*since, "--text", f"{sha}..HEAD", "--", *edited], worktree) if edited else b""
+    (report / "since.diff").write_bytes(text.replace(b"\0", b"?"))
+    (report / "earlier.json").write_text(
+        json.dumps([{"index": index, **item} for index, item in enumerate(items)], indent=1), encoding="utf-8"
+    )
+    return {
+        "file": str(report / "earlier.json"),
+        "sinceFile": str(report / "since.diff"),
+        "sha": sha,
+        "changed": [str(worktree / x) for x in names if x in touched or str(worktree / x) not in seen],
+        "items": keys,
     }
 
 
@@ -342,6 +419,9 @@ def _write_change(worktree: Path, base: str, names: Sequence[str], report: Path)
     diff.write_bytes(_checked(show, worktree).replace(b"\0", b"?"))
     commits = ["git", "log", "-200", "--no-merges", "-E", "--grep=^fix", "--format==== %h %s%n%b", base]
     history.write_bytes(_checked(commits, worktree)[:HISTORY_LIMIT])
+    as_github = ["git", "diff", "--find-renames", "--unified=3", "--no-ext-diff", "--no-textconv", f"{base}..HEAD"]
+    lines = json.dumps(shown_lines(_checked(as_github, worktree)))
+    (report / "shown-lines.json").write_text(lines, encoding="utf-8")
     removed.mkdir()
     index: list[str] = []
     for number, name in enumerate(filter(_is_instruction, names)):
@@ -354,12 +434,13 @@ def _write_change(worktree: Path, base: str, names: Sequence[str], report: Path)
 
 
 def _workflow_args(
-    root: Path, number: int, view: Mapping[str, Any], report: Path, base: str, names: Sequence[str]
+    root: Path, number: int, view: Mapping[str, Any], report: Path, base: str, names: Sequence[str], *, full: bool
 ) -> dict[str, Any]:
     worktree = worktree_path(root, number)
     claim = report / "author-claim.md"
     claim.write_text(f"{view['title']}\n\n{view['body']}".strip(), encoding="utf-8")
     change = _write_change(worktree, base, names, report)
+    earlier = None if full else _earlier(root, number, names, report)
     return {
         **_write_signals(root, number, names, report),
         "repoRoot": str(worktree),
@@ -373,6 +454,7 @@ def _workflow_args(
             "rulePaths": list(RULE_PATHS),
             "claimFile": str(claim),
             "checksFile": str(report / "checks.txt"),
+            **({"earlier": earlier} if earlier else {}),
         },
         "meta": {
             "timestamp": datetime.now(UTC).isoformat(timespec="seconds"),
@@ -400,11 +482,12 @@ def _require_consent(number: int, view: Mapping[str, Any], consent: str | None) 
         raise ReviewError(f"#{number} is now at {head}, not at the commit that you allowed")
 
 
-def prepare(root: Path, number: int, *, consent: str | None) -> Path:
+def prepare(root: Path, number: int, *, consent: str | None, full: bool = False) -> Path:
     """Check ``number`` out and return the path of its ``args.json``.
 
     A failure leaves no checkout. The rules of the review come from the default branch, so a pull
-    request cannot loosen a rule, or name a base with loose rules, and then pass it.
+    request cannot loosen a rule, or name a base with loose rules, and then pass it. ``full`` ignores an
+    earlier review.
 
     Raises:
         ReviewError: a fork or a bot without ``consent`` (a commit, or `ANY_COMMIT`),
@@ -431,7 +514,7 @@ def prepare(root: Path, number: int, *, consent: str | None) -> Path:
         _git(root, *inert, "worktree", "add", "--force", "--detach", str(worktree), _head_ref(number))
         strip_instructions(worktree)
         _extract_rules(root, f"refs/remotes/origin/{default}", report / "rules")
-        arguments = _workflow_args(root, number, view, report, base, names)
+        arguments = _workflow_args(root, number, view, report, base, names, full=full)
         path = report / "args.json"
         path.write_text(json.dumps(arguments, indent=2), encoding="utf-8")
     except BaseException as error:
@@ -492,23 +575,65 @@ def _redactor(root: Path, environ: Mapping[str, str]) -> Redactor:
     return Redactor(frozenset(values - {""}))
 
 
-def post(root: Path, number: int, comment: Path, environ: Mapping[str, str]) -> None:
-    """Publish ``comment`` as a review comment on the commit that ``args.json`` beside it names.
+def _on_lines(text: str, report: Path) -> tuple[str, list[dict[str, Any]]]:
+    """``text`` with each finding that GitHub can show on its line made short, and the comments for those lines."""
+    source, shown = report / "inline.json", report / "shown-lines.json"
+    if not source.is_file() or not shown.is_file():
+        return text, []
+    ranges: dict[str, list[list[int]]] = json.loads(shown.read_text(encoding="utf-8"))
+    comments: list[dict[str, Any]] = []
+    for item in json.loads(source.read_text(encoding="utf-8")):
+        if any(first <= item["line"] <= last for first, last in ranges.get(item["path"], [])):
+            text = text.replace(item["full"], item["short"])
+            comments.append({"path": item["path"], "line": item["line"], "side": "RIGHT", "body": item["body"]})
+    return text, comments
 
-    It is never an approval or a request for changes.
+
+def _publish(root: Path, number: int, payload: Mapping[str, Any], report: Path) -> subprocess.CompletedProcess[bytes]:
+    file = report / "posted-review.json"
+    file.write_text(json.dumps(payload), encoding="utf-8")
+    api = ["gh", "api", f"repos/{{owner}}/{{repo}}/pulls/{number}/reviews", "-X", "POST", "--input", str(file)]
+    return _run(api, root)
+
+
+def _hide(root: Path, review: str) -> None:
+    query = "mutation($id:ID!){minimizeComment(input:{subjectId:$id,classifier:OUTDATED}){clientMutationId}}"
+    _checked(["gh", "api", "graphql", "-f", f"query={query}", "-f", f"id={review}"], root)
+
+
+def post(root: Path, number: int, comment: Path, environ: Mapping[str, str]) -> None:
+    """Publish ``comment`` as a review comment on the commit that ``args.json`` beside it names, then hide
+    the published review before it.
+
+    It is never an approval or a request for changes. If GitHub refuses the comments on lines, the
+    whole text goes in the review.
 
     Raises:
-        ReviewError: the pull request moved since ``prepare``, or a step failed.
+        ReviewError: the pull request moved since ``prepare``, or a step failed. When only the hiding failed,
+            the review is published and the message says so.
     """
-    reviewed = json.loads(comment.with_name("args.json").read_text(encoding="utf-8"))["meta"]["sha"]
-    public = comment.with_name("posted-comment.md")
-    text = public_comment(comment.read_text(encoding="utf-8"), _redactor(root, environ))
-    public.write_text(text, encoding="utf-8")
+    report = comment.parent
+    reviewed = json.loads((report / "args.json").read_text(encoding="utf-8"))["meta"]["sha"]
+    redactor, whole = _redactor(root, environ), comment.read_text(encoding="utf-8")
+    text, comments = _on_lines(whole, report)
+    comments = [{**item, "body": public_comment(item["body"], redactor)} for item in comments]
+    payload = {"event": "COMMENT", "commit_id": reviewed, "body": public_comment(text, redactor), "comments": comments}
+    alone = {**payload, "body": public_comment(whole, redactor), "comments": []}
     view = json.loads(_checked(["gh", "pr", "view", str(number), "--json", "headRefOid"], root))
     if view["headRefOid"] != reviewed:
         raise ReviewError(f"#{number} moved to {view['headRefOid']} after the review of {reviewed}: review it again")
-    reviews = ["gh", "api", f"repos/{{owner}}/{{repo}}/pulls/{number}/reviews", "-X", "POST", "-f", "event=COMMENT"]
-    _checked([*reviews, "-f", f"commit_id={reviewed}", "-F", f"body=@{public}"], root)
+    before = next(iter(_reports(root, number)), None)
+    done = _publish(root, number, payload, report)
+    if comments and done.returncode and b"HTTP 422" in done.stderr:
+        done = _publish(root, number, alone, report)
+    if done.returncode:
+        raise ReviewError(f"the review was not published: {_text(done.stderr)[-500:]}")
+    (report / "posted.json").write_text(json.dumps({"review": json.loads(done.stdout)["node_id"]}), encoding="utf-8")
+    if before and before != report:
+        try:
+            _hide(root, json.loads((before / "posted.json").read_text(encoding="utf-8"))["review"])
+        except ReviewError as error:
+            raise ReviewError(f"the review is published, but the earlier one is not hidden: {error}") from None
 
 
 def _number(text: str) -> int:
@@ -518,7 +643,7 @@ def _number(text: str) -> int:
 
 
 def _commit(text: str) -> str:
-    if text != ANY_COMMIT and not re.fullmatch(r"[0-9a-f]{40}", text):
+    if text != ANY_COMMIT and not COMMIT.fullmatch(text):
         raise argparse.ArgumentTypeError("the allowed commit is the full SHA, 40 hexadecimal digits")
     return text
 
@@ -533,6 +658,7 @@ def main(argv: Sequence[str] | None = None, root: Path = REPO) -> int:
     for step in ("prepare", "report", "post", "clean"):
         steps.add_parser(step).add_argument("number", type=_number)
     steps.choices["prepare"].add_argument("--allow-fork", nargs="?", const=ANY_COMMIT, type=_commit, metavar="SHA")
+    steps.choices["prepare"].add_argument("--full", action="store_true", help="ignore the earlier review")
     steps.choices["report"].add_argument("directory", type=Path)
     steps.choices["report"].add_argument("output", type=Path, help="the output file of the workflow")
     steps.choices["post"].add_argument("comment", type=Path)
@@ -542,7 +668,7 @@ def main(argv: Sequence[str] | None = None, root: Path = REPO) -> int:
     options = parser.parse_args(argv)
     try:
         if options.step == "prepare":
-            print(prepare(root, options.number, consent=options.allow_fork))
+            print(prepare(root, options.number, consent=options.allow_fork, full=options.full))
         elif options.step == "report":
             print(write_report(options.number, options.directory, options.output))
         elif options.step == "post":

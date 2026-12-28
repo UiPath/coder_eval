@@ -22,6 +22,9 @@ axes are in `.claude/shared/review-axes.md`.
   - Evidence: the offending line(s), quoted from a direct Read
   - Trigger: the rubric item number, Principle, lens check or Severity anchor that matched
   - Recommendation: what to do (or `open question`)
+  - (Axes mode) Likelihood: `seen` (a test, a check result, a record or an ordinary use shows it),
+    `plausible` (a realistic input, host or timing reaches it) or `theoretical` (it needs a state that no
+    known caller, input or platform gives). It does not change the severity
   - (Security only) CVSS vector: `CVSS:3.1/...`
   - (When the plan prescribed the defect) `plan-mandated` — still a finding; it goes to the user
 ```
@@ -62,6 +65,9 @@ Logic in the diff and in what it calls. Rubric items 8, 15, 18, 20, 23.
   all-`None` (unmeasured) set that still gets a mean, a rate or a gate; a directory, a symlink,
   a missing or an unreadable file where a file is expected; a model alias against its dated id;
   a list that only one source fills (an mcp-only allowlist); a value read twice from a clock.
+- For a change to a check, a pattern, a filter or a grader, compare it with the base in both
+  directions: name an input that newly passes and one that newly fails, and say if each is right.
+  Nothing wrong may newly pass, and nothing right may newly fail.
 - Each branch of a status or enum match: does a new value fall into the wrong bucket?
 - Each new error path: is it raised, returned or swallowed, and does the caller expect that?
 - Is a fix covered by a test that fails without it?
@@ -128,6 +134,8 @@ Whether the tests prove the change. Rubric items 9, 12, 13, 21.
 
 - Each changed behaviour has a test that fails without the change; name the behaviour that has
   none.
+- Each condition of a new or changed check (a clause, a guard, an alternative of a pattern) has a
+  test that fails when that condition alone is removed; name the condition that has none.
 - An assertion that passes for the wrong reason (counts a path name as a write, matches a
   substring of a longer value, asserts on a mock it set itself).
 - A timing budget that a loaded CI runner can miss; a test that leaves files in the temp

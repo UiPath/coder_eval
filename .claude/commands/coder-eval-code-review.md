@@ -1,5 +1,5 @@
 ---
-description: Review uncommitted changes, a described set of files or the whole codebase — simple (one reviewer agent), full (a lens workflow with evidence checks) or axes (a scored 8-axis workflow) — then fix every Medium+ finding; or review a pull request, report only (pr:<N> [--post-comment] [--allow-fork[=<sha>]])
+description: Review uncommitted changes, a described set of files or the whole codebase — simple (one reviewer agent), full (a lens workflow with evidence checks) or axes (a scored 8-axis workflow) — then fix every Medium+ finding; or review a pull request, report only (pr:<N> [axis:<list>] [--post-comment] [--allow-fork[=<sha>]] [--full])
 ---
 
 ## Context
@@ -16,7 +16,7 @@ Input: $ARGUMENTS
 
 **If the input contains `pr:<N>`, do only the section "Pull request scope" at the end of this
 file.** That scope is report only: it changes no file of the checkout and makes no commit.
-`--post-comment` and `--allow-fork` are valid only with `pr:<N>`; without it, refuse the flag and
+`--post-comment`, `--allow-fork` and `--full` are valid only with `pr:<N>`; without it, refuse the flag and
 stop.
 
 **Mode** — the first word of the input, if it is `simple`, `full` or `axes`; the rest of the
@@ -224,7 +224,7 @@ it (e.g. `fix: code review fixes for <change>`).
 
 ## Pull request scope
 
-Input: `pr:<N> [axis:<list>] [--post-comment] [--allow-fork[=<sha>]]`. `<N>` is digits only; refuse any
+Input: `pr:<N> [axis:<list>] [--post-comment] [--allow-fork[=<sha>]] [--full]`. `<N>` is digits only; refuse any
 other value. The review always uses the axes workflow, because automation reads its totals. If the
 input also has `simple` or `full`, refuse it and stop.
 
@@ -250,6 +250,10 @@ Add `--allow-fork`, or `--allow-fork=<sha>`, only when the input has it. Without
 refuses a pull request from a fork or from a bot, because its text can come from anyone. The flag is
 the consent of the user, so never add it yourself. With a `<sha>`, the consent covers that
 commit only.
+
+If an earlier review of the pull request was posted from this checkout and was complete, the new review
+is a follow-up: it checks each open item of the earlier one and reviews only what changed since. Add
+`--full` only when the input has it: the script then ignores the earlier review.
 
 If the script exits non-zero, print its message and stop. A refusal leaves no checkout. If the
 script was killed before it printed a path, stop too: the next review waits until the lock is three
@@ -302,7 +306,9 @@ With `--post-comment`, post the file that the workflow rendered:
 uv run python -m tools.pr_review post <N> <dir>/99-pr-comment.md
 ```
 
-The script refuses if the pull request has a commit that the review did not read. It redacts
+The script refuses if the pull request has a commit that the review did not read. It puts a finding of
+Medium or above on its line when GitHub shows that line, and the rest in the summary. It then hides the
+review that `post` published before from this checkout. It redacts
 credentials and neutralises mentions, links, images and HTML before it publishes. Never
 post the file in another way: it is not redacted. If the script fails, post nothing and print its
 message. Without `--post-comment`, print the command and do not run it. If the workflow gave no
@@ -314,6 +320,7 @@ can follow the last count, and `**Reduced review:**` can come before `**Incomple
 - `**Change class:** <class> — <reason>`
 - `**Totals:** 🔴 <n> · 🟠 <n> · 🟡 <n> · 🔵 <n>`
 - `**Reviewed commit:** <sha>`; before an approval, compare it with the head of the pull request
+- `**Follow-up review:** <n> of <m> ...`, only when an earlier review was the start
 - `**Incomplete:** <reasons>`, only when a part of the review is missing
 
 A comment with no `**Incomplete:**` line can still have parts that a reviewer could not check. The
@@ -326,5 +333,5 @@ After P1, always clean up, also when a later step fails:
 uv run python -m tools.pr_review clean <N> --review <dir>
 ```
 
-Then print the class, `overall`, `commentTotals`, `incomplete`, the axes of `partly` (they have a part
+Then print the class, `overall`, `commentTotals`, `fixed`, `stillOpen`, `incomplete`, the axes of `partly` (they have a part
 that was not checked), the canary result and the path of `<dir>/00-summary.md`, which the user reads.
