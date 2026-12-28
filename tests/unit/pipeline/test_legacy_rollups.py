@@ -330,19 +330,23 @@ def test_a_gradeless_row_beside_an_ungraded_row_measures_nothing_as_in_run_json(
 
 
 def test_a_variant_with_no_graded_row_wins_no_task() -> None:
-    """Variant a's crash is its only row outside ungraded, so its 0.0 does not beat b's ungraded row."""
+    """Variant a's crashes are its only rows outside ungraded, so their 0.0 does not beat b's ungraded row
+    on t0 and does not set a spread beside b's success on t2."""
     rollups = _rollups(
         [
             (_row(FinalStatus.ERROR, None, task="t0", variant="a"), None),
             (_row(FinalStatus.NOT_GRADED, None, task="t0", variant="b"), None),
             (_row(FinalStatus.NOT_GRADED, None, task="t1", variant="a"), None),
             (_row(FinalStatus.SUCCESS, 1.0, task="t1", variant="b"), factories.grade()),
+            (_row(FinalStatus.ERROR, None, task="t2", variant="a"), None),
+            (_row(FinalStatus.SUCCESS, 1.0, task="t2", variant="b"), factories.grade()),
         ]
     )
-    t0, t1 = rollups.experiment["task_summaries"]
+    t0, t1, t2 = rollups.experiment["task_summaries"]
     assert (t0["best_variant"], t0["is_tie"], t0["score_spread"]) == ("a", True, 0.0)
     assert _entry(rollups, "t0", "a")["weighted_score"] is None
     assert (t1["best_variant"], t1["is_tie"], t1["score_spread"]) == ("b", False, 0.0)
+    assert (t2["best_variant"], t2["is_tie"], t2["score_spread"]) == ("b", False, 0.0)
     aggregates = rollups.experiment["variant_aggregates"]
     assert (aggregates["a"]["pass_rate"], aggregates["a"]["average_score"]) == (None, None)
     assert (aggregates["b"]["pass_rate"], aggregates["b"]["average_score"]) == (1.0, 1.0)
@@ -365,7 +369,7 @@ def test_a_task_with_no_graded_row_is_a_tie(other: FinalStatus, elsewhere: Final
         ]
     )
     summary = rollups.experiment["task_summaries"][0]
-    assert (summary["is_tie"], summary["score_spread"]) == (True, 0.0)
+    assert (summary["best_variant"], summary["is_tie"], summary["score_spread"]) == ("a", True, 0.0)
     assert _entry(rollups, "t0", "a")["weighted_score"] == 0.0
 
 
@@ -373,11 +377,13 @@ def test_crashes_with_no_ungraded_row_keep_their_zero() -> None:
     """With no ungraded row the 0.0 stands, as in the bridge ``run.json``, though no task is measured."""
     rows = [_row(FinalStatus.ERROR, None, task=f"s/r{n}", suite_id="s") for n in (1, 2)]
     rollups = _rollups([(row, None) for row in rows])
-    assert legacy_tally(rows).pass_rate == Measured(value=0.0)
+    assert legacy_tally(rows, [None, None]).pass_rate == Measured(value=0.0)
     aggregate = rollups.experiment["variant_aggregates"]["v"]
     assert (aggregate["tasks_measured"], aggregate["pass_rate"], aggregate["average_score"]) == (0, 0.0, 0.0)
     suite = _suite(rollups)
     assert (suite["pass_rate"], suite["average_weighted_score"]) == (0.0, 0.0)
+    summary = rollups.experiment["task_summaries"][0]
+    assert (summary["best_variant"], summary["is_tie"]) == ("v", False), "a task of one variant is no tie"
 
 
 def test_a_grade_on_an_ungraded_row_is_no_evidence() -> None:
@@ -415,8 +421,8 @@ def test_a_task_of_a_crashed_and_an_ungraded_replicate_measures_nothing_as_in_ru
     assert (aggregate["pass_rate"], aggregate["average_score"]) == (None, None)
 
 
-def test_a_migrated_crash_beside_an_ungraded_row_is_measured() -> None:
-    """``migrate`` gives the crash a grade, so it is evidence, as in the bridge ``run.json``."""
+def test_a_migrated_grade_with_no_score_is_no_evidence() -> None:
+    """``migrate`` gives a crash of a 0.12 ``execute`` run a grade, but its old ``null`` score measured nothing."""
     migrated = factories.grade(
         weighted_score=Unmeasured(), verdict="FAIL", grader=Grader(where="host", trigger="migrate", workspace="path")
     )
@@ -427,9 +433,37 @@ def test_a_migrated_crash_beside_an_ungraded_row_is_measured() -> None:
         ]
     )
     aggregate = rollups.experiment["variant_aggregates"]["v"]
-    assert (aggregate["tasks_measured"], aggregate["pass_rate"], aggregate["average_score"]) == (1, 0.0, 0.0)
+    assert (aggregate["tasks_measured"], aggregate["pass_rate"], aggregate["average_score"]) == (0, None, None)
     suite = _suite(rollups)
-    assert (suite["pass_rate"], suite["average_weighted_score"]) == (0.0, None), "the migrated null stays null"
+    assert (suite["pass_rate"], suite["average_weighted_score"]) == (None, None)
+
+
+def test_a_suite_takes_the_evidence_of_its_own_rows() -> None:
+    """The variant is graded outside the suite, so the variant has numbers and the suite has none."""
+    rollups = _rollups(
+        [
+            (_row(FinalStatus.ERROR, None, task="s/r1", suite_id="s"), None),
+            (_row(FinalStatus.NOT_GRADED, None, task="s/r2", suite_id="s"), None),
+            (_row(FinalStatus.SUCCESS, 1.0, task="t"), factories.grade()),
+        ]
+    )
+    suite, aggregate = _suite(rollups), rollups.experiment["variant_aggregates"]["v"]
+    assert (suite["pass_rate"], suite["average_weighted_score"]) == (None, None)
+    assert (suite["rows_total"], suite["rows_error"], suite["rows_not_graded"]) == (2, 1, 1)
+    assert (aggregate["pass_rate"], aggregate["average_score"]) == (0.5, 0.5)
+
+
+def test_a_suite_of_crashes_keeps_its_zero_in_a_variant_with_no_evidence() -> None:
+    """The ungraded row is outside the suite, so the variant has no rate and the suite has 0.0."""
+    rollups = _rollups(
+        [
+            (_row(FinalStatus.ERROR, None, task="s/r1", suite_id="s"), None),
+            (_row(FinalStatus.NOT_GRADED, None, task="t"), None),
+        ]
+    )
+    suite, aggregate = _suite(rollups), rollups.experiment["variant_aggregates"]["v"]
+    assert (suite["pass_rate"], suite["average_weighted_score"]) == (0.0, 0.0)
+    assert (aggregate["pass_rate"], aggregate["average_score"]) == (None, None)
 
 
 def test_a_graded_crash_beside_an_ungraded_row_is_measured() -> None:

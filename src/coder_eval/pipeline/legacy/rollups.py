@@ -17,7 +17,7 @@ from typing import Any
 from coder_eval.pipeline.legacy.bridge import legacy_duration, legacy_tally, old_category, run_elapsed_seconds
 from coder_eval.pipeline.legacy.compat import legacy_criterion, legacy_status
 from coder_eval.pipeline.legacy.compat_values import legacy_weighted_score
-from coder_eval.schema.records.common import Measured, ReplicateKey
+from coder_eval.schema.records.common import Measured, ReplicateKey, score_value
 from coder_eval.schema.records.grade import Grade
 from coder_eval.schema.records.index import RowSummary, RunIndex, Tally, assistant_turns
 from coder_eval.schema.records.plan import Plan, variant_ids
@@ -76,7 +76,11 @@ def legacy_rollups(
     for pair in pairs:
         groups.setdefault((pair[0].task_id, pair[0].key.variant_id), []).append(pair)
     variants = variant_ids(plan)
-    blind = {variant for variant in variants if _is_blind([row for row in index.rows if row.key.variant_id == variant])}
+    blind = {
+        variant
+        for variant in variants
+        if unmeasured_set(_tally([pair for pair in pairs if pair[0].key.variant_id == variant]))
+    }
     folded = {
         (task_id, variant): _fold(members, blind=variant in blind) for (task_id, variant), members in groups.items()
     }
@@ -126,9 +130,9 @@ def _legacy_measured_scores(rows: Sequence[RowSummary]) -> list[float]:
     ]
 
 
-def _is_blind(rows: Sequence[RowSummary]) -> bool:
-    """Some of ``rows`` are ungraded and no other one has a grade, so the bridge ``run.json`` keys have no rate."""
-    return unmeasured_set(legacy_tally(rows))
+def _tally(members: Sequence[_Pair]) -> Tally:
+    """`legacy_tally` of ``members``: the counts and rates that the bridge ``run.json`` keys give them."""
+    return legacy_tally([row for row, _ in members], [grade for _, grade in members])
 
 
 def _mean(values: Sequence[float]) -> float | None:
@@ -141,7 +145,7 @@ def _sum_or_none(values: Sequence[int]) -> int | None:
 
 def _fold(members: Sequence[_Pair], *, blind: bool) -> _Folded:
     """0.12.7's ``_fold_replicates`` of one (task, variant) group, in index order. The entry of
-    a ``blind`` variant (`_is_blind`) has no score, so it does not win a task or set a spread."""
+    a ``blind`` variant (`unmeasured_set` over its rows) has no score."""
     rows = [row for row, _ in members]
     worst = min(rows, key=lambda row: _WORST_FIRST[old_category(row)])
     durations = [
@@ -175,29 +179,29 @@ def _fold(members: Sequence[_Pair], *, blind: bool) -> _Folded:
         view=view,
         status=worst.status,
         category=old_category(worst),
-        measured=legacy_tally(rows).measured > 0,
+        measured=_tally(members).measured > 0,
     )
 
 
 def _task_summary(task_id: str, entries: Sequence[_Folded]) -> dict[str, Any]:
-    """0.12.7's ``TaskExperimentSummary``, but a task with no measured entry is a tie: a crash with no
-    grade does not beat another one, or an ungraded row."""
+    """0.12.7's ``TaskExperimentSummary``, but a task that two or more variants ran, with no measured
+    entry, is a tie: a crash with no grade does not beat another one, or an ungraded row."""
     results = [entry.view for entry in entries]
     scored = [result for result in results if result["weighted_score"] is not None]
     if scored:
         best = max(scored, key=lambda result: (result["weighted_score"], result["variant_id"]))
-        leaders = [result for result in scored if result["weighted_score"] == best["weighted_score"]]
         scores = [result["weighted_score"] for result in scored]
         spread = max(scores) - min(scores)
     else:
         best = min(results, key=lambda result: result["variant_id"])
-        leaders, spread = results, 0.0
+        spread = 0.0
     measured = any(entry.measured for entry in entries)
+    leaders = [result for result in results if not measured or result["weighted_score"] == best["weighted_score"]]
     return {
         "task_id": task_id,
         "variant_results": results,
         "best_variant": best["variant_id"],
-        "is_tie": len(leaders if measured else results) > 1,
+        "is_tie": len(leaders) > 1,
         "score_spread": spread,
         "replicate_count": min(result["replicate_count"] for result in results),
     }
@@ -205,7 +209,7 @@ def _task_summary(task_id: str, entries: Sequence[_Folded]) -> dict[str, Any]:
 
 def _variant_aggregate(variant_id: str, entries: Sequence[_Folded], *, blind: bool) -> dict[str, Any]:
     """0.12.7's ``VariantAggregate`` over the variant's folded entries; with none, 0.12.7's empty aggregate.
-    A ``blind`` variant (`_is_blind`) has no rate and no mean."""
+    A ``blind`` variant (`unmeasured_set` over its rows) has no rate and no mean."""
     results = [entry.view for entry in entries]
     categories = [entry.category for entry in entries]
     scores = [
@@ -236,46 +240,37 @@ def _variant_aggregate(variant_id: str, entries: Sequence[_Folded], *, blind: bo
         "tasks_cost_budget_exceeded": sum(1 for e in entries if e.status is FinalStatus.COST_BUDGET_EXCEEDED),
         "tasks_measured": measured,
         "tasks_graded": graded,
-        "pass_rate": _pass_rate(succeeded, graded, blind=blind),
+        "pass_rate": succeeded / graded if graded and not blind else None,
     }
-
-
-def _pass_rate(passed: int, graded: int, *, blind: bool) -> float | None:
-    """0.12.7's rate: ``None`` when the set is ``blind`` (`_is_blind`), or nothing was graded."""
-    return passed / graded if graded and not blind else None
 
 
 def _suite(members: Sequence[_Pair], tally: Tally, task_json_relpath: Callable[[ReplicateKey], str]) -> dict[str, Any]:
     """0.12.7's ``SuiteRollup`` of one (variant, suite), with the stored verdict's aggregates."""
     rows = [row for row, _ in members]
-    categories = [old_category(row) for row in rows]
+    counts = _tally(members)
     numeric = [
         score
         for row, grade in members
         if (score := legacy_weighted_score(row.weighted_score, row.status, grade)) is not None
     ]
-    not_graded = categories.count("ungraded")
-    graded = len(rows) - not_graded
-    passed = categories.count("succeeded")
-    blind = _is_blind(rows)
     verdict = tally.suite
     return {
         "suite_id": rows[0].suite_id,
         "variant_id": rows[0].key.variant_id,
-        "rows_total": len(rows),
-        "rows_passed": passed,
-        "rows_failed": categories.count("failed"),
-        "rows_error": categories.count("error"),
-        "rows_not_graded": not_graded,
-        "pass_rate": _pass_rate(passed, graded, blind=blind),
-        "average_weighted_score": None if blind else _mean(numeric),
+        "rows_total": counts.rows,
+        "rows_passed": counts.succeeded,
+        "rows_failed": counts.failed,
+        "rows_error": counts.error,
+        "rows_not_graded": counts.ungraded,
+        "pass_rate": score_value(counts.pass_rate),
+        "average_weighted_score": None if unmeasured_set(counts) else _mean(numeric),
         "criterion_stats": _criterion_stats(members),
         "failed_samples": _failed_samples(members, task_json_relpath),
         "criterion_aggregates": [_legacy_aggregate(agg) for agg in verdict.criterion_aggregates]
         if verdict is not None
         else [],
         "passed": verdict.passed if verdict is not None else True,
-        "rows_graded": graded,
+        "rows_graded": counts.graded,
     }
 
 

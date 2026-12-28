@@ -27,13 +27,13 @@ The Evalboard, `coder_eval_uipath` and user scripts read the 0.12.7 run layout
   measured row has `passed: false` in `suite.json`, as 0.12 wrote it, and `run.json` carries the
   reason. No module of `coder_eval` reads these files back.
 - <a id="bridge-rollups-measure-as-run-json"></a>**The bridge roll-ups take the measured evidence of
-  the bridge `run.json` keys.** A row is evidence when it is not ungraded and has a grade, as
-  `pipeline/legacy/bridge.py::legacy_tally` counts it. The 0.0 that the bridge writes for a crash
-  with no grade is not evidence. When the rows of a variant or a suite include ungraded rows and no
-  evidence, it has no rate and no mean in `experiment.json`, `variant.json` and `suite.json`, and
-  the variant's entries have no score, so they win no task and set no spread. A task that has no
-  evidence in any variant is a tie. A variant's `tasks_measured` counts its tasks that have
-  evidence.
+  the bridge `run.json` keys.** A row is evidence when it is not ungraded and has a grade
+  (`pipeline/legacy/bridge.py::legacy_tally`). A 0.0 that the bridge writes for a crash with no
+  grade is not evidence, nor is a migrated grade with no score: the 0.12 `run.json` did not count
+  that `null`. When the rows of a variant or a suite include ungraded rows and no evidence, it has
+  no rate and no mean, and the variant's entries have no score. A task that two or more variants
+  ran, with no evidence in any, is a tie; a task of one variant keeps the 0.12.7 values.
+  `tasks_measured` counts the tasks that have evidence.
 - <a id="migrate-converts-0-12"></a>**`migrate` converts a run in the 0.12.7 record shape, and
   refuses a run in the current layout.** It converts a run that 0.11.5 to 0.12.20 write, without the
   keys that ADR 0030#migrate-drops-unset-0-12-keys drops. It does not carry the 0.12 error phase, so

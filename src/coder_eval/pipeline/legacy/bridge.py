@@ -85,9 +85,24 @@ def old_category(row: RowSummary) -> ReportBucket:
     return report_bucket(row.status, boundary=None)
 
 
-def legacy_tally(rows: Sequence[RowSummary]) -> Tally:
-    """The run tally under the 0.12.7 categories: the 0.12.7 counters and rates of ``rows``."""
-    return rollup([row.model_copy(update={"category": old_category(row)}) for row in rows])
+def legacy_tally(rows: Sequence[RowSummary], grades: Sequence[Grade | None]) -> Tally:
+    """The run tally under the 0.12.7 categories: the 0.12.7 counters and rates of ``rows``.
+
+    ``grades[i]`` is the last grade of ``rows[i]``. A grade that `migrate` made from a ``null``
+    score is not measured, as in the 0.12 ``run.json``: nothing scored that row.
+    """
+    return rollup(
+        [
+            row.model_copy(
+                update={
+                    "category": old_category(row),
+                    "has_grade": row.has_grade
+                    and legacy_weighted_score(row.weighted_score, row.status, grade) is not None,
+                }
+            )
+            for row, grade in zip(rows, grades, strict=True)
+        ]
+    )
 
 
 def run_elapsed_seconds(index: RunIndex) -> float | None:
@@ -101,7 +116,7 @@ def bridge_fields(
     """The old header keys and ``task_results``. ``grades[i]`` is the last grade of ``index.rows[i]``."""
     if len(grades) != len(index.rows):
         raise ValueError(f"{len(grades)} grades for {len(index.rows)} rows")
-    tally = legacy_tally(index.rows)
+    tally = legacy_tally(index.rows, grades)
     return {
         "start_time": _stamp(index.created_at),
         "end_time": _stamp(_last_end(index)),
