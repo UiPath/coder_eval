@@ -76,6 +76,13 @@ environment and verdict path are a trust boundary. ADR 0013 holds the rules of e
   `JudgeInfrastructureError` and the row stays ungraded. The agent cannot forge the error kind,
   which the decoder reads from structured fields, nor the fault's boundary, which the runner reads
   from its own environment's fault. Another crash, a timeout and a turn with no verdict are a 0.0.
+- <a id="judge-gets-whole-reference"></a>**A reference over 200 text files or 2 MiB of text gets no
+  grade from a judge, nor does one with a part that cannot be read.** `plan` refuses it for an
+  enabled judge with `include_reference`. If it becomes so after `plan`, the row stays ungraded; in
+  a check between turns, the dialog ends as a crash. A judge that does not know that part of the
+  reference is missing marks correct work as wrong. A file that no judge sees does not count (empty,
+  or not UTF-8 or a symlink, which a WARNING names). An `llm_judge` prompt still holds at most
+  200,000 characters of it, because the prompt says how many files it leaves out.
 
 ## Alternatives rejected
 

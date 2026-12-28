@@ -54,7 +54,8 @@ _PRICING: dict[str, ModelPricing] = {
     "claude-fable-5-2": ModelPricing(8.0, 40.0, 10.0, 0.20),
     "claude-fable-5-1": ModelPricing(10.0, 50.0, 12.50, 0.25),
     "claude-fable-5": ModelPricing(10.0, 50.0, 12.50, 1.0),
-    # Opus 5.5 is $4/$20 and prices cache hits at 0.05x input, not the usual 0.1x.
+    # Opus 5.5 and 5.6 are $4/$20 and price cache hits at 0.05x input, not the usual 0.1x.
+    "claude-opus-5-6": ModelPricing(4.0, 20.0, 5.0, 0.20),
     "claude-opus-5-5": ModelPricing(4.0, 20.0, 5.0, 0.20),
     # Opus 4.5 to 5 dropped to $5/$25; 4.1 and 4 keep the old $15/$75. The
     # version boundary is the price boundary: a newer Opus is not the dearer one.
@@ -67,7 +68,8 @@ _PRICING: dict[str, ModelPricing] = {
     "claude-opus-4-1": ModelPricing(15.0, 75.0, 18.75, 1.50),
     "claude-opus-4": ModelPricing(15.0, 75.0, 18.75, 1.50),
     "claude-opus-4-20250514": ModelPricing(15.0, 75.0, 18.75, 1.50),
-    # $2/$10, NOT Sonnet 4.6's $3/$15. 5.5's cache hits are 0.05x input.
+    # $2/$10, NOT Sonnet 4.6's $3/$15. The cache hits of 5.5 and 5.6 are 0.05x input.
+    "claude-sonnet-5-6": ModelPricing(2.0, 10.0, 2.50, 0.10),
     "claude-sonnet-5-5": ModelPricing(2.0, 10.0, 2.50, 0.10),
     "claude-sonnet-5": ModelPricing(2.0, 10.0, 2.50, 0.20),
     "claude-sonnet-4-6": ModelPricing(3.0, 15.0, 3.75, 0.30),

@@ -113,12 +113,17 @@ skill, offers the skills of each source: the host copies them into one folder fo
 starts its tasks in an order that its run id seeds, and `--resume` keeps it; the tasks of one skill
 or one dataset file no longer start together.
 
-The simulated user is one model call with the dialog in the request, not a Claude Code agent. It
-thinks before it answers, as the 0.12 agent did: each call asks for a fixed thinking budget
-(`thinking` of type `enabled` with `budget_tokens`). The default `simulation.model` (Claude Sonnet
-4.6) and Claude Haiku 4.5 take it. A model that takes only adaptive thinking (Claude Opus 4.7 and
-later, Sonnet 5 and later, Haiku 5 and later, Fable, Mythos) refuses the call, so `plan` refuses such
-a `simulation.model`.
+The simulated user is one model call with the dialog in the request, not a Claude Code agent. Each
+call asks it to think before it answers, as the 0.12 agent did: with a fixed thinking budget where the
+`simulation.model` takes one, else with adaptive thinking (Claude Opus 4.7 and later, Sonnet 5 and
+later, Haiku 5 and later, Fable, Mythos), where the model decides whether it thinks.
+`simulation.max_reply_tokens` (default 1024, at most 4096) is what one call has for its message,
+beside the thinking. A simulated message with no text ends the dialog as a simulator failure, and the
+row is `CRASHED`. `simulation.max_turns` and `simulation.turns` go up to 500 (0.12.7: 100).
+Each simulator call caches its prompt and the dialog so far. The cached tokens are priced, but
+`simulation.max_total_tokens` does not count them, as in 0.12.7. That budget is 2,000,000 by default
+(0.12.7: no budget), and `null` removes it. `plan` prints the turn cap and the token budget of each
+simulated task, and the run report notes each dialog that the budget ended.
 
 Three 0.12.7 options are refused, and the message names the replacement: `report --rebuild` (use
 `coder-eval aggregate <run dir>`), and `--logging-dir` (use `--run-dir` for the records or
@@ -177,6 +182,14 @@ engage a `skill_triggered` skill (0.12 counted every call that was made); a call
 finding only for a point that lowers the score, so a perfect verdict can have no findings (0.12
 gave a finding for every point). A judge with `include_agent_output` reads every message of the
 latest turn, as in 0.12.7, and also gets the turn's last message in an `AGENT FINAL REPLY` block.
+A judge with `include_reference` does not grade with a reference over 200 text files or 2 MiB of
+text, or one with a part that cannot be read: `plan` refuses it (set `include_reference: false` on a
+judge that does not need the reference), and a reference that grew after `plan` leaves the row
+ungraded, or ends the dialog as a crash in a check between turns (0.12.7 graded with the part that
+fitted). The limit of 200,000 characters on an `llm_judge` prompt stays.
+A `run_command` criterion can set `ungraded_exit_code`, the code by which a trusted grader says that
+it could not grade (an expired login, a service that is down). The row then stays ungraded, and
+`run --resume` grades it again.
 An `llm_judge` on a Claude model that refuses a forced tool call
 (Opus and Sonnet 5.5 and later, Fable and Mythos 5.1 and later) gets its verdict tool on
 `tool_choice: auto` with a strict schema (0.12.7 forced the tool on every model, and such a model

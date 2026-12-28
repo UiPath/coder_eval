@@ -9,14 +9,15 @@ a clipped fragment does not match the secret it came from.
 
 from __future__ import annotations
 
-import contextlib
 import functools
 import logging
 import re
+import stat
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from coder_eval.grading.checkers import CheckerMisuseError
 from coder_eval.grading.files import read_or_none
 from coder_eval.kernel.errors import TRUNCATION_MARK, cut_head, truncate_log
 from coder_eval.kernel.ports import Workspace
@@ -57,7 +58,7 @@ too common to redact."""
 
 MAX_REFERENCE_FILES = 200
 MAX_REFERENCE_BYTES = 2 * 1024 * 1024
-"""A runaway reference tree must not pull the host into an OOM; past the budget the walk stops."""
+"""A runaway reference tree must not pull the host into an OOM; past either limit no judge grades."""
 
 MAX_RENDERED_REFERENCE_CHARS = 200_000
 """Many small files could still blow the judge's context, which surfaces as a failed call."""
@@ -126,65 +127,83 @@ def reference_keys(text: str, max_file_chars: int | None) -> list[str]:
 
 
 def iter_reference_files(reference_dir: Path) -> Iterator[tuple[Path, str]]:
-    """Every readable text file under the reference, sorted, within the budget, symlinks skipped.
+    """Every text file under the reference, sorted; a WARNING names each symlink and non-UTF-8 file.
 
     One walk serves both the rendering and the scrub keys, so what the judge is shown and what
     is redacted from its output cannot diverge.
+
+    Raises:
+        CheckerMisuseError: the reference holds more text than a judge is given, or a part of it
+            cannot be read.
     """
-    if not reference_dir.is_dir():
-        return
     emitted = 0
     total = 0
-    try:
-        top = _listing(reference_dir)
-    except OSError as error:
-        logger.warning("cannot walk the reference directory %s: %s", reference_dir, error)
-        return
-    for path in _sorted_walk(top):
-        if emitted >= MAX_REFERENCE_FILES:
-            logger.warning("reference %s exceeds %d files; the rest are skipped", reference_dir, MAX_REFERENCE_FILES)
-            return
-        if path.is_symlink() or not path.is_file():
-            continue
+    skipped: list[str] = []
+    for path in _sorted_walk(reference_dir):
         try:
-            size = path.stat().st_size
-        except OSError:
+            status = path.lstat()
+            if stat.S_ISDIR(status.st_mode):
+                continue
+            if not stat.S_ISREG(status.st_mode):
+                skipped.append(path.relative_to(reference_dir).as_posix())
+                continue
+            with path.open(encoding="utf-8") as stream:
+                text = stream.read(MAX_REFERENCE_BYTES - total + 1)
+        except UnicodeDecodeError:
+            skipped.append(path.relative_to(reference_dir).as_posix())
             continue
-        if size > MAX_REFERENCE_BYTES - total:
-            logger.warning(
-                "reference %s exceeds the %d-byte budget at %s; stopping", reference_dir, MAX_REFERENCE_BYTES, path
+        except OSError as error:
+            raise _unreadable(path, error) from error
+        if not text:
+            continue
+        if emitted == MAX_REFERENCE_FILES or total + status.st_size > MAX_REFERENCE_BYTES:
+            raise CheckerMisuseError(
+                f"the reference {reference_dir} holds more than {MAX_REFERENCE_FILES} text files or "
+                + f"{MAX_REFERENCE_BYTES} bytes of text (at {path}), so a judge cannot get all of it; keep only the "
+                + "files that the judge needs, or set include_reference: false"
             )
-            return
-        try:
-            text = path.read_text(encoding="utf-8")
-        except (UnicodeDecodeError, OSError):
-            continue
-        if text:
-            emitted += 1
-            total += size
-            yield path, text
+        emitted += 1
+        total += status.st_size
+        yield path, text
+    if skipped:
+        logger.warning(
+            "no judge gets these files of %s (not UTF-8 text, or a link): %s", reference_dir, ", ".join(skipped)
+        )
+
+
+def _unreadable(path: Path, error: OSError) -> CheckerMisuseError:
+    return CheckerMisuseError(
+        f"the reference path {path} cannot be read ({error}), so a judge cannot get all of the reference; "
+        + "make it readable, or set include_reference: false"
+    )
 
 
 def _listing(directory: Path) -> list[Path]:
-    return sorted(directory.iterdir(), key=lambda path: path.name)
+    """The directory's entries by name.
+
+    Raises:
+        CheckerMisuseError: the directory cannot be listed.
+    """
+    try:
+        return sorted(directory.iterdir(), key=lambda path: path.name)
+    except OSError as error:
+        raise _unreadable(directory, error) from error
 
 
-def _sorted_walk(top: list[Path]) -> Iterator[Path]:
+def _sorted_walk(top: Path) -> Iterator[Path]:
     """Each entry and, depth first, what is below it: the ``sorted(rglob("*"))`` order, listed lazily.
 
-    A symlinked directory is yielded, never entered; a sub-directory that cannot be listed is
-    skipped, as ``rglob`` skips it.
+    A symlinked directory is yielded, never entered.
     """
-    pending = [iter(top)]
+    pending = [iter(_listing(top))]
     while pending:
         entry = next(pending[-1], None)
         if entry is None:
             pending.pop()
             continue
         yield entry
-        if entry.is_dir() and not entry.is_symlink():
-            with contextlib.suppress(OSError):
-                pending.append(iter(_listing(entry)))
+        if not entry.is_symlink() and entry.is_dir():
+            pending.append(iter(_listing(entry)))
 
 
 def collect_reference_secrets(reference_dir: Path, max_file_chars: int | None) -> list[str]:
@@ -307,7 +326,7 @@ def _collect_reference(reference_dir: Path | None, ctx: JudgeContext, max_file_c
         ctx.reference = rendered
         ctx.reference_secrets.extend(collect_reference_secrets(reference_dir, max_file_chars))
         return
-    logger.debug("include_reference=True but the task declares no reference")
+    logger.debug("include_reference=True but there is no reference text")
 
 
 def _collect_trajectory(criterion: AnyJudgeCriterion, trajectory: Trajectory | None, ctx: JudgeContext) -> None:

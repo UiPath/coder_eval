@@ -397,6 +397,39 @@ class TestReferenceFiles:
         task = _mounting(driver="tempdir").model_copy(update={"reference": ReferenceSource(directory="ref")})
         validate_reference_files(task, task_dir=tmp_path)
 
+    @staticmethod
+    def _judging(task_dir: Path, files: int, **judge: Any) -> TaskDefinition:
+        (task_dir / "ref").mkdir()
+        for number in range(files):
+            (task_dir / "ref" / f"{number:03}.txt").write_text("x", encoding="utf-8")
+        criterion = {"type": "llm_judge", "description": "j", "prompt": "p", **judge}
+        return factories.task(reference=ReferenceSource(directory="ref"), success_criteria=[criterion])
+
+    @pytest.mark.parametrize("kind", ["llm_judge", "agent_judge"])
+    def test_a_judge_takes_200_reference_files_and_not_201(self, tmp_path: Path, kind: str) -> None:
+        validate_reference_files(self._judging(tmp_path, 200, type=kind), task_dir=tmp_path)
+        (tmp_path / "ref" / "one_more.txt").write_text("x", encoding="utf-8")
+        over = factories.task(
+            reference=ReferenceSource(directory="ref"),
+            success_criteria=[{"type": kind, "description": "j", "prompt": "p"}],
+        )
+        with pytest.raises(TaskResolutionError, match=r"more than 200 text files .*one_more\.txt") as refused:
+            validate_reference_files(over, task_dir=tmp_path)
+        assert refused.value.path == "reference.directory"
+
+    def test_a_judge_takes_2_mib_of_reference_and_not_one_byte_more(self, tmp_path: Path) -> None:
+        task = self._judging(tmp_path, 0)
+        big = tmp_path / "ref" / "big.txt"
+        big.write_text("x" * 2 * 1024 * 1024, encoding="utf-8")
+        validate_reference_files(task, task_dir=tmp_path)
+        big.write_text("x" * (2 * 1024 * 1024 + 1), encoding="utf-8")
+        with pytest.raises(TaskResolutionError, match=r"2097152 bytes of text .*big\.txt"):
+            validate_reference_files(task, task_dir=tmp_path)
+
+    @pytest.mark.parametrize("judge", [{"enabled": False}, {"include_reference": False}], ids=["disabled", "excluded"])
+    def test_a_judge_that_gets_no_reference_does_not_limit_it(self, tmp_path: Path, judge: dict[str, Any]) -> None:
+        validate_reference_files(self._judging(tmp_path, 201, **judge), task_dir=tmp_path)
+
     def test_a_symlink_out_of_the_reference_is_refused(self, task_dir: Path) -> None:
         (task_dir / "secret.py").write_text("x = 1\n", encoding="utf-8")
         (task_dir / "ref" / "link.py").symlink_to(task_dir / "secret.py")

@@ -48,6 +48,7 @@ from coder_eval.schema.records.grade import CriterionResult, Grade, GraderTrigge
 from coder_eval.schema.records.plan import Plan
 from coder_eval.schema.records.stream import HarnessLine
 from coder_eval.schema.settings import HarnessSettings, Settings
+from coder_eval.schema.status import FinalStatus
 from tests.hermetic import shell_python
 from tests.unit.grading.fake_judge_harness import JUDGE_KIND, FakeJudgeHarness, JudgeScript, judge_adapter_files
 from tests.unit.harness.conftest import install_fake
@@ -198,6 +199,27 @@ class TestTheVerdict:
         assert [(r.type, r.status, r.passed, r.score) for r in graded.diagnostics] == [
             ("run_command", "evaluated", True, Measured(value=1.0))
         ]
+
+    async def test_a_diagnostic_that_could_not_grade_leaves_the_status_and_no_grade(self, tmp_path: Path) -> None:
+        declared = [
+            {"type": "run_command", "command": PROOF_IS_THERE, "read_only": True, "description": "declared"},
+            {
+                "type": "run_command",
+                "command": shell_python("import sys; sys.exit(75)"),
+                "read_only": True,
+                "ungraded_exit_code": 75,
+                "description": "its service is down",
+            },
+        ]
+        async with _executed(tmp_path, "hang", limits={"turn_timeout": 1}, success_criteria=declared) as (
+            store,
+            plan,
+            executed,
+        ):
+            assert await _grade(store, plan, executed, tmp_path) is None
+        replicate = store.load(plan.tasks[0].key)
+        assert replicate.grades == ()
+        assert replicate.status is FinalStatus.TIMEOUT
 
     async def test_a_timed_out_run_does_not_run_a_command_it_was_not_told_is_read_only(self, tmp_path: Path) -> None:
         undeclared = [{"type": "run_command", "command": PROOF_IS_THERE, "description": "undeclared"}]

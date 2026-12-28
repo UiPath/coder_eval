@@ -17,11 +17,12 @@ from types import MappingProxyType
 
 from coder_eval.env import host
 from coder_eval.env.docker_args import validate_extra_mount
+from coder_eval.grading.checkers import CheckerMisuseError
 from coder_eval.grading.json_check import HostSchemaError, load_host_schema
+from coder_eval.grading.judge_context import iter_reference_files
 from coder_eval.grading.reference import ReferenceFileError, read_reference_file
 from coder_eval.grading.registry import servable_types
 from coder_eval.harness.base import Harness
-from coder_eval.kernel.llm.transport import takes_a_thinking_budget
 from coder_eval.resolve.contract import (
     RESOLUTION_FAILURES,
     HarnessContractError,
@@ -48,6 +49,7 @@ from coder_eval.schema.inputs.criteria import (
     CliCalledCriterion,
     CommandExecutedCriterion,
     JsonCheckCriterion,
+    LLMJudgeCriterion,
     ReferenceComparisonCriterion,
 )
 from coder_eval.schema.inputs.criteria.base import LiveSuccessCriterion
@@ -96,7 +98,7 @@ def validate_resolved_task(
     """Every plan-time refusal, each check run once in this order, and what the last ones resolve.
 
     The order: the driver's host (only with ``for_this_host``, a plan that runs on this host),
-    checkers, judge kinds, judge route, `cli_called` recorders, the scripted user, the simulator model,
+    checkers, judge kinds, judge route, `cli_called` recorders, the scripted user,
     early stop, task-level `agent.ignore_patterns`, harness contract, plugins, extra mounts, build context and
     template sources,
     `$TASK_DIR` readers, host `json_check` schemas, `reference_comparison` files, between-turn material, the
@@ -126,7 +128,6 @@ def validate_resolved_task(
     _collect(errors, validate_judge_route, task)
     _collect(errors, validate_cli_called, task)
     _collect(errors, validate_scripted_user, task)
-    _collect(errors, validate_simulator_model, task)
     _collect(errors, validate_early_stop, task, contract=contract)
     _collect(errors, validate_agent_ignore_patterns, task)
     refused_before_contract = len(errors)
@@ -397,24 +398,6 @@ def validate_scripted_user(task: TaskDefinition) -> None:
         )
 
 
-def validate_simulator_model(task: TaskDefinition) -> None:
-    """Refuse a ``simulation.model`` that refuses the simulator's thinking budget
-    (ADR 0015#simulator-thinks-first); a no-op when no model plays the user.
-
-    Raises:
-        TaskResolutionError: the model takes only adaptive thinking.
-    """
-    simulation = task.simulation
-    if not task.simulated or simulation is None or simulation.scripted:
-        return
-    if not takes_a_thinking_budget(simulation.model):
-        raise TaskResolutionError(
-            f"simulation.model {simulation.model!r} takes only adaptive thinking: each simulator call asks for "
-            + "a fixed thinking budget (budget_tokens), which this model refuses",
-            path="simulation.model",
-        )
-
-
 def task_warnings(task: TaskDefinition) -> tuple[str, ...]:
     """The warnings that both ``run`` and ``plan`` print for a task: mounts, json schema, limits, stop
     gate, advisory threshold, unbounded zero.
@@ -638,16 +621,18 @@ def validate_host_json_schemas(task: TaskDefinition, *, task_dir: Path) -> None:
 
 
 def validate_reference_files(task: TaskDefinition, *, task_dir: Path) -> None:
-    """Refuse a declared ``reference:`` whose directory is missing or holds no file, and a
-    ``reference_comparison.reference_file`` that grade would refuse.
+    """Refuse a declared ``reference:`` whose directory is missing or holds no file or more than its
+    judge can get (ADR 0031#judge-gets-whole-reference), and a ``reference_comparison.reference_file``
+    that grade would refuse.
 
     A file is read with grade's own ``read_reference_file``; grade still checks it, for a plan
     graded later from a changed checkout. Load already refused a criterion with no ``reference``
     block.
 
     Raises:
-        TaskResolutionError: the reference directory is missing or holds no file, or the file
-            escapes the reference, will not read, is empty or is not Python.
+        TaskResolutionError: the reference directory is missing, holds no file, or is over a judge's
+            limits or not readable for it, or the file escapes the reference, will not read, is empty
+            or is not Python.
     """
     if task.reference is None:
         return
@@ -658,6 +643,12 @@ def validate_reference_files(task: TaskDefinition, *, task_dir: Path) -> None:
             + "it is missing or empty",
             path="reference.directory",
         )
+    if _a_judge_gets_the_reference(task):
+        try:
+            for _ in iter_reference_files(reference_dir):
+                pass
+        except CheckerMisuseError as exc:
+            raise TaskResolutionError(str(exc), path="reference.directory") from exc
     for index, criterion in enumerate(task.success_criteria):
         if not isinstance(criterion, ReferenceComparisonCriterion):
             continue
@@ -665,6 +656,13 @@ def validate_reference_files(task: TaskDefinition, *, task_dir: Path) -> None:
             read_reference_file(reference_dir, criterion.reference_file)
         except ReferenceFileError as exc:
             raise TaskResolutionError(str(exc), path=f"success_criteria[{index}].reference_file") from exc
+
+
+def _a_judge_gets_the_reference(task: TaskDefinition) -> bool:
+    return any(
+        isinstance(c, LLMJudgeCriterion | AgentJudgeCriterion) and c.enabled and c.include_reference
+        for c in task.success_criteria
+    )
 
 
 def _has_enabled_agent_judge(task: TaskDefinition) -> bool:

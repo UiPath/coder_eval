@@ -135,8 +135,9 @@ class Completion(Protocol):
         """Answer ``messages`` under ``system``, spending at most ``max_tokens`` without thinking.
 
         ``thinking_tokens`` asks for extended thinking, where the transport supports it: then one call
-        spends at most ``max_tokens + thinking_tokens`` over the thinking and the text together, and
-        the thinking spends at most ``thinking_tokens``.
+        spends at most ``max_tokens + thinking_tokens`` over the thinking and the text together. The
+        thinking spends at most ``thinking_tokens`` only on a model that takes a fixed budget; on another
+        it can spend the whole sum and leave the text empty.
 
         Raises:
             Exception: whatever the transport raises. A caller that must not fail for a failed

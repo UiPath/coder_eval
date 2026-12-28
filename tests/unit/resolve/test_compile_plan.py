@@ -179,6 +179,7 @@ class TestWhatItPlans:
         ("field", "value"),
         [
             ("max_turns", 2),
+            ("max_reply_tokens", 2048),
             ("persona", "a tester"),
             ("goal", "ship it"),
             ("constraints", ["be brief"]),
@@ -221,37 +222,13 @@ class TestWhatItPlans:
             simulation={"enabled": True, "persona": "u", "goal": "g", **simulation},
         )
 
-    def test_a_simulator_model_that_takes_only_adaptive_thinking_is_refused(self, tmp_path: Path) -> None:
-        result = _compile([self._simulated(tmp_path, model="claude-opus-4-7")])
-        assert isinstance(result, PlanErrors)
-        assert [(e.path, e.message) for e in result.errors] == [
-            (
-                "simulation.model",
-                "simulation.model 'claude-opus-4-7' takes only adaptive thinking: each simulator call asks for "
-                + "a fixed thinking budget (budget_tokens), which this model refuses",
-            )
-        ]
+    def test_a_simulator_model_that_takes_only_adaptive_thinking_plans(self, tmp_path: Path) -> None:
+        (entry,) = _plan(_compile([self._simulated(tmp_path, model="claude-sonnet-5-6")])).tasks
+        assert entry.task.simulation.model == "claude-sonnet-5-6"  # type: ignore[union-attr]
 
     def test_the_default_simulator_model_plans(self, tmp_path: Path) -> None:
         (entry,) = _plan(_compile([self._simulated(tmp_path)])).tasks
         assert entry.task.simulation.model == DEFAULT_SIMULATOR_MODEL  # type: ignore[union-attr]
-
-    def test_a_disabled_simulation_is_not_refused_for_its_model_s_thinking(self, tmp_path: Path) -> None:
-        """No model plays the user of a task whose simulation is off, so its model is never called."""
-        task = write_task_yaml(
-            tmp_path,
-            "t",
-            agent={"type": "claude-code"},
-            simulation={"enabled": False, "persona": "u", "goal": "g", "model": "claude-opus-4-7"},
-        )
-        (entry,) = _plan(_compile([task])).tasks
-        assert entry.task.simulation.model == "claude-opus-4-7"  # type: ignore[union-attr]
-
-    def test_a_scripted_task_is_not_refused_for_its_model_s_thinking(self, tmp_path: Path) -> None:
-        """No model plays a scripted user, so only the scripted-user check names the field."""
-        assert self._scripted_refusals(tmp_path, model="claude-opus-4-7") == [
-            ("simulation.turns scripts the user, so model must be left out", "task")
-        ]
 
     @staticmethod
     def _judged(tmp_path: Path, *, checker_context: dict[str, Any] | None = None, **judge: Any) -> Path:

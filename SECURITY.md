@@ -173,10 +173,11 @@ ADR that records them.
   ([ADR 0012](docs/adr/0012-the-grade-environment.md)).
 - A grade command that runs code the agent wrote (a planted `conftest.py` under `pytest`, for
   example) lets that code read the staged reference and decide its own `run_command` result, under
-  any user. Under a docker uid, that code can write only what the uid can write (the workspace,
-  HOME, `/tmp`, `/dev/shm` and an image directory that the uid owns, such as the SkillsBench
-  `/verifier`), never a root-owned file
-  ([ADR 0012](docs/adr/0012-the-grade-environment.md#grade-commands-run-as-agent)).
+  any user. When the criterion sets `ungraded_exit_code`, that code can also leave the row ungraded,
+  so a failed row leaves the pass rate. Under a docker uid, that code can write only what the uid
+  can write (the workspace, HOME, `/tmp`, `/dev/shm` and an image directory that the uid owns, such
+  as the SkillsBench `/verifier`), never a root-owned file ([ADR
+  0012](docs/adr/0012-the-grade-environment.md#grade-commands-run-as-agent)).
 
 ### Findings
 

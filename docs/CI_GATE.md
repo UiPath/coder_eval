@@ -243,8 +243,8 @@ The mapping:
   `<failure>`, and an `error` row is an `<error>`. An `infra_error` row is an `<error>` too, and its
   message starts with `infra (<boundary>): `. The body lists the criteria of the last grade,
   capped at 10,000 characters. A case with no criteria to list holds the status and the row's error
-  text. An `ungraded` row (from `coder-eval execute`, or a dialog that ended before the agent's first
-  turn) is `<skipped>`.
+  text. An `ungraded` row (from `coder-eval execute`, a dialog that ended before the agent's first
+  turn, or a grade that could not be made) is `<skipped>`.
 - **A `skipped` suite** holds one case per task that the plan skipped, with the reason.
 - **A `suite-gates` suite** holds one case per gated suite (a suite with a `suite_thresholds`
   check). A case fails when the gate failed (`suite gate FAILED`) or was not evaluated: `suite gate

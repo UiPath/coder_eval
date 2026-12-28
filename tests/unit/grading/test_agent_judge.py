@@ -422,6 +422,17 @@ class TestTheExecutor:
         assert result.details == "(skipped: enabled=false)"
         assert judge_kind.received == []
 
+    async def test_a_reference_over_the_limit_escalates_and_spawns_nothing(
+        self, workspace: EnvWorkspace, env: LocalEnvironment, judge_kind: JudgeScript, tmp_path: Path
+    ) -> None:
+        source = reference(tmp_path, **{f"{number:03}.txt": "x" for number in range(201)})
+        before = judge_dirs()
+        ev = Evidence(workspace=workspace, reference_dir=source, judge=services(env))
+        with pytest.raises(CheckerMisuseError, match=r"more than 200 text files"):
+            await judge(workspace, env, criterion(include_reference=True), ev=ev)
+        assert judge_kind.received == []
+        assert judge_dirs() == before
+
     async def test_no_judge_services_is_a_misuse(self, workspace: EnvWorkspace) -> None:
         with pytest.raises(CheckerMisuseError, match="JudgeServices"):
             await AgentExecutor().check(criterion(), Evidence(workspace=workspace))
@@ -1637,12 +1648,11 @@ class TestTheScratchHelpers:
         assert (target / "a").read_text(encoding="utf-8") == "a"
         assert (target / "sub" / "b").read_text(encoding="utf-8") == "b"
 
-    def test_the_copy_holds_exactly_the_keyed_files(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """A reference past the walk's budget is copied only as far as it is keyed: nothing unscrubbed is readable."""
+    def test_the_copy_holds_exactly_the_keyed_files(self, tmp_path: Path) -> None:
+        """A file that is not keyed is not copied: nothing unscrubbed is readable."""
         from coder_eval.grading import judge_context
 
-        monkeypatch.setattr(judge_context, "MAX_REFERENCE_FILES", 2)
-        source = reference(tmp_path, **{"a.txt": "KEY_A", "b.txt": "KEY_B", "c.txt": "UNKEYED_C"})
+        source = reference(tmp_path, **{"a.txt": "KEY_A", "b.txt": "KEY_B"})
         (source / "blob.bin").write_bytes(b"\xff\xfe\x00binary")
         target = tmp_path / "copy"
         agent_judge.copy_reference_files(source, target)

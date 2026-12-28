@@ -29,6 +29,7 @@ from coder_eval.pipeline.redact import Redactor
 from coder_eval.pipeline.run_layout import (
     ARTIFACTS_DIR,
     EXECUTION_JSON,
+    GRADE_LOG,
     GRADES_JSONL,
     LATEST_LINK,
     PLAN_JSON,
@@ -49,6 +50,8 @@ from coder_eval.schema.records.common import ReplicateKey
 from coder_eval.schema.records.index import Tally
 from coder_eval.schema.records.suite import SuiteVerdict
 from coder_eval.schema.settings import Settings, load_settings
+from coder_eval.schema.status import FinalStatus
+from tests.hermetic import shell_python
 from tests.unit.resolve.conftest import REPO
 
 
@@ -103,6 +106,45 @@ class TestRun:
         )
         result = _invoke("run", str(task), "--run-dir", str(tmp_path / "run"))
         assert result.exit_code == 1, result.output
+
+    def test_a_grader_that_could_not_grade_leaves_the_row_for_resume(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The marker file stands for a login that the operator renews between the two commands."""
+        monkeypatch.chdir(tmp_path)
+        login = tmp_path / "login"
+        (tmp_path / "ref").mkdir()
+        (tmp_path / "ref" / "check.py").write_text(
+            "import os, sys\n"
+            f"if not os.path.isfile({str(login)!r}):\n"
+            "    sys.exit(print('the login expired', file=sys.stderr) or 75)\n",
+            encoding="utf-8",
+        )
+        check = "import os,runpy; runpy.run_path(os.path.join(os.environ['REFERENCE_DIR'],'check.py'))"
+        criterion = {"type": "run_command", "command": shell_python(check), "description": "a remote check"}
+        body = {
+            "task_id": "remote_check",
+            "description": "d",
+            "agent": {"type": "none"},
+            "sandbox": {"driver": "tempdir", "python": None},
+            "reference": {"directory": "ref"},
+            "success_criteria": [criterion | {"ungraded_exit_code": 75}],
+        }
+        task = tmp_path / "remote_check.yaml"
+        task.write_text(json.dumps(body), encoding="utf-8")
+        run_dir = tmp_path / "run"
+
+        first = _invoke("run", str(task), "--run-dir", str(run_dir))
+        assert first.exit_code == 1, first.output
+        store = RunStore(run_dir, redactor=Redactor())
+        assert [row.status for row in store.reindex().rows] == [FinalStatus.NOT_GRADED]
+        assert not (_replicate(run_dir) / GRADES_JSONL).exists()
+        assert "the login expired" in (_replicate(run_dir) / GRADE_LOG).read_text(encoding="utf-8")
+
+        login.touch()
+        second = _invoke("run", str(task), "--run-dir", str(run_dir), "--resume")
+        assert second.exit_code == 0, second.output
+        assert [row.status for row in store.reindex().rows] == [FinalStatus.SUCCESS]
 
     def test_resume_twice_executes_once(self, smoke_task: str, tmp_path: Path) -> None:
         run_dir = tmp_path / "run"

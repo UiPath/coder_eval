@@ -258,7 +258,7 @@ class DialogDriver:
         )
 
     async def _solicit(self, history: Sequence[tuple[str, str]]) -> _Utterance | None:
-        """One simulated utterance, timed, or ``None`` when the simulator raised (ruff BLE001)."""
+        """One simulated utterance, timed, or ``None`` when the simulator raised (ruff BLE001) or wrote no text."""
         started = self._clock.now()
         try:
             result = await self._simulator.next_user_message(history)
@@ -274,6 +274,11 @@ class DialogDriver:
             result.info.input_tokens is None or result.info.output_tokens is None
         ):
             self._warn_floor()
+        if not result.text:
+            logger.error(
+                "the user simulator wrote no text; the dialog ends (it refused, or raise simulation.max_reply_tokens)"
+            )
+            return None
         return _Utterance(
             result=result,
             user=UserStepExtension(

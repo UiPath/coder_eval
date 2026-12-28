@@ -328,7 +328,7 @@
         },
         "simulator_failures": {
           "default": 0,
-          "description": "Simulator calls that raised.",
+          "description": "Simulator calls that raised or gave no text.",
           "minimum": 0,
           "title": "Simulator Failures",
           "type": "integer"

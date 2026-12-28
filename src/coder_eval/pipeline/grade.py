@@ -86,10 +86,11 @@ async def grade(
 
     ``record_criteria`` writes the task's criteria into `Grader.success_criteria`: the caller sets
     it when they differ from the plan's (ADR 0015#suite-criteria-come-from-grades).
-    After a terminal agent failure only the diagnostic subset runs. A failure to
-    grade — a misused checker, an unreachable judge, a reference edited during grading, an
-    environment that stopped while the criteria ran, a container read that did not run — is
-    logged to ``grade.log`` with its traceback and appends nothing, so the row stays ungraded.
+    After a terminal agent failure only the diagnostic subset runs. A failure to grade — a misused
+    checker, an unreachable judge, a command that exits with its ``ungraded_exit_code``, a reference
+    edited during grading, an environment that stopped while the criteria ran, a container read that
+    did not run — is logged to ``grade.log`` with its traceback and appends nothing, so the row
+    stays ungraded.
     """
     key = task_plan.key
     with replicate_log(store, key, "grade"):

@@ -31,6 +31,8 @@ from coder_eval.schema.settings import Settings
 
 logger = logging.getLogger(__name__)
 
+CUT_STOP_REASONS = frozenset({"max_tokens", "model_context_window_exceeded", "refusal"})
+"""The Messages API stop reasons that can end a reply before its last word."""
 
 ANTHROPIC_MESSAGES_URL = "https://api.anthropic.com/v1/messages"
 ANTHROPIC_VERSION = "2023-06-01"
@@ -358,15 +360,28 @@ class MessagesApiTransport:
         max_tokens: int,
         thinking_tokens: int | None = None,
     ) -> CompletionResult:
+        *earlier, last = messages
         body: dict[str, Any] = {
             "max_tokens": max_tokens,
-            "system": system,
-            "messages": [{"role": message.role, "content": message.text} for message in messages],
+            "system": _cached(system),
+            "messages": [
+                *({"role": message.role, "content": message.text} for message in earlier),
+                {"role": last.role, "content": _cached(last.text)},
+            ],
         }
         if thinking_tokens is not None:
             body["max_tokens"] = max_tokens + thinking_tokens
-            body["thinking"] = {"type": "enabled", "budget_tokens": thinking_tokens}
+            body["thinking"] = (
+                {"type": "enabled", "budget_tokens": thinking_tokens}
+                if takes_a_thinking_budget(model)
+                else {"type": "adaptive"}
+            )
         response = await self._send(model, body)
+        stop = response.get("stop_reason")
+        if isinstance(stop, str) and stop in CUT_STOP_REASONS:
+            logger.warning(
+                "%s stopped with %s, so its reply can be cut (max_tokens %d)", model, stop, body["max_tokens"]
+            )
         return CompletionResult(
             text=text_blocks(response),
             usage=usage_from_messages_api(response),
@@ -403,6 +418,11 @@ class MessagesApiTransport:
                 raise JudgeInfrastructureError(f"judge request failed: {status} {_body_preview(raw)}")
             return _decode(raw)
         raise JudgeInfrastructureError(f"{last} (after {MAX_RETRIES + 1} attempts)")
+
+
+def _cached(text: str) -> str | list[dict[str, Any]]:
+    """``text`` as one block that ends a cached prefix. The API refuses the mark on an empty text."""
+    return [{"type": "text", "text": text, "cache_control": {"type": "ephemeral"}}] if text else text
 
 
 def _decode(raw: bytes) -> dict[str, Any]:

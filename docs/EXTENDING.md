@@ -515,8 +515,9 @@ Some points to know:
 - **Build the result with `result(...)`.** Weight, threshold and gating come from the
   criterion. `score=None` means that nothing was measured.
 - **An exception is a result, not a crash.** The grader records it as `status="error"` with a
-  score of `0.0`. Two exceptions escalate instead: a misuse of the checker, and a judge
-  transport fault. Neither is a verdict about the agent.
+  score of `0.0`. Three exceptions escalate instead: a misuse of the checker, a grader that
+  could not grade (a judge transport fault, an `ungraded_exit_code`), and an environment fault. None
+  is a verdict about the agent.
 - **Declare `read_only=True` only for a checker that just reads.** `CriterionEntry(..., read_only=True)`
   says the checker reads the workspace or the stored trajectory and runs no command, calls no
   model and writes nothing. `evaluate <run_dir>` then grades it without

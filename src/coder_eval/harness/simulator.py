@@ -22,13 +22,10 @@ from coder_eval.schema.records.execution import DialogStopReason
 from coder_eval.schema.records.extension import SimulatorInfo
 
 
-SIMULATOR_MAX_TOKENS = 1024
-"""With ``SIMULATOR_THINKING_TOKENS``, the bound of one simulator call: it spends at most the sum
-over the thinking and the text together. The dialog-wide bound is ``max_total_tokens``."""
-
 SIMULATOR_THINKING_TOKENS = 2048
 """The extended thinking that each simulator call asks for before the utterance
-(ADR 0015#simulator-thinks-first)."""
+(ADR 0015#simulator-thinks-first). One call spends at most this and ``simulation.max_reply_tokens``
+together, over the thinking and the text."""
 
 OPENER_NUDGE = "Begin the conversation now: send your opening message as the user to the coding agent."
 """What the simulator is asked when there is no history yet and no prompt was pinned."""
@@ -220,7 +217,7 @@ class ModelUserSimulator:
             model=self._config.model,
             system=self._system_prompt,
             messages=_messages(history),
-            max_tokens=SIMULATOR_MAX_TOKENS,
+            max_tokens=self._config.max_reply_tokens,
             thinking_tokens=SIMULATOR_THINKING_TOKENS,
         )
         return self._result(answer)

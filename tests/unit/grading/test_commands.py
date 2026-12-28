@@ -13,6 +13,7 @@ from pathlib import PurePosixPath
 from typing import Any
 
 import pytest
+from pydantic import ValidationError
 
 from coder_eval.env.protocol import SPAWN_FAILED, EnvError
 from coder_eval.env.workspace import EnvWorkspace
@@ -25,6 +26,7 @@ from coder_eval.grading.commands import (
     match_stdout,
     tail,
 )
+from coder_eval.kernel.errors import JudgeInfrastructureError
 from coder_eval.kernel.ports import Workspace
 from coder_eval.pipeline.redact import Redactor
 from coder_eval.schema.inputs.criteria import RunCommandCriterion
@@ -188,6 +190,44 @@ class TestTheStreamCapsCutAtASeparator:
         kept = tail(text) or ""
         assert "planted-" not in Redactor.from_environ({"CUSTOM_TOKEN": SECRET}).redact(kept)
         assert SECRET[-8:] not in kept or SECRET in kept
+
+
+class TestTheUngradedExitCode:
+    """The one exit code by which a command says that it could not grade (ADR 0013#grader-says-it-could-not-grade)."""
+
+    @pytest.mark.parametrize("score_from_stdout", [False, True])
+    async def test_the_reserved_code_escalates_with_the_stderr(self, score_from_stdout: bool) -> None:
+        criterion = RunCommandCriterion(
+            command="grade", description="d", ungraded_exit_code=75, score_from_stdout=score_from_stdout
+        )
+        with pytest.raises(JudgeInfrastructureError, match=r"'grade' exited 75 .*login expired"):
+            await run(criterion, outcome(75, "1.0", "login expired"))
+
+    @pytest.mark.parametrize("code", [1, 2, None])
+    async def test_another_code_and_a_timeout_score_zero(self, code: int | None) -> None:
+        criterion = RunCommandCriterion(command="grade", description="d", ungraded_exit_code=75)
+        assert score_of(await run(criterion, outcome(code))) == 0.0
+
+    async def test_a_task_that_reserves_no_code_scores_75_as_zero(self) -> None:
+        criterion = RunCommandCriterion(command="grade", description="d")
+        assert score_of(await run(criterion, outcome(75, "", "login expired"))) == 0.0
+
+    @pytest.mark.parametrize("code", [1, 75, 125])
+    def test_a_code_in_the_range_is_accepted(self, code: int) -> None:
+        assert RunCommandCriterion(command="grade", description="d", ungraded_exit_code=code).ungraded_exit_code == code
+
+    @pytest.mark.parametrize(
+        "fields",
+        [
+            {"ungraded_exit_code": 0},
+            {"ungraded_exit_code": 126},
+            {"ungraded_exit_code": 3, "expected_exit_code": 3},
+        ],
+        ids=["zero", "shell-code", "expected-code"],
+    )
+    def test_a_code_with_another_meaning_is_refused(self, fields: dict[str, Any]) -> None:
+        with pytest.raises(ValidationError, match="ungraded_exit_code"):
+            RunCommandCriterion(command="grade", description="d", **fields)
 
 
 class TestScoreFromStdout:

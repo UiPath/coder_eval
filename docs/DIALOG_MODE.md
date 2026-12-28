@@ -72,9 +72,8 @@ The mechanics:
   or the Bedrock credentials, **even when the agent under test is not Claude**. The **model**
   is set separately by `simulation.model`, and it is not taken from the route. Thus an A/B
   that changes the subject model does not also change the simulated user. Each simulator call
-  asks for a fixed thinking budget, so `plan` refuses a `simulation.model` that takes only
-  adaptive thinking: Claude Opus 4.7 and later, Sonnet 5 and later, Haiku 5 and later, Fable and
-  Mythos.
+  asks for extended thinking: a fixed budget where the model takes one, else adaptive thinking
+  (Claude Opus 4.7 and later, Sonnet 5 and later, Haiku 5 and later, Fable and Mythos).
 
 **Agent kinds.** The subject agent can be any kind whose [harness](GLOSSARY.md#harness) contract sets
 `session_resume`: `claude-code`, `codex`, `antigravity`, `opencode`, `pi`, `grok-build`, `freehand`
@@ -127,8 +126,8 @@ What is different from a simulated dialog:
   `simulation.turns` in a variant.
 - **The script is the turn cap.** The dialog ends after the last turn with `stop_reason:
   max_turns`. The fields that steer a simulated user (`persona`, `goal`, `constraints`, `model`,
-  `max_turns`, `stop_token`, `stop_on_criteria_pass` and `check_criteria`) must keep their
-  defaults, or `plan` refuses the task. So the criteria run once, after the last turn.
+  `max_turns`, `max_reply_tokens`, `stop_token`, `stop_on_criteria_pass` and `check_criteria`)
+  must keep their defaults, or `plan` refuses the task. So the criteria run once, after the last turn.
 - **A turn that ends the dialog ends the script.** A turn that crashes after its retries, times
   out, breaches a `run_limits` cap or spends `simulation.max_total_tokens` (stop reason `budget`)
   stops the dialog. The later turns are not sent, and the turns that ran stay on the record.
@@ -193,10 +192,14 @@ match wins:
 5. **`max_turns`** (`max_turns`): the cap on exchanges.
 6. **`max_total_tokens`** (`budget`): the dialog budget across the simulator **and** the agent.
    It is 2,000,000 by default, and `null` removes it. It counts the uncached input and the output
-   of each agent turn and of each simulator call, not the cache buckets. When a count was not
+   of each agent turn and of each simulator call, not the cache buckets. The simulator's prompt and
+   the dialog so far are cached, so they are priced but mostly not counted. When a count was not
    measured, it counts as 0 and the driver logs one WARNING per dialog: the total is a floor. The
    driver checks the budget between turns. The dialog ends, and the task is **still scored**.
-7. **A simulator error** (`error`): the simulator call raised. The failure is counted.
+   `plan` prints the budget on the `dialog:` line of the task, and the run report has a note for
+   each dialog that the budget ended.
+7. **A simulator error** (`error`): the simulator call raised, or its reply had no text. The
+   failure is counted, and the tokens of an empty reply are too. The row ends `CRASHED`.
 8. **`stop_token`** (`stop_token`): only when nothing above fired is the simulator asked for
    another message. The stop token in *that new message* ends the dialog. In practice this is
    the usual end: the simulator decides, in character, that it got what it wanted.
@@ -293,16 +296,21 @@ worst case, because the dialog usually stops on the stop token first.
 `run_limits.max_tool_calls` limits the tool calls of one trial's whole dialog, not of each
 exchange. In addition:
 
-- **Simulator tokens**, one generation per turn: up to 3072 output tokens over the thinking and
-  the text together, of which the thinking spends at most 2048. The whole history goes into each
-  request, so the input grows with each turn. The tokens are recorded separately, in
+- **Simulator tokens**, one generation per turn: up to `simulation.max_reply_tokens` (1024 by
+  default, 4096 at most) and 2048 more for the thinking, so 3072 output tokens by default. With a
+  fixed budget, the thinking spends at most the 2048. Adaptive thinking can spend the whole sum,
+  and then the reply has no text. The whole history goes into each
+  request, so the input grows with each turn. The prompt and the history are cached: a call within
+  5 minutes of the last one reads them at the cache price, and a later one writes them again. A
+  prompt below the model's minimum length is not cached. The tokens are recorded separately, in
   `dialog.simulator_usage`, and the row has `simulator_cost_usd`.
 - **Criterion cost**, multiplied by the turn count under `check_criteria: every_turn` or `both`.
 
 Cap it with [`run_limits`](TASK_REFERENCE.md#runlimits), but know the boundary: the
 `run_limits` budgets count the **subject agent only**, so they do not see the simulator's
 spend. To limit the conversation as a whole, use `simulation.max_total_tokens`, which counts
-both sides.
+the uncached input and the output of both sides. The simulator's cached prompt is priced, but not
+counted.
 
 ## Dialog mode as an experiment axis
 

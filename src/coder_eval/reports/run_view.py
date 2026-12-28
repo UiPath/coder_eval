@@ -102,6 +102,7 @@ def run_view(
     rows = index.rows
     links = {e.key: e.href for e in extracts}
     drivers = {e.key: e.driver for e in extracts if e.driver is not None}
+    by_key = {e.key: e for e in extracts}
     has_variant = len({row.key.variant_id for row in rows}) >= 2
     return RunView(
         header=Header(
@@ -115,7 +116,7 @@ def run_view(
         summary=_summary(index.tallies.run, rows),
         tasks=_task_table(rows, drivers, has_variant=has_variant),
         task_links=tuple(links.get(row.key, "") for row in rows),
-        notes=tuple(note for row in rows for note in _notes(row)),
+        notes=tuple(note for row in rows for note in _notes(row, by_key.get(row.key))),
         generation=_generation(rows, has_variant=has_variant),
         tokens=_tokens(index.tallies.run, rows, has_variant=has_variant),
         commands=command_telemetry(views.statistics_of([extract.calls for extract in extracts])),
@@ -259,13 +260,15 @@ def _task_table(rows: Sequence[RowSummary], drivers: Mapping[ReplicateKey, str],
     return Table(header=tuple(header), rows=tuple(body))
 
 
-def _notes(row: RowSummary) -> Iterator[Note]:
+def _notes(row: RowSummary, extract: ReplicateExtract | None) -> Iterator[Note]:
     if row.quarantine:
         yield Note("WARNING", row.task_id, f"quarantined: {row.quarantine}")
     if row.tool_calls_exhausted:
         yield Note("WARNING", row.task_id, "tool-call cap reached")
     if row.max_turns_exhausted:
         yield Note("WARNING", row.task_id, "max_turns exhausted")
+    if extract is not None and extract.dialog_stop == "budget":
+        yield Note("WARNING", row.task_id, "the dialog ended on its token budget (simulation.max_total_tokens)")
     for key, unit, (actual, expected) in overages(row):
         yield Note("WARNING", row.task_id, f"{key} exceeded: {actual}/{expected} ({unit})")
     if row.stopped_early:

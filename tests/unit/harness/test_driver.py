@@ -279,6 +279,21 @@ class TestEveryStopReason:
         assert outcome.dialog.simulator_failures == 1
         assert outcome.dialog.total_turns == 1
 
+    async def test_an_empty_reply_is_a_simulator_failure(self, env: LocalEnvironment, fake_dir: Path) -> None:
+        """Thinking can spend the whole cap: the agent gets no empty prompt, and the call is still paid for."""
+        ready = await dialog(env, fake_dir, utterances=[""], simulator_model=PRICED_MODEL)
+        outcome = await ready.run()
+        assert [prompt for prompt, _session in ready.launched] == [PINNED]
+        assert (outcome.dialog.stop_reason, outcome.dialog.simulator_failures) == ("error", 1)
+        assert outcome.dialog.simulator_usage == SIMULATOR_USAGE
+        assert outcome.dialog.cost.usd is not None
+
+    async def test_an_empty_opener_launches_nothing(self, env: LocalEnvironment, fake_dir: Path) -> None:
+        ready = await dialog(env, fake_dir, utterances=[""], initial_prompt=None)
+        outcome = await ready.run()
+        assert ready.launched == []
+        assert (outcome.dialog.stop_reason, outcome.dialog.simulator_failures) == ("error", 1)
+
 
 class TestTheSimulatorCost:
     """The simulator is priced with `price_turn` at its pinned model (ADR 0008#row-complete-covers-every-part)."""
@@ -336,11 +351,11 @@ class TestTheSimulatorCost:
         assert outcome.dialog.simulator_usage == Usage()
         assert outcome.dialog.cost == Cost()
 
-    async def test_a_cache_read_is_recorded_and_priced_but_not_spent_of_the_budget(
+    async def test_the_cache_buckets_are_recorded_and_priced_but_not_spent_of_the_budget(
         self, env: LocalEnvironment, fake_dir: Path
     ) -> None:
-        """Turn 2 ends at 42 counted tokens, under the budget of 50; a counted cache read would make it
-        142, and the dialog would stop there as ``budget`` (ADR 0008#dialog-token-budget-floor)."""
+        """Turn 2 ends at 42 counted tokens, under the budget of 50; a counted cache write or read would
+        make it 142, and the dialog would stop there as ``budget`` (ADR 0008#dialog-token-budget-floor)."""
         ready = await dialog(
             env,
             fake_dir,
@@ -348,15 +363,18 @@ class TestTheSimulatorCost:
             max_turns=3,
             max_total_tokens=50,
             simulator_model=PRICED_MODEL,
-            simulator_cache=(None, 100),
+            simulator_cache=(100, 100),
         )
         outcome = await ready.run()
         assert (outcome.dialog.stop_reason, outcome.dialog.total_turns) == ("max_turns", 3)
-        assert outcome.dialog.simulator_usage == Usage(uncached_input=10, output=14, cache_read=200)
-        without_read, one_call = (calculate_cost(PRICED_MODEL, *SCRIPTED_TOKENS, 0, read) for read in (0, 100))
-        assert without_read is not None
+        assert outcome.dialog.simulator_usage == Usage(uncached_input=10, output=14, cache_creation=200, cache_read=200)
+        only_write, only_read, one_call = (
+            calculate_cost(PRICED_MODEL, *SCRIPTED_TOKENS, *cache) for cache in ((100, 0), (0, 100), (100, 100))
+        )
+        assert only_write is not None
+        assert only_read is not None
         assert one_call is not None
-        assert one_call > without_read
+        assert one_call > max(only_write, only_read)
         assert outcome.dialog.cost is not None
         assert outcome.dialog.cost.usd == pytest.approx(2 * one_call)
         assert outcome.dialog.cost.complete is True

@@ -79,14 +79,14 @@ simulated user get are part of the measurement.
   prompt and names each `agent-reply` block as untrusted data. The model is `simulation.model`, not
   the route's.
 - <a id="simulator-thinks-first"></a>**The simulated user thinks before it answers.** Each simulator
-  call asks for a fixed budget of `harness/simulator.py::SIMULATOR_THINKING_TOKENS` of extended
-  thinking. Without thinking, the user did not say the stop token on dialogs that were complete: in
+  call asks for extended thinking: a fixed budget of
+  `harness/simulator.py::SIMULATOR_THINKING_TOKENS` where the model takes one
+  (`kernel/llm/transport.py::takes_a_thinking_budget`), else adaptive thinking under the same total
+  cap. Without thinking, the user did not say the stop token on dialogs that were complete: in
   a replay of recorded dialogs, thinking raised the stop rate on the control dialogs from 86 % to
-  96 %. A model that takes only adaptive thinking
-  (`kernel/llm/transport.py::takes_a_thinking_budget` gives `False`) refuses the call, so `plan`
-  refuses it as `simulation.model`. An id that this rule does not classify passes `plan`; if its
-  model refuses the call, as a model without extended thinking does, the dialog counts a simulator
-  failure.
+  96 %. A model with adaptive thinking decides whether it thinks, and can spend the whole cap and
+  leave no text. An empty message never reaches the agent: it ends the dialog as a simulator
+  failure, as does a call that a model without extended thinking refuses.
 - <a id="scripted-dialog-sends-turns"></a>**A scripted dialog sends `simulation.turns` verbatim.**
   `turns[0]` is the first prompt, no model plays the user, and `plan` resolves no simulator route.
   The cap is `len(turns)`, so the dialog ends after the last turn with stop reason `max_turns`,

@@ -14,6 +14,7 @@ from coder_eval.reports.row_facts import driver_label
 from coder_eval.reports.templating import task_link
 from coder_eval.schema.records import views
 from coder_eval.schema.records.common import Outcome, ReplicateKey
+from coder_eval.schema.records.execution import DialogStopReason
 from coder_eval.schema.records.grade import Grade
 from coder_eval.schema.records.index import RowSummary, RunIndex
 from coder_eval.schema.records.replicate import Replicate
@@ -29,6 +30,7 @@ class ReplicateExtract:
     calls: tuple[views.ToolCallView, ...]
     grade: Grade | None
     driver: str | None
+    dialog_stop: DialogStopReason | None = None
 
 
 def loaded(store: RunStore, index: RunIndex) -> Iterator[tuple[RowSummary, Replicate]]:
@@ -50,6 +52,7 @@ def replicate_extract(replicate: Replicate, href: str) -> ReplicateExtract:
         driver=driver_label(execution.environment)
         if execution is not None and execution.outcome is not Outcome.REFUSED
         else None,
+        dialog_stop=execution.dialog.stop_reason if execution is not None and execution.dialog is not None else None,
     )
 
 

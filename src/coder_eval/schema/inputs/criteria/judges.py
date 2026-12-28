@@ -146,7 +146,8 @@ class LLMJudgeCriterion(JudgeCriterion):
         default=True,
         description=(
             "When true (default) and task.reference is set, inline the WHOLE reference "
-            "directory into the judge prompt (one labelled block per file). Silently omitted "
+            "directory into the judge prompt (one labelled block per file). ``plan`` refuses a "
+            "reference over 200 text files or 2 MiB of text. Silently omitted "
             "if no reference is configured. Never shown to the agent. Set to false to attach "
             "only specific assets via ``$REFERENCE_DIR/<path>`` entries in ``files``, or to "
             "let the reference drive ``reference_comparison`` without showing it to the grader."
@@ -236,7 +237,8 @@ class AgentJudgeCriterion(JudgeCriterion):
             "read-only path outside the judge's working directory, which the prompt names, for "
             "Read/Glob browsing. It is staged, not inlined into the prompt — use "
             "``$REFERENCE_DIR/<path>`` entries in ``files`` to pre-attach specific assets as "
-            "text. Silently omitted if no reference is configured. Set to false if a reference "
+            "text. ``plan`` refuses a reference over 200 text files or 2 MiB of text. "
+            "Silently omitted if no reference is configured. Set to false if a reference "
             "is configured for ``reference_comparison`` only and should NOT be visible to the "
             "judge."
         ),
