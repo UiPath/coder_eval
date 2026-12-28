@@ -12,7 +12,7 @@ workflow returned to <directory>, the directory of ``args.json``. ``post`` redac
 and a non-zero exit.
 
 Rationale: a pull request is untrusted, so no name or text of it reaches a shell, and the checkout
-holds no symlink and no file that Claude Code loads as an instruction. The review agents have no
+holds no symlink and no file that Claude Code loads as an instruction or as a configuration. The review agents have no
 shell, so ``prepare`` writes what they need from git and GitHub to files. The session that calls this
 script has a shell, so of the pull request and the agents it gets only counts and file names (`FILE_NAME`).
 """
@@ -20,7 +20,6 @@ script has a shell, so of the pull request and the agents it gets only counts an
 from __future__ import annotations
 
 import argparse
-import contextlib
 import io
 import json
 import os
@@ -38,9 +37,9 @@ from typing import Any
 
 from dotenv import dotenv_values
 
+from coder_eval.env.host import kill_tree_now
 from coder_eval.pipeline.redact import REDACTED, Redactor
 from coder_eval.schema.inputs.credentials import CREDENTIAL_SUFFIXES
-from coder_eval_adapter.spawn import TASKKILL_TIMEOUT_SECONDS, taskkill_argv
 
 
 REPO = Path(__file__).resolve().parents[1]
@@ -55,7 +54,7 @@ RULE_PATHS = (
     *("CLAUDE.md", ".claude/shared", "docs/design", "docs/adr", "tests/lint"),
     *("pyproject.toml", "Makefile", "conftest.py", ".github/workflows"),
 )
-INSTRUCTION_FILES = frozenset({"claude.md", "claude.local.md", "agents.md"})
+INSTRUCTION_FILES = frozenset({"claude.md", "claude.local.md", "agents.md", ".mcp.json"})
 INSTRUCTION_DIRECTORY = ".claude"
 HISTORY_LIMIT = 100_000
 PACKAGE_ROOTS = ("src", "src/coder_eval", "harnesses", "vendors", "tools", "plugins")
@@ -95,19 +94,8 @@ class ReviewError(Exception):
 
 
 def _kill_tree(process: subprocess.Popen[bytes]) -> None:
-    if sys.platform == "win32":
-        with contextlib.suppress(subprocess.TimeoutExpired):
-            subprocess.run(
-                taskkill_argv(process.pid),
-                stdin=subprocess.DEVNULL,
-                capture_output=True,
-                check=False,
-                timeout=TASKKILL_TIMEOUT_SECONDS,
-            )
-        process.kill()
-    else:
-        with contextlib.suppress(ProcessLookupError, PermissionError):
-            os.killpg(process.pid, signal.SIGKILL)
+    kill_tree_now(process.pid)
+    process.kill()
 
 
 def _run(argv: Sequence[str], cwd: Path) -> subprocess.CompletedProcess[bytes]:
@@ -192,6 +180,8 @@ def clean(root: Path, number: int, *, review: Path | None) -> None:
     lock = _lock_path(root, number)
     if review is not None:
         if not lock.exists():
+            if worktree_path(root, number).exists():
+                raise ReviewError(f"the checkout of #{number} is still there; run `clean {number} --force`")
             return
         if lock.read_text(encoding="utf-8") != review.name:
             raise ReviewError(f"another review of #{number} is in progress, so its checkout stays")
@@ -395,7 +385,8 @@ def _workflow_args(
 def _outside_text(view: Mapping[str, Any]) -> str | None:
     if view["isCrossRepository"]:
         return "comes from a fork"
-    return "comes from a bot, and its text can quote outsiders" if view["author"].get("is_bot") else None
+    author = view["author"] or {}
+    return "comes from a bot, and its text can quote outsiders" if author.get("is_bot", True) else None
 
 
 def _require_consent(number: int, view: Mapping[str, Any], consent: str | None) -> None:

@@ -77,8 +77,17 @@ def test_each_token_shape_is_redacted_with_no_environ(shape: str, sample: str) -
     assert Redactor().redact(f"before {sample} after") == f"before {REDACTED_FORM.get(shape, REDACTED)} after"
 
 
-@pytest.mark.parametrize("name", ["highs_and_lows_for_each_month", "weighs_the_result_of_each_task"])
-def test_a_snake_case_name_is_not_a_vendor_token(name: str) -> None:
+@pytest.mark.parametrize(
+    "name",
+    [
+        "highs_and_lows_for_each_month",
+        "weighs_the_result_of_each_task",
+        "ghs_and_lows_for_each_month",
+        "xoxo-hugs-and-kisses",
+        "xoxb-your-bot-token-here",
+    ],
+)
+def test_a_name_of_words_is_not_a_vendor_token(name: str) -> None:
     assert Redactor().redact(f"def {name}():") == f"def {name}():"
 
 
@@ -95,6 +104,13 @@ def test_a_snake_case_name_is_not_a_vendor_token(name: str) -> None:
 )
 def test_a_vendor_token_is_redacted_to_its_end(before: str, token: str) -> None:
     assert Redactor().redact(f"{before}{token} after") == f"{before}{REDACTED} after"
+
+
+@pytest.mark.parametrize("last", ["1", "D"])
+def test_a_vendor_token_with_an_early_underscore_is_redacted_at_a_word_edge(last: str) -> None:
+    token = "ghs_abc_" + "d" * 30 + last
+    assert Redactor().redact(f'"{token}"') == f'"{REDACTED}"'
+    assert Redactor().redact(f"hi{token}") == f"hi{token}"
 
 
 class TestTheUrlPassword:

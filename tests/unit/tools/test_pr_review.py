@@ -23,6 +23,7 @@ from tools import pr_review
 
 GIT = shutil.which("git") or "git"
 IDENTITY = ("-c", "user.name=t", "-c", "user.email=t@example.test", "-c", "commit.gpgsign=false")
+INSTRUCTIONS = {".claude", "claude.md", "claude.local.md", "agents.md", ".mcp.json"}
 CHECKS = [{"name": "Analyze Python code", "bucket": "pass"}, {"name": "Windows", "bucket": "pending"}]
 
 
@@ -94,6 +95,7 @@ def checkout(tmp_path: Path) -> Path:
     _git(origin, "checkout", "--quiet", "-b", "change")
     _git(origin, "mv", "src/a.py", "docs/moved.md")
     planted = {"sub/claude.md": "EVIL", "sub/.Claude/settings.json": "{}", "Agents.MD": "EVIL", "a$(id).py": "y = 1\n"}
+    planted |= {"sub/.mcp.json": "{}", "sub/Claude.Local.md": "EVIL"}
     _write(origin, {**planted, ".claude/shared/review-axes.md": "LOOSE", "pyproject.toml": "LOOSE"})
     link = _git(origin, "hash-object", "-w", "CLAUDE.md")
     _git(origin, "add", ".")
@@ -120,8 +122,19 @@ def _leftovers(root: Path) -> list[str]:
 def test_the_checkout_holds_no_instruction_file_and_no_symlink(checkout: Path) -> None:
     _, worktree = _prepare(checkout)
     paths = [path for path in worktree.rglob("*") if path.name != ".git"]
-    assert not [p for p in paths if p.name.casefold() in {".claude", "claude.md", "agents.md"}]
+    assert not [p for p in paths if p.name.casefold() in INSTRUCTIONS]
     assert not [p for p in paths if p.is_symlink()]
+
+
+@pytest.mark.usefixtures("cli")
+def test_no_git_hook_runs_in_the_checkout(checkout: Path) -> None:
+    hook, marker = checkout.parent / "hooks/post-checkout", checkout.parent / "marker"
+    hook.parent.mkdir()
+    _git(checkout, "config", "core.hooksPath", str(hook.parent))
+    hook.write_text(f"#!/bin/sh\n: > '{marker.as_posix()}'\n", encoding="utf-8")
+    hook.chmod(0o755)
+    _prepare(checkout)
+    assert not marker.exists()
 
 
 @pytest.mark.usefixtures("cli")
@@ -282,40 +295,52 @@ def test_a_termination_signal_is_an_interrupt() -> None:
     assert stopped.value.code == 143
 
 
-PARENT = """
+CHILD = """
+import sys, time
+for _ in range(1200):
+    with open(sys.argv[1], "a") as beat:
+        beat.write("x")
+    time.sleep(0.05)
+"""
+PARENT = f"""
 import subprocess, sys, time
-child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
-open(sys.argv[1], "w").write(str(child.pid))
+subprocess.Popen([sys.executable, "-c", {CHILD!r}, sys.argv[1]])
 time.sleep(60)
 """
 
 
-def _wait(path: Path) -> int:
+def _wait(beat: Path) -> None:
     deadline = time.monotonic() + 30
-    while not (path.exists() and path.read_text(encoding="utf-8")):
+    while not beat.exists():
         assert time.monotonic() < deadline
         time.sleep(0.02)
-    return int(path.read_text(encoding="utf-8"))
 
 
-def _is_gone(pid: int) -> bool:
-    """Whether ``pid`` ends within the wait. A killed orphan can stay as a zombie of a container's first process."""
+def _is_gone(beat: Path) -> bool:
+    """Whether the child stops writing ``beat``, on each OS and also when it stays as a zombie."""
     deadline = time.monotonic() + 10
     while time.monotonic() < deadline:
-        argv = [shutil.which("ps") or "ps", "-o", "stat=", "-p", str(pid)]
-        state = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False)
-        if not state.stdout.strip() or state.stdout.strip().startswith("Z"):
+        size = beat.stat().st_size
+        time.sleep(1)
+        if beat.stat().st_size == size:
             return True
-        time.sleep(0.05)
     return False
 
 
-@posix
 def test_a_command_that_hangs_ends_with_its_children(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(pr_review, "COMMAND_SECONDS", 3)
-    done = pr_review._run([sys.executable, "-c", PARENT, str(tmp_path / "pid")], tmp_path)
+    beat, communicate, hung = tmp_path / "beat", subprocess.Popen.communicate, []
+
+    def hang_once(process: subprocess.Popen[bytes], *args: Any, **kwargs: Any) -> tuple[bytes, bytes]:
+        if hung:
+            return communicate(process, *args, **kwargs)
+        hung.append(process)
+        _wait(beat)
+        raise subprocess.TimeoutExpired("x", 1)
+
+    monkeypatch.setattr(subprocess.Popen, "communicate", hang_once)
+    done = pr_review._run([sys.executable, "-c", PARENT, str(beat)], tmp_path)
     assert done.returncode == pr_review.TIMED_OUT
-    assert _is_gone(_wait(tmp_path / "pid"))
+    assert _is_gone(beat)
 
 
 @posix
@@ -325,15 +350,15 @@ def test_a_termination_signal_ends_the_running_command_and_its_children(tmp_path
         "pr_review.main = lambda: pr_review._run([sys.executable, '-c', *sys.argv[1:]], Path.cwd())\n"
         "pr_review.run()\n"
     )
-    argv = [sys.executable, "-c", script, PARENT, str(tmp_path / "pid")]
+    argv = [sys.executable, "-c", script, PARENT, str(tmp_path / "beat")]
     with subprocess.Popen(argv, cwd=pr_review.REPO, stdin=subprocess.DEVNULL) as process:
         try:
-            child = _wait(tmp_path / "pid")
+            _wait(tmp_path / "beat")
             process.send_signal(signal.SIGTERM)
             assert process.wait(timeout=30) == 143
         finally:
             process.kill()
-    assert _is_gone(child)
+    assert _is_gone(tmp_path / "beat")
 
 
 def test_the_module_runs_as_a_command() -> None:
@@ -366,6 +391,26 @@ def test_a_review_ends_only_its_own_checkout(checkout: Path) -> None:
     assert worktree.is_dir()
     pr_review.clean(checkout, 7, review=None)
     assert _leftovers(checkout) == []
+
+
+def test_a_checkout_that_a_failed_cleanup_left_is_an_error_until_it_is_gone(
+    checkout: Path, cli: FakeCli, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    report = pr_review.prepare(checkout, 7, consent=None).parent
+    argv = ["clean", "7", "--review", str(report)]
+
+    def stuck(path: Path) -> None:
+        raise PermissionError(f"{path} is in use")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(pr_review.shutil, "rmtree", stuck)
+        cli.fail = "remove"
+        assert pr_review.main(argv, checkout) == 1
+        assert pr_review.main(argv, checkout) == 1
+    assert "clean 7 --force" in capsys.readouterr().err
+    assert pr_review.main(["clean", "7", "--force"], checkout) == 0
+    assert _leftovers(checkout) == []
+    assert pr_review.main(argv, checkout) == 0
 
 
 @pytest.mark.usefixtures("cli")
@@ -446,8 +491,11 @@ def test_a_head_that_moves_during_the_checkout_is_refused(checkout: Path, cli: F
     assert _leftovers(checkout) == []
 
 
-def test_a_bot_needs_the_flag(checkout: Path, cli: FakeCli) -> None:
-    cli.view["author"] = {"is_bot": True}
+@pytest.mark.parametrize("author", [{"is_bot": True}, {"login": "x"}, None])
+def test_an_author_that_can_be_a_bot_needs_the_flag(
+    checkout: Path, cli: FakeCli, author: dict[str, Any] | None
+) -> None:
+    cli.view["author"] = author
     with pytest.raises(pr_review.ReviewError, match="comes from a bot"):
         pr_review.prepare(checkout, 7, consent=None)
 
@@ -472,6 +520,8 @@ def test_open_alerts_and_a_failed_check_reach_the_reviewers(checkout: Path, cli:
     assert "CodeQL: 2 open alert(s)" in arguments["toolSummary"]
     assert "- CI: 1 FAIL, 1 not run (pending), 1 pass" in arguments["toolSummary"]
     assert all("py/b\tsrc/b.py" in _signal(arguments, axis) for axis in ("3", "4", "5", "6"))
+    query = next(call for call in cli.calls if call[1] == "api")
+    assert {"ref=refs/pull/7/merge", "state=open"} <= set(query)
 
 
 @pytest.mark.parametrize(("program", "text"), [("api", "CodeQL: not run"), ("radon", "radon: not run")])

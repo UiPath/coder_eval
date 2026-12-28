@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Refuse a file access of the agent ``pull-request-reviewer`` outside the pull request under review.
+"""Refuse a file access of the agent ``pull-request-reviewer`` outside the reviews in progress.
+
+The lock of a pull request, which ``tools/pr_review.py`` writes, names the report directory of its
+review. A checkout or a report directory with no lock is refused.
 
 A PreToolUse hook: exit 2 refuses the call and shows stderr to the agent. The agent's own command turns
 each other failure into exit 2.
@@ -17,7 +20,15 @@ from pathlib import Path
 ANSWER = "StructuredOutput"
 PATH_ARGUMENT = {"Read": "file_path", "Grep": "path", "Glob": "path"}
 ESCAPING = re.compile(r"\.\.|(?:^|[{,])\s*[/~\\]")
-READABLE = re.compile(r"pr-\d+-worktree|code-review-[^/]*-pr-\d+")
+REVIEW = re.compile(r"(?:pr-(?P<checkout>\d+)-worktree|code-review-[^/]*-pr-(?P<report>\d+))")
+
+
+def in_progress(directory: str, temporary: Path) -> bool:
+    found = REVIEW.fullmatch(directory)
+    lock = temporary / f"pr-{found['checkout'] or found['report']}-lock" if found else None
+    if found is None or lock is None or not lock.is_file():
+        return False
+    return bool(found["checkout"]) or lock.read_text(encoding="utf-8") == directory
 
 
 def refusal(call: dict[str, object], project: Path) -> str | None:
@@ -39,7 +50,7 @@ def refusal(call: dict[str, object], project: Path) -> str | None:
         return "a glob pattern stays below its path"
     temporary = (project / "tmp").resolve()
     resolved = Path(target).resolve()
-    if temporary not in resolved.parents or not READABLE.fullmatch(resolved.relative_to(temporary).parts[0]):
+    if temporary not in resolved.parents or not in_progress(resolved.relative_to(temporary).parts[0], temporary):
         return "this file is not part of the review"
     return None
 

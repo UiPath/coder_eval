@@ -618,6 +618,9 @@ def guard(project: Path, call: dict[str, Any]) -> int:
 def project(tmp_path: Path) -> Path:
     for name in ("tmp/pr-7-worktree/src", "tmp/code-review-x-pr-7", "tmp/other", "tmp/pr-7-worktree-x"):
         (tmp_path / name).mkdir(parents=True)
+    for name in ("tmp/code-review-old-pr-7", "tmp/pr-8-worktree", "tmp/code-review-x-pr-8"):
+        (tmp_path / name).mkdir()
+    (tmp_path / "tmp/pr-7-lock").write_text("code-review-x-pr-7", encoding="utf-8")
     (tmp_path / "tmp/pr-7-worktree/link").symlink_to(tmp_path)
     return tmp_path
 
@@ -646,6 +649,9 @@ def test_a_review_agent_reads_the_review(project: Path, tool: str, arguments: di
         ("Read", {"file_path": "/P/.env"}),
         ("Read", {"file_path": "/P/tmp/other/a"}),
         ("Read", {"file_path": "/P/tmp/pr-7-worktree-x/a"}),
+        ("Read", {"file_path": "/P/tmp/code-review-old-pr-7/a"}),
+        ("Read", {"file_path": "/P/tmp/pr-8-worktree/a"}),
+        ("Read", {"file_path": "/P/tmp/code-review-x-pr-8/a"}),
         ("Read", {"file_path": "/P/tmp/pr-7-worktree/../../.env"}),
         ("Read", {"file_path": "/P/tmp/pr-7-worktree/link/.env"}),
         ("Read", {"file_path": "/P/tmp/pr-7-worktree/link/../pr-7-worktree/a"}),

@@ -298,7 +298,7 @@ ${WHOLE
     : `${PR ? `The change is the diff in ${PR.diffFile}.` : `See the change with: \`${A.diffCommand}\` (run from ${A.repoRoot}).`} Read any file for context, but every finding's \`file\` is one of these:
 ${A.files.map((f) => `- ${f}`).join('\n')}
 Axes 5 and 8 are whole-system properties: for this scope they ask "does the change make it worse?", not "is it good?".`}
-${PR ? `The caller removed each \`.claude/\` directory, CLAUDE.md, CLAUDE.local.md and AGENTS.md from ${A.repoRoot}, so that they do not load as instructions. ${PR.removedFiles} holds each one that the change adds or edits; its index.txt gives the path of each. Their absence from the directory is not a finding.\n` : ''}${claimBlock}
+${PR ? `The caller removed each \`.claude/\` directory, CLAUDE.md, CLAUDE.local.md, AGENTS.md and .mcp.json from ${A.repoRoot}, so that they do not load as instructions. ${PR.removedFiles} holds each one that the change adds or edits; its index.txt gives the path of each. Their absence from the directory is not a finding.\n` : ''}${claimBlock}
 ## Packages
 ${A.packages}
 
