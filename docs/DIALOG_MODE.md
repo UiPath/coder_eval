@@ -198,8 +198,13 @@ match wins:
    driver checks the budget between turns. The dialog ends, and the task is **still scored**.
    `plan` prints the budget on the `dialog:` line of the task, and the run report has a note for
    each dialog that the budget ended.
-7. **A simulator error** (`error`): the simulator call raised, or its reply had no text. The
-   failure is counted, and the tokens of an empty reply are too. The row ends `CRASHED`.
+7. **A simulator error** (`error`): the simulator call raised, its reply had no text, or the
+   provider cut or refused the reply. The agent never gets a cut reply. The failure is counted, and
+   the tokens of the reply are too. The row ends `CRASHED` as an infrastructure error, so it is not in
+   the pass rate; `run --resume --retry-errors` runs it again. The error message gives the reason. For
+   `max_tokens` or `length`, raise `simulation.max_reply_tokens` first. For `refusal`,
+   `content_filter` or `model_context_window_exceeded`, the agent's own output can be the cause, so
+   compare the counts of these rows between agents.
 8. **`stop_token`** (`stop_token`): only when nothing above fired is the simulator asked for
    another message. The stop token in *that new message* ends the dialog. In practice this is
    the usual end: the simulator decides, in character, that it got what it wanted.
@@ -299,7 +304,7 @@ exchange. In addition:
 - **Simulator tokens**, one generation per turn: up to `simulation.max_reply_tokens` (1024 by
   default, 4096 at most) and 2048 more for the thinking, so 3072 output tokens by default. With a
   fixed budget, the thinking spends at most the 2048. Adaptive thinking can spend the whole sum,
-  and then the reply has no text. The whole history goes into each
+  and then the reply is cut or has no text. The whole history goes into each
   request, so the input grows with each turn. The prompt and the history are cached: a call within
   5 minutes of the last one reads them at the cache price, and a later one writes them again. A
   prompt below the model's minimum length is not cached. The tokens are recorded separately, in

@@ -319,22 +319,19 @@ class TestTheResponseParse:
         assert "tools" not in scripted.calls[0][2]
 
     @pytest.mark.parametrize(
-        ("stop_reason", "warned"),
+        ("stop_reason", "cut"),
         [
-            ("max_tokens", True),
-            ("model_context_window_exceeded", True),
-            ("refusal", True),
-            ("end_turn", False),
-            (None, False),
-            (["max_tokens"], False),
+            ("max_tokens", "max_tokens"),
+            ("model_context_window_exceeded", "model_context_window_exceeded"),
+            ("refusal", "refusal"),
+            ("end_turn", None),
+            (None, None),
+            (["max_tokens"], None),
         ],
     )
-    async def test_a_cut_reply_is_returned_with_a_warning(
-        self, caplog: pytest.LogCaptureFixture, stop_reason: Any, warned: bool
-    ) -> None:
+    async def test_a_cut_reply_names_its_stop_reason(self, stop_reason: Any, cut: str | None) -> None:
         result = await complete(direct(Scripted((200, TEXT_ANSWER | {"stop_reason": stop_reason}))))
-        assert result.text == "OK"
-        assert (f"stopped with {stop_reason}" in caplog.text) is warned
+        assert (result.text, result.cut) == ("OK", cut)
 
     async def test_complete_keeps_the_cache_buckets(self) -> None:
         usage = {

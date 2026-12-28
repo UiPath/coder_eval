@@ -212,7 +212,7 @@ class TestTheUngradedExitCode:
         criterion = RunCommandCriterion(command="grade", description="d")
         assert score_of(await run(criterion, outcome(75, "", "login expired"))) == 0.0
 
-    @pytest.mark.parametrize("code", [1, 75, 125])
+    @pytest.mark.parametrize("code", [3, 75, 125])
     def test_a_code_in_the_range_is_accepted(self, code: int) -> None:
         assert RunCommandCriterion(command="grade", description="d", ungraded_exit_code=code).ungraded_exit_code == code
 
@@ -220,10 +220,13 @@ class TestTheUngradedExitCode:
         "fields",
         [
             {"ungraded_exit_code": 0},
+            {"ungraded_exit_code": 1},
+            {"ungraded_exit_code": 2},
             {"ungraded_exit_code": 126},
             {"ungraded_exit_code": 3, "expected_exit_code": 3},
+            {"ungraded_exit_code": 75, "weight": 0},
         ],
-        ids=["zero", "shell-code", "expected-code"],
+        ids=["zero", "crash", "usage-error", "shell-code", "expected-code", "informational"],
     )
     def test_a_code_with_another_meaning_is_refused(self, fields: dict[str, Any]) -> None:
         with pytest.raises(ValidationError, match="ungraded_exit_code"):

@@ -144,6 +144,7 @@ async def dialog(
     simulator_model: str | None = SCRIPTED_MODEL,
     simulator_tokens: TokenPair = SCRIPTED_TOKENS,
     simulator_cache: TokenPair = NO_CACHE,
+    simulator_cut: str | None = None,
     **simulation: Any,
 ) -> Dialog:
     """A driver wired to the fake CLI, a scripted user and a scripted grader, ready to run."""
@@ -168,6 +169,7 @@ async def dialog(
         cache=simulator_cache,
         raises=simulator_raises,
         model=simulator_model,
+        cut=simulator_cut,
     )
     graded = grader if grader is not None else ScriptedGrader()
     return Dialog(
@@ -287,6 +289,33 @@ class TestEveryStopReason:
         assert (outcome.dialog.stop_reason, outcome.dialog.simulator_failures) == ("error", 1)
         assert outcome.dialog.simulator_usage == SIMULATOR_USAGE
         assert outcome.dialog.cost.usd is not None
+
+    @pytest.mark.parametrize("reason", ["max_tokens", "refusal"])
+    async def test_a_cut_reply_is_a_simulator_failure(self, env: LocalEnvironment, fake_dir: Path, reason: str) -> None:
+        """The agent is never graded on half a request, and the call is still paid for."""
+        ready = await dialog(
+            env, fake_dir, utterances=["now delete the"], simulator_model=PRICED_MODEL, simulator_cut=reason
+        )
+        outcome = await ready.run()
+        assert [prompt for prompt, _session in ready.launched] == [PINNED]
+        assert (outcome.dialog.stop_reason, outcome.dialog.simulator_failures) == ("error", 1)
+        assert outcome.simulator_failure == f"its reply was cut ({reason})"
+        assert outcome.dialog.simulator_usage == SIMULATOR_USAGE
+
+    async def test_a_cut_opener_launches_nothing(self, env: LocalEnvironment, fake_dir: Path) -> None:
+        ready = await dialog(
+            env, fake_dir, utterances=["please build"], initial_prompt=None, simulator_cut="max_tokens"
+        )
+        outcome = await ready.run()
+        assert ready.launched == []
+        assert (outcome.dialog.stop_reason, outcome.dialog.simulator_failures) == ("error", 1)
+
+    async def test_a_cut_reply_that_holds_the_stop_token_still_ends_the_dialog_normally(
+        self, env: LocalEnvironment, fake_dir: Path
+    ) -> None:
+        ready = await dialog(env, fake_dir, utterances=[f"done {STOP} thank"], simulator_cut="max_tokens")
+        outcome = await ready.run()
+        assert (outcome.dialog.stop_reason, outcome.dialog.simulator_failures) == ("stop_token", 0)
 
     async def test_an_empty_opener_launches_nothing(self, env: LocalEnvironment, fake_dir: Path) -> None:
         ready = await dialog(env, fake_dir, utterances=[""], initial_prompt=None)

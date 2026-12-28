@@ -126,8 +126,9 @@ def reference_keys(text: str, max_file_chars: int | None) -> list[str]:
     return keys
 
 
-def iter_reference_files(reference_dir: Path) -> Iterator[tuple[Path, str]]:
-    """Every text file under the reference, sorted; a WARNING names each symlink and non-UTF-8 file.
+def iter_reference_files(reference_dir: Path, *, name_skipped: bool = True) -> Iterator[tuple[Path, str]]:
+    """Every text file under the reference, sorted; with ``name_skipped``, a WARNING names each
+    symlink and non-UTF-8 file.
 
     One walk serves both the rendering and the scrub keys, so what the judge is shown and what
     is redacted from its output cannot diverge.
@@ -165,7 +166,7 @@ def iter_reference_files(reference_dir: Path) -> Iterator[tuple[Path, str]]:
         emitted += 1
         total += status.st_size
         yield path, text
-    if skipped:
+    if skipped and name_skipped:
         logger.warning(
             "no judge gets these files of %s (not UTF-8 text, or a link): %s", reference_dir, ", ".join(skipped)
         )
@@ -211,15 +212,23 @@ def collect_reference_secrets(reference_dir: Path, max_file_chars: int | None) -
 
     ``max_file_chars`` must be the limit the judge saw the files under: the scrub is an exact
     substring match, and a key built from the untruncated text never matches a truncated echo.
+    The walk that gives the judge the files names the skipped ones, so this one does not.
+
+    Raises:
+        CheckerMisuseError: as `iter_reference_files`.
     """
-    return [key for _, text in iter_reference_files(reference_dir) for key in reference_keys(text, max_file_chars)]
+    walk = iter_reference_files(reference_dir, name_skipped=False)
+    return [key for _, text in walk for key in reference_keys(text, max_file_chars)]
 
 
 def render_reference_dir(reference_dir: Path, max_file_chars: int) -> str | None:
-    """The reference as one labelled block per file, or ``None`` when there is nothing readable.
+    """The reference as one labelled block per file, or ``None`` when it holds no text.
 
     Trailing files are dropped whole rather than clipped mid-block, and the omission is said, so
     the judge does not read a cut as "the reference does not implement that".
+
+    Raises:
+        CheckerMisuseError: as `iter_reference_files`.
     """
     blocks: list[str] = []
     used = 0
@@ -281,6 +290,10 @@ async def build_judge_context(
 
     ``include_reference`` is passed apart from the criterion: the agent judge stages the
     reference read-only rather than inlining it.
+
+    Raises:
+        CheckerMisuseError: as `iter_reference_files`, or a ``$REFERENCE_DIR`` entry of ``files``
+            cannot be read.
     """
     ctx = JudgeContext()
     for path in criterion.files:
@@ -302,7 +315,11 @@ def _collect_host_file(original: str, host: Path, ctx: JudgeContext, max_file_ch
         return
     try:
         content = host.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError) as error:
+    except OSError as error:
+        raise CheckerMisuseError(
+            f"the judge file {original} cannot be read ({error}); make it readable, or remove it from files"
+        ) from error
+    except UnicodeDecodeError as error:
         ctx.files.append(FileBlock(path=original, content=f"<error reading file: {error}>"))
         return
     ctx.reference_secrets.extend(reference_keys(content, max_file_chars))

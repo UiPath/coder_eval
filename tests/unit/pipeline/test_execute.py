@@ -1091,6 +1091,38 @@ class TestTheTurns:
         assert executed.trajectory is None, "no agent turn ran, so there is nothing to fold"
         assert not (store.replicate_dir(plan.tasks[0].key) / TRAJECTORY_JSON).exists()
 
+    @pytest.mark.parametrize(
+        ("initial_prompt", "message"),
+        [
+            ("make a file", "the user simulator failed after 1 agent turn(s): its reply was cut (refusal)"),
+            (None, "the user simulator ended the dialog before the first agent turn (stop_reason=error)"),
+        ],
+    )
+    async def test_a_cut_reply_crashes_the_replicate_and_the_error_says_why(
+        self,
+        tmp_path: Path,
+        fake_dir: Path,
+        fake_kind: Callable[[str], None],
+        initial_prompt: str | None,
+        message: str,
+    ) -> None:
+        """The boundary keeps the row out of the pass rate; the reason lets a reader compare agents."""
+        fake_kind("ResumingHarness")
+        install_fake(fake_dir, "clean")
+        plan = _plan(tmp_path, simulation=SIMULATION, initial_prompt=initial_prompt)
+        _, executed = await _execute(
+            tmp_path,
+            fake_dir,
+            plan,
+            simulator_factory=lambda _plan, _session: ScriptedUserSimulator(["now delete"], cut="refusal"),
+            grader_for=lambda _env, _build, _snapshot: ScriptedGrader(),
+        )
+        assert executed.execution.outcome is Outcome.CRASHED
+        error = _error(executed)
+        assert (error.boundary, error.component) == (FailureBoundary.FRAMEWORK, "simulator")
+        assert error.message.startswith(message), error.message
+        assert "its reply was cut (refusal)" in error.message
+
     async def test_a_simulator_that_fails_mid_dialog_ends_the_replicate_crashed(
         self, tmp_path: Path, fake_dir: Path, fake_kind: Callable[[str], None]
     ) -> None:

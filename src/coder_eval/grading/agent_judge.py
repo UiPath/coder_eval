@@ -224,7 +224,7 @@ class AgentExecutor:
         Raises:
             CheckerMisuseError: the judge services or their environment are missing, no
                 installed harness can host the verdict tool, the judge kind's contract does not resolve,
-                or the reference is over a judge's limits.
+                or the reference is over a judge's limits or cannot be read.
             JudgeInfrastructureError: the judge's turn crashed on an infrastructure fault (its provider's or its
                 sandbox's).
         """

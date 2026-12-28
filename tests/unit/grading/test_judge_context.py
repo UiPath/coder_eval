@@ -3,6 +3,7 @@ transcript, over the real `EnvWorkspace` and synthetic trajectories."""
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -155,22 +156,6 @@ class TestFiles:
         assert ctx.files == [FileBlock(path="pkg", content="<error reading file: not a file>")]
         assert ctx.missing_files == []
 
-    async def test_a_host_file_that_fails_to_read_is_an_error_block_not_a_missing_file(
-        self, workspace: EnvWorkspace, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        (tmp_path / "rubric.md").write_text("grade it", encoding="utf-8")
-        real_read_text = Path.read_text
-
-        def boom(self: Path, *args: Any, **kwargs: Any) -> str:
-            if self.name == "rubric.md":
-                raise OSError("disk error")
-            return real_read_text(self, *args, **kwargs)
-
-        monkeypatch.setattr(Path, "read_text", boom)
-        ctx = await build(workspace, files=["$REFERENCE_DIR/rubric.md"], reference_dir=tmp_path)
-        assert ctx.files[0].content == "<error reading file: disk error>"
-        assert ctx.missing_files == []
-
     async def test_a_host_file_is_read_as_utf8(self, workspace: EnvWorkspace, tmp_path: Path) -> None:
         (tmp_path / "rubric.md").write_text("Café — rationale\nμ test", encoding="utf-8")
         ctx = await build(workspace, files=["$REFERENCE_DIR/rubric.md"], reference_dir=tmp_path)
@@ -202,6 +187,20 @@ class TestFiles:
         plant(**{"exact.py": "x" * 100})
         ctx = await build(workspace, files=["exact.py"], max_file_chars=100)
         assert ctx.files[0].content == "x" * 100
+
+
+class TestAHostFileThatCannotBeRead:
+    async def test_the_judge_does_not_grade_without_it(
+        self, workspace: EnvWorkspace, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        directory = reference(tmp_path, **{"rubric.md": "the rules"})
+
+        def refusing(self: Path, **kwargs: Any) -> str:
+            raise PermissionError("denied")
+
+        monkeypatch.setattr(Path, "read_text", refusing)
+        with pytest.raises(CheckerMisuseError, match=r"rubric\.md cannot be read \(denied\)"):
+            await build(workspace, files=["$REFERENCE_DIR/rubric.md"], reference_dir=directory)
 
 
 class TestAHostFileThatIsNotUtf8:
@@ -456,6 +455,16 @@ class TestTheReference:
         (directory / "link.md").symlink_to(directory / "a.txt")
         assert [text for _, text in iter_reference_files(directory)] == ["one", "two"]
         assert [record.args for record in caplog.records] == [(directory, "latin.md, link.md")]
+
+    async def test_one_judge_context_names_the_skipped_files_once(
+        self, workspace: EnvWorkspace, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        directory = reference(tmp_path, **{"a.txt": "one"})
+        (directory / "blob.bin").write_bytes(b"\xff\xfe\x00")
+        await build(workspace, include_reference=True, reference_dir=directory)
+        assert [record.args for record in caplog.records if record.levelno == logging.WARNING] == [
+            (directory, "blob.bin")
+        ]
 
     def test_a_link_is_not_followed_to_learn_what_it_is(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """A link into a directory that cannot be searched makes ``is_dir`` raise."""

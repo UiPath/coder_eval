@@ -493,6 +493,8 @@ def _framework_crash(dialog: DialogResult) -> ExecutionError | None:
         component, message = "grader", f"the between-turn grader failed after {info.total_turns} agent turn(s)"
     else:
         return None
+    if dialog.simulator_failure is not None:
+        message += f": {dialog.simulator_failure}"
     return execution_error(
         outcome=Outcome.CRASHED,
         message=f"{message}; see {TASK_LOG}",

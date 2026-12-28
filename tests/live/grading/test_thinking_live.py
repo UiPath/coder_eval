@@ -29,6 +29,9 @@ TEXT_TOKENS = 64
 FACTS = "\n".join(f"Shelf {number} holds {number * 7 % 101} blue boxes." for number in range(400))
 """A prompt above the length below which `HAIKU` caches nothing."""
 
+CACHE_READ_CALLS = 3
+"""How many later calls may miss the cache: Bedrock can route one to a place that does not hold it."""
+
 
 @pytest.mark.parametrize("name", ["direct", "bedrock"])
 async def test_a_thinking_call_answers_and_bills_the_thinking(name: str) -> None:
@@ -80,10 +83,15 @@ async def test_the_second_call_of_a_dialog_reads_the_cached_prompt(name: str) ->
     )
     assert first.text
     messages += [ChatMessage(role="assistant", text=first.text), ChatMessage(role="user", text="And shelf 2?")]
-    second = await transport.complete(
-        model=HAIKU, system=system, messages=messages, max_tokens=1024, thinking_tokens=SIMULATOR_THINKING_TOKENS
-    )
     assert first.usage is not None
-    assert second.usage is not None
     assert first.usage.cache_creation
-    assert (second.usage.cache_read or 0) >= first.usage.cache_creation, (first.usage, second.usage)
+    read = 0
+    for _ in range(CACHE_READ_CALLS):
+        later = await transport.complete(
+            model=HAIKU, system=system, messages=messages, max_tokens=1024, thinking_tokens=SIMULATOR_THINKING_TOKENS
+        )
+        assert later.usage is not None
+        read = later.usage.cache_read or 0
+        if read >= first.usage.cache_creation:
+            return
+    pytest.fail(f"no later call read the cached prompt: {read} of {first.usage.cache_creation} tokens")

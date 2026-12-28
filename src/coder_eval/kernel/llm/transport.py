@@ -378,14 +378,11 @@ class MessagesApiTransport:
             )
         response = await self._send(model, body)
         stop = response.get("stop_reason")
-        if isinstance(stop, str) and stop in CUT_STOP_REASONS:
-            logger.warning(
-                "%s stopped with %s, so its reply can be cut (max_tokens %d)", model, stop, body["max_tokens"]
-            )
         return CompletionResult(
             text=text_blocks(response),
             usage=usage_from_messages_api(response),
             model=model_of(response, model),
+            cut=stop if isinstance(stop, str) and stop in CUT_STOP_REASONS else None,
         )
 
     async def _send(self, model: str, body: dict[str, Any]) -> dict[str, Any]:

@@ -2397,7 +2397,7 @@
           "anyOf": [
             {
               "maximum": 125,
-              "minimum": 1,
+              "minimum": 3,
               "type": "integer"
             },
             {
@@ -2405,7 +2405,7 @@
             }
           ],
           "default": null,
-          "description": "The exit code by which the command says that it could not grade, for example because a login expired. The row then gets no grade, and `run --resume` grades it again; in a check between turns the dialog ends as a crash. Set it only for a trusted tool that does not pass on the exit code of the agent's code. Use a code that no crash gives, such as 75, and not 1 or 2.",
+          "description": "The exit code by which the command says that it could not grade, for example because a login expired. The row then gets no grade, and `run --resume` grades it again; in a check between turns the dialog ends as a crash. Set it only for a trusted tool that does not pass on the exit code of the agent's code, and whose choice of this code depends on nothing that the agent can write (a login file in HOME, the workspace, a tool on PATH). From 3 to 125, because a crash gives 1 or 2; 75 is a good choice. Refused on a criterion with weight 0.",
           "title": "Ungraded Exit Code"
         },
         "weight": {

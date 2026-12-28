@@ -79,13 +79,15 @@ class RunCommandCriterion(BaseSuccessCriterion):
     expected_exit_code: int = Field(default=0, description="Expected exit code")
     ungraded_exit_code: int | None = Field(
         default=None,
-        ge=1,
+        ge=3,
         le=125,
         description=(
             "The exit code by which the command says that it could not grade, for example because a login "
             "expired. The row then gets no grade, and `run --resume` grades it again; in a check between turns "
             "the dialog ends as a crash. Set it only for a trusted tool that does not pass on the exit code of "
-            "the agent's code. Use a code that no crash gives, such as 75, and not 1 or 2."
+            "the agent's code, and whose choice of this code depends on nothing that the agent can write (a login "
+            "file in HOME, the workspace, a tool on PATH). From 3 to 125, because a crash gives 1 or 2; 75 is a "
+            "good choice. Refused on a criterion with weight 0."
         ),
     )
     expected_stdout: str | None = Field(
@@ -120,9 +122,13 @@ class RunCommandCriterion(BaseSuccessCriterion):
         return self.read_only
 
     @model_validator(mode="after")
-    def check_ungraded_exit_code_differs(self) -> RunCommandCriterion:
+    def check_ungraded_exit_code(self) -> RunCommandCriterion:
         if self.ungraded_exit_code == self.expected_exit_code:
             raise ValueError("'ungraded_exit_code' and 'expected_exit_code' must differ: one code has one meaning.")
+        if self.ungraded_exit_code is not None and self.weight == 0.0:
+            raise ValueError(
+                "'ungraded_exit_code' needs a weight above 0: an informational command must not leave the row ungraded."
+            )
         return self
 
     @model_validator(mode="after")

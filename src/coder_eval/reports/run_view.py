@@ -100,7 +100,6 @@ def run_view(
     ``plan`` is that run's ``plan.json``. With ``variant_id``, the index holds that variant's rows
     and the header names the variant and the experiment."""
     rows = index.rows
-    links = {e.key: e.href for e in extracts}
     drivers = {e.key: e.driver for e in extracts if e.driver is not None}
     by_key = {e.key: e for e in extracts}
     has_variant = len({row.key.variant_id for row in rows}) >= 2
@@ -115,7 +114,7 @@ def run_view(
         ),
         summary=_summary(index.tallies.run, rows),
         tasks=_task_table(rows, drivers, has_variant=has_variant),
-        task_links=tuple(links.get(row.key, "") for row in rows),
+        task_links=tuple(e.href if (e := by_key.get(row.key)) else "" for row in rows),
         notes=tuple(note for row in rows for note in _notes(row, by_key.get(row.key))),
         generation=_generation(rows, has_variant=has_variant),
         tokens=_tokens(index.tallies.run, rows, has_variant=has_variant),

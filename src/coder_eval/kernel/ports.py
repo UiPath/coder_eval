@@ -113,11 +113,13 @@ class CompletionResult:
     """What one completion produced.
 
     ``usage`` is ``None`` when the provider reported none; a bucket it did not report is ``None`` (R04).
+    ``cut`` is the provider's stop reason when that reason can end a reply before its last word, else ``None``.
     """
 
     text: str
     usage: Usage | None = None
     model: str | None = None
+    cut: str | None = None
 
 
 class Completion(Protocol):

@@ -56,12 +56,14 @@ class SimulatorResult:
     """One simulated utterance: what the agent is sent, and what the record keeps.
 
     ``text`` is safe to hand to the coding agent — the stop token is gone. ``raw_text`` is what
-    the model really wrote, and ``info`` is the record part a user step carries.
+    the model really wrote, and ``info`` is the record part a user step carries. ``cut`` is the
+    provider's stop reason when the text can end before its last word.
     """
 
     text: str
     raw_text: str
     info: SimulatorInfo
+    cut: str | None = None
 
 
 class UserSimulator(Protocol):
@@ -234,6 +236,7 @@ class ModelUserSimulator:
         return SimulatorResult(
             text=text,
             raw_text=raw,
+            cut=answer.cut,
             info=SimulatorInfo(
                 model=answer.model or self._config.model,
                 input_tokens=usage.uncached_input,

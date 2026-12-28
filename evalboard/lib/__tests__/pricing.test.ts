@@ -50,7 +50,7 @@ describe("resolvePricing", () => {
         // generations differ 3x, so pin the boundary: an id on the wrong side of
         // it triples (or thirds) every Opus cost the board renders, which reads
         // as a plausible number rather than an obvious error.
-        // CE065 (tests/lint/pricing_mirror.py) is the authority on the rates themselves; this
+        // tests/unit/kernel/test_evalboard_rates.py is the authority on the rates themselves; this
         // asserts the split survives an edit to the table.
         expect(resolvePricing("claude-opus-4-8")?.outputPerMTok).toBe(25);
         expect(resolvePricing("claude-opus-5")?.outputPerMTok).toBe(25);

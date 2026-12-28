@@ -41,8 +41,10 @@ class ScriptedUserSimulator:
         cache: TokenPair = NO_CACHE,
         raises: bool = False,
         model: str | None = SCRIPTED_MODEL,
+        cut: str | None = None,
     ) -> None:
         self._utterances = list(utterances)
+        self._cut = cut
         self._model = model
         self._stop_token = stop_token
         self._tokens = tokens
@@ -80,6 +82,7 @@ class ScriptedUserSimulator:
         return SimulatorResult(
             text=text,
             raw_text=raw,
+            cut=self._cut,
             info=SimulatorInfo(
                 model=self._model,
                 input_tokens=self._tokens[0],

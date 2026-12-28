@@ -87,6 +87,13 @@ simulated user get are part of the measurement.
   96 %. A model with adaptive thinking decides whether it thinks, and can spend the whole cap and
   leave no text. An empty message never reaches the agent: it ends the dialog as a simulator
   failure, as does a call that a model without extended thinking refuses.
+- <a id="cut-reply-ends-dialog"></a>**A simulated reply that the provider cut or refused ends the
+  dialog as a simulator failure.** The agent would answer half of a request, and its grade would
+  measure the simulator. The row is an infrastructure error, so it leaves the pass rate, and `run
+  --resume --retry-errors` runs it again. The error message holds the provider's reason, because the
+  agent's own output can cause a refusal or fill the context window: a reader compares these counts
+  between agents. A cut reply that holds the stop token ends the dialog as usual, because the agent
+  never gets its text.
 - <a id="scripted-dialog-sends-turns"></a>**A scripted dialog sends `simulation.turns` verbatim.**
   `turns[0]` is the first prompt, no model plays the user, and `plan` resolves no simulator route.
   The cap is `len(turns)`, so the dialog ends after the last turn with stop reason `max_turns`,

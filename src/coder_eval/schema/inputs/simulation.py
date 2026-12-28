@@ -133,7 +133,7 @@ class SimulationConfig(Input):
             "Output tokens that a simulator call has for its message, beside a fixed amount for thinking. The "
             "call has one cap, the sum of both, so a message can be longer when the model thinks less. On a "
             "model that takes only adaptive thinking, the thinking can spend the whole cap. A reply with no "
-            "text ends the dialog as a simulator failure."
+            "text, or one that the provider cut or refused, ends the dialog as a simulator failure."
         ),
     )
     stop_token: str = Field(

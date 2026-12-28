@@ -93,6 +93,7 @@ def validate_resolved_task(
     harness_settings: Mapping[str, HarnessSettings] = MappingProxyType({}),
     dataset: Dataset | None = None,
     plugin_reads: PluginReads | None = None,
+    checked_references: set[Path] | None = None,
     for_this_host: bool = True,
 ) -> tuple[type[Harness], Routes]:
     """Every plan-time refusal, each check run once in this order, and what the last ones resolve.
@@ -111,7 +112,8 @@ def validate_resolved_task(
     is the registered class of the task's kind, or ``None``, for the early-stop and contract checks;
     ``contract`` is its resolved contract (`resolved_contract`), ``None`` exactly when ``harness_cls`` is.
     ``dataset`` is the file's own dataset (expansion clears the task's); ``plugin_reads`` is the
-    compile's memo of the plugin trees, else read afresh.
+    compile's memo of the plugin trees, else read afresh, and ``checked_references`` that of
+    `validate_reference_files`.
 
     Returns:
         The task's harness class and its routes.
@@ -140,7 +142,7 @@ def validate_resolved_task(
     _collect(errors, validate_build_and_template_sources, task, task_dir=task_dir, dataset=dataset)
     _collect(errors, validate_no_task_dir, task)
     _collect(errors, validate_host_json_schemas, task, task_dir=task_dir)
-    _collect(errors, validate_reference_files, task, task_dir=task_dir)
+    _collect(errors, validate_reference_files, task, task_dir=task_dir, checked=checked_references)
     _collect(errors, validate_between_turn_material, task, task_dir=task_dir)
     registered = _collect(errors, registration_for, _kind(task) or None, requirement="The plan")
     routes = _collect(
@@ -620,14 +622,15 @@ def validate_host_json_schemas(task: TaskDefinition, *, task_dir: Path) -> None:
             raise TaskResolutionError(str(exc), path=f"success_criteria[{index}].json_schema") from exc
 
 
-def validate_reference_files(task: TaskDefinition, *, task_dir: Path) -> None:
+def validate_reference_files(task: TaskDefinition, *, task_dir: Path, checked: set[Path] | None = None) -> None:
     """Refuse a declared ``reference:`` whose directory is missing or holds no file or more than its
     judge can get (ADR 0031#judge-gets-whole-reference), and a ``reference_comparison.reference_file``
     that grade would refuse.
 
     A file is read with grade's own ``read_reference_file``; grade still checks it, for a plan
     graded later from a changed checkout. Load already refused a criterion with no ``reference``
-    block.
+    block. ``checked`` is a compile's memo of the directories that a judge can get: one in it is not
+    walked again, so its skipped files are named once.
 
     Raises:
         TaskResolutionError: the reference directory is missing, holds no file, or is over a judge's
@@ -643,12 +646,14 @@ def validate_reference_files(task: TaskDefinition, *, task_dir: Path) -> None:
             + "it is missing or empty",
             path="reference.directory",
         )
-    if _a_judge_gets_the_reference(task):
+    checked = set() if checked is None else checked
+    if reference_dir not in checked and _a_judge_gets_the_reference(task):
         try:
             for _ in iter_reference_files(reference_dir):
                 pass
         except CheckerMisuseError as exc:
             raise TaskResolutionError(str(exc), path="reference.directory") from exc
+        checked.add(reference_dir)
     for index, criterion in enumerate(task.success_criteria):
         if not isinstance(criterion, ReferenceComparisonCriterion):
             continue

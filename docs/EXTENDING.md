@@ -517,7 +517,8 @@ Some points to know:
 - **An exception is a result, not a crash.** The grader records it as `status="error"` with a
   score of `0.0`. Three exceptions escalate instead: a misuse of the checker, a grader that
   could not grade (a judge transport fault, an `ungraded_exit_code`), and an environment fault. None
-  is a verdict about the agent.
+  is a verdict about the agent. The SPI does not export these exceptions, so a plugin's checker cannot
+  say that it could not grade.
 - **Declare `read_only=True` only for a checker that just reads.** `CriterionEntry(..., read_only=True)`
   says the checker reads the workspace or the stored trajectory and runs no command, calls no
   model and writes nothing. `evaluate <run_dir>` then grades it without

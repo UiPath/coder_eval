@@ -430,6 +430,21 @@ class TestReferenceFiles:
     def test_a_judge_that_gets_no_reference_does_not_limit_it(self, tmp_path: Path, judge: dict[str, Any]) -> None:
         validate_reference_files(self._judging(tmp_path, 201, **judge), task_dir=tmp_path)
 
+    def test_one_compile_walks_a_judge_reference_once(self, tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+        task = self._judging(tmp_path, 1)
+        (tmp_path / "ref" / "blob.bin").write_bytes(b"\xff\xfe\x00")
+        checked: set[Path] = set()
+        for _ in range(2):
+            validate_reference_files(task, task_dir=tmp_path, checked=checked)
+        assert len([record for record in caplog.records if "blob.bin" in record.getMessage()]) == 1
+
+    def test_a_refused_reference_is_refused_for_each_task(self, tmp_path: Path) -> None:
+        task = self._judging(tmp_path, 201)
+        checked: set[Path] = set()
+        for _ in range(2):
+            with pytest.raises(TaskResolutionError, match="more than 200 text files"):
+                validate_reference_files(task, task_dir=tmp_path, checked=checked)
+
     def test_a_symlink_out_of_the_reference_is_refused(self, task_dir: Path) -> None:
         (task_dir / "secret.py").write_text("x = 1\n", encoding="utf-8")
         (task_dir / "ref" / "link.py").symlink_to(task_dir / "secret.py")

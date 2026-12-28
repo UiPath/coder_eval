@@ -1017,8 +1017,13 @@ With `ungraded_exit_code`, the command itself can say that it could not grade: i
 code, writes the reason to stderr, and has the same effect as a command that could not start. The
 row gets no grade from any criterion, even when the command printed a score. Set it only for a
 trusted tool that does not pass on the exit code of the agent's code, because an agent that chooses
-the code could take a failed row out of the pass rate. Use a code that no crash gives, such as 75;
-Python and most shells give 1 or 2 for an error of their own. In the example, `-I` stops Python from
+the code could take a failed row out of the pass rate. For the same reason, the tool must not choose
+this code because of something that the agent can write: an agent that deletes a login file in HOME
+must not get "could not grade". Give the tool its credential in the environment, call it by an
+absolute path, and read nothing for this decision from HOME, `/tmp` or the workspace. The code is
+from 3 to 125: Python and most shells give 1 or 2 for an error of their own, so load refuses both.
+Load also refuses the field on a criterion with `weight: 0`. Before you compare agents, run `run
+--resume` until no row is ungraded, and compare the ungraded counts. In the example, `-I` stops Python from
 loading code from the agent's `HOME`, and `-B` stops it from writing `__pycache__` in the reference;
 with `-I`, a script that imports a helper must add its own directory to `sys.path`. A dialog that a
 check between turns ended is a crash, so only `run --resume --retry-errors` runs it again. The
@@ -1027,7 +1032,8 @@ let `post_run` delete what the command reads.
 
 With `read_only: true`, the command also runs after a terminal agent failure, and its result is
 a diagnostic that does not change the verdict; see
-[`read_only`](CRITERIA.md#run_command) for when to keep it false.
+[`read_only`](CRITERIA.md#run_command) for when to keep it false. A diagnostic that exits with its
+`ungraded_exit_code` leaves the status as it is, but none of the diagnostics is recorded.
 
 With `score_from_stdout: true`, the criterion reads a score (0.0–1.0) from the first line of
 stdout, and the other lines become the details. A non-zero exit code (except
