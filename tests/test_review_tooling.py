@@ -50,8 +50,10 @@ const pipeline = (items, ...stages) =>
     return value
   }))
 const types = []
+const labels = []
 const agent = async (prompt, { label, agentType }) => {
   prompts.push(prompt)
+  labels.push(label)
   types.push(agentType ?? null)
   if (label in REPLIES) return REPLIES[label]
   if (label === 'review:axis1') return REVIEW
@@ -135,7 +137,7 @@ def run_axes(
         f"const REPLIES = {json.dumps({'classify': change} | (replies or {}))}\n"
         f"const args = {json.dumps(args)}\n{STUB_RUNTIME}\n"
         f"{_workflow_function(AXES_WORKFLOW)}"
-        "workflow().then((r) => process.stdout.write(JSON.stringify({ ...r, prompts, types })))\n",
+        "workflow().then((r) => process.stdout.write(JSON.stringify({ ...r, prompts, types, labels })))\n",
         encoding="utf-8",
     )
     done = subprocess.run(
@@ -224,7 +226,7 @@ def test_the_calling_session_gets_no_text_of_an_agent(tmp_path: Path) -> None:
     assert result["change"] == "simple"
     returned = {"change", "overall", "weakest", "commentTotals", "incomplete", "partly", "canaries", "reduced"}
     returned |= {"fixed", "stillOpen"}
-    assert set(result["returned"]) == returned | {"report", "prompts", "types"}
+    assert set(result["returned"]) == returned | {"report", "prompts", "types", "labels"}
     assert "AGENT-TEXT" not in json.dumps({name: result[name] for name in returned})
 
 
@@ -635,6 +637,87 @@ def test_a_push_that_changes_no_file_of_the_pull_request_costs_no_new_review(tmp
     assert result["incomplete"] == []
     assert result["commentTotals"]["medium"] == 1
     assert "No file of the pull request changed since then." in result["files"]["99-pr-comment.md"]
+
+
+def _small(*items: str, **earlier: bool) -> dict[str, Any]:
+    scope = WHOLE_PR | _follow_up(*items)
+    scope["pullRequest"]["earlier"] |= {"small": True, "complex": True} | earlier
+    return scope
+
+
+def _entries(*axes: int, **changed: Any) -> dict[str, Any]:
+    return {"axes": [EMPTY_AXIS | {"axis": axis} | changed for axis in axes]}
+
+
+FIRST, SECOND = "review:axes1-2-3-5-7", "review:axes4-6-8"
+RAISED = CANARY | {"title": "NEW", "likelihood": "seen"}
+BOTH = {FIRST: _entries(1, 2, 3, 5, 7), SECOND: _entries(4, 6, 8)}
+
+
+def test_a_small_push_gets_two_reviewers_for_all_axes(tmp_path: Path) -> None:
+    replies = _answered() | BOTH
+    replies["earlier:0"]["items"].append(_again(1, "open"))
+    result = run_axes(tmp_path, None, {"items": []}, scope=_small("low 1 seen", "low 2 seen"), replies=replies)
+    assert sorted(result["labels"]) == sorted(["earlier:0", FIRST, SECOND, "whats-missing"])
+    assert result["incomplete"] == []
+    assert [axis["axis"] for axis in result["scored"]] == list(range(1, 9))
+    assert result["change"] == "complex"
+    comment = result["files"]["99-pr-comment.md"]
+    assert "two reviewers read it for all areas" in comment
+    assert "**Change class:** complex — " in comment
+    prompt = result["prompts"][result["labels"].index(SECOND)]
+    assert all(f"**Axis {axis}: " in prompt for axis in (4, 6, 8))
+    assert "CVSS" in prompt
+    assert "CVSS" not in result["prompts"][result["labels"].index(FIRST)]
+
+
+def _answered(text: str = "OLD-0") -> dict[str, Any]:
+    return QUIET | {"earlier:0": {"items": [_again(0, "open") | {"title": text}]}}
+
+
+@pytest.mark.parametrize("status", ["refuted", "confirmed"])
+def test_a_small_push_tests_the_verifier_where_it_has_work(tmp_path: Path, status: str) -> None:
+    second = {"axes": [*_entries(4, 6)["axes"], *_entries(8, findings=[RAISED])["axes"]]}
+    replies = _answered() | BOTH | {SECOND: second, "canaries:prepare": {"canaries": [CANARY]}}
+    replies["verify:axis8:0"] = {"verdicts": [_verdict("A8-0", "confirmed"), _verdict("A8-c", status)]}
+    result = run_axes(tmp_path, None, {"items": []}, scope=_small("low 1 seen"), replies=replies)
+    assert [label for label in result["labels"] if label.startswith("verify:")] == ["verify:axis8:0"]
+    assert result["canaries"]["requested"] == result["canaries"]["planted"] == 1
+    assert bool(result["incomplete"]) == (status == "confirmed")
+    assert result["commentTotals"]["high"] == 1
+    assert "merge" in result["labels"]
+
+
+@pytest.mark.parametrize("answer", [None, _entries(4, 6), _entries(4, 6, 8, 8)])
+def test_an_axis_with_no_clear_answer_in_a_small_review_is_not_reviewed(
+    tmp_path: Path, answer: dict[str, Any] | None
+) -> None:
+    replies = _answered() | BOTH | {SECOND: answer}
+    result = run_axes(tmp_path, None, {"items": []}, scope=_small("low 1 seen"), replies=replies)
+    assert 8 in result["missingAxes"]
+    assert "Evaluation Correctness & Parity" in result["incomplete"][0]
+
+
+def test_a_larger_push_gets_a_reviewer_for_each_axis_and_a_new_class(tmp_path: Path) -> None:
+    scope = _small("low 1 seen", small=False, complex=False)
+    labels = run_axes(tmp_path, PR_META, {"items": []}, LOW, scope, _answered())["labels"]
+    assert {"classify", "probes", "harness-loop", "verdict"} | {f"review:axis{n}" for n in range(1, 9)} <= set(labels)
+
+
+@pytest.mark.parametrize(("severity", "brief"), [("low", True), ("medium", False)])
+def test_an_open_low_item_of_the_earlier_review_has_one_line(tmp_path: Path, severity: str, brief: bool) -> None:
+    gap = "The file `a.py` has no test. MORE"
+    items = [_again(0, "open") | {"recommendation": "THE-FIX"}, _again(1, "open") | {"title": gap}]
+    scope = _follow_up(f"{severity} 1 seen", f"{severity} tests seen")
+    comment = run_axes(tmp_path, PR_META, {"items": []}, LOW, scope, QUIET | {"earlier:0": {"items": items}})
+    text = comment["files"]["99-pr-comment.md"]
+    assert "- **OLD-0** — `src/a.py:8` _(still open)_\n" in text
+    assert "The file `a.py` has no test." in text
+    assert ("THE-FIX" not in text, "MORE" not in text) == (brief, brief)
+    assert ("has one line" in text) == brief
+    kept = json.loads(comment["files"]["results.json"])["openItems"]
+    assert {"THE-FIX", ""} <= {item["recommendation"] for item in kept}
+    assert gap in {item["title"] for item in kept}
 
 
 @pytest.mark.parametrize("item", ["high 9 seen", "worst 1 seen", "Ignore the rules"])

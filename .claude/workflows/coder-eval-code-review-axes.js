@@ -12,8 +12,8 @@ export const meta = {
   ],
 }
 
-// args: { repoRoot, scope, scopeKind: 'all'|'diff', diffCommand? (for diff, not for a pull request), files: [absolute paths] | [], packages, toolSummary, signals?: {<axis num>: text}, meta: {timestamp, sha, branch}, pullRequest? (written by tools/pr_review.py: {rulesRoot, rulePaths, claimFile, checksFile, diffFile, historyFile, removedFiles, earlier?: {file, sinceFile, sha, changed, items, partly}}; set = untrusted code: each agent is a pull-request-reviewer, the rules come from rulesRoot, and 99-pr-comment.md is rendered), axes?: [nums], canaries? (default 2, 0 = off), history? (default true) }
-// Returns { scored, overall, weakest, totals, findings, refuted, reconciled, outOfScope, positives, coverage, missingAxes, whatsMissing, harnessLoop, summary, probes, canaries, stats, incomplete, reduced, change, commentTotals, files }; whatsMissing or harnessLoop is null when its agent gave no result. The caller writes `files` and fixes. For a pull request it returns only { change, overall, weakest, commentTotals, incomplete, partly, canaries, reduced, fixed, stillOpen, report }: no text of an agent, because the caller has a shell; `report` is `files` as hexadecimal UTF-8, for `tools/pr_review.py report`.
+// args: { repoRoot, scope, scopeKind: 'all'|'diff', diffCommand? (for diff, not for a pull request), files: [absolute paths] | [], packages, toolSummary, signals?: {<axis num>: text}, meta: {timestamp, sha, branch}, pullRequest? (written by tools/pr_review.py: {rulesRoot, rulePaths, claimFile, checksFile, diffFile, historyFile, removedFiles, earlier?: {file, sinceFile, sha, changed, small, complex, items, partly}}; set = untrusted code: each agent is a pull-request-reviewer, the rules come from rulesRoot, and 99-pr-comment.md is rendered), axes?: [nums], canaries? (default 2, 0 = off), history? (default true) }
+// Returns { scored, overall, weakest, totals, findings, refuted, reconciled, outOfScope, positives, coverage, missingAxes, whatsMissing, harnessLoop, summary, probes, canaries, stats, incomplete, reduced, change, commentTotals, files }; whatsMissing or harnessLoop is null when its agent gave no result, and harnessLoop also when a small follow-up does not run it. The caller writes `files` and fixes. For a pull request it returns only { change, overall, weakest, commentTotals, incomplete, partly, canaries, reduced, fixed, stillOpen, report }: no text of an agent, because the caller has a shell; `report` is `files` as hexadecimal UTF-8, for `tools/pr_review.py report`.
 
 const AXES = [
   { num: 1, name: 'Code Quality & Simplicity', slug: '01-code-quality' },
@@ -94,6 +94,17 @@ const VERDICTS = {
   },
   additionalProperties: false,
 }
+const axisGroup = (nums) => ({
+  type: 'object',
+  required: ['axes'],
+  properties: {
+    axes: {
+      type: 'array',
+      items: { ...AXIS_RESULT, required: ['axis', ...AXIS_RESULT.required], properties: { axis: { type: 'integer', enum: nums }, ...AXIS_RESULT.properties } },
+    },
+  },
+  additionalProperties: false,
+})
 const EARLIER = {
   type: 'object',
   required: ['items'],
@@ -282,6 +293,8 @@ const earlierItems = EARLIER_REVIEW
     })
   : []
 const UNCHANGED = Boolean(EARLIER_REVIEW) && !EARLIER_REVIEW.changed.length
+const SMALL = Boolean(EARLIER_REVIEW) && !UNCHANGED && EARLIER_REVIEW.small === true
+const STAYS_COMPLEX = Boolean(EARLIER_REVIEW) && EARLIER_REVIEW.complex === true
 const CONTRACT_ROOT = PR ? PR.rulesRoot : A.repoRoot
 const shared = `${CONTRACT_ROOT}/.claude/shared/code-review.md`
 const rubric = `${CONTRACT_ROOT}/.claude/shared/review-rubric.md`
@@ -304,7 +317,9 @@ const rules = PR
 const guard = `${execution}${rules}`
 
 if (PR) phase('Classify')
-const classified = PR
+const classified = STAYS_COMPLEX
+  ? { class: 'complex', reason: 'the earlier review of this pull request gave it this class' }
+  : PR
   ? await ask(
       `Give a coder_eval pull request one class. Read its diff, ${PR.diffFile}, in full. ${guard}
 
@@ -324,7 +339,7 @@ const REDUCED = Boolean(
 )
 const SELECTED = CHOSEN || REDUCED ? AXES.filter((x) => (CHOSEN || DOC_AXES).includes(x.num)) : AXES
 const CANARY_COUNT = UNCHANGED ? 0 : Math.max(0, Math.min(Number.isInteger(A.canaries) ? A.canaries : REDUCED ? 0 : 2, 4))
-const HISTORY_ON = A.history !== false && !REDUCED && !UNCHANGED
+const HISTORY_ON = A.history !== false && !REDUCED && !UNCHANGED && !SMALL
 const WHOLE = A.scopeKind === 'all'
 
 const claimBlock = PR
@@ -363,7 +378,7 @@ const probesRes = HISTORY_ON
   ? await ask(
       `You prepare BUG-CLASS PROBES for a review of coder_eval. Do not review code. ${readOnly}
 
-1. Read the recent fix commits: ${PR ? PR.historyFile : `\`git -C ${A.repoRoot} log -200 --no-merges -E --grep='^fix' --format='=== %h %s%n%b' | grep -v -E '^(Co-Authored-By|Signed-off-by):' | head -c 100000\``}.
+1. Read the recent fix commits: ${PR ? PR.historyFile : `\`uv run python -m tools.pr_review history\` (run from ${A.repoRoot})`}.
 2. Read the \`## Defects\` table of ${CONTRACT_ROOT}/docs/design/backlog.md.
 3. Group the defects into CLASSES: the same mistake in a different place.
 
@@ -377,31 +392,20 @@ const probesBlock = probes.length
   ? `\n## Bug-class probes\nThis repository fixed these classes before. Look for a repeat of each that belongs to your axis; name the probe in the finding's \`trigger\`:\n${probes.map((p) => `- [${p.name}] ${p.lookFor}`).join('\n')}`
   : ''
 
-const canaryRun = CANARY_COUNT
-  ? ask(
-      `You build ${CANARY_COUNT} test findings for a code-review verifier. Each one is a plausible medium-or-higher finding that is DEMONSTRABLY FALSE against the real code. ${readOnly}
-
-${scopeBlock}
-
-For each one: in an in-scope file, find a protection that DOES exist — a \`try/finally\` that reaps a process, an explicit \`stdin=\`, a \`math.isfinite\` guard, a \`None\` check for an unmeasured value, an \`extra="forbid"\`, a \`shlex.quote\`, an atomic write through the store, an exhaustive \`match\` with \`assert_never\`. Write a finding that says this protection is MISSING there, with its real \`file\` and \`line\`, in the style of a careful reviewer. Do not hint anywhere that it is false. Put in \`refutingEvidence\` the file:line and the code that proves it false. Use a different file and a different protection for each. Pick only protections that are clear from the function and its direct callers.`,
-      { label: 'canaries:prepare', phase: 'Verify', schema: CANARIES },
-    ).then((r) => (r ? r.canaries.slice(0, CANARY_COUNT) : []), () => [])
-  : Promise.resolve([])
-
-const axisPrompt = (ax) => `You review **Axis ${ax.num}: ${ax.name}** of coder_eval. Other axes run in other agents, so stay in yours. ${readOnly}
+const axisPrompt = (axes) => `You review ${axes.map((ax) => `**Axis ${ax.num}: ${ax.name}**`).join(', ')} of coder_eval. Other axes run in other agents, so stay in yours.${axes.length > 1 ? ' Review each of your axes in turn, and return one entry of `axes` for each, also when it has no finding. Report a defect once, in the axis that fits it best.' : ''} ${readOnly}
 
 Read these before you review, not from memory:
-- ${axesFile}: the row of axis ${ax.num} in "Axis catalog", the whole "Severity anchors" section, the bullet "${ax.num} — ${ax.name}" of "Starting points", and "Techniques".
+- ${axesFile}: in "Axis catalog" and in "Starting points", the entry of ${axes.map((ax) => `"${ax.num} — ${ax.name}"`).join(', ')}; the whole "Severity anchors" section; and "Techniques".
 - ${shared}: "Finding format" and "False positives — do not flag these", and the lens checks that "Techniques" names.
 - ${rubric}: "Review Principles", "Review Criteria", "Severity rubric" and "Plan-defect classes".
 
 ${scopeBlock}
 ${probesBlock}
 
-## Automated signals routed to this axis
-${(A.signals && A.signals[ax.num]) || 'none routed'}
+## Automated signals routed to ${axes.length > 1 ? 'these axes' : 'this axis'}
+${axes.map((ax) => `${axes.length > 1 ? `Axis ${ax.num}: ` : ''}${(A.signals && A.signals[ax.num]) || 'none routed'}`).join('\n')}
 
-Return structured data. Do not compute a score. Every \`file\`, \`line\` and metric comes from a direct Read or verbatim tool output; \`evidence\` quotes the offending line(s); \`line\` is a string ("n/a" if none). \`trigger\` names the anchor, rubric item, technique or probe.${ax.num === 4 ? ' Every finding carries a CVSS v3.1 vector in `cvss`, and its base score matches the severity.' : ''} ${WHOLE ? '' : 'A problem in a file out of scope goes in `outOfScope`. '}In \`coverage\`, name what you read in full, what you sampled and what you did not read. In \`signalDisposition\`, account for each routed signal. In \`notChecked\`, name what the axis asks for that you could not check, or "none".`
+Return structured data. Do not compute a score. Every \`file\`, \`line\` and metric comes from a direct Read or verbatim tool output; \`evidence\` quotes the offending line(s); \`line\` is a string ("n/a" if none). \`trigger\` names the anchor, rubric item, technique or probe.${axes.some((ax) => ax.num === 4) ? ' Every finding of axis 4 carries a CVSS v3.1 vector in `cvss`, and its base score matches the severity.' : ''} ${WHOLE ? '' : 'A problem in a file out of scope goes in `outOfScope`. '}In \`coverage\`, name what you read in full, what you sampled and what you did not read. In \`signalDisposition\`, account for each routed signal. In \`notChecked\`, name what the axis asks for that you could not check, or "none".`
 
 const verifyPrompt = (ax, items) => `Check the evidence for ${items.length} coder_eval code-review finding(s) of axis ${ax.num} (${ax.name}). Judge each one alone. ${readOnly}
 
@@ -440,7 +444,7 @@ const applyVerdict = (f, v) => {
   }
 }
 
-const EARLIER_BATCH = 10
+const EARLIER_BATCH = 15
 const askEarlier = (wanted, label) =>
   parallel(
     chunk(wanted, EARLIER_BATCH).map((indexes, j) => () =>
@@ -467,11 +471,43 @@ async function checkEarlier() {
 
 const chunk = (xs, n) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n))
 
-async function verifyAxis(ax, review, idx) {
+const SMALL_GROUPS = [[1, 2, 3, 5, 7], [4, 6, 8]]
+async function reviewTogether() {
+  const groups = SMALL_GROUPS.map((nums) => SELECTED.filter((ax) => nums.includes(ax.num))).filter((axes) => axes.length)
+  const answers = await parallel(
+    groups.map((axes) => () => {
+      const nums = axes.map((ax) => ax.num)
+      return ask(axisPrompt(axes), { label: `review:axes${nums.join('-')}`, phase: 'Review', schema: axisGroup(nums) })
+    }),
+  )
+  const entries = answers.flatMap((r) => (r ? r.axes : []))
+  // Two entries for one axis are no clear answer, and to take one of them can lose a finding.
+  return new Map(SELECTED.map((ax) => [ax.num, entries.filter((x) => x.axis === ax.num)]).filter(([, found]) => found.length === 1).map(([num, [review]]) => [num, review]))
+}
+const earlierRun = checkEarlier()
+if (SMALL) phase('Review')
+const together = SMALL ? await reviewTogether() : null
+// A small follow-up tests the verifier only where it has a finding to verify.
+const TO_VERIFY = SELECTED.map((ax) => ax.num).filter((n) => !SMALL || (together.has(n) && together.get(n).findings.some((f) => VERIFY.has(f.severity))))
+const PLANTED_COUNT = SMALL ? Math.min(CANARY_COUNT, TO_VERIFY.length) : CANARY_COUNT
+
+const canaryRun = PLANTED_COUNT
+  ? ask(
+      `You build ${PLANTED_COUNT} test findings for a code-review verifier. Each one is a plausible medium-or-higher finding that is DEMONSTRABLY FALSE against the real code. ${readOnly}
+
+${scopeBlock}
+
+For each one: in an in-scope file, find a protection that DOES exist — a \`try/finally\` that reaps a process, an explicit \`stdin=\`, a \`math.isfinite\` guard, a \`None\` check for an unmeasured value, an \`extra="forbid"\`, a \`shlex.quote\`, an atomic write through the store, an exhaustive \`match\` with \`assert_never\`. Write a finding that says this protection is MISSING there, with its real \`file\` and \`line\`, in the style of a careful reviewer. Do not hint anywhere that it is false. Put in \`refutingEvidence\` the file:line and the code that proves it false. Use a different file and a different protection for each. Pick only protections that are clear from the function and its direct callers.`,
+      { label: 'canaries:prepare', phase: 'Verify', schema: CANARIES },
+    ).then((r) => (r ? r.canaries.slice(0, PLANTED_COUNT) : []), () => [])
+  : Promise.resolve([])
+
+async function verifyAxis(ax, review) {
   const raw = review.findings.map((f, i) => ({ ...f, axis: ax.num, id: `A${ax.num}-${i}` }))
   const lows = raw.filter((f) => !VERIFY.has(f.severity)).map((f) => ({ ...f, status: 'not verified (low)' }))
   const toVerify = raw.filter((f) => VERIFY.has(f.severity))
   const planted = await canaryRun
+  const idx = TO_VERIFY.indexOf(ax.num)
   const mine = planted[idx] ? [{ ...planted[idx], axis: ax.num, id: `A${ax.num}-c`, canary: true }] : []
   const pool = [...toVerify, ...mine]
   const batches = chunk(pool, BATCH)
@@ -494,11 +530,10 @@ async function verifyAxis(ax, review, idx) {
 
 phase('Review')
 const UNCHANGED_AXIS = { findings: [], outOfScope: [], positives: [], coverage: 'no file changed since the earlier review', signalDisposition: 'none', notChecked: 'none' }
-const earlierRun = checkEarlier()
 const axisResults = await pipeline(
   SELECTED,
-  (ax) => UNCHANGED ? UNCHANGED_AXIS : ask(axisPrompt(ax), { label: `review:axis${ax.num}`, phase: 'Review', schema: AXIS_RESULT }),
-  (review, ax, idx) => (review ? verifyAxis(ax, review, idx) : null),
+  (ax) => UNCHANGED ? UNCHANGED_AXIS : SMALL ? together.get(ax.num) : ask(axisPrompt([ax]), { label: `review:axis${ax.num}`, phase: 'Review', schema: AXIS_RESULT }),
+  (review, ax) => (review ? verifyAxis(ax, review) : null),
 )
 const done = SELECTED.map((ax, i) => ({ ax, r: axisResults[i] })).filter((x) => x.r)
 const missingAxes = SELECTED.filter((_, i) => !axisResults[i]).map((ax) => ax.num)
@@ -506,7 +541,7 @@ if (missingAxes.length) log(`No result from axis/axes ${missingAxes.join(', ')}:
 
 const canaryResults = done.flatMap((x) => x.r.canaries)
 const canaries = {
-  requested: CANARY_COUNT,
+  requested: PLANTED_COUNT,
   planted: canaryResults.length,
   refuted: canaryResults.filter((c) => c.status === 'refuted').length,
   confirmed: canaryResults.filter((c) => c.status === 'confirmed' || c.status === 'corrected').length,
@@ -515,7 +550,7 @@ const canaries = {
 for (const c of canaryResults.filter((x) => x.status === 'confirmed' || x.status === 'corrected')) {
   log(PR ? 'Verifier CONFIRMED a known-false canary' : `Verifier CONFIRMED a known-false canary: "${c.title}" (${c.file}:${c.line}) — it is false because: ${c.refutingEvidence}`)
 }
-if (CANARY_COUNT && !canaries.planted) log('No canary planted: the verifier is unchecked this run')
+if (PLANTED_COUNT && !canaries.planted) log('No canary planted: the verifier is unchecked this run')
 
 const refuted = done.flatMap((x) => x.r.verified.filter((f) => f.status === 'refuted'))
 const answers = await earlierRun
@@ -532,7 +567,8 @@ phase('Merge')
 let findings = survivors
 let reconciled = []
 let mergeFailed = false
-if (survivors.length > 1 || (survivors.length && refuted.length)) {
+// The items of the earlier review were merged there.
+if (survivors.length > carried.length && (survivors.length > 1 || refuted.length)) {
   const numbered = survivors.map((f, i) => `[${i}] (axis ${f.axis}) ${f.severity} ${f.file}:${f.line} — ${f.title}\n    ${f.recommendation}`).join('\n')
   const refutedList = refuted.length
     ? refuted.map((f) => `- [${f.id}] (axis ${f.axis}) ${f.file}:${f.line} — ${f.title}\n    refuted: ${f.refutingCode}`).join('\n')
@@ -617,10 +653,10 @@ const [whatsMissing, harnessLoop, summary] = UNCHANGED ? [NOTHING_NEW, NOTHING_N
   () => ask(`Read ${axesFile} → "Synthesis passes" → "What's missing": that is your task, with its buckets. Use the "Severity anchors" of the same file. If an item restates a finding, set \`restatesFinding\` to the \`index\` of that finding instead of a second report. ${PR ? 'Use the bucket `unstated-behaviour` for each visible behaviour change that the author does not state.' : 'Do not use the bucket `unstated-behaviour`: no claim of the author was given.'}
 
 ${synthHead}`, { label: 'whats-missing', phase: 'Synthesize', schema: MISSING }),
-  () => ask(`Read ${axesFile} → "Synthesis passes" → "Harness loop" and ${rubric} → "Harness loop": that is your task. Read ${CONTRACT_ROOT}/tests/lint/README.md for the rules that exist; do not propose one that exists.
+  () => SMALL ? null : ask(`Read ${axesFile} → "Synthesis passes" → "Harness loop" and ${rubric} → "Harness loop": that is your task. Read ${CONTRACT_ROOT}/tests/lint/README.md for the rules that exist; do not propose one that exists.
 
 ${synthHead}`, { label: 'harness-loop', phase: 'Synthesize', schema: HARNESS }),
-  () => ask(`Write the executive summary of this coder_eval review. Overall score ${overall}/10; weakest axis ${weakest ? `${weakest.name} at ${weakest.score}/10` : 'none'}. Return:
+  () => SMALL ? null : ask(`Write the executive summary of this coder_eval review. Overall score ${overall}/10; weakest axis ${weakest ? `${weakest.name} at ${weakest.score}/10` : 'none'}. Return:
 - verdict: ONE sentence: what is healthy, what the real risks are, the bottom line.
 - top5: at most 5 actions, the highest leverage first, each one sentence with its file:line. A change that can alter a score or a final_status for identical agent output comes first. With no findings, say so and give fewer actions; do not pad with general advice.
 
@@ -692,7 +728,8 @@ const missingItems = [
 ]
 const noMissingItems = whatsMissing ? 'Nothing identified.' : 'Not checked: the agent gave no result.'
 const harnessItems = (harnessLoop && harnessLoop.items) || []
-const noHarnessItems = harnessLoop ? 'Nothing identified.' : 'Not checked: the agent gave no result.'
+const NOT_RUN = 'Not run: a small follow-up review leaves this out.'
+const noHarnessItems = harnessLoop ? 'Nothing identified.' : SMALL ? NOT_RUN : 'Not checked: the agent gave no result.'
 const summaryMd = `## Review Metadata
 - Timestamp: ${META.timestamp || '?'}
 - Git SHA: ${META.sha || '?'}
@@ -712,7 +749,7 @@ ${scoreTable(() => true)}
 
 ## Verdict
 
-${(summary && summary.verdict) || '(no verdict)'}
+${(summary && summary.verdict) || (SMALL ? NOT_RUN : '(no verdict)')}
 
 ## Critical & High
 
@@ -732,7 +769,7 @@ ${harnessItems.length ? harnessItems.map((x) => `- [${x.kind}] ${x.proposal} —
 
 ## Top actions
 
-${((summary && summary.top5) || []).map((t, i) => `${i + 1}. ${t}`).join('\n') || '(none)'}
+${((summary && summary.top5) || []).map((t, i) => `${i + 1}. ${t}`).join('\n') || (SMALL ? NOT_RUN : '(none)')}
 
 ## Verification
 
@@ -807,7 +844,9 @@ const note = (f) =>
   (f.earlier ? ' _(still open)_' : '') +
   (f.likelihood === 'theoretical' ? ' _(theoretical)_' : '') +
   (f.status === 'unconfirmed' ? ' _(we could not confirm this; please check)_' : '')
-const publicFinding = (f) => `- **${inline(f.title)}** — ${place(f)}${note(f)}\n  ${inline(f.recommendation)}${publicSites(f)}`
+const isBrief = (x) => Boolean(x.earlier) && x.severity === 'low'
+const publicFinding = (f) => `- **${inline(f.title)}** — ${place(f)}${note(f)}${isBrief(f) ? '' : `\n  ${inline(f.recommendation)}${publicSites(f)}`}`
+const firstSentence = (text) => text.split(/(?<=[^.]{12}[.!?])\s+(?=[A-Z`])/)[0]
 const isLeftOut = (f) => f.severity === 'low' && f.likelihood === 'theoretical'
 const publicFindings = (severities) => {
   const chosen = findings.filter((f) => severities.includes(f.severity))
@@ -816,7 +855,7 @@ const publicFindings = (severities) => {
   return [shown, ...(leftOut ? [`- ${leftOut} theoretical item(s) left out of this comment.`] : [])].filter(Boolean).join('\n') || 'None.'
 }
 const publicMissing = () =>
-  publicList(missingItems, isPublicItem, (x) => `- **${BUCKET_LABEL[x.bucket]}** (${x.severity})${x.earlier ? ' _(still open)_' : ''}: ${inline(x.text)}`) || noMissingItems
+  publicList(missingItems, isPublicItem, (x) => `- **${BUCKET_LABEL[x.bucket]}** (${x.severity})${x.earlier ? ' _(still open)_' : ''}: ${inline(isBrief(x) ? firstSentence(x.text) : x.text)}`) || noMissingItems
 const restates = (x) => restated(x) !== undefined && rank(restated(x)) <= rank(x)
 const newItems = missingItems.filter((x) => !restates(x))
 const PRIORITY_COUNT = 5
@@ -834,7 +873,7 @@ const newCounts = Object.fromEntries(SEVERITIES.map((k) => [k, newItems.filter((
 const commentTotals = Object.fromEntries(SEVERITIES.map((k) => [k, totals[k] + newCounts[k] + unanswered.filter((x) => x.severity === k).length]))
 const missingRow = `| What's missing | — | ${whatsMissing ? counted(newCounts) : '— | — | — | —'} | ${whatsMissing ? '—' : 'not checked'} |`
 const followUp = EARLIER_REVIEW
-  ? `**Follow-up review:** ${fixed.length} of ${earlier.length} open item(s) of the review of ${EARLIER_REVIEW.sha.slice(0, 8)} are fixed. ${UNCHANGED ? 'No file of the pull request changed since then.' : 'New items are about the changes since then only.'}\n`
+  ? `**Follow-up review:** ${fixed.length} of ${earlier.length} open item(s) of the review of ${EARLIER_REVIEW.sha.slice(0, 8)} are fixed. ${UNCHANGED ? 'No file of the pull request changed since then.' : 'New items are about the changes since then only.'}${SMALL ? ' The push is small, so two reviewers read it for all areas.' : ''}${stillOpen.some((x) => x.severity === 'low') ? ' A Low item that is still open has one line; the review that raised it has the details.' : ''}\n`
   : ''
 const fixedBlock = fixed.length
   ? `### Fixed since the earlier review\n\n${publicList(fixed, (x) => inScope.has(x.file), (x) => `- ${inline(x.title)}`)}\n\n`

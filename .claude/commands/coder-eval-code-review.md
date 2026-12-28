@@ -253,7 +253,10 @@ commit only.
 
 If an earlier review of the pull request was posted from this checkout and was complete, the new review
 is a follow-up: it checks each open item of the earlier one and reviews only what changed since. A
-pull request with another base gets a full review. Add
+pull request with another base gets a full review. If the push has at most 20 KB of diff, two reviewers
+read it for all eight axes, and no agent looks for repeated mistakes, proposes a check or writes the
+verdict; a larger push gets one reviewer for each axis. A change that the earlier review called `complex`
+stays `complex`. An open Low item has one line in the comment. Add
 `--full` only when the input has it: the script then ignores the earlier review.
 
 If the script exits non-zero, print its message and stop. A refusal leaves no checkout. If the
@@ -288,7 +291,8 @@ type.
 The workflow gives the change a class, which automation uses to decide on an approval: `trivial`,
 `simple` or `complex`. With no `axes`, it runs all eight, with one exception: a `trivial` change of
 plain documentation (a `.md` file of the root or of `docs/`, but no rule, ADR or design file) gets
-axes 4, 7 and 8, with no probes and no canaries. The comment states the reduction.
+axes 4, 7 and 8, with no probes and no canaries. The comment states the reduction, and it states when two
+reviewers read a small push.
 
 The result has the class, the counts and the report as hexadecimal text, and no text of an agent. Do
 not decode the report. `<output>` is the output file that the notification of the workflow names:

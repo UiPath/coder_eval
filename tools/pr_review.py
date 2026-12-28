@@ -4,12 +4,14 @@
     uv run python -m tools.pr_review report <N> <directory> <workflow-output>
     uv run python -m tools.pr_review post <N> <comment-file>
     uv run python -m tools.pr_review clean <N> (--review <directory> | --force)
+    uv run python -m tools.pr_review history
 
 ``prepare`` checks the pull request out in ``tmp/pr-<N>-worktree`` and prints the path of an
 ``args.json``, the arguments of the axes workflow. ``report`` writes the report files that the
 workflow returned to <directory>, the directory of ``args.json``. ``post`` redacts the comment and publishes it,
 with a finding on its line where GitHub shows that line, and hides the review that it replaces.
-``clean`` removes the checkout of the review that wrote <directory>. A refusal is a message on stderr
+``clean`` removes the checkout of the review that wrote <directory>. ``history`` prints the recent fix commits of
+this checkout, which every review workflow reads for repeated mistakes. A refusal is a message on stderr
 and a non-zero exit.
 
 A review that ``post`` published and that was complete is the start of the next one: ``prepare`` then asks for
@@ -71,7 +73,9 @@ CHECK_RESULTS = {
 FILE_NAME = re.compile(r"[\w./@+=,()\[\]{}$#%~&'-]{1,250}", re.ASCII)
 """The calling session reads the names, so one has no space and no line break. Words that a hyphen joins still pass."""
 REPORT_FILE = re.compile(r"\d\d-[a-z-]+\.md|results\.json|inline\.json")
-TRAILERS = (b"Co-Authored-By:", b"Signed-off-by:")
+TRAILERS = (b"co-authored-by:", b"signed-off-by:")
+SMALL_PUSH_BYTES = 20_000
+"""A follow-up review of at most this much diff gets fewer reviewers."""
 COMMIT = re.compile(r"[0-9a-f]{40}")
 ITEM_KEY = re.compile(r"(?:critical|high|medium|low) (?:[1-8]|[a-z-]{1,30}) (?:seen|plausible|theoretical)")
 """What the calling session reads of an item of an earlier review: no text of an agent."""
@@ -390,7 +394,7 @@ def _earlier(
         results, before = (json.loads((last / x).read_text(encoding="utf-8")) for x in ("results.json", "args.json"))
         sha, items, seen = before["meta"]["sha"], results["openItems"], set(before["files"])
         keys, partly = [item["key"] for item in items], [int(axis) for axis in results["partly"]]
-        base = before["meta"]["base"]
+        base, was_complex = before["meta"]["base"], results["change"]["class"] == "complex"
         same_base = COMMIT.fullmatch(base) and before["meta"]["baseBranch"] == meta["baseBranch"]
         complete = (
             same_base and not results["incomplete"] and COMMIT.fullmatch(sha) and all(map(ITEM_KEY.fullmatch, keys))
@@ -406,6 +410,7 @@ def _earlier(
     touched = {os.fsdecode(x) for x in _checked([*since, "--name-only", "-z", f"{sha}..HEAD"], worktree).split(b"\0")}
     edited = [name for name in names if name in touched]
     text = _checked([*since, "--text", f"{sha}..HEAD", "--", *edited], worktree) if edited else b""
+    changed = [x for x in names if x in touched or str(worktree / x) not in seen]
     (report / "since.diff").write_bytes(text.replace(b"\0", b"?"))
     (report / "earlier.json").write_text(
         json.dumps([{"index": index, **item} for index, item in enumerate(items)], indent=1), encoding="utf-8"
@@ -414,10 +419,19 @@ def _earlier(
         "file": str(report / "earlier.json"),
         "sinceFile": str(report / "since.diff"),
         "sha": sha,
-        "changed": [str(worktree / x) for x in names if x in touched or str(worktree / x) not in seen],
+        "changed": [str(worktree / x) for x in changed],
+        "small": changed == edited and len(text) <= SMALL_PUSH_BYTES,
+        "complex": was_complex,
         "items": keys,
         "partly": partly,
     }
+
+
+def fix_history(repository: Path, revision: str) -> bytes:
+    """The recent fix commits up to ``revision``, with no trailer line."""
+    commits = ["git", "log", "-200", "--no-merges", "-E", "--grep=^fix", "--format==== %h %s%n%b", revision]
+    lines = _checked(commits, repository).splitlines(keepends=True)
+    return b"".join(x for x in lines if not x.lower().startswith(TRAILERS))[:HISTORY_LIMIT]
 
 
 def _write_change(worktree: Path, base: str, names: Sequence[str], report: Path) -> dict[str, str]:
@@ -428,9 +442,7 @@ def _write_change(worktree: Path, base: str, names: Sequence[str], report: Path)
     diff, history, removed = report / "change.diff", report / "fix-commits.txt", report / "removed-files"
     show = ["git", "diff", "--text", "--no-renames", "--no-ext-diff", "--no-textconv", f"{base}..HEAD"]
     diff.write_bytes(_checked(show, worktree).replace(b"\0", b"?"))
-    commits = ["git", "log", "-200", "--no-merges", "-E", "--grep=^fix", "--format==== %h %s%n%b", base]
-    kept = [x for x in _checked(commits, worktree).splitlines(keepends=True) if not x.startswith(TRAILERS)]
-    history.write_bytes(b"".join(kept)[:HISTORY_LIMIT])
+    history.write_bytes(fix_history(worktree, base))
     as_github = ["git", "diff", "--find-renames", "--unified=3", "--no-ext-diff", "--no-textconv", f"{base}..HEAD"]
     lines = json.dumps(shown_lines(_checked(as_github, worktree)))
     (report / "shown-lines.json").write_text(lines, encoding="utf-8")
@@ -678,6 +690,7 @@ def main(argv: Sequence[str] | None = None, root: Path = REPO) -> int:
     steps = parser.add_subparsers(dest="step", required=True)
     for step in ("prepare", "report", "post", "clean"):
         steps.add_parser(step).add_argument("number", type=_number)
+    steps.add_parser("history")
     steps.choices["prepare"].add_argument("--allow-fork", nargs="?", const=ANY_COMMIT, type=_commit, metavar="SHA")
     steps.choices["prepare"].add_argument("--full", action="store_true", help="ignore the earlier review")
     steps.choices["report"].add_argument("directory", type=Path)
@@ -694,6 +707,8 @@ def main(argv: Sequence[str] | None = None, root: Path = REPO) -> int:
             print(write_report(options.number, options.directory, options.output))
         elif options.step == "post":
             post(root, options.number, options.comment, os.environ)
+        elif options.step == "history":
+            print(_text(fix_history(root, "HEAD")))
         else:
             clean(root, options.number, review=options.review)
     except (ReviewError, OSError) as error:
