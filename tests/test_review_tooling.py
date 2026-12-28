@@ -596,6 +596,9 @@ def test_a_follow_up_review_counts_what_is_still_open_and_names_what_is_fixed(tm
     comment = result["files"]["99-pr-comment.md"]
     assert result["commentTotals"] == {"critical": 0, "high": 1, "medium": 1, "low": 2}
     assert (result["fixed"], result["stillOpen"]) == (1, 3)
+    kept = {f"{item['key']} {item['title']}" for item in result["openItems"] if item["title"].startswith("OLD-")}
+    assert kept == {"high 1 plausible OLD-0", "low tests plausible OLD-2", "medium 1 plausible OLD-3"}
+    assert json.loads(result["files"]["inline.json"]) == []
     assert "**Follow-up review:** 1 of 4 open item(s) of the review of eeeeeeee are fixed." in comment
     assert "### Fixed since the earlier review\n\n- OLD-1\n" in comment
     assert "- **OLD-0** — `src/a.py:8` _(still open)_\n" in comment

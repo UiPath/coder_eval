@@ -81,7 +81,10 @@ class FakeCli:
             answer = json.dumps({"node_id": f"PRR_{len(self.published)}"})
         if argv[1] == "auth":
             answer = "live-gh-login\n"
-        return subprocess.CompletedProcess(argv, 0, answer.encode(), b"no checks reported")
+        code = 0
+        if argv[2] == "checks":
+            code = 1 if '"fail"' in answer else 8 if '"pending"' in answer else 0
+        return subprocess.CompletedProcess(argv, code, answer.encode(), b"no checks reported")
 
 
 @pytest.fixture
@@ -101,7 +104,7 @@ def checkout(tmp_path: Path) -> Path:
     rules |= {"pyproject.toml": "BASE", "Makefile": "m", "conftest.py": "", ".github/workflows/a.yml": "w"}
     _write(origin, {**rules, "CLAUDE.md": "BASE", "tests/lint/README.md": "l", "src/a.py": "x = 1\n" * 20})
     _git(origin, "add", ".")
-    _git(origin, "commit", "--quiet", "-m", "fix: base")
+    _git(origin, "commit", "--quiet", "-m", "fix: base\n\nWHY\n\nCo-Authored-By: TRAILER")
     _git(origin, "checkout", "--quiet", "-b", "change")
     _git(origin, "mv", "src/a.py", "docs/moved.md")
     planted = {"sub/claude.md": "EVIL", "sub/.Claude/settings.json": "{}", "Agents.MD": "EVIL", "a$(id).py": "y = 1\n"}
@@ -181,6 +184,8 @@ def test_the_agents_get_the_change_as_files(checkout: Path) -> None:
     change = _prepare(checkout)[0]["pullRequest"]
     assert set(change) == set(PULL_REQUEST)
     diff, history = (Path(change[name]).read_text(encoding="utf-8") for name in ("diffFile", "historyFile"))
+    assert "WHY" in history
+    assert "TRAILER" not in history
     assert "+y = 1" in diff
     assert "fix: base" in history
     assert "fix: change" not in history
@@ -695,6 +700,15 @@ def test_a_refused_line_puts_the_whole_text_in_the_review(checkout: Path, cli: F
     assert len(cli.published) == 2
 
 
+def test_a_failure_that_is_not_a_refused_line_is_not_published_again(
+    checkout: Path, cli: FakeCli, inline: Path
+) -> None:
+    cli.fail = "POST"
+    with pytest.raises(pr_review.ReviewError, match="was not published"):
+        pr_review.post(checkout, 7, inline, {})
+    assert len([call for call in cli.calls if "POST" in call]) == 1
+
+
 def test_the_shown_lines_ignore_a_header_inside_the_text() -> None:
     diff = b"--- a/x.py\n+++ b/x.py\n@@ -1,2 +1,3 @@ f\n a\n-b\n+++ b/y.py\n+@@ -1 +900,9 @@\n@@ -20 +21 @@\n-a\n+b\n"
     diff += b"\\ No newline at end of file\n--- a/z.py\n+++ b/z.py\n@@ -5 +7 @@\n-a\n+b\n@@ -9,2 +11,0 @@\n-c\n-d\n"
@@ -776,9 +790,12 @@ def test_a_review_that_cannot_be_trusted_is_no_start(checkout: Path, cli: FakeCl
     assert "earlier" not in _prepare(checkout)[0]["pullRequest"]
 
 
-def test_a_full_review_or_an_unknown_commit_ignores_the_earlier_one(checkout: Path, cli: FakeCli) -> None:
+def test_a_full_review_or_an_unknown_commit_ignores_the_earlier_one(
+    checkout: Path, cli: FakeCli, capsys: pytest.CaptureFixture[str]
+) -> None:
     report = _posted(checkout)
-    path = pr_review.prepare(checkout, 7, consent=None, full=True)
+    assert pr_review.main(["prepare", "7", "--full"], checkout) == 0
+    path = Path(capsys.readouterr().out.strip())
     assert "earlier" not in json.loads(path.read_text(encoding="utf-8"))["pullRequest"]
     pr_review.clean(checkout, 7, review=path.parent)
     arguments = json.loads((report / "args.json").read_text(encoding="utf-8"))
@@ -802,16 +819,32 @@ def test_a_base_that_does_not_follow_the_earlier_one_needs_a_full_review(checkou
     assert "earlier" not in _prepare(checkout)[0]["pullRequest"]
 
 
-def test_a_new_review_hides_the_one_before_it(checkout: Path, cli: FakeCli) -> None:
+def _hidden(cli: FakeCli) -> list[str]:
+    return [call[-1] for call in cli.calls if "graphql" in call]
+
+
+def test_a_new_review_starts_from_the_newest_one_and_hides_it(checkout: Path, cli: FakeCli) -> None:
     _posted(checkout)
-    assert not [call for call in cli.calls if "graphql" in call]
-    _posted(checkout)
-    (hidden,) = [call for call in cli.calls if "graphql" in call]
-    assert hidden[-1] == "id=PRR_1"
+    assert _hidden(cli) == []
+    _posted(checkout, openItems=[ITEM | {"key": "low 2 seen"}])
+    assert _hidden(cli) == ["id=PRR_1"]
+    _posted(checkout, openItems=[ITEM | {"key": "high 3 seen"}])
+    assert _hidden(cli) == ["id=PRR_1", "id=PRR_2"]
+    assert _prepare(checkout)[0]["pullRequest"]["earlier"]["items"] == ["high 3 seen"]
+
+
+def test_a_repeated_post_publishes_once_and_hides_what_is_still_shown(checkout: Path, cli: FakeCli) -> None:
+    first = _posted(checkout)
     cli.fail = "graphql"
     with pytest.raises(pr_review.ReviewError, match="the review is published, but"):
         _posted(checkout)
-    assert len(cli.published) == 3
+    cli.fail, cli.calls = None, []
+    second = next(iter(pr_review._reports(checkout, 7)))
+    assert second != first
+    for report in (second, first):
+        pr_review.post(checkout, 7, report / "99-pr-comment.md", {})
+    assert len(cli.published) == 2
+    assert _hidden(cli) == ["id=PRR_1"]
 
 
 @pytest.fixture

@@ -71,6 +71,7 @@ CHECK_RESULTS = {
 FILE_NAME = re.compile(r"[\w./@+=,()\[\]{}$#%~&'-]{1,250}", re.ASCII)
 """The calling session reads the names, so one has no space and no line break. Words that a hyphen joins still pass."""
 REPORT_FILE = re.compile(r"\d\d-[a-z-]+\.md|results\.json|inline\.json")
+TRAILERS = (b"Co-Authored-By:", b"Signed-off-by:")
 COMMIT = re.compile(r"[0-9a-f]{40}")
 ITEM_KEY = re.compile(r"(?:critical|high|medium|low) (?:[1-8]|[a-z-]{1,30}) (?:seen|plausible|theoretical)")
 """What the calling session reads of an item of an earlier review: no text of an agent."""
@@ -428,7 +429,8 @@ def _write_change(worktree: Path, base: str, names: Sequence[str], report: Path)
     show = ["git", "diff", "--text", "--no-renames", "--no-ext-diff", "--no-textconv", f"{base}..HEAD"]
     diff.write_bytes(_checked(show, worktree).replace(b"\0", b"?"))
     commits = ["git", "log", "-200", "--no-merges", "-E", "--grep=^fix", "--format==== %h %s%n%b", base]
-    history.write_bytes(_checked(commits, worktree)[:HISTORY_LIMIT])
+    kept = [x for x in _checked(commits, worktree).splitlines(keepends=True) if not x.startswith(TRAILERS)]
+    history.write_bytes(b"".join(kept)[:HISTORY_LIMIT])
     as_github = ["git", "diff", "--find-renames", "--unified=3", "--no-ext-diff", "--no-textconv", f"{base}..HEAD"]
     lines = json.dumps(shown_lines(_checked(as_github, worktree)))
     (report / "shown-lines.json").write_text(lines, encoding="utf-8")
@@ -614,17 +616,7 @@ def _hide(root: Path, review: str) -> None:
     _checked(["gh", "api", "graphql", "-f", f"query={query}", "-f", f"id={review}"], root)
 
 
-def post(root: Path, number: int, comment: Path, environ: Mapping[str, str]) -> None:
-    """Publish ``comment`` as a review comment on the commit that ``args.json`` beside it names, then hide
-    the published review before it.
-
-    It is never an approval or a request for changes. If GitHub refuses the comments on lines, the
-    whole text goes in the review.
-
-    Raises:
-        ReviewError: the pull request moved since ``prepare``, or a step failed. When only the hiding failed,
-            the review is published and the message says so.
-    """
+def _publish_once(root: Path, number: int, comment: Path, environ: Mapping[str, str]) -> None:
     report = comment.parent
     reviewed = json.loads((report / "args.json").read_text(encoding="utf-8"))["meta"]["sha"]
     redactor, whole = _redactor(root, environ), comment.read_text(encoding="utf-8")
@@ -635,14 +627,30 @@ def post(root: Path, number: int, comment: Path, environ: Mapping[str, str]) -> 
     view = json.loads(_checked(["gh", "pr", "view", str(number), "--json", "headRefOid"], root))
     if view["headRefOid"] != reviewed:
         raise ReviewError(f"#{number} moved to {view['headRefOid']} after the review of {reviewed}: review it again")
-    before = next(iter(_reports(root, number)), None)
     done = _publish(root, number, payload, report)
     if comments and done.returncode and b"HTTP 422" in done.stderr:
         done = _publish(root, number, alone, report)
     if done.returncode:
         raise ReviewError(f"the review was not published: {_text(done.stderr)[-500:]}")
     (report / "posted.json").write_text(json.dumps({"review": json.loads(done.stdout)["node_id"]}), encoding="utf-8")
-    if before and before != report:
+
+
+def post(root: Path, number: int, comment: Path, environ: Mapping[str, str]) -> None:
+    """Publish ``comment`` as a review comment on the commit that ``args.json`` beside it names, then hide
+    the published review before it. A second call for the same report only hides.
+
+    It is never an approval or a request for changes. If GitHub refuses the comments on lines, the
+    whole text goes in the review.
+
+    Raises:
+        ReviewError: the pull request moved since ``prepare``, or a step failed. When only the hiding failed,
+            the review is published and the message says so.
+    """
+    report = comment.parent
+    if not (report / "posted.json").exists():
+        _publish_once(root, number, comment, environ)
+    before = next((x for x in _reports(root, number) if x.name < report.name), None)
+    if before:
         try:
             _hide(root, json.loads((before / "posted.json").read_text(encoding="utf-8"))["review"])
         except ReviewError as error:

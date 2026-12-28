@@ -53,9 +53,10 @@ TOKEN_PATTERNS: Mapping[str, re.Pattern[str]] = {
     "an anthropic key": re.compile(r"sk-ant-[A-Za-z0-9_-]{20,}"),
     "an openai key": re.compile(r"sk-" + _after_edge(3, backslash=False) + r"(?:proj-|svcacct-)?[A-Za-z0-9_-]{32,}"),
     "a vendor token": re.compile(
-        r"gh[pousr]_(?:[0-9]+_[A-Za-z0-9_-]{20,}(?:\.[A-Za-z0-9_-]+)*|[A-Za-z0-9]{20,}[A-Za-z0-9_]*|"
+        r"gh[pousr]_(?:[0-9]+_eyJ[A-Za-z0-9_-]{17,}(?:\.[A-Za-z0-9_-]+)*|[A-Za-z0-9]{20,}[A-Za-z0-9_]*|"
         + _after_edge(4, backslash=False)
-        + r"(?=[a-z_]{0,64}[A-Z0-9])[A-Za-z0-9_]{20,})|github_pat_[A-Za-z0-9_]{20,}|"
+        + r"(?:[0-9]+_(?=[a-z_-]{0,64}[A-Z0-9])[A-Za-z0-9_-]{20,}(?:\.[A-Za-z0-9_-]+)*|"
+        + r"(?![0-9]+_)(?=[a-z_]{0,64}[A-Z0-9])[A-Za-z0-9_]{20,}))|github_pat_[A-Za-z0-9_]{20,}|"
         + r"xox[abcdeprs]-(?=[A-Za-z-]{0,64}[0-9])[A-Za-z0-9-]{10,}"
     ),
     "a cloud key": re.compile(

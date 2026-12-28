@@ -83,6 +83,10 @@ def test_each_token_shape_is_redacted_with_no_environ(shape: str, sample: str) -
         "highs_and_lows_for_each_month",
         "weighs_the_result_of_each_task",
         "ghs_and_lows_for_each_month",
+        "highs_2024_monthly_temperature_by_city",
+        "highs_2024_01_monthly_temperature_by_city",
+        "weighs_10_samples_of_each_result",
+        "ghs_2024_monthly_temperature_by_city",
         "xoxo-hugs-and-kisses",
         "xoxb-your-bot-token-here",
     ],
@@ -97,18 +101,18 @@ def test_a_name_of_words_is_not_a_vendor_token(name: str) -> None:
     [
         "ghp_" + "c" * 36,
         "ghs_" + "a" * 20 + "_" + "b" * 40,
-        "ghs_12345_" + "d" * 40,
         "ghs_12345_eyJ" + "f" * 30 + "." + "g-_" * 12 + "." + "h-_" * 12,
     ],
-    ids=["plain", "late-underscore", "app-id", "app-id-and-jwt"],
+    ids=["plain", "late-underscore", "app-id-and-jwt"],
 )
 def test_a_vendor_token_is_redacted_to_its_end(before: str, token: str) -> None:
     assert Redactor().redact(f"{before}{token} after") == f"{before}{REDACTED} after"
 
 
 @pytest.mark.parametrize("last", ["1", "D"])
-def test_a_vendor_token_with_an_early_underscore_is_redacted_at_a_word_edge(last: str) -> None:
-    token = "ghs_abc_" + "d" * 30 + last
+@pytest.mark.parametrize("start", ["ghs_abc_", "ghs_12345_"])
+def test_a_vendor_token_with_an_early_underscore_is_redacted_at_a_word_edge(start: str, last: str) -> None:
+    token = start + "d" * 30 + last
     assert Redactor().redact(f'"{token}"') == f'"{REDACTED}"'
     assert Redactor().redact(f"hi{token}") == f"hi{token}"
 
