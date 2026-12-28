@@ -26,16 +26,14 @@ from coder_eval.schema.records.grade import CriterionResult
 logger = logging.getLogger(__name__)
 
 
-NO_REFERENCE_DIR = "No reference directory provided (task.reference not set)"
-"""What the criterion says when the task declared no reference to compare against."""
-
-
 class ReferenceComparison:
     """``reference_comparison``: AST or token similarity against the reference."""
 
     async def check(self, criterion: ReferenceComparisonCriterion, ev: Evidence) -> CriterionResult:
         if ev.reference_dir is None:
-            return scored_zero(criterion, error=NO_REFERENCE_DIR)
+            raise CheckerMisuseError(
+                f"reference_comparison cannot locate {criterion.reference_file!r} without a reference directory"
+            )
         try:
             reference_code = read_reference_file(ev.reference_dir, criterion.reference_file)
         except ReferenceFileError as exc:
