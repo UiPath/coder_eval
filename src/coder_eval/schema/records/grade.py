@@ -50,8 +50,9 @@ def _storable[T](value: T) -> T:
     return stored
 
 
-PLUGIN_DATA_MAX_LEVELS = 100
-"""How many levels `PluginDetail.data` may nest. The JSON reader refuses a line at about 200."""
+PLUGIN_DATA_MAX_LEVELS = 50
+"""How many levels `PluginDetail.data` may nest. Pydantic reads fewer than 100 on Windows, and a grade
+written on one platform is read on another."""
 
 
 def _readable_back(data: dict[str, JsonValue]) -> dict[str, JsonValue]:

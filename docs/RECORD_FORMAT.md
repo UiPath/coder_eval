@@ -1961,7 +1961,7 @@ What a plugin's criterion reported beyond its score, in the plugin's own shape.
 | field | type | description |
 |---|---|---|
 | `kind` | `'plugin'` |  |
-| `data` | `dict[str, JsonValue]` | The plugin's own data, at most 100 levels deep; coder-eval stores it and does not read it. |
+| `data` | `dict[str, JsonValue]` | The plugin's own data, at most 50 levels deep; coder-eval stores it and does not read it. |
 
 ### `Usage`
 
