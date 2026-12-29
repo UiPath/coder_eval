@@ -1,8 +1,8 @@
 """The plan-time checks of a fully merged task, run once by `validate_resolved_task`.
 
-Three groups, in order: what the task itself asks for (the driver's host, checkers, judges,
+Three groups, in order: what the task itself asks for (the driver's host, judges,
 early stop, the harness contract, plugins); the host files it names (extra mounts, `json_check`
-schemas, `reference_comparison` files, between-turn material) and the refused `$TASK_DIR`; and
+schemas, `reference_comparison` files), the refused `$TASK_DIR` and the between-turn checks; and
 what the harness it resolves to needs (registration, routes, the priced budget, preflight). The
 warnings `plan` prints are here too.
 """
@@ -21,7 +21,6 @@ from coder_eval.grading.checkers import CheckerMisuseError
 from coder_eval.grading.json_check import HostSchemaError, load_host_schema
 from coder_eval.grading.judge_context import check_host_files, iter_reference_files
 from coder_eval.grading.reference import ReferenceFileError, read_reference_file
-from coder_eval.grading.registry import servable_types
 from coder_eval.harness.base import Harness
 from coder_eval.resolve.contract import (
     RESOLUTION_FAILURES,
@@ -99,10 +98,10 @@ def validate_resolved_task(
     """Every plan-time refusal, each check run once in this order, and what the last ones resolve.
 
     The order: the driver's host (only with ``for_this_host``, a plan that runs on this host),
-    checkers, judge kinds, judge route, `cli_called` recorders, the scripted user,
+    judge kinds, judge route, `cli_called` recorders, the scripted user,
     early stop, task-level `agent.ignore_patterns`, harness contract, plugins, extra mounts, build context and
     template sources,
-    `$TASK_DIR` readers, host `json_check` schemas, `reference_comparison` files, between-turn material, the
+    `$TASK_DIR` readers, host `json_check` schemas, `reference_comparison` files, between-turn checks, the
     harness registration, the routes, the judge temperature, the
     priced budget and the harness `preflight`. Every check runs and each reports its
     first problem. The registration is the one place an unset or unregistered kind is refused;
@@ -125,7 +124,6 @@ def validate_resolved_task(
     errors: list[Exception] = []
     if for_this_host:
         _collect(errors, validate_driver_host, task)
-    _collect(errors, validate_checkers, task)
     _collect(errors, validate_judge_kinds, task)
     _collect(errors, validate_judge_route, task)
     _collect(errors, validate_cli_called, task)
@@ -144,7 +142,7 @@ def validate_resolved_task(
     _collect(errors, validate_no_task_dir, task)
     _collect(errors, validate_host_json_schemas, task, task_dir=task_dir)
     _collect(errors, validate_reference_files, task, task_dir=task_dir, checked=checked_references)
-    _collect(errors, validate_between_turn_material, task, task_dir=task_dir)
+    _collect(errors, validate_between_turn_checks, task, task_dir=task_dir)
     registered = _collect(errors, registration_for, _kind(task) or None, requirement="The plan")
     routes = _collect(
         errors,
@@ -265,26 +263,6 @@ def validate_driver_host(task: TaskDefinition) -> None:
             "sandbox.driver docker needs a Linux or macOS host; on Windows use driver: tempdir",
             path="sandbox.driver",
         )
-
-
-def validate_checkers(task: TaskDefinition) -> None:
-    """Refuse a criterion type nothing can grade, before a run is paid for.
-
-    The registry is the one list of servable types, so a vendor criterion behind an extra reads
-    as a missing install rather than as a bad task.
-
-    Raises:
-        TaskResolutionError: a declared criterion type has no registered checker.
-    """
-    servable = servable_types()
-    for index, criterion in enumerate(task.success_criteria):
-        if criterion.type not in servable:
-            extra = criterion.extra
-            hint = f"pip install 'coder-eval[{extra}]'" if extra else "install the package that registers it"
-            raise TaskResolutionError(
-                f"criterion type {criterion.type!r} has no registered checker: {hint}",
-                path=f"success_criteria[{index}].type",
-            )
 
 
 def validate_agent_ignore_patterns(task: TaskDefinition) -> None:
@@ -573,29 +551,24 @@ def validate_no_task_dir(task: TaskDefinition) -> None:
             raise TaskResolutionError(f"{path}: {TASK_DIR_NOT_STAGED}", path=path)
 
 
-def validate_between_turn_material(task: TaskDefinition, *, task_dir: Path) -> None:
-    """Refuse a criterion that reads the staged grading material when criteria run between turns.
-
-    Between turns nothing is staged, so such a check reads a path that does not exist and always
-    fails. Under ``end_of_dialog`` only the final grade runs the criteria, and it stages the
-    material, so it is not refused.
+def validate_between_turn_checks(task: TaskDefinition, *, task_dir: Path) -> None:
+    """Refuse a criterion that can only run at the end of the dialog when criteria run between turns.
 
     Raises:
-        TaskResolutionError: ``check_criteria`` is ``every_turn`` or ``both`` and a criterion has a
-            ``staged_material_field(reference_dir)``.
+        TaskResolutionError: ``check_criteria`` is ``every_turn`` or ``both`` and a criterion gives an
+            ``end_of_dialog_only(reference_dir)`` reason.
     """
     simulation = task.simulation
     if simulation is None or not simulation.enabled or simulation.check_criteria == "end_of_dialog":
         return
     reference_dir = task.reference.under(task_dir) if task.reference is not None else None
     for index, criterion in enumerate(task.success_criteria):
-        if (field := criterion.staged_material_field(reference_dir)) is not None:
+        if (reason := criterion.end_of_dialog_only(reference_dir)) is not None:
             raise TaskResolutionError(
-                f"{criterion.type}.{field} needs the grading material ({REFERENCE_DIR_TOKEN}), which is "
-                + f"not staged between turns, so check_criteria: {simulation.check_criteria} would always fail "
-                + 'it; set check_criteria: end_of_dialog (see "A check between turns gets no grading material" in '
+                f"{criterion.type}: {reason}, so check_criteria: {simulation.check_criteria} is refused; "
+                + 'set check_criteria: end_of_dialog (see "A check between turns gets no grading material" in '
                 + "docs/DIALOG_MODE.md for a run_command)",
-                path=f"success_criteria[{index}].{field}",
+                path=f"success_criteria[{index}]",
             )
 
 

@@ -377,6 +377,22 @@ def test_a_0_12_row_that_sets_a_new_key_is_quarantined_by_its_name(tmp_path: Pat
     assert (tmp_path / "out" / "default" / "agentless_smoke_test" / "00" / EXECUTION_JSON).is_file()
 
 
+def test_a_0_12_row_whose_criterion_type_is_not_installed_is_quarantined_and_logged(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    run = _copy_run(SMOKE_RUN, tmp_path / "run", "agentless_smoke_test", "record_cli_responses")
+    task_json = run / "default" / "record_cli_responses" / "00" / "task.json"
+    record = json.loads(task_json.read_text(encoding="utf-8"))
+    record["task_config"]["resolved"]["success_criteria"] = [{"type": "not_installed", "description": "d"}]
+    task_json.write_text(json.dumps(record), encoding="utf-8")
+
+    with caplog.at_level("WARNING"):
+        index = migrate_run(run, tmp_path / "out", redactor=Redactor()).index
+
+    assert {row.task_id for row in index.rows if row.quarantine is not None} == {"record_cli_responses"}
+    assert "unknown criterion type 'not_installed'" in caplog.text
+
+
 def test_a_0_12_17_scripted_dialog_that_ran_its_script_stops_at_max_turns(tmp_path: Path) -> None:
     run = _copy_run(SMOKE_RUN, tmp_path / "run", "agentless_smoke_test")
     task_json = run / "default" / "agentless_smoke_test" / "00" / "task.json"

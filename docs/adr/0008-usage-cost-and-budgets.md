@@ -29,12 +29,13 @@ cap must agree, and a cost cap that nothing can price must not let the agent spe
   per-generation or per-step contract, the reducer refuses a main-thread generation whose fresh
   input is unmeasured, so the turn crashes.
 - <a id="row-complete-covers-every-part"></a>**A row's `cost_complete` covers every part of its
-  total.** It is false when the agent's cost, a judge's cost or the simulator's cost is a floor. The
-  simulator is priced with `price_turn` per call, over that call's usage and its pinned model, as a
-  judge prices each reply; a call that raised is a floor, because a try that timed out can be billed. A proxy record group that matches no turn makes the cost incomplete,
-  because its spend is not booked. A dialog whose criteria ran after each turn (`every_turn`,
-  `both`) and whose task plans an enabled judge is a floor too, whatever its last grade holds,
-  because the between-turn judge calls are not booked.
+  total.** It is false when the agent's cost, a check's cost or the simulator's cost is a floor, when
+  a check used tokens that nothing priced, or when its grade holds a paid check that raised. The
+  simulator is priced per call with `price_turn`, as a judge is; a call that raised is a floor,
+  because a try that timed out can be billed. A proxy record group that matches no turn makes the
+  cost incomplete: its spend is not booked. A dialog that checks after each turn (`every_turn`,
+  `both`) and plans a criterion that makes paid calls is a floor too: the calls between turns are not
+  booked.
 - <a id="dialog-token-budget-floor"></a>**A dialog's token budget counts the uncached input and the
   output, and a count that nobody measured counts as 0 with a warning.** `simulation.max_total_tokens`
   reads these two buckets of each agent turn and of each simulator call. A simulator call

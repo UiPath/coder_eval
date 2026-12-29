@@ -26,7 +26,7 @@
           "type": "boolean"
         },
         "files": {
-          "description": "Paths whose contents are pre-attached to the judge prompt. Plain entries are sandbox-relative; entries prefixed with '$REFERENCE_DIR/' are read from the host filesystem relative to the task's reference directory (useful for shared rubrics outside the sandbox). Missing files are rendered as '<file not found>' so the rubric can penalize them. Empty by default \u2014 without entries, the judge inspects the sandbox copy via its tools instead. A '$REFERENCE_DIR/' entry that exists but is not readable UTF-8 text is refused.",
+          "description": "Paths whose contents are attached to the judge prompt. Plain entries are sandbox-relative; entries prefixed with '$REFERENCE_DIR/' are read from the host filesystem relative to the task's reference directory (useful for shared rubrics outside the sandbox). Missing files are rendered as '<file not found>' so the rubric can penalize them. A '$REFERENCE_DIR/' entry that exists but is not readable UTF-8 text is refused. An agent_judge can also read the sandbox copy with its tools.",
           "items": {
             "type": "string"
           },
@@ -905,6 +905,18 @@
       "additionalProperties": false,
       "description": "One criterion's verdict on one replicate.",
       "properties": {
+        "cost": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Cost"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What the check's own model calls cost."
+        },
         "description": {
           "description": "What was checked, from the task YAML.",
           "title": "Description",
@@ -917,7 +929,8 @@
                 "mapping": {
                   "classification": "#/$defs/ClassificationDetail",
                   "command": "#/$defs/CommandDetail",
-                  "judge": "#/$defs/JudgeDetail"
+                  "judge": "#/$defs/JudgeDetail",
+                  "plugin": "#/$defs/PluginDetail"
                 },
                 "propertyName": "kind"
               },
@@ -930,6 +943,9 @@
                 },
                 {
                   "$ref": "#/$defs/CommandDetail"
+                },
+                {
+                  "$ref": "#/$defs/PluginDetail"
                 }
               ]
             },
@@ -1038,6 +1054,18 @@
           "description": "The criterion type name, e.g. 'file_exists'.",
           "title": "Type",
           "type": "string"
+        },
+        "usage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usage"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Tokens the check's own model calls burned."
         },
         "weight": {
           "description": "The criterion's weight in the weighted score.",
@@ -1585,71 +1613,101 @@
           "anyOf": [
             {
               "items": {
-                "discriminator": {
-                  "mapping": {
-                    "agent_judge": "#/$defs/AgentJudgeCriterion",
-                    "classification_match": "#/$defs/ClassificationMatchCriterion",
-                    "cli_called": "#/$defs/CliCalledCriterion",
-                    "command_executed": "#/$defs/CommandExecutedCriterion",
-                    "commands_efficiency": "#/$defs/CommandsEfficiencyCriterion",
-                    "file_check": "#/$defs/FileCheckCriterion",
-                    "file_contains": "#/$defs/FileContainsCriterion",
-                    "file_exists": "#/$defs/FileExistsCriterion",
-                    "file_matches_regex": "#/$defs/FileMatchesRegexCriterion",
-                    "json_check": "#/$defs/JsonCheckCriterion",
-                    "llm_judge": "#/$defs/LLMJudgeCriterion",
-                    "reference_comparison": "#/$defs/ReferenceComparisonCriterion",
-                    "run_command": "#/$defs/RunCommandCriterion",
-                    "skill_triggered": "#/$defs/SkillTriggeredCriterion",
-                    "uipath_eval": "#/$defs/UiPathEvalCriterion"
-                  },
-                  "propertyName": "type"
-                },
-                "oneOf": [
+                "anyOf": [
                   {
-                    "$ref": "#/$defs/FileExistsCriterion"
+                    "discriminator": {
+                      "mapping": {
+                        "agent_judge": "#/$defs/AgentJudgeCriterion",
+                        "classification_match": "#/$defs/ClassificationMatchCriterion",
+                        "cli_called": "#/$defs/CliCalledCriterion",
+                        "command_executed": "#/$defs/CommandExecutedCriterion",
+                        "commands_efficiency": "#/$defs/CommandsEfficiencyCriterion",
+                        "file_check": "#/$defs/FileCheckCriterion",
+                        "file_contains": "#/$defs/FileContainsCriterion",
+                        "file_exists": "#/$defs/FileExistsCriterion",
+                        "file_matches_regex": "#/$defs/FileMatchesRegexCriterion",
+                        "json_check": "#/$defs/JsonCheckCriterion",
+                        "llm_judge": "#/$defs/LLMJudgeCriterion",
+                        "reference_comparison": "#/$defs/ReferenceComparisonCriterion",
+                        "run_command": "#/$defs/RunCommandCriterion",
+                        "skill_triggered": "#/$defs/SkillTriggeredCriterion"
+                      },
+                      "propertyName": "type"
+                    },
+                    "oneOf": [
+                      {
+                        "$ref": "#/$defs/FileExistsCriterion"
+                      },
+                      {
+                        "$ref": "#/$defs/FileContainsCriterion"
+                      },
+                      {
+                        "$ref": "#/$defs/RunCommandCriterion"
+                      },
+                      {
+                        "$ref": "#/$defs/FileMatchesRegexCriterion"
+                      },
+                      {
+                        "$ref": "#/$defs/FileCheckCriterion"
+                      },
+                      {
+                        "$ref": "#/$defs/JsonCheckCriterion"
+                      },
+                      {
+                        "$ref": "#/$defs/ReferenceComparisonCriterion"
+                      },
+                      {
+                        "$ref": "#/$defs/CommandExecutedCriterion"
+                      },
+                      {
+                        "$ref": "#/$defs/CliCalledCriterion"
+                      },
+                      {
+                        "$ref": "#/$defs/CommandsEfficiencyCriterion"
+                      },
+                      {
+                        "$ref": "#/$defs/ClassificationMatchCriterion"
+                      },
+                      {
+                        "$ref": "#/$defs/SkillTriggeredCriterion"
+                      },
+                      {
+                        "$ref": "#/$defs/LLMJudgeCriterion"
+                      },
+                      {
+                        "$ref": "#/$defs/AgentJudgeCriterion"
+                      }
+                    ]
                   },
                   {
-                    "$ref": "#/$defs/FileContainsCriterion"
-                  },
-                  {
-                    "$ref": "#/$defs/RunCommandCriterion"
-                  },
-                  {
-                    "$ref": "#/$defs/FileMatchesRegexCriterion"
-                  },
-                  {
-                    "$ref": "#/$defs/FileCheckCriterion"
-                  },
-                  {
-                    "$ref": "#/$defs/JsonCheckCriterion"
-                  },
-                  {
-                    "$ref": "#/$defs/ReferenceComparisonCriterion"
-                  },
-                  {
-                    "$ref": "#/$defs/CommandExecutedCriterion"
-                  },
-                  {
-                    "$ref": "#/$defs/CliCalledCriterion"
-                  },
-                  {
-                    "$ref": "#/$defs/CommandsEfficiencyCriterion"
-                  },
-                  {
-                    "$ref": "#/$defs/UiPathEvalCriterion"
-                  },
-                  {
-                    "$ref": "#/$defs/ClassificationMatchCriterion"
-                  },
-                  {
-                    "$ref": "#/$defs/SkillTriggeredCriterion"
-                  },
-                  {
-                    "$ref": "#/$defs/LLMJudgeCriterion"
-                  },
-                  {
-                    "$ref": "#/$defs/AgentJudgeCriterion"
+                    "properties": {
+                      "type": {
+                        "not": {
+                          "enum": [
+                            "agent_judge",
+                            "classification_match",
+                            "cli_called",
+                            "command_executed",
+                            "commands_efficiency",
+                            "file_check",
+                            "file_contains",
+                            "file_exists",
+                            "file_matches_regex",
+                            "json_check",
+                            "llm_judge",
+                            "reference_comparison",
+                            "run_command",
+                            "skill_triggered"
+                          ]
+                        },
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "description"
+                    ],
+                    "type": "object"
                   }
                 ]
               },
@@ -1857,22 +1915,11 @@
       "title": "JsonCheckCriterion",
       "type": "object"
     },
+    "JsonValue": {},
     "JudgeDetail": {
       "additionalProperties": false,
       "description": "What an ``llm_judge`` or ``agent_judge`` criterion reported beyond its score.",
       "properties": {
-        "cost": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Cost"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "What the judge's calls cost."
-        },
         "findings": {
           "description": "The judge's findings: one for each point that lowered the score, and empty when it found nothing that lowered it; a migrated 0.12.7 grade holds the findings as 0.12.7 stored them.",
           "items": {
@@ -1899,18 +1946,6 @@
           "default": null,
           "description": "Name of the sibling transcript file, relative to the replicate directory.",
           "title": "Transcript File"
-        },
-        "usage": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Usage"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Tokens the judge's calls burned."
         }
       },
       "title": "JudgeDetail",
@@ -1938,7 +1973,7 @@
           "type": "boolean"
         },
         "files": {
-          "description": "Paths whose contents are shown to the judge. Plain entries are sandbox-relative; entries prefixed with '$REFERENCE_DIR/' are read from the host filesystem relative to the task's reference directory (useful for shared rubrics outside the sandbox). Missing files are rendered as '<file not found>' so the rubric can penalize them. A '$REFERENCE_DIR/' entry that exists but is not readable UTF-8 text is refused.",
+          "description": "Paths whose contents are attached to the judge prompt. Plain entries are sandbox-relative; entries prefixed with '$REFERENCE_DIR/' are read from the host filesystem relative to the task's reference directory (useful for shared rubrics outside the sandbox). Missing files are rendered as '<file not found>' so the rubric can penalize them. A '$REFERENCE_DIR/' entry that exists but is not readable UTF-8 text is refused. An agent_judge can also read the sandbox copy with its tools.",
           "items": {
             "type": "string"
           },
@@ -2193,6 +2228,31 @@
       ],
       "title": "PermissionMode",
       "type": "string"
+    },
+    "PluginDetail": {
+      "additionalProperties": false,
+      "description": "What a plugin's criterion reported beyond its score, in the plugin's own shape.",
+      "properties": {
+        "data": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "description": "The plugin's own data; coder-eval stores it and does not read it.",
+          "title": "Data",
+          "type": "object"
+        },
+        "kind": {
+          "const": "plugin",
+          "default": "plugin",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "data"
+      ],
+      "title": "PluginDetail",
+      "type": "object"
     },
     "ReferenceComparisonCriterion": {
       "additionalProperties": false,
@@ -2530,87 +2590,6 @@
         }
       },
       "title": "StopEarlyPolicy",
-      "type": "object"
-    },
-    "UiPathEvalCriterion": {
-      "additionalProperties": false,
-      "description": "Check evaluation results against UiPath agent performance.\n\nThreshold semantics: all thresholds are *minimum acceptable values* \u2014 a metric\npasses if ``metric_value >= threshold``. For metrics where lower is better\n(e.g. latency), negate or invert the metric on the evaluation side rather than\nhere (e.g. use ``throughput = 1 / avg_time`` and threshold on that instead).",
-      "properties": {
-        "agent_name": {
-          "description": "Name of the UiPath agent to evaluate",
-          "title": "Agent Name",
-          "type": "string"
-        },
-        "description": {
-          "description": "Human-readable description of what this criterion checks",
-          "title": "Description",
-          "type": "string"
-        },
-        "eval_set": {
-          "description": "Evaluation set: a file path relative to the task's reference, or a name passed as written",
-          "title": "Eval Set",
-          "type": "string"
-        },
-        "pass_threshold": {
-          "default": 0.9,
-          "description": "Minimum score required to pass (default: 0.9 = 90%). A result the checker could not measure (an unreadable artifact, an unparseable score, no verdict) fails at any threshold, 0 included. pass_threshold: 0 does not make a criterion report-only: it stays gating, and its score stays in the weighted score. To record a result that does not count, set weight: 0.",
-          "maximum": 1.0,
-          "minimum": 0.0,
-          "title": "Pass Threshold",
-          "type": "number"
-        },
-        "suite_thresholds": {
-          "anyOf": [
-            {
-              "additionalProperties": {
-                "type": "number"
-              },
-              "type": "object"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Across-row thresholds as {metric_name: minimum}. Only valid on tasks that declare a dataset:. The criterion passes at the suite level iff every listed metric meets its minimum. Metric names: see \"Suite Thresholds & Classification Metrics\" in the User Guide (e.g. 'mean', 'completion_rate', 'accuracy', 'macro_f1', 'recall.positive').",
-          "title": "Suite Thresholds"
-        },
-        "thresholds": {
-          "additionalProperties": {
-            "type": "number"
-          },
-          "description": "Minimum acceptable value per metric (e.g., {'accuracy': 0.8, 'f1': 0.75}). A metric passes if its value >= the threshold.",
-          "title": "Thresholds",
-          "type": "object"
-        },
-        "timeout": {
-          "default": 300,
-          "description": "Maximum seconds for the uip evaluation command (default 300). sandbox.limits.timeout does not bound it.",
-          "minimum": 1,
-          "title": "Timeout",
-          "type": "integer"
-        },
-        "type": {
-          "const": "uipath_eval",
-          "default": "uipath_eval",
-          "title": "Type",
-          "type": "string"
-        },
-        "weight": {
-          "default": 1.0,
-          "description": "Relative importance of this criterion in the weighted score (default: 1.0). Set to 0 to make the criterion purely INFORMATIONAL -- useful for side-effect checks (e.g. a setup command): it is excluded from the weighted score AND from the pass/fail gate, so scoring below its pass_threshold no longer flips the task to FAILURE. The result is still computed, stored, and rendered in reports. A weight=0 criterion may not set a stop_early block or suite_thresholds (arming a non-gating criterion for a pass/fail gate is incoherent).",
-          "minimum": 0.0,
-          "title": "Weight",
-          "type": "number"
-        }
-      },
-      "required": [
-        "description",
-        "agent_name",
-        "eval_set",
-        "thresholds"
-      ],
-      "title": "UiPathEvalCriterion",
       "type": "object"
     },
     "Unmeasured": {

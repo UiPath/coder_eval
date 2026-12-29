@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import ast
+import re
+from pathlib import Path
+
 from coder_eval import spi, testing
 from coder_eval.testing import bench, conformance, goldens, scrub
 from tools.workspace import EXTENSION_TREES
@@ -99,15 +103,16 @@ SCRUB = [
 """What ``coder_eval.testing.scrub`` exports, imported by its own name like ``goldens``."""
 
 
-def _plugin_spi_names() -> set[str]:
-    """Every name a file under a workspace tree (a plugin or its tests) imports from the SPI."""
-    import ast
-    from pathlib import Path
+THIRD_PARTY = "tests/third_party"
+"""The criterion that stands for a package outside this repository."""
 
+
+def _plugin_spi_names() -> set[str]:
+    """Every name that a plugin, its tests or the third-party criterion imports from the SPI."""
     root = Path(__file__).resolve().parent.parent
     return {
         alias.name
-        for package in EXTENSION_TREES
+        for package in (*EXTENSION_TREES, THIRD_PARTY)
         for path in (root / package).rglob("*.py")
         if "__pycache__" not in path.parts
         for node in ast.walk(ast.parse(path.read_text()))
@@ -137,6 +142,19 @@ def test_the_spi_exports_exactly_the_names_a_plugin_imports() -> None:
 
 def test_the_plugin_scan_reads_an_import_from_a_plugin_test() -> None:
     assert "CostTag" in _plugin_spi_names()
+
+
+def test_the_third_party_criterion_imports_only_the_spi() -> None:
+    root = Path(__file__).resolve().parent / "third_party"
+    modules = {
+        name
+        for path in root.rglob("*.py")
+        for node in ast.walk(ast.parse(path.read_text()))
+        if isinstance(node, ast.Import | ast.ImportFrom)
+        for name in ([node.module or ""] if isinstance(node, ast.ImportFrom) else [a.name for a in node.names])
+        if name.split(".")[0].startswith(("coder_eval", "tests"))
+    }
+    assert modules == {"coder_eval.spi"}
 
 
 def test_every_spi_name_resolves() -> None:
@@ -223,3 +241,11 @@ def test_the_kit_reaches_no_higher_than_the_kernel() -> None:
         assert inside, module.__name__
         for name in inside:
             assert name.startswith(allowed), f"{module.__name__} imports {name}, above what it may read"
+
+
+def test_the_guide_imports_only_names_that_the_spi_exports() -> None:
+    guide = (Path(__file__).resolve().parent.parent / "docs" / "EXTENDING.md").read_text(encoding="utf-8")
+    blocks = re.findall(r"from coder_eval\.spi import (\([^)]*\)|[^\n]+)", guide)
+    names = {name for block in blocks for name in re.findall(r"\w+", re.sub(r"#.*| as \w+", "", block))}
+    assert "CriterionEntry" in names
+    assert names <= set(spi.__all__)

@@ -71,6 +71,7 @@ from coder_eval.pipeline.store_status import (
     read_text,
 )
 from coder_eval.pipeline.transcript_yaml import load_transcript_yaml, transcript_yaml
+from coder_eval.schema.inputs.criteria.plugins import UNKNOWN_CRITERION_TYPE
 from coder_eval.schema.records.atif import Trajectory
 from coder_eval.schema.records.common import ReplicateKey
 from coder_eval.schema.records.execution import ExecutionRecord
@@ -232,7 +233,11 @@ class RunStore:
             return self._row_for(*self._replicate_and_reasons(self._task_plan(key)), quarantine=quarantine)
 
     def status(self, key: ReplicateKey) -> StoreStatus:
-        """What this key has on disk. A missing or torn record reads as :class:`Pending`."""
+        """What this key has on disk. A missing or torn record reads as :class:`Pending`.
+
+        Raises:
+            ValidationError: as `_grades_and_torn`.
+        """
         if self._read_record(key, EXECUTION_JSON, ExecutionRecord) is None:
             return Pending()
         grades = self._read_grades(key)
@@ -544,17 +549,28 @@ class RunStore:
             return None, f"{name}: {first_line(error)}"
 
     def _read_grades(self, key: ReplicateKey) -> list[Grade]:
-        """Every grade line that is a valid grade. An unreadable one is skipped and quarantined."""
+        """Every grade line that is a valid grade. An unreadable one is skipped and quarantined.
+
+        Raises:
+            ValidationError: as `_grades_and_torn`.
+        """
         return self._grades_and_torn(self.replicate_dir(key) / GRADES_JSONL)[0]
 
     def _grades_and_torn(self, path: Path) -> tuple[list[Grade], int]:
-        """The grades a file holds, and how many of its lines did not read as one."""
+        """The grades a file holds, and how many of its lines did not read as one.
+
+        Raises:
+            ValidationError: a line names a criterion type whose package is not installed. It is a whole grade,
+                and to skip it would make an earlier verdict the current one.
+        """
         grades: list[Grade] = []
         torn = 0
         for line in nonblank_lines(path):
             try:
                 grades.append(Grade.model_validate_json(line))
-            except ValidationError:
+            except ValidationError as error:
+                if any(problem["type"] == UNKNOWN_CRITERION_TYPE for problem in error.errors()):
+                    raise
                 torn += 1
         return grades, torn
 

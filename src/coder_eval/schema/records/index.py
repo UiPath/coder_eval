@@ -16,6 +16,7 @@ from pydantic import Field, model_validator
 
 from coder_eval.schema.records import views
 from coder_eval.schema.records.common import (
+    Cost,
     ErrorCategory,
     FailureBoundary,
     Millis,
@@ -34,7 +35,7 @@ from coder_eval.schema.records.common import (
 )
 from coder_eval.schema.records.execution import EarlyStopReason, ExecutionRecord
 from coder_eval.schema.records.extension import TurnEntry
-from coder_eval.schema.records.grade import Grade, JudgeDetail
+from coder_eval.schema.records.grade import CriterionResult, Grade
 from coder_eval.schema.records.plan import TaskPlan
 from coder_eval.schema.records.replicate import Replicate
 from coder_eval.schema.records.suite import ExperimentStatistics, SuiteVerdict
@@ -113,15 +114,15 @@ class RowSummary(Part):
     cache_creation_input_tokens: int | None = Field(default=None, description="Prompt tokens written to the cache.")
     cache_read_input_tokens: int | None = Field(default=None, description="Prompt tokens served from the cache.")
     total_tokens: int | None = Field(default=None, description="Full prompt plus completion.")
-    total_cost_usd: float | None = Field(default=None, description="Agent plus judge plus simulator spend.")
+    total_cost_usd: float | None = Field(default=None, description="Agent plus check plus simulator spend.")
     agent_cost_usd: float | None = Field(default=None, description="Subject-agent spend alone.")
     cost_complete: bool = Field(
         default=True,
         description=(
-            "False when any part of total_cost_usd is a floor: the agent's, a judge's or the simulator's spend."
+            "False when any part of total_cost_usd is a floor: the agent's, a check's or the simulator's spend."
         ),
     )
-    judge_cost_usd: float | None = Field(default=None, description="Judge spend across the criteria.")
+    judge_cost_usd: float | None = Field(default=None, description="What the checks' own model calls cost.")
     simulator_cost_usd: float | None = Field(default=None, description="Simulator spend, in dialog mode.")
     error_message: str | None = Field(default=None, description="The failure text, capped for the index.")
     error_category: ErrorCategory | None = Field(default=None, description="The persisted taxonomy value.")
@@ -200,7 +201,7 @@ class Tally(Part):
     cost_incomplete: int = Field(default=0, description="Rows whose recorded spend is a floor.")
     cost_complete: bool = Field(default=True, description="False when any row's spend is incomplete.")
     agent_cost_usd: float | None = Field(default=None, description="Subject-agent spend across the rows.")
-    eval_overhead_cost_usd: float | None = Field(default=None, description="Judge plus simulator spend.")
+    eval_overhead_cost_usd: float | None = Field(default=None, description="Check plus simulator spend.")
     total_cost_usd: float | None = Field(default=None, description="What the rows cost in total.")
     suite: SuiteVerdict | None = Field(
         default=None,
@@ -378,35 +379,36 @@ def _total_tokens(execution: ExecutionRecord) -> int | None:
 
 
 def _judge_cost(verdict: Grade | None) -> float | None:
-    if verdict is None:
-        return None
-    return sum_costs(*(detail.cost.usd for detail in _judge_details(verdict) if detail.cost is not None))
+    return sum_costs(*(result.cost.usd for result in _criterion_results(verdict) if result.cost is not None))
 
 
 def _cost_complete(task_plan: TaskPlan, execution: ExecutionRecord, verdict: Grade | None) -> bool:
-    judges = _judge_details(verdict) if verdict is not None else []
     simulator = execution.dialog.cost if execution.dialog is not None else None
     return (
         execution.cost.complete
-        and all(detail.cost.complete for detail in judges if detail.cost is not None)
+        and all(_spend_is_complete(result) for result in _criterion_results(verdict))
         and (simulator is None or simulator.complete)
         and not _judged_between_turns(task_plan, execution)
     )
 
 
 def _judged_between_turns(task_plan: TaskPlan, execution: ExecutionRecord) -> bool:
-    """A dialog whose criteria ran after each turn and whose task plans an enabled judge: those judge
-    calls are not booked on the row, whatever the last grade holds."""
+    """A dialog whose criteria ran after each turn and whose task plans a criterion that makes paid calls:
+    those calls are not booked on the row, whatever the last grade holds."""
     task = task_plan.task
     if execution.dialog is None or task is None or task.simulation is None:
         return False
-    return task.simulation.check_criteria != "end_of_dialog" and task.has_enabled_judge
+    return task.simulation.check_criteria != "end_of_dialog" and any(c.makes_paid_calls for c in task.success_criteria)
 
 
-def _judge_details(verdict: Grade) -> list[JudgeDetail]:
-    return [
-        result.detail for result in [*verdict.criteria, *verdict.diagnostics] if isinstance(result.detail, JudgeDetail)
-    ]
+def _criterion_results(verdict: Grade | None) -> list[CriterionResult]:
+    return [*verdict.criteria, *verdict.diagnostics] if verdict is not None else []
+
+
+def _spend_is_complete(result: CriterionResult) -> bool:
+    """Whether the check's cost is its whole spend: a usage that nothing priced is not."""
+    cost = result.cost or Cost()
+    return cost.complete and (result.usage is None or cost.usd is not None)
 
 
 def _capped(message: str | None) -> str | None:

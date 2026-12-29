@@ -5,9 +5,11 @@ Every checker is `async def check`, so `test_criteria_run_in_declaration_order` 
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Mapping, Sequence
 from pathlib import PurePosixPath
+from typing import Any
 
 import pytest
 
@@ -30,7 +32,7 @@ from coder_eval.grading.checkers import (
 from coder_eval.grading.registry import checkers as registered
 from coder_eval.kernel.errors import JudgeInfrastructureError
 from coder_eval.schema.inputs.criteria import BaseSuccessCriterion, FileExistsCriterion
-from coder_eval.schema.records.common import Measured, Unmeasured
+from coder_eval.schema.records.common import Cost, Measured, Unmeasured, Usage
 from coder_eval.schema.records.execution import CommandResult
 from coder_eval.schema.records.grade import CriterionResult
 from tests.unit.grading.conftest import Plant
@@ -306,3 +308,89 @@ def test_a_scored_zero_logs_as_failed_even_at_a_threshold_of_zero(caplog: pytest
     with caplog.at_level(logging.INFO, logger="coder_eval.grading.checkers"):
         _log_outcome(criterion("x", pass_threshold=0.0), zero, diagnostic=False)
     assert "FAILED" in caplog.text
+
+
+class Paying:
+    """A checker whose own model call cost something."""
+
+    async def check(self, criterion: BaseSuccessCriterion, ev: Evidence) -> CriterionResult:
+        return result(criterion, score=1.0, usage=Usage(output=1), cost=Cost(usd=0.25, source="rate_card"))
+
+
+@pytest.mark.parametrize(
+    "spend",
+    [{"usage": Usage(output=1)}, {"cost": Cost(usd=0.25, source="rate_card")}],
+    ids=["usage", "cost"],
+)
+async def test_a_spend_from_a_criterion_that_declares_no_paid_call_is_a_misuse(spend: dict[str, Any]) -> None:
+    """Between turns the undeclared spend would be lost, and the row would still call its total complete."""
+
+    class Spending:
+        async def check(self, criterion: BaseSuccessCriterion, ev: Evidence) -> CriterionResult:
+            return result(criterion, score=1.0, **spend)
+
+    with pytest.raises(CheckerMisuseError, match="makes_paid_calls"):
+        await run_all([criterion("a")], {"file_exists": Spending()})
+
+
+async def test_a_declared_cost_is_kept_on_the_result(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(FileExistsCriterion, "makes_paid_calls", True)
+    (graded,) = await run_all([criterion("a")], {"file_exists": Paying()})
+    assert (graded.usage, graded.cost) == (Usage(output=1), Cost(usd=0.25, source="rate_card"))
+
+
+@pytest.mark.parametrize("error", [RuntimeError("fell over"), MissingEvidenceError("why")], ids=["crash", "evidence"])
+@pytest.mark.parametrize("paid", [True, False])
+async def test_a_paid_check_that_raises_leaves_its_cost_a_floor(
+    monkeypatch: pytest.MonkeyPatch, paid: bool, error: Exception
+) -> None:
+    monkeypatch.setattr(FileExistsCriterion, "makes_paid_calls", paid)
+    (graded,) = await run_all([criterion("a")], {"file_exists": Raising(error)})
+    assert (graded.status, graded.cost) == ("error", Cost(complete=False) if paid else None)
+
+
+class ReplacesTheCancel:
+    """A checker whose cleanup raises its own error in place of the cancel."""
+
+    def __init__(self, error: Exception) -> None:
+        self.error = error
+        self.started = asyncio.Event()
+
+    async def check(self, criterion: BaseSuccessCriterion, ev: Evidence) -> CriterionResult:
+        self.started.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            raise self.error
+
+
+@pytest.mark.parametrize(
+    "error",
+    [OSError("not empty"), MissingEvidenceError("why"), EnvError("gone"), JudgeInfrastructureError("login")],
+    ids=["crash", "evidence", "environment", "judge"],
+)
+async def test_an_error_that_replaces_a_cancel_is_no_verdict(error: Exception) -> None:
+    checker = ReplacesTheCancel(error)
+    task = asyncio.create_task(run_all([criterion("a")], {"file_exists": checker}))
+    await checker.started.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError) as cancelled:
+        await task
+    assert cancelled.value.__cause__ is error
+
+
+async def test_an_outer_timeout_still_reads_as_its_own_timeout() -> None:
+    with pytest.raises(TimeoutError):
+        async with asyncio.timeout(0):
+            await run_all([criterion("a")], {"file_exists": ReplacesTheCancel(OSError("not empty"))})
+
+
+async def test_a_timeout_inside_a_checker_is_recorded() -> None:
+    class TimesOut:
+        async def check(self, criterion: BaseSuccessCriterion, ev: Evidence) -> CriterionResult:
+            async with asyncio.timeout(0):
+                await asyncio.Event().wait()
+            raise AssertionError("the timeout did not fire")
+
+    (graded,) = await run_all([criterion("a")], {"file_exists": TimesOut()})
+    assert (graded.status, graded.error) == ("error", "TimeoutError: ")

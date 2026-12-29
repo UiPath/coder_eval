@@ -180,14 +180,14 @@ depends on its SDK. The root distribution `coder-eval` ships `coder_eval` and `c
 and pins `coder-eval-none` and `coder-eval-claude` with `==`. Each other harness is the extra
 named after its kind; `[all]` installs every harness extra and `[uipath]`; the other extras are
 `[litellm]` and `[harbor]` (ADR 0002#harness-extra-named-kind,
-ADR 0002#extra-optional-task-needs). UiPath runtime code is one package, `coder_eval_uipath`. The
-core holds only the `UiPathEvalCriterion` model, so a task validates without the extra, and the
-UiPath names in the settings and the passthrough defaults (arch#uipath).
+ADR 0002#extra-optional-task-needs). UiPath runtime code is one package, `coder_eval_uipath`, the
+`uipath_eval` model included. The core holds only the UiPath names in the settings and the
+passthrough defaults (arch#uipath).
 
 Every command that reads the records of a run (`report`, `evaluate`, `aggregate`, a resumed `run`
-or `execute`, the Harbor reward) needs the extra of the run's kind, and its error names the extra.
-`migrate` quarantines a 0.12 replicate of such a kind and logs the extra: install the extra and
-migrate again.
+or `execute`, the Harbor reward) needs the extra of the run's kind and the package of each criterion
+type that the run uses, and its error names the missing one. `migrate` quarantines a 0.12 replicate
+that needs a missing one and logs it: install the package and migrate again.
 
 The size budget limits each module, class and function (ADR 0020#size-budget-module-limit;
 arch#values-lint).
@@ -523,9 +523,9 @@ It reads a `Workspace` from `kernel/ports.py`, never an `Environment`: path cont
 the workspace, and `run` takes an explicit environment, never `os.environ`.
 
 <a id="checkers"></a>**The checkers.** `grading/registry.py` holds one entry per criterion type:
-the model, the checker, the live verdict, its contract cases and `read_only`
-(ADR 0013). Plugins add entries through `coder_eval.criteria`, and
-`plan` refuses a type that no entry claims. A checker is
+the model, the checker, the live verdict, its contract cases, `read_only` and
+`export_refusal` (ADR 0032). A plugin adds an entry, its model included, through `coder_eval.criteria`,
+and an unknown type is refused at load (ADR 0032#criterion-union-is-open). A checker is
 `async def check(criterion, ev: Evidence) -> CriterionResult`; the frozen `Evidence` holds the
 workspace, the trajectory, the recorder lines and the task and reference directories. Criteria
 run one at a time, in declaration order. A result that is not an ordinary score is one of four
@@ -675,9 +675,9 @@ import-linter holds it (ADR 0003#entry-points-one-list). [EXTENDING.md](../EXTEN
 the guide.
 
 <a id="spi-surface"></a>**The SPI surface.** `coder_eval.spi` exports exactly what the plugins
-import: the protocols, the config base, the contract types,
-the fact union, `price_turn`, the error kinds, the record models, and the shared stored-line
-readers and decoder helpers (ADR 0003#stored-line-readers-written; arch#values-spi).
+and the third-party example (`tests/third_party/`) import: the protocols, the config base, the
+contract types, the fact union, `price_turn`, the error kinds, the record models, and the shared
+stored-line readers and decoder helpers (ADR 0003#stored-line-readers-written; arch#values-spi).
 
 <a id="testing-kit"></a>**The testing kit.** `coder_eval.testing` gives `replay` and the
 identity checks (ADR 0029#kit-exports-pinned-lists). `conformance` runs a harness against a fake
@@ -690,8 +690,8 @@ fixture and refuses one that still names the host (arch#recording-scrub).
 <a id="uipath"></a>**`vendors/uipath`** is the `coder-eval-uipath` package behind the `[uipath]`
 extra. It registers the `uipath_eval` criterion, the plugin-tools workspace step (which sets
 `PLUGIN_TOOLS_DIR` and records the `uip` versions) and the Delegate harness
-(ADR 0023). Without the extra, `plan` refuses `uipath_eval` with
-the install hint.
+(ADR 0023). Without the extra, a task that uses `uipath_eval` is refused at load, and the message
+lists the extras.
 
 <a id="harbor"></a>**Harbor.** `reports/harbor/` packages a plan as Harbor tasks: the packager
 is pure, and `write.py::write_tree` is its one writer. The export refuses what Harbor cannot run
@@ -758,7 +758,7 @@ fails when it changes, and "none" means no test fixes it.
 
 | Value | Site | Test |
 |---|---|---|
-| The `uipath_eval` timeout is 300 s and always reaches the command | `src/coder_eval/schema/inputs/criteria/trajectory.py::UiPathEvalCriterion` | `vendors/uipath/tests/test_criterion.py` |
+| The `uipath_eval` timeout is 300 s and always reaches the command | `vendors/uipath/coder_eval_uipath/criterion.py::UiPathEvalCriterion` | `vendors/uipath/tests/test_criterion.py` |
 | `sandbox.limits.timeout` defaults to `None` and bounds nothing | `src/coder_eval/schema/inputs/sandbox.py::ResourceLimits` | `tests/unit/resolve/test_checks.py::TestLimitsWarnings` |
 | `max_memory_mb`, `max_cpus`, `max_pids` and `max_disk_mb` warn once under a non-docker driver, because only docker applies them | `src/coder_eval/resolve/checks.py::_DOCKER_ONLY_LIMITS` | `tests/unit/resolve/test_checks.py::TestLimitsWarnings` |
 

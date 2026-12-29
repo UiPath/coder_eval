@@ -608,6 +608,13 @@ class TestWhatItSkips:
         assert result.tasks == []
         assert result.skipped[0].reason == "skip: true (task_id='t')"
 
+    def test_a_skipped_task_whose_criterion_type_is_not_installed_is_refused(self, tmp_path: Path) -> None:
+        criteria = [{"type": "not_installed", "description": "d"}]
+        task = write_task_yaml(tmp_path, "t", agent={"type": "claude-code"}, skip=True, success_criteria=criteria)
+        result = _compile([task])
+        assert isinstance(result, PlanErrors)
+        assert "unknown criterion type 'not_installed'" in result.errors[0].message
+
     def test_include_skipped_resolves_it_anyway(self, tmp_path: Path) -> None:
         task = write_task_yaml(tmp_path, "t", agent={"type": "claude-code"}, skip=True)
         result = _plan(_compile([task], options=PlanOptions(include_skipped=True)))

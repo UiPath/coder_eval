@@ -77,7 +77,7 @@ def test_a_cost_that_nobody_priced_is_unavailable_not_zero() -> None:
 
 def test_eval_overhead_splits_the_agent_cost_out() -> None:
     md = _tokens(agent_cost_usd=0.25, eval_overhead_cost_usd=0.05, total_cost_usd=0.3)
-    assert "**Agent Cost**: $0.2500\n**Eval Overhead (judge + simulator)**: $0.0500\n**Total Cost**: $0.3000" in md
+    assert "**Agent Cost**: $0.2500\n**Eval Overhead (checks + simulator)**: $0.0500\n**Total Cost**: $0.3000" in md
 
 
 def _calls(*tools: str) -> list[views.ToolCallView]:

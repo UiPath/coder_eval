@@ -103,7 +103,13 @@ class BaseSuccessCriterion(Input, ABC):
     A caller asks `runs_after_failure()`, which a type overrides when its instance decides."""
 
     extra: ClassVar[str | None] = None
-    """The `coder-eval` extra whose package registers this type's checker; `None` for a built-in."""
+    """The `coder-eval` extra whose package registers this type; `None` for a built-in and for a package
+    outside the extras, which a Harbor export cannot install."""
+
+    @property
+    def makes_paid_calls(self) -> bool:
+        """Whether checking this criterion calls a paid model. A result with a usage or a cost needs it true."""
+        return False
 
     def runs_after_failure(self) -> bool:
         """Whether this criterion runs as a diagnostic after an execution fact that outranks any verdict."""
@@ -121,12 +127,20 @@ class BaseSuccessCriterion(Input, ABC):
         """
         return False
 
-    def staged_material_field(self, reference_dir: Path | None) -> str | None:  # noqa: ARG002 — the base reads none
-        """The field whose check reads the reference staged only for the final grade (``$REFERENCE_DIR``)
-        in the environment, or ``None``. ``reference_dir`` is the task's host reference, ``None`` when
-        it has none.
+    def end_of_dialog_only(self, reference_dir: Path | None) -> str | None:  # noqa: ARG002 — the base reads none
+        """Why the check cannot run between the turns of a dialog, or ``None`` when it can.
+
+        Between turns nothing stages ``$REFERENCE_DIR``, and the agent later reads what the check wrote.
+        ``reference_dir`` is the task's host reference, ``None`` when it has none.
         """
         return None
+
+    def host_files(self, reference_dir: Path | None) -> tuple[Path, ...]:  # noqa: ARG002 — the base reads none
+        """The host files this criterion's check reads, resolved as the grader resolves them. `plan`
+        guards each one as grading material (ADR 0014#build-context-template-material).
+        ``reference_dir`` is as in `end_of_dialog_only`.
+        """
+        return ()
 
     def model_post_init(self, _context: Any, /) -> None:
         # Pin the tag into model_fields_set so it survives a

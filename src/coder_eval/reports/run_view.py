@@ -315,7 +315,7 @@ def _tokens(tally: Tally, rows: Sequence[RowSummary], *, has_variant: bool) -> T
     if tally.eval_overhead_cost_usd is not None:
         if tally.agent_cost_usd is not None:
             totals.append(("Agent Cost", usd(tally.agent_cost_usd)))
-        totals.append(("Eval Overhead (judge + simulator)", usd(tally.eval_overhead_cost_usd)))
+        totals.append(("Eval Overhead (checks + simulator)", usd(tally.eval_overhead_cost_usd)))
     missing = f"{tally.cost_incomplete} task(s) have spend missing from this total"
     if tally.total_cost_usd is not None:
         suffix = f" (floor — {missing})" if tally.cost_incomplete else ""

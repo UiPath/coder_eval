@@ -6,13 +6,14 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from types import MappingProxyType
 from typing import Literal
 
 from pydantic import Field, field_validator
 
 from coder_eval.schema.inputs.agent_config import BaseAgentConfig, ResolvedAgentConfig
-from coder_eval.schema.inputs.container_paths import path_uses_token, require_bare_tokens
+from coder_eval.schema.inputs.container_paths import host_paths, path_uses_token, require_bare_tokens
 from coder_eval.schema.inputs.criteria.base import BaseSuccessCriterion, default_judge_agent_config
 from coder_eval.schema.inputs.judge_defaults import DEFAULT_JUDGE_MODEL
 
@@ -38,7 +39,29 @@ class JudgeCriterion(BaseSuccessCriterion):
     # continuous scores that rarely emit 1.0 even for excellent solutions.
     pass_threshold: float = Field(default=0.7, ge=0.0, le=1.0, description="Minimum score to pass (default 0.7).")
 
-    @field_validator("files", mode="after", check_fields=False)
+    @property
+    def makes_paid_calls(self) -> bool:
+        return self.enabled
+
+    files: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Paths whose contents are attached to the judge prompt. Plain entries are sandbox-relative; "
+            "entries prefixed with '$REFERENCE_DIR/' are read from the host filesystem relative to "
+            "the task's reference directory (useful for shared rubrics outside the sandbox). "
+            "Missing files are rendered as '<file not found>' so the rubric can penalize them. A "
+            "'$REFERENCE_DIR/' entry that exists but is not readable UTF-8 text is refused. An "
+            "agent_judge can also read the sandbox copy with its tools."
+        ),
+    )
+
+    def token_fields(self, token: str) -> tuple[str, ...]:
+        return ("files",) if any(path_uses_token(path, token) for path in self.files) else ()
+
+    def host_files(self, reference_dir: Path | None) -> tuple[Path, ...]:
+        return host_paths(self.files, reference_dir)
+
+    @field_validator("files", mode="after")
     @classmethod
     def _require_bare_tokens(cls, files: list[str]) -> list[str]:
         """Refuse a ``files`` entry that spells ``${REFERENCE_DIR}``."""
@@ -133,16 +156,6 @@ class LLMJudgeCriterion(JudgeCriterion):
 
     type: Literal["llm_judge"] = "llm_judge"
 
-    files: list[str] = Field(
-        default_factory=list,
-        description=(
-            "Paths whose contents are shown to the judge. Plain entries are sandbox-relative; "
-            "entries prefixed with '$REFERENCE_DIR/' are read from the host filesystem relative to "
-            "the task's reference directory (useful for shared rubrics outside the sandbox). "
-            "Missing files are rendered as '<file not found>' so the rubric can penalize them. "
-            "A '$REFERENCE_DIR/' entry that exists but is not readable UTF-8 text is refused."
-        ),
-    )
     include_reference: bool = Field(
         default=True,
         description=(
@@ -195,9 +208,6 @@ class LLMJudgeCriterion(JudgeCriterion):
         ),
     )
 
-    def token_fields(self, token: str) -> tuple[str, ...]:
-        return ("files",) if any(path_uses_token(path, token) for path in self.files) else ()
-
 
 class AgentJudgeCriterion(JudgeCriterion):
     """Spawn a Claude Code SDK agent as the judge.
@@ -220,18 +230,6 @@ class AgentJudgeCriterion(JudgeCriterion):
 
     type: Literal["agent_judge"] = "agent_judge"
 
-    files: list[str] = Field(
-        default_factory=list,
-        description=(
-            "Paths whose contents are pre-attached to the judge prompt. Plain entries are "
-            "sandbox-relative; entries prefixed with '$REFERENCE_DIR/' are read from the host "
-            "filesystem relative to the task's reference directory (useful for shared rubrics "
-            "outside the sandbox). Missing files are rendered as '<file not found>' so the "
-            "rubric can penalize them. Empty by default — without entries, the judge inspects "
-            "the sandbox copy via its tools instead. A '$REFERENCE_DIR/' entry that exists but is "
-            "not readable UTF-8 text is refused."
-        ),
-    )
     include_reference: bool = Field(
         default=True,
         description=(
@@ -292,9 +290,6 @@ class AgentJudgeCriterion(JudgeCriterion):
             raise ValueError("a judge's `agent:` block must name its `type` (for example `type: claude-code`)")
         return agent
 
-    def token_fields(self, token: str) -> tuple[str, ...]:
-        return ("files",) if any(path_uses_token(path, token) for path in self.files) else ()
-
 
 type AnyJudgeCriterion = LLMJudgeCriterion | AgentJudgeCriterion
-"""Either judge, where a reader needs a field each declares on its own (``files``, ``max_file_chars``)."""
+"""Either judge, where a reader needs a field each declares on its own (``include_reference``, ``max_file_chars``)."""

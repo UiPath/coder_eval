@@ -10,6 +10,7 @@ are not verdicts about the agent.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -24,7 +25,7 @@ from coder_eval.kernel.timing import WallClock, elapsed_ms
 from coder_eval.schema.inputs.criteria import BaseSuccessCriterion
 from coder_eval.schema.inputs.routing import ApiRoute
 from coder_eval.schema.records.atif import Trajectory
-from coder_eval.schema.records.common import UNMEASURED_TEXT, Measured, Score, Unmeasured
+from coder_eval.schema.records.common import UNMEASURED_TEXT, Cost, Measured, Score, Unmeasured, Usage
 from coder_eval.schema.records.grade import CriterionDetail, CriterionResult, CriterionStatus, JudgeTranscript
 
 
@@ -166,6 +167,8 @@ def result(
     details: str | None = None,
     error: str | None = None,
     detail: CriterionDetail | None = None,
+    usage: Usage | None = None,
+    cost: Cost | None = None,
 ) -> CriterionResult:
     """The one constructor of a criterion result.
 
@@ -190,7 +193,14 @@ def result(
         details=details,
         error=error,
         detail=detail,
+        usage=usage,
+        cost=cost,
     )
+
+
+def _cost_of_a_raise(criterion: BaseSuccessCriterion) -> Cost | None:
+    """The cost of a check that raised: a floor when it makes paid calls, because it can raise after it paid."""
+    return Cost(complete=False) if criterion.makes_paid_calls else None
 
 
 def error_result(criterion: BaseSuccessCriterion, exc: Exception) -> CriterionResult:
@@ -203,6 +213,7 @@ def error_result(criterion: BaseSuccessCriterion, exc: Exception) -> CriterionRe
         status="error",
         details=f"Error during check: {exc_info}",
         error=exc_info,
+        cost=_cost_of_a_raise(criterion),
     )
 
 
@@ -213,24 +224,51 @@ def scored_zero(
     error: str | None = None,
     status: CriterionStatus = "evaluated",
     detail: CriterionDetail | None = None,
+    usage: Usage | None = None,
+    cost: Cost | None = None,
 ) -> CriterionResult:
     """A 0.0 the checker could not measure, which never passes, whatever the criterion's threshold.
 
     For a failure the checker measured as zero (no verdict, no score line, a log it cannot trust):
     ``passed`` is not left to ``0.0 >= pass_threshold``, which holds at a threshold of 0.
     """
-    return result(criterion, score=0.0, passed=False, status=status, details=details, error=error, detail=detail)
+    return result(
+        criterion,
+        score=0.0,
+        passed=False,
+        status=status,
+        details=details,
+        error=error,
+        detail=detail,
+        usage=usage,
+        cost=cost,
+    )
 
 
 def unrunnable(
-    criterion: BaseSuccessCriterion, reason: str, *, detail: CriterionDetail | None = None
+    criterion: BaseSuccessCriterion,
+    reason: str,
+    *,
+    detail: CriterionDetail | None = None,
+    usage: Usage | None = None,
+    cost: Cost | None = None,
 ) -> CriterionResult:
     """A failed result whose score stays unmeasured (R04): missing evidence, or no judge score in range.
 
     ``reason`` names the missing evidence or the refused score, in ``details`` and in ``error``.
     A gating result of this kind fails every gate and counts as a failed row in a suite.
     """
-    return result(criterion, score=None, passed=False, status="error", details=reason, error=reason, detail=detail)
+    return result(
+        criterion,
+        score=None,
+        passed=False,
+        status="error",
+        details=reason,
+        error=reason,
+        detail=detail,
+        usage=usage,
+        cost=cost,
+    )
 
 
 FAILURE_REASON_MAX = 200
@@ -290,6 +328,13 @@ def _log_outcome(criterion: BaseSuccessCriterion, outcome: CriterionResult, *, d
     )
 
 
+def _raise_if_cancelled(exc: Exception) -> None:
+    """Raise the cancel of this task that ``exc`` replaced, when there is one."""
+    task = asyncio.current_task()
+    if task is not None and task.cancelling():
+        raise asyncio.CancelledError from exc
+
+
 async def check_one(
     criterion: BaseSuccessCriterion,
     ev: Evidence,
@@ -301,30 +346,40 @@ async def check_one(
     A `MissingEvidenceError` becomes `unrunnable` with its reason, and never escalates.
 
     Raises:
-        CheckerMisuseError: no checker serves ``criterion.type`` (``plan`` already refused it),
+        CheckerMisuseError: no checker serves ``criterion.type`` (the load already refused it),
             or the checker itself raised one.
         JudgeInfrastructureError: the checker could not reach its transport, or its command said that
             it could not grade.
         EnvError: the environment did not answer a read, or a grade command could not start.
+        asyncio.CancelledError: the task is cancelled, also when the checker raised another error in
+            its place: that error is no verdict.
     """
     checker = checkers.get(criterion.type)
     if checker is None:
         raise CheckerMisuseError(
             f"no checker is registered for criterion type {criterion.type!r}; "
-            + "plan refuses such a task, so reaching a check means the registry was bypassed."
+            + "the load refuses such a task, so reaching a check means the registry was bypassed."
         )
     clock = WallClock()
     started = clock.now()
     try:
         outcome = await checker.check(criterion, ev)
     except MissingEvidenceError as missing:
-        outcome = unrunnable(criterion, missing.reason)
-    except ESCALATING:
+        _raise_if_cancelled(missing)
+        outcome = unrunnable(criterion, missing.reason, cost=_cost_of_a_raise(criterion))
+    except ESCALATING as exc:
+        _raise_if_cancelled(exc)
         raise
     except Exception as exc:
+        _raise_if_cancelled(exc)
         # Every other failure is this criterion's verdict, not the run's: it is recorded, not raised.
         logger.exception("criterion %r failed to check", criterion.type)
         outcome = error_result(criterion, exc)
+    if (outcome.usage is not None or outcome.cost is not None) and not criterion.makes_paid_calls:
+        raise CheckerMisuseError(
+            f"criterion {criterion.type!r} reported a usage or a cost, but its model's `makes_paid_calls` is false; "
+            + "a run that checks it between turns would report an incomplete cost as complete."
+        )
     _log_outcome(criterion, outcome, diagnostic=ev.diagnostic)
     # Stamped here and nowhere else: only the caller sees the whole check, and a checker that
     # timed one step of its own work would be a second answer to one question.

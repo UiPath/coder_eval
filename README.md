@@ -389,7 +389,7 @@ has the decisions.
   Apple silicon); see [Delegate](docs/agents/DELEGATE.md#running-in-docker).
 - **No `system_one_judge` criterion**: a task that uses it fails at `plan`. A plugin package can
   add a criterion that calls an outside grading service (see
-  [Extending Coder Eval](docs/EXTENDING.md#2-criterion-checkers)).
+  [Extending Coder Eval](docs/EXTENDING.md#2-criterion-types)).
 - **Python 3.13+ only.**
 
 ## Security and changes

@@ -23,14 +23,18 @@ from coder_eval.schema.inputs.cli_match import (
     validate_positional,
     validate_verbs,
 )
-from coder_eval.schema.inputs.container_paths import REFERENCE_DIR_TOKEN, command_uses_token
+from coder_eval.schema.inputs.container_paths import (
+    REFERENCE_DIR_TOKEN,
+    command_uses_token,
+    host_paths,
+    needs_staged_reference,
+)
 from coder_eval.schema.inputs.criteria.base import (
     BaseSuccessCriterion,
     LivePolarity,
     LiveSuccessCriterion,
 )
 from coder_eval.schema.inputs.enums import CANONICAL_TOOL_NAMES, TOOL_NAME_ALIASES
-from coder_eval.schema.inputs.finite import FiniteFloat
 from coder_eval.schema.inputs.regex import require_regex
 
 
@@ -151,9 +155,8 @@ class RunCommandCriterion(BaseSuccessCriterion):
     def token_fields(self, token: str) -> tuple[str, ...]:
         return ("command",) if command_uses_token(self.command, token) else ()
 
-    def staged_material_field(self, reference_dir: Path | None) -> str | None:  # noqa: ARG002 — the command names it
-        """``command`` when it reads ``$REFERENCE_DIR`` in the environment."""
-        return "command" if self.token_fields(REFERENCE_DIR_TOKEN) else None
+    def end_of_dialog_only(self, reference_dir: Path | None) -> str | None:  # noqa: ARG002 — the command names it
+        return needs_staged_reference("command") if self.token_fields(REFERENCE_DIR_TOKEN) else None
 
 
 def _check_count_bounds(min_count: int, max_count: int | None) -> None:
@@ -334,6 +337,9 @@ class ReferenceComparisonCriterion(BaseSuccessCriterion):
         le=1.0,
         description="Minimum similarity to pass (default 0.8).",
     )
+
+    def host_files(self, reference_dir: Path | None) -> tuple[Path, ...]:
+        return host_paths([f"{REFERENCE_DIR_TOKEN}/{self.reference_file}"], reference_dir)
 
 
 class CommandsEfficiencyCriterion(BaseSuccessCriterion):
@@ -533,48 +539,6 @@ class CommandExecutedCriterion(LiveSuccessCriterion):
         else:
             decidable.add("fail")
         return frozenset(decidable)
-
-
-class UiPathEvalCriterion(BaseSuccessCriterion):
-    """Check evaluation results against UiPath agent performance.
-
-    Threshold semantics: all thresholds are *minimum acceptable values* — a metric
-    passes if ``metric_value >= threshold``. For metrics where lower is better
-    (e.g. latency), negate or invert the metric on the evaluation side rather than
-    here (e.g. use ``throughput = 1 / avg_time`` and threshold on that instead).
-    """
-
-    type: Literal["uipath_eval"] = "uipath_eval"
-    extra: ClassVar[str | None] = "uipath"
-    agent_name: str = Field(description="Name of the UiPath agent to evaluate")
-    eval_set: str = Field(
-        description="Evaluation set: a file path relative to the task's reference, or a name passed as written"
-    )
-    thresholds: dict[str, FiniteFloat] = Field(
-        description=(
-            "Minimum acceptable value per metric (e.g., {'accuracy': 0.8, 'f1': 0.75}). "
-            "A metric passes if its value >= the threshold."
-        )
-    )
-    timeout: int = Field(
-        default=300,
-        ge=1,
-        description="Maximum seconds for the uip evaluation command (default 300). sandbox.limits.timeout does "
-        + "not bound it.",
-    )
-
-    def eval_set_file(self, reference_dir: Path | None) -> Path | None:
-        """The eval set as a file inside ``reference_dir``, resolved; ``None`` for a remote set, a
-        name that is not a file there, or a path that escapes the reference."""
-        if reference_dir is None:
-            return None
-        root = reference_dir.resolve()
-        candidate = (root / self.eval_set).resolve()
-        return candidate if candidate.is_relative_to(root) and candidate.is_file() else None
-
-    def staged_material_field(self, reference_dir: Path | None) -> str | None:
-        """``eval_set`` when it is a reference file, which the command names through ``$REFERENCE_DIR``."""
-        return "eval_set" if self.eval_set_file(reference_dir) is not None else None
 
 
 class SkillTriggeredCriterion(LiveSuccessCriterion):

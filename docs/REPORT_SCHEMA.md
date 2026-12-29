@@ -94,11 +94,12 @@ included.
 ### Missing cost is never fatal
 
 Pricing degrades; the evaluation does not. A model that is not on the rate card (the agent's, a
-judge's or the simulator's), a turn the backend never priced, a timed-out task that lost its
-in-flight spend, a LiteLLM proxy record that matches no turn, or a judge that a dialog checked
+check's or the simulator's), a turn the backend never priced, a timed-out task that lost its
+in-flight spend, a LiteLLM proxy record that matches no turn, a paid check that raised an exception
+that its grade records, a judge agent that timed out or crashed, or a paid check that a dialog ran
 between turns (`check_criteria: every_turn` or `both`) lowers a total and sets
-`cost_complete: false`. None of them raises, none of them books a zero, and none of them
-changes the exit code of a run. The one exception is `run_limits.max_usd`: when a task sets a
+`cost_complete: false`. The missing cost raises no error, books no zero and
+does not change the exit code of a run. The one exception is `run_limits.max_usd`: when a task sets a
 cost cap and the spend has no price, the agent is stopped, and the row ends as `ERROR`.
 
 The two failures are not equal. The token counts stay on the record, so a missing cost can be
@@ -107,7 +108,8 @@ to run it again. So Coder Eval records the gap and keeps going.
 
 Treat a cost field as a lower bound when `cost_complete` is false. Do not read `null` as
 `0.0`: "nothing could be priced" and "it was free" are different facts. `cost_incomplete`
-counts the rows behind that floor.
+counts the rows behind that floor. A row with no grade does not show what its checks spent, and
+`cost_complete` does not say so.
 
 ---
 
@@ -118,7 +120,9 @@ evalboard and older scripts can read a run. It is built from the records of that
 
 - the identity, the timing, the environment, the tokens and the cost come from `execution.json`;
 - the turns and the tool calls come from `trajectory.json`;
-- the criteria results and the weighted score come from the last line of `grades.jsonl`.
+- the criteria results and the weighted score come from the last line of `grades.jsonl`. The older shape
+  has a place for the tokens and the cost of a judge only: what the check of a plugin's criterion spent
+  is in `grades.jsonl`, and in the `judge_cost_usd` of its row in `run.json`.
 
 A Python script can build the same view from the records with
 `coder_eval.pipeline.legacy.compat.task_json_view`. For a new consumer, read the three records directly:
@@ -268,8 +272,8 @@ agent's first turn (outcome `ENDED_BEFORE_FIRST_TURN`): only the diagnostic crit
 - The status is derived, not stored: read it from `run.json`, not from one record.
 - `grades.jsonl` keeps every grading pass; the last line is the current one.
 - `early_stop` presence is itself the "stopped early" signal.
-- `total_cost_usd` is the whole bill (agent, judge and simulator); `agent_cost_usd` is the
-  agent alone. `run_limits.max_usd` gates on the agent's spend, because judge and simulator
+- `total_cost_usd` is the whole bill (agent, checks and simulator); `agent_cost_usd` is the
+  agent alone. `run_limits.max_usd` gates on the agent's spend, because check and simulator
   spend is not known while the agent runs.
 - A cost of `null` means unpriced, not free, and any total is a floor while `cost_complete` is
   false. See [Missing cost is never fatal](#missing-cost-is-never-fatal).

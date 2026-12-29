@@ -125,7 +125,7 @@ def test_a_refused_criterion_exits_1_and_writes_no_directory(tmp_path: Path) -> 
     task_file.write_text(yaml.safe_dump(payload), encoding="utf-8")
     result = _export(str(task_file), "-o", str(tmp_path / "out"))
     assert result.exit_code == 1
-    assert "needs_cli_recorder" in result.output
+    assert "the export has no CLI recorder" in result.output
     assert not (tmp_path / "out").exists()
 
 

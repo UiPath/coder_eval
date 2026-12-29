@@ -46,9 +46,9 @@ const TABS: Array<{
         key: "cost",
         label: "Cost",
         heading: "Cost per Passed Task",
-        title: "Agent cost (USD) ÷ tasks passed. Judge and simulator spend is excluded, except on older runs that recorded only the whole bill. Every task's cost counts, failures included; only passes count in the denominator, so a run that fails more reads dearer. Mature-skipped tasks never ran and leave both sides.",
+        title: "Agent cost (USD) ÷ tasks passed. Check and simulator spend is excluded, except on older runs that recorded only the whole bill. Every task's cost counts, failures included; only passes count in the denominator, so a run that fails more reads dearer. Mature-skipped tasks never ran and leave both sides.",
         blurb: (scoped) =>
-            "Agent USD of every task that ran (judge and simulator excluded) ÷ the number that passed · runs with no recorded cost are omitted · hover a point to see if it is a lower bound" +
+            "Agent USD of every task that ran (checks and simulator excluded) ÷ the number that passed · runs with no recorded cost are omitted · hover a point to see if it is a lower bound" +
             (scoped ? " · scoped to the active filter" : ""),
         render: (props) => <CostPerPassedTaskChart {...props} />,
     },

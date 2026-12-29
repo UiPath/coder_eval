@@ -13,7 +13,7 @@ import importlib.metadata
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import Any, get_args
+from typing import Any
 
 from coder_eval.grading.agent_judge import AgentExecutor
 from coder_eval.grading.checkers import AnyChecker, Checker
@@ -45,9 +45,9 @@ from coder_eval.schema.inputs.criteria import (
     ReferenceComparisonCriterion,
     RunCommandCriterion,
     SkillTriggeredCriterion,
-    SuccessCriterion,
 )
-from coder_eval.schema.inputs.task import TaskDefinition
+from coder_eval.schema.inputs.criteria.plugins import install_criterion_models
+from coder_eval.schema.inputs.task import NORMALIZED_CRITERION_ALIASES, REMOVED_CRITERION_TYPES, TaskDefinition
 
 
 CRITERIA_GROUP = "coder_eval.criteria"
@@ -77,6 +77,9 @@ class CriterionEntry[C: BaseSuccessCriterion]:
     write. The detached-grading consent gate does not list it. It is not the ``read_only`` of a
     `RunCommandCriterion`: a ``run_command`` stays on the consent list whatever its flag."""
 
+    export_refusal: str | None = None
+    """Why a Harbor export cannot grade the type; ``None`` when it can."""
+
     @property
     def type_name(self) -> str:
         """The YAML ``type`` this entry serves: its model's ``type`` default."""
@@ -99,7 +102,7 @@ BUILTIN_ENTRIES = (
         cases=COMMAND_EXECUTED_CASES,
         read_only=True,
     ),
-    CriterionEntry(CliCalledCriterion, CliCalled(), read_only=True),
+    CriterionEntry(CliCalledCriterion, CliCalled(), read_only=True, export_refusal="the export has no CLI recorder"),
     CriterionEntry(CommandsEfficiencyCriterion, CommandsEfficiency(), read_only=True),
     CriterionEntry(
         SkillTriggeredCriterion,
@@ -122,50 +125,28 @@ _VIEW: Mapping[str, CriterionEntry[Any]] = MappingProxyType(_CRITERIA)
 _loaded = False
 
 
-def _union_models() -> tuple[type[BaseSuccessCriterion], ...]:
-    return get_args(get_args(SuccessCriterion)[0])
-
-
-def union_type_names() -> frozenset[str]:
-    """Every ``type`` tag the ``SuccessCriterion`` union admits."""
-    names: set[str] = set()
-    for model in _union_models():
-        default = model.model_fields["type"].default
-        if isinstance(default, str):
-            names.add(default)
-    return frozenset(names)
-
-
-def extra_types() -> frozenset[str]:
-    """The union members an extra serves: each model whose ``extra`` names one.
-
-    The models are in the core, so this answers when the extra is not installed, and `plan`'s
-    refusal names the install.
-    """
-    return frozenset(model.model_fields["type"].default for model in _union_models() if model.extra is not None)
-
-
 def load_criteria(*, entry_points: EntryPoints = importlib.metadata.entry_points) -> Mapping[str, CriterionEntry[Any]]:
-    """The built-in entries plus every registered one, validated as a whole.
+    """The built-in entries plus every registered one, validated as a whole, and each registered model
+    installed, so that a task can declare its type.
 
     Raises:
         CriterionRegistryError: two entry points claim one type, an entry point will not load, an
-            entry is not a :class:`CriterionEntry`, its checker's module declares no SPI version
-            or another one, its model's ``type`` default disagrees with the name it registered
-            under, that type is not a ``SuccessCriterion`` union member, its live verdict and its
-            model disagree about being live-observable, it shadows a built-in, or a union member is
-            left with no checker.
+            entry is not a :class:`CriterionEntry` of a criterion model, its checker's module declares
+            no SPI version or another one, its model's ``type`` default disagrees with the name it registered
+            under, that type is a removed or an old name, its live verdict and its model disagree
+            about being live-observable, or it shadows a built-in.
     """
     global _loaded
-    discovered: dict[str, CriterionEntry[Any]] = {entry.type_name: entry for entry in BUILTIN_ENTRIES}
+    built_in = {entry.type_name: entry for entry in BUILTIN_ENTRIES}
+    plugins: dict[str, CriterionEntry[Any]] = {}
     for name, loaded in load_group(CRITERIA_GROUP, entry_points=entry_points, error=CriterionRegistryError).items():
         entry = _validated(name, loaded)
-        if name in discovered:
+        if name in built_in:
             raise CriterionRegistryError(f"criterion type {name!r} is a built-in; a package must not shadow it.")
-        discovered[name] = entry
-    _refuse_an_unserved_type(discovered)
+        plugins[name] = entry
+    install_criterion_models({name: entry.model for name, entry in plugins.items()})
     _CRITERIA.clear()
-    _CRITERIA.update(discovered)
+    _CRITERIA.update(built_in | plugins)
     _loaded = True
     return _VIEW
 
@@ -175,16 +156,20 @@ def _validated(name: str, loaded: object) -> CriterionEntry[Any]:
         raise CriterionRegistryError(
             f"criterion type {name!r}: the entry point must name a CriterionEntry, got {loaded!r}."
         )
+    if not issubclass(loaded.model, BaseSuccessCriterion):
+        raise CriterionRegistryError(
+            f"criterion type {name!r}: {loaded.model.__name__} is not a BaseSuccessCriterion, so no task can use it."
+        )
     declared = loaded.type_name
     if declared != name:
         raise CriterionRegistryError(
             f"criterion type {name!r}: {loaded.model.__name__} declares type {declared!r}. The entry-point "
             + "name and the model must name one type, or a task resolves against a checker it never runs."
         )
-    if name not in union_type_names():
+    if name in REMOVED_CRITERION_TYPES or name in NORMALIZED_CRITERION_ALIASES:
         raise CriterionRegistryError(
-            f"criterion type {name!r} is not a member of the SuccessCriterion union, so no task can declare it; "
-            + "add the model to the SuccessCriterion union."
+            f"criterion type {name!r} is a removed or an old name that the task loader refuses or rewrites; "
+            + "register the criterion under another type."
         )
     _check_spi(name, loaded)
     if loaded.live is not None and not issubclass(loaded.model, LiveSuccessCriterion):
@@ -215,16 +200,6 @@ def _check_spi(name: str, entry: CriterionEntry[Any]) -> None:
     )
 
 
-def _refuse_an_unserved_type(discovered: Mapping[str, CriterionEntry[Any]]) -> None:
-    """Every ``type`` the union admits must have a checker, or the plan would refuse a valid task."""
-    missing = sorted(union_type_names() - set(discovered) - extra_types())
-    if missing:
-        raise CriterionRegistryError(
-            f"the SuccessCriterion union admits {missing} with no registered checker; "
-            + "every type a task may declare must be servable or behind a named extra."
-        )
-
-
 def checkers() -> Mapping[str, AnyChecker]:
     """arch#grading's ``CHECKERS``: every registered type's checker, keyed by type name.
 
@@ -233,15 +208,6 @@ def checkers() -> Mapping[str, AnyChecker]:
     type the grade could then not check.
     """
     return MappingProxyType({name: entry.checker for name, entry in criteria().items()})
-
-
-def servable_types() -> frozenset[str]:
-    """Every ``type`` a task may declare today: exactly the registered ones.
-
-    ``plan`` refuses anything else, and a union member that is missing here is an uninstalled
-    extra, which the refusal names.
-    """
-    return frozenset(criteria())
 
 
 def criteria() -> Mapping[str, CriterionEntry[Any]]:
@@ -255,6 +221,7 @@ def _reset_for_tests() -> None:  # pyright: ignore[reportUnusedFunction] - the t
     """Forget every registration so the next `criteria()` loads again. Tests only."""
     global _loaded
     _CRITERIA.clear()
+    install_criterion_models({})
     _loaded = False
 
 

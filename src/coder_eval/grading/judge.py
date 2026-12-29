@@ -305,7 +305,8 @@ class LLMExecutor:
         row = verdict_result(criterion, ev, services, context, replied, sent, system_prompt=SYSTEM_PROMPT)
         if exhausted is None:
             return row
-        return unrunnable(criterion, scrub_reference(exhausted, prompt.scrub_key), detail=row.detail)
+        reason = scrub_reference(exhausted, prompt.scrub_key)
+        return unrunnable(criterion, reason, detail=row.detail, usage=usage, cost=cost)
 
 
 def _read(reply: ToolCallReply) -> tuple[JudgeVerdict | None, str | None, float | None]:
@@ -358,8 +359,6 @@ def verdict_result(
         transcript_file = services.transcript_sink(ev.criterion_index, transcript)
     detail = JudgeDetail(
         findings=[scrub_reference(finding, scrub_key) for finding in (verdict.findings if verdict else [])],
-        usage=reply.usage,
-        cost=reply.cost,
         transcript_file=transcript_file,
     )
     if verdict is None:
@@ -368,12 +367,21 @@ def verdict_result(
             details=no_verdict_details(reply.fallback_text, scrub_key),
             error=scrub_reference(reply.error or NO_VERDICT_ERROR, scrub_key),
             detail=detail,
+            usage=reply.usage,
+            cost=reply.cost,
         )
     notes = [*context.degraded_notes, *reply.notes]
     if reply.duration_seconds is not None:
         notes.append(f"duration: {reply.duration_seconds:.1f}s")
     details = format_details(verdict.score, verdict.rationale, context.missing_files, notes)
-    return result(criterion, score=verdict.score, details=scrub_reference(details, scrub_key), detail=detail)
+    return result(
+        criterion,
+        score=verdict.score,
+        details=scrub_reference(details, scrub_key),
+        detail=detail,
+        usage=reply.usage,
+        cost=reply.cost,
+    )
 
 
 def no_verdict_details(judge_output: str, scrub_key: Sequence[str] | None) -> str:

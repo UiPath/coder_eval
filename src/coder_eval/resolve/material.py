@@ -7,14 +7,6 @@ from pathlib import Path
 
 from coder_eval.env.docker_image import build_context
 from coder_eval.resolve.contract import TaskResolutionError
-from coder_eval.schema.inputs.container_paths import REFERENCE_DIR_TOKEN, resolve_host_path
-from coder_eval.schema.inputs.criteria import (
-    AgentJudgeCriterion,
-    JsonCheckCriterion,
-    LLMJudgeCriterion,
-    ReferenceComparisonCriterion,
-)
-from coder_eval.schema.inputs.criteria.base import BaseSuccessCriterion
 from coder_eval.schema.inputs.dataset import Dataset
 from coder_eval.schema.inputs.task import TaskDefinition
 from coder_eval.schema.inputs.templates import TemplateDirSource
@@ -26,9 +18,10 @@ def overlaps(one: Path, other: Path) -> bool:
 
 def grading_paths(task: TaskDefinition, *, task_dir: Path, dataset: Dataset | None = None) -> tuple[Path, ...]:
     """The host paths that hold grading material: the task directory, the reference directory,
-    the dataset files, every host path a criterion's path field names with ``$REFERENCE_DIR`` and
-    every reference_comparison ``reference_file``, resolved as the grader resolves them (a ``..``
-    target counts).
+    the dataset files and each criterion's ``host_files`` (a ``..`` target counts).
+
+    A ``$REFERENCE_DIR`` script that a command runs does not count: the corpus stages its
+    evaluation runner as a template on purpose.
 
     Expansion clears ``task.dataset``, so a caller with an expanded task passes the file's own
     ``dataset``.
@@ -41,28 +34,8 @@ def grading_paths(task: TaskDefinition, *, task_dir: Path, dataset: Dataset | No
     if rows is not None:
         paths += [task_dir / path for path in rows.paths or ()]
     for criterion in task.success_criteria:
-        for entry in _host_path_fields(criterion):
-            if (found := resolve_host_path(entry, reference_dir)) is not None:
-                paths.append(found)
+        paths += criterion.host_files(reference_dir)
     return tuple(paths)
-
-
-def _host_path_fields(criterion: BaseSuccessCriterion) -> tuple[str, ...]:
-    """The path fields a criterion reads from the host: a json_check schema, a judge's files and a
-    reference_comparison ``reference_file`` (as its ``$REFERENCE_DIR`` path).
-
-    A ``$REFERENCE_DIR`` script that a command runs does not count: the corpus stages its
-    evaluation runner as a template on purpose.
-    """
-    match criterion:
-        case JsonCheckCriterion(json_schema=str() as schema):
-            return (schema,)
-        case LLMJudgeCriterion() | AgentJudgeCriterion():
-            return tuple(criterion.files)
-        case ReferenceComparisonCriterion(reference_file=reference_file):
-            return (f"{REFERENCE_DIR_TOKEN}/{reference_file}",)
-        case _:
-            return ()
 
 
 def validate_build_and_template_sources(

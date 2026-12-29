@@ -59,6 +59,7 @@ from coder_eval.schema.records.grade import (
     Grader,
     Integrity,
     JudgeDetail,
+    PluginDetail,
 )
 from coder_eval.schema.records.grade import CriterionResult as GradeCriterionResult
 from coder_eval.schema.records.index import IterationDigest, RowSummary, RunIndex, Tallies, Tally
@@ -194,10 +195,10 @@ def _full_grade() -> Grade:
                 details="looks good",
                 detail=JudgeDetail(
                     findings=["a"],
-                    usage=Usage(output=1),
-                    cost=Cost(usd=0.1, source="native"),
                     transcript_file="judge/1-1.yaml",
                 ),
+                usage=Usage(output=1),
+                cost=Cost(usd=0.1, source="native"),
                 duration_ms=5.0,
             ),
             GradeCriterionResult(
@@ -643,3 +644,53 @@ def test_a_migrated_execution_error_carries_no_boundary() -> None:
     )
     assert record.error is not None
     assert (record.error.category, record.error.boundary) == (ErrorCategory.AGENT_CRASH, None)
+
+
+def test_a_plugin_detail_round_trips_its_own_json() -> None:
+    detail = PluginDetail(
+        data={"case": "c1", "files": {"a.json": "ab12"}, "seconds": 1.5, "absent": None, "n": [1, True]}
+    )
+    graded = GradeCriterionResult(
+        type="demo",
+        description="d",
+        weight=1.0,
+        pass_threshold=0.9,
+        gating=True,
+        score=Measured(value=1.0),
+        status="evaluated",
+        detail=detail,
+    )
+    assert GradeCriterionResult.model_validate_json(graded.model_dump_json()).detail == detail
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), {1, 2}, object()], ids=["nan", "inf", "set", "object"])
+def test_a_plugin_detail_refuses_a_value_that_json_cannot_hold(value: object) -> None:
+    """A NaN is written as ``null``, so the line that is read back would not be the one that was graded."""
+    with pytest.raises(ValidationError):
+        PluginDetail(data={"x": value})  # type: ignore[dict-item]
+
+
+def test_text_that_utf_8_cannot_hold_does_not_lose_the_grade() -> None:
+    """An agent can write a lone surrogate, and a check can copy it into any text of its result."""
+    bad = "x\udcff"
+    for detail in (
+        PluginDetail(data={bad: [bad, {"deep": bad}]}),
+        JudgeDetail(findings=[bad]),
+        ClassificationDetail(observed_label=bad, expected_label="a"),
+        CommandDetail(stdout_tail=bad, stderr_tail=bad),
+    ):
+        graded = GradeCriterionResult(
+            type="demo",
+            description="d",
+            weight=1.0,
+            pass_threshold=0.9,
+            gating=True,
+            score=Measured(value=1.0),
+            status="error",
+            details=bad,
+            error=bad,
+            detail=detail,
+        )
+        assert GradeCriterionResult.model_validate_json(graded.model_dump_json()) == graded
+        assert (graded.details, graded.error) == ("x\\udcff", "x\\udcff")
+    assert len(PluginDetail(data={f"x{chr(code)}": code for code in (0xDCFE, 0xDCFF)}).data) == 2

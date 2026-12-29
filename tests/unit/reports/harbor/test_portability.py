@@ -1,28 +1,13 @@
-"""``reports.harbor.portability``: the criteria portability audit.
-
-Only ``cli_called`` blocks (``reports/harbor/portability.py``).
-
-Registry-derived coverage (the same shape CE036 uses for
-``live_decidable_polarities``): every criterion type in the real
-``SuccessCriterion`` union must have a portability classification, so a 16th
-criterion type added later fails this test instead of silently exporting as
-if it were ``PORTABLE``.
-"""
+"""``reports.harbor.portability``: the criteria that a Harbor export refuses."""
 
 from __future__ import annotations
 
-import typing
 from collections.abc import Callable
 
 import pytest
 
-from coder_eval.reports.harbor.portability import (
-    _PORTABILITY_BY_TYPE,
-    CriterionPortability,
-    UnknownCriterionTypeError,
-    audit_criteria,
-    classify,
-)
+from coder_eval.grading.registry import BUILTIN_ENTRIES
+from coder_eval.reports.harbor.portability import audit_criteria
 from coder_eval.schema.inputs.criteria import (
     AgentJudgeCriterion,
     ClassificationMatchCriterion,
@@ -38,31 +23,28 @@ from coder_eval.schema.inputs.criteria import (
     ReferenceComparisonCriterion,
     RunCommandCriterion,
     SkillTriggeredCriterion,
-    SuccessCriterion,
-    UiPathEvalCriterion,
 )
 
 
-def _union_member_type_tags() -> set[str]:
-    """Every ``type:`` literal tag actually reachable through the real union."""
-    # SuccessCriterion is `Annotated[X | Y | ..., Field(discriminator="type")]`.
-    union = typing.get_args(SuccessCriterion)[0]
-    tags: set[str] = set()
-    for member in typing.get_args(union):
-        default = member.model_fields["type"].default
-        assert isinstance(default, str)
-        tags.add(default)
-    return tags
-
-
-def test_every_real_criterion_type_is_classified() -> None:
-    """Fails closed: a new criterion type added to the union with no line here is a bug, not a PORTABLE default."""
-    assert _union_member_type_tags() == set(_PORTABILITY_BY_TYPE)
-
-
-def test_unknown_type_raises_rather_than_defaulting_portable() -> None:
-    with pytest.raises(UnknownCriterionTypeError):
-        classify("not_a_real_criterion_type")
+def test_every_built_in_type_was_asked_whether_it_exports() -> None:
+    """A new built-in type fails here until someone decides whether the verifier can grade it."""
+    exports = {entry.type_name for entry in BUILTIN_ENTRIES if entry.export_refusal is None}
+    assert exports == {
+        "file_exists",
+        "file_contains",
+        "file_matches_regex",
+        "json_check",
+        "file_check",
+        "run_command",
+        "classification_match",
+        "reference_comparison",
+        "command_executed",
+        "commands_efficiency",
+        "skill_triggered",
+        "llm_judge",
+        "agent_judge",
+    }
+    assert {entry.type_name for entry in BUILTIN_ENTRIES} - exports == {"cli_called"}
 
 
 @pytest.mark.parametrize(
@@ -82,7 +64,7 @@ def test_portable_criteria_never_block_export(criterion: object) -> None:
 
 
 def test_reference_comparison_does_not_block_export() -> None:
-    """NEEDS_REFERENCE is not in _BLOCKING — C2 always emits tests/reference/."""
+    """The export always emits ``tests/reference/``."""
     criterion = ReferenceComparisonCriterion(description="d", agent_file="p", reference_file="r")
     assert audit_criteria([criterion]) == []
 
@@ -104,8 +86,8 @@ def test_the_recorder_criterion_always_blocks_export() -> None:
     """The export bakes no recorder shim in, so a ``cli_called`` criterion blocks the export."""
     criterion = CliCalledCriterion(description="d", verb="v")
     issues = audit_criteria([criterion])
-    assert [(issue.criterion_type, issue.portability) for issue in issues] == [
-        ("cli_called", CriterionPortability.NEEDS_CLI_RECORDER)
+    assert [(issue.criterion_type, issue.reason) for issue in issues] == [
+        ("cli_called", "the export has no CLI recorder")
     ]
 
 
@@ -114,9 +96,8 @@ def test_the_recorder_criterion_always_blocks_export() -> None:
     [
         lambda: LLMJudgeCriterion(description="d", prompt="p"),
         lambda: AgentJudgeCriterion(description="d", prompt="p"),
-        lambda: UiPathEvalCriterion(description="d", agent_name="a", eval_set="p", thresholds={}),
     ],
-    ids=["llm_judge", "agent_judge", "uipath_eval"],
+    ids=["llm_judge", "agent_judge"],
 )
 def test_credential_criteria_export_without_a_flag(build: Callable[[], object]) -> None:
     """Built lazily: an agent judge's default config needs the harness registry, loaded per session."""
@@ -139,6 +120,17 @@ def test_a_mixed_task_reports_only_the_blocking_criteria() -> None:
         CliCalledCriterion(description="needs the recorder", verb="v"),
     ]
     issues = audit_criteria(criteria)
-    assert [(i.criterion_description, i.portability) for i in issues] == [
-        ("needs the recorder", CriterionPortability.NEEDS_CLI_RECORDER)
+    assert [(i.criterion_description, i.reason) for i in issues] == [
+        ("needs the recorder", "the export has no CLI recorder")
     ]
+
+
+@pytest.mark.parametrize(("extra", "refused"), [(None, True), ("acme", True), ("uipath", False)])
+def test_a_plugin_type_exports_only_with_an_extra_of_coder_eval(
+    monkeypatch: pytest.MonkeyPatch, extra: str | None, refused: bool
+) -> None:
+    """The verifier installs ``coder-eval[<extra>]`` and nothing else."""
+    monkeypatch.setattr("coder_eval.reports.harbor.portability._BUILTIN_TYPES", frozenset())
+    monkeypatch.setattr(FileExistsCriterion, "extra", extra)
+    reasons = [issue.reason for issue in audit_criteria([FileExistsCriterion(description="d", path="p")])]
+    assert reasons == (["no extra of coder-eval installs its package in the verifier"] if refused else [])

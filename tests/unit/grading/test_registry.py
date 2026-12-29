@@ -6,12 +6,16 @@ import importlib.metadata
 import sys
 import types
 from collections.abc import Iterable, Sequence
+from pathlib import Path
 from typing import Literal, get_args
 
+import pydantic
 import pytest
+from pydantic import ValidationError
+from typer.testing import CliRunner
 
+from coder_eval.cli import app
 from coder_eval.grading import registry as registry_module
-from coder_eval.grading.checkers import Evidence, result
 from coder_eval.grading.classification import ClassificationMatch
 from coder_eval.grading.commands import RunCommand
 from coder_eval.grading.registry import (
@@ -21,20 +25,17 @@ from coder_eval.grading.registry import (
     CriterionRegistryError,
     checkers,
     criteria,
-    extra_types,
     load_criteria,
-    servable_types,
-    union_type_names,
 )
 from coder_eval.schema.inputs.criteria import (
     BaseSuccessCriterion,
+    BuiltinCriterion,
     FileExistsCriterion,
     JsonCheckCriterion,
-    SuccessCriterion,
-    UiPathEvalCriterion,
 )
-from coder_eval.schema.records.grade import CriterionResult
+from coder_eval.schema.inputs.task import NORMALIZED_CRITERION_ALIASES, REMOVED_CRITERION_TYPES, TaskDefinition
 from coder_eval.spi import SPI_VERSION
+from tests.unit.grading.fake_plugin_criterion import DEMO_ENTRY, DemoChecker, DemoCriterion
 
 
 BUILT_IN_TYPES = [
@@ -75,11 +76,6 @@ spi_version = SPI_VERSION
 """What a criterion package's module declares; the refusal cases below build modules that do not."""
 
 
-class Demo:
-    async def check(self, criterion: BaseSuccessCriterion, ev: Evidence) -> CriterionResult:
-        return result(criterion, score=1.0)
-
-
 def entry_point(name: str, value: str) -> importlib.metadata.EntryPoint:
     return importlib.metadata.EntryPoint(name=name, value=value, group=CRITERIA_GROUP)
 
@@ -114,7 +110,7 @@ def loading(entries: Sequence[CriterionEntry], *, names: Sequence[str] | None = 
 def _forget_the_registry() -> Iterable[None]:
     registry_module._reset_for_tests()
     yield
-    registry_module._reset_for_tests()
+    load_criteria()
 
 
 class TestTheBuiltIns:
@@ -123,16 +119,16 @@ class TestTheBuiltIns:
 
     def test_the_checkers_map_is_derived_from_the_registry(self) -> None:
         served = checkers()
-        assert sorted(set(served) - extra_types()) == BUILT_IN_TYPES
+        assert set(BUILT_IN_TYPES) <= set(served)
         assert served["run_command"] is next(e.checker for e in BUILTIN_ENTRIES if e.type_name == "run_command")
         assert isinstance(served["classification_match"], ClassificationMatch)
         assert isinstance(served["run_command"], RunCommand)
 
     def test_a_registered_criterion_is_served_like_a_built_in(self) -> None:
         """A map built from the built-ins alone would let `plan` accept what grading cannot check."""
-        demo = CriterionEntry(UiPathEvalCriterion, Demo())
+        demo = CriterionEntry(DemoCriterion, DemoChecker())
         load_criteria(entry_points=loading([demo]))  # type: ignore[arg-type]
-        assert checkers()["uipath_eval"] is demo.checker
+        assert checkers()["demo_check"] is demo.checker
 
     def test_exactly_the_live_models_carry_a_verdict_and_cases(self) -> None:
         """A live half exists on every `LiveSuccessCriterion` type and on no other (R08 replays it)."""
@@ -143,31 +139,19 @@ class TestTheBuiltIns:
         assert live == {"command_executed", "skill_triggered"}
         assert all(bool(entry.cases) == (entry.live is not None) for entry in BUILTIN_ENTRIES)
 
-    def test_the_union_and_the_registry_together_cover_every_declared_type(self) -> None:
-        assert union_type_names() - servable_types() <= extra_types()
-
-    def test_the_extra_served_types_come_from_the_models(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        members: tuple[type[BaseSuccessCriterion], ...] = get_args(get_args(SuccessCriterion)[0])
-        expected = {model.model_fields["type"].default for model in members if model.extra is not None}
-        assert expected
-        assert extra_types() == expected
-        monkeypatch.setattr(FileExistsCriterion, "extra", "alpha")
-        assert extra_types() == {*expected, "file_exists"}
-
     def test_the_type_name_is_the_model_s_type(self) -> None:
-        assert CriterionEntry(UiPathEvalCriterion, Demo()).type_name == "uipath_eval"
+        assert CriterionEntry(DemoCriterion, DemoChecker()).type_name == "demo_check"
 
     def test_exactly_the_built_ins_that_only_read_are_read_only(self) -> None:
         """The consent gate lists every other type."""
         assert {name for name, entry in criteria().items() if entry.read_only} == READ_ONLY_TYPES
 
     def test_an_entry_is_not_read_only_unless_it_says_so(self) -> None:
-        assert CriterionEntry(UiPathEvalCriterion, Demo()).read_only is False
+        assert CriterionEntry(DemoCriterion, DemoChecker()).read_only is False
 
     def test_the_installed_extra_serves_uipath_eval(self) -> None:
         pytest.importorskip("coder_eval_uipath")
         assert "uipath_eval" in criteria()
-        assert "uipath_eval" in servable_types()
 
 
 class TestLoading:
@@ -183,41 +167,41 @@ class TestLoading:
         assert dict(criteria()) == first
 
     def test_an_entry_point_adds_its_type(self) -> None:
-        demo = CriterionEntry(UiPathEvalCriterion, Demo())
+        demo = CriterionEntry(DemoCriterion, DemoChecker())
         loaded = load_criteria(entry_points=loading([demo]))  # type: ignore[arg-type]
-        assert loaded["uipath_eval"] is demo
+        assert loaded["demo_check"] is demo
         assert set(BUILT_IN_TYPES) <= set(loaded)
 
 
 class TestRefusals:
     def test_an_entry_that_is_not_a_criterion_entry_is_refused(self) -> None:
         with pytest.raises(CriterionRegistryError, match="must name a CriterionEntry"):
-            load_criteria(entry_points=points(entry_point("uipath_eval", "os.path:sep")))  # type: ignore[arg-type]
+            load_criteria(entry_points=points(entry_point("demo_check", "os.path:sep")))  # type: ignore[arg-type]
+
+    def test_a_model_that_is_no_criterion_is_refused(self) -> None:
+        class Plain(pydantic.BaseModel):
+            type: Literal["plain"] = "plain"
+
+        entry = CriterionEntry(Plain, DemoChecker())  # type: ignore[type-var]
+        with pytest.raises(CriterionRegistryError, match="Plain is not a BaseSuccessCriterion"):
+            load_criteria(entry_points=loading([entry], names=["plain"]))  # type: ignore[arg-type]
 
     def test_a_model_whose_type_disagrees_with_the_entry_name_is_refused(self) -> None:
-        mismatched = CriterionEntry(JsonCheckCriterion, Demo())
+        mismatched = CriterionEntry(JsonCheckCriterion, DemoChecker())
         with pytest.raises(CriterionRegistryError, match="declares type 'json_check'"):
-            load_criteria(entry_points=loading([mismatched], names=["uipath_eval"]))  # type: ignore[arg-type]
-
-    def test_an_entry_outside_the_union_is_refused(self) -> None:
-        class NotInUnion(BaseSuccessCriterion):
-            type: Literal["not_in_union"] = "not_in_union"
-
-        outsider = CriterionEntry(NotInUnion, Demo())
-        with pytest.raises(CriterionRegistryError, match="not a member of the SuccessCriterion union"):
-            load_criteria(entry_points=loading([outsider], names=["not_in_union"]))  # type: ignore[arg-type]
+            load_criteria(entry_points=loading([mismatched], names=["demo_check"]))  # type: ignore[arg-type]
 
     def test_a_checker_whose_module_declares_no_spi_version_is_refused(self) -> None:
         silent = types.ModuleType("silent_criterion_package")
 
-        class Silent(Demo):
+        class Silent(DemoChecker):
             pass
 
         Silent.__module__ = silent.__name__
         sys.modules[silent.__name__] = silent
         try:
             with pytest.raises(CriterionRegistryError, match="declares no `spi_version`"):
-                load_criteria(entry_points=loading([CriterionEntry(UiPathEvalCriterion, Silent())]))  # type: ignore[arg-type]
+                load_criteria(entry_points=loading([CriterionEntry(DemoCriterion, Silent())]))  # type: ignore[arg-type]
         finally:
             del sys.modules[silent.__name__]
 
@@ -225,21 +209,21 @@ class TestRefusals:
         stale = types.ModuleType("stale_criterion_package")
         stale.spi_version = SPI_VERSION + 1  # type: ignore[attr-defined]
 
-        class Stale(Demo):
+        class Stale(DemoChecker):
             pass
 
         Stale.__module__ = stale.__name__
         sys.modules[stale.__name__] = stale
         try:
             with pytest.raises(CriterionRegistryError, match=f"written against coder_eval SPI {SPI_VERSION + 1}"):
-                load_criteria(entry_points=loading([CriterionEntry(UiPathEvalCriterion, Stale())]))  # type: ignore[arg-type]
+                load_criteria(entry_points=loading([CriterionEntry(DemoCriterion, Stale())]))  # type: ignore[arg-type]
         finally:
             del sys.modules[stale.__name__]
 
     def test_a_live_model_without_a_verdict_is_refused(self) -> None:
         from coder_eval.schema.inputs.criteria import CommandExecutedCriterion
 
-        silent = CriterionEntry(CommandExecutedCriterion, Demo())
+        silent = CriterionEntry(CommandExecutedCriterion, DemoChecker())
         with pytest.raises(CriterionRegistryError, match="LiveSuccessCriterion with no live verdict"):
             load_criteria(entry_points=loading([silent], names=["command_executed"]))  # type: ignore[arg-type]
 
@@ -247,54 +231,104 @@ class TestRefusals:
         class FakeVerdict:
             pass
 
-        wrong = CriterionEntry(FileExistsCriterion, Demo(), live=FakeVerdict)  # type: ignore[arg-type]
+        wrong = CriterionEntry(FileExistsCriterion, DemoChecker(), live=FakeVerdict)  # type: ignore[arg-type]
         with pytest.raises(CriterionRegistryError, match=r"not a\s+LiveSuccessCriterion"):
             load_criteria(entry_points=loading([wrong], names=["file_exists"]))  # type: ignore[arg-type]
 
     def test_a_package_may_not_shadow_a_built_in(self) -> None:
-        shadow = CriterionEntry(FileExistsCriterion, Demo())
+        shadow = CriterionEntry(FileExistsCriterion, DemoChecker())
         with pytest.raises(CriterionRegistryError, match="is a built-in"):
             load_criteria(entry_points=loading([shadow]))  # type: ignore[arg-type]
 
     def test_two_entry_points_for_one_type_are_refused(self) -> None:
-        first = entry_point("uipath_eval", "os.path:sep")
-        second = entry_point("uipath_eval", "os.path:altsep")
+        first = entry_point("demo_check", "os.path:sep")
+        second = entry_point("demo_check", "os.path:altsep")
         with pytest.raises(CriterionRegistryError, match="claimed by two entry points"):
             load_criteria(entry_points=points(first, second))  # type: ignore[arg-type]
 
     def test_an_entry_point_that_will_not_load_is_refused(self) -> None:
         with pytest.raises(CriterionRegistryError, match="could not be loaded"):
-            load_criteria(entry_points=points(entry_point("uipath_eval", "coder_eval.nonesuch:x")))  # type: ignore[arg-type]
+            load_criteria(entry_points=points(entry_point("demo_check", "coder_eval.nonesuch:x")))  # type: ignore[arg-type]
 
-    def test_a_union_type_with_no_checker_and_no_extra_is_refused(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(UiPathEvalCriterion, "extra", None)
-        with pytest.raises(CriterionRegistryError, match="with no registered checker"):
-            load_criteria(entry_points=points())  # type: ignore[arg-type]
+    @pytest.mark.parametrize("name", [*REMOVED_CRITERION_TYPES, *NORMALIZED_CRITERION_ALIASES])
+    def test_a_name_the_task_loader_refuses_or_rewrites_is_refused(self, name: str) -> None:
+        """The task would be refused, or graded by the built-in that the old name stands for."""
+        renamed = pydantic.create_model("Renamed", __base__=BaseSuccessCriterion, type=(Literal[name], name))  # type: ignore[valid-type]
+        with pytest.raises(CriterionRegistryError, match="register the criterion under another type"):
+            load_criteria(entry_points=loading([CriterionEntry(renamed, DemoChecker())]))  # type: ignore[arg-type]
+
+
+def _task(**criterion: object) -> TaskDefinition:
+    return TaskDefinition.model_validate(
+        {
+            "task_id": "t",
+            "description": "d",
+            "initial_prompt": "p",
+            "success_criteria": [{"type": "demo_check", "description": "x", **criterion}],
+        }
+    )
+
+
+class TestTheInstalledModels:
+    """`load_criteria` installs each plugin's model, so a task can declare its type."""
+
+    def test_the_built_in_union_is_exactly_the_built_in_entries(self) -> None:
+        members = get_args(get_args(BuiltinCriterion)[0])
+        assert {entry.model for entry in BUILTIN_ENTRIES} == set(members)
+        assert len(members) == len(BUILTIN_ENTRIES)
+
+    def test_a_task_declares_a_registered_type(self) -> None:
+        load_criteria(entry_points=loading([DEMO_ENTRY]))  # type: ignore[arg-type]
+        task = _task(target="y")
+        assert isinstance(task.success_criteria[0], DemoCriterion)
+        assert task.success_criteria[0].target == "y"
+        assert TaskDefinition.model_validate_json(task.model_dump_json()) == task
+
+    def test_an_instance_of_a_registered_model_is_accepted(self) -> None:
+        load_criteria(entry_points=loading([DEMO_ENTRY]))  # type: ignore[arg-type]
+        demo = DemoCriterion(description="x", target="y")
+        fields = {"task_id": "t", "description": "d", "initial_prompt": "p", "success_criteria": [demo]}
+        assert TaskDefinition.model_validate(fields).success_criteria == [demo]
+
+    def test_a_plugin_field_error_names_the_field(self) -> None:
+        load_criteria(entry_points=loading([DEMO_ENTRY]))  # type: ignore[arg-type]
+        with pytest.raises(ValidationError) as caught:
+            _task(tarrget="y")
+        assert [error["loc"] for error in caught.value.errors()] == [("success_criteria", 0, "tarrget")]
+
+    def test_an_unregistered_type_is_refused_with_the_installed_types(self) -> None:
+        load_criteria(entry_points=points())  # type: ignore[arg-type]
+        with pytest.raises(ValidationError, match="unknown criterion type 'demo_check'") as caught:
+            _task()
+        assert "run_command" in str(caught.value)
+        assert "uipath" in str(caught.value)
+
+    def test_a_reload_forgets_the_models_of_the_last_load(self) -> None:
+        load_criteria(entry_points=loading([DEMO_ENTRY]))  # type: ignore[arg-type]
+        _task()
+        load_criteria(entry_points=points())  # type: ignore[arg-type]
+        with pytest.raises(ValidationError, match="unknown criterion type"):
+            _task()
+
+    def test_a_refused_load_keeps_the_models_of_the_last_one(self) -> None:
+        load_criteria(entry_points=loading([DEMO_ENTRY]))  # type: ignore[arg-type]
+        with pytest.raises(CriterionRegistryError):
+            load_criteria(entry_points=points(entry_point("other", "os.path:sep")))  # type: ignore[arg-type]
+        assert isinstance(_task().success_criteria[0], DemoCriterion)
 
 
 def test_uipath_eval_is_refused_without_the_extra() -> None:
-    """With no ``coder_eval.criteria`` entry point, a ``uipath_eval`` task fails at `plan`, hinted."""
-    from coder_eval.resolve.checks import validate_checkers
-    from coder_eval.resolve.contract import TaskResolutionError
-    from coder_eval.schema.inputs.task import TaskDefinition
-
+    """With no entry point, a ``uipath_eval`` task does not load, and the error names the extra."""
     load_criteria(entry_points=points())  # type: ignore[arg-type]
-    assert "uipath_eval" not in servable_types()
-    assert "uipath_eval" in union_type_names()
-    task = TaskDefinition(
-        task_id="t",
-        description="d",
-        initial_prompt="p",
-        success_criteria=[
-            {  # type: ignore[list-item]
-                "type": "uipath_eval",
-                "description": "x",
-                "agent_name": "a",
-                "eval_set": "s.json",
-                "thresholds": {"*": 0.5},
-            },
-        ],
-    )
-    with pytest.raises(TaskResolutionError, match="pip install 'coder-eval\\[uipath\\]'") as caught:
-        validate_checkers(task)
-    assert caught.value.path == "success_criteria[0].type"
+    with pytest.raises(ValidationError, match=r"unknown criterion type 'uipath_eval'.*uipath\)"):
+        _task(type="uipath_eval")
+
+
+def test_a_broken_criterion_package_stops_a_command_that_reads_a_run(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    broken = points(entry_point("demo_check", "coder_eval.nonesuch:x"))
+    monkeypatch.setattr("coder_eval.cli.criteria", lambda: load_criteria(entry_points=broken))  # type: ignore[arg-type]
+    outcome = CliRunner().invoke(app, ["report", str(tmp_path)])
+    assert isinstance(outcome.exception, CriterionRegistryError)
+    assert "demo_check" in str(outcome.exception)

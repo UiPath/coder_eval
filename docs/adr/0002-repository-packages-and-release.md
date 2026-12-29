@@ -15,10 +15,10 @@ others, or the install command differs between a developer, CI and the docs.
   `CLAUDE.md` is the one document that writes the chain; `tests/test_tree_hygiene.py` checks it
   against the contract and fails a second document that writes it.
 - <a id="extra-optional-task-needs"></a>**An extra is optional, and a task that needs a missing one
-  is a `plan` error.** Without `[uipath]`, `plan` refuses a task that names `uipath_eval` and names
-  the extra. Without a harness extra, `plan` refuses a task whose `agent.type` is behind it, and
-  names the extra. The core schema holds the `UiPathEvalCriterion` model, so a task validates
-  without the extra. `make verify-noextra` proves it.
+  is a `plan` error.** Without `[uipath]`, a task that names `uipath_eval` is refused when it loads,
+  and the message lists the extras: the model is in the extra's package
+  (ADR 0032#criterion-union-is-open). Without a harness extra, `plan` refuses a task whose
+  `agent.type` is behind it, and names the extra. `make verify-noextra` proves it.
 - <a id="harness-extra-named-kind"></a>**The base install is the core, `none` and Claude Code; every
   other built-in harness is an extra named after its `agent.type`.** The extras are `[codex]`,
   `[antigravity]`, `[opencode]`, `[pi]`, `[grok-build]` and `[freehand]`. Delegate stays in

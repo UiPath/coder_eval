@@ -48,7 +48,7 @@ from coder_eval.kernel.pricing import price_turn
 from coder_eval.schema.inputs.criteria import LLMJudgeCriterion
 from coder_eval.schema.inputs.judge_defaults import DEFAULT_JUDGE_MODEL
 from coder_eval.schema.inputs.routing import BedrockRoute, DirectRoute, LiteLLMRoute
-from coder_eval.schema.records.common import Outcome, Unmeasured, Usage, sum_usage
+from coder_eval.schema.records.common import Cost, Outcome, Unmeasured, Usage, sum_usage
 from coder_eval.schema.records.extension import SimulatorInfo
 from coder_eval.schema.records.grade import CriterionResult, JudgeDetail, JudgeTranscript
 from coder_eval.schema.records.views import DialogTurn
@@ -137,6 +137,11 @@ class TestVerdictResult:
             system_prompt=SYSTEM_PROMPT,
         )
         assert (score_of(result), result.passed) == (0.0, False)
+
+    def test_no_verdict_keeps_what_the_calls_spent(self) -> None:
+        usage, cost = Usage(output=6), Cost(usd=0.25, source="rate_card")
+        result = self._result(None, "no tool call", usage=usage, cost=cost)
+        assert (result.usage, result.cost) == (usage, cost)
 
     def test_a_known_duration_is_a_note(self) -> None:
         verdict = JudgeVerdict(score=0.5, rationale="half", findings=[])
@@ -387,8 +392,7 @@ class TestTheExecutor:
         assert (result.score, result.passed, result.status) == (Unmeasured(), False, "error")
         assert result.error == "score: out of range (0.0 to 1.0): 1.5 (3 attempts; refused 7.0, -1.0, 1.5)"
         assert result.details == result.error
-        detail = detail_of(result)
-        assert (detail.findings, detail.usage, detail.cost) == ([], None, None)
+        assert (detail_of(result).findings, result.usage, result.cost) == ([], None, None)
 
     async def test_an_infrastructure_fault_on_a_repeat_escalates_and_writes_nothing(
         self, workspace: EnvWorkspace
@@ -436,36 +440,35 @@ class TestTheExecutor:
         assert "--- FILE: gone.py ---\n<file not found>" in transport.calls[0]["user"]
         assert "missing_files: ['gone.py']" in (result.details or "")
 
-    async def test_the_usage_and_cost_land_on_the_detail(self, workspace: EnvWorkspace) -> None:
+    async def test_the_usage_and_cost_land_on_the_result(self, workspace: EnvWorkspace) -> None:
         usage = Usage(uncached_input=100, output=41)
         result = await judge(workspace, FakeJudgeTransport(reply({"score": 1, "rationale": "ok"}, usage=usage)))
-        detail = detail_of(result)
-        assert detail.usage == usage
-        assert detail.cost is not None
-        assert detail.cost.usd is not None
-        assert detail.cost.usd > 0
+        assert result.usage == usage
+        assert result.cost is not None
+        assert result.cost.usd is not None
+        assert result.cost.usd > 0
 
     async def test_the_usage_of_every_attempt_is_summed_and_priced_once(self, workspace: EnvWorkspace) -> None:
         first, second = Usage(uncached_input=100, output=41), Usage(uncached_input=7, output=3, cache_read=5)
         transport = FakeJudgeTransport(
             [reply({"score": 7, "rationale": "ok"}, usage=first), reply({"score": 1, "rationale": "ok"}, usage=second)]
         )
-        detail = detail_of(await judge(workspace, transport))
+        result = await judge(workspace, transport)
         total = sum_usage(first, second)
-        assert detail.usage == total == Usage(uncached_input=107, output=44, cache_read=5)
-        assert detail.cost == price_turn(total, reported_usd=None, models=["claude-haiku-4-5-20251001"])
+        assert result.usage == total == Usage(uncached_input=107, output=44, cache_read=5)
+        assert result.cost == price_turn(total, reported_usd=None, models=["claude-haiku-4-5-20251001"])
 
     async def test_an_unmeasured_attempt_adds_nothing_to_the_usage(self, workspace: EnvWorkspace) -> None:
         measured = Usage(uncached_input=100, output=41)
         transport = FakeJudgeTransport(
             [reply({"score": 7, "rationale": "ok"}), reply({"score": 1, "rationale": "ok"}, usage=measured)]
         )
-        assert detail_of(await judge(workspace, transport)).usage == measured
+        assert (await judge(workspace, transport)).usage == measured
 
     async def test_no_usage_leaves_the_cost_unpriced(self, workspace: EnvWorkspace) -> None:
-        detail = detail_of(await judge(workspace, FakeJudgeTransport(verdict())))
-        assert detail.usage is None
-        assert detail.cost is None
+        result = await judge(workspace, FakeJudgeTransport(verdict()))
+        assert result.usage is None
+        assert result.cost is None
 
 
 class TestTheReferenceNeverLeaks:
@@ -574,6 +577,8 @@ class TestTheTranscript:
         ((_, transcript),) = sink.written
         assert detail_of(result).transcript_file == "judge/1-0.yaml"
         assert transcript.token_usage == Usage(uncached_input=3, output=6)
+        assert result.usage == Usage(uncached_input=3, output=6)
+        assert result.cost == price_turn(result.usage, reported_usd=None, models=["claude-haiku-4-5-20251001"])
         assert (
             transcript.raw_verdict
             == "(no verdict — score: out of range (0.0 to 1.0): 7.0 (3 attempts; refused 7.0, 7.0, 7.0))"

@@ -327,7 +327,7 @@
     },
     "cost_complete": {
       "default": true,
-      "description": "False when any part of total_cost_usd is a floor: the agent's, a judge's or the simulator's spend.",
+      "description": "False when any part of total_cost_usd is a floor: the agent's, a check's or the simulator's spend.",
       "title": "Cost Complete",
       "type": "boolean"
     },
@@ -614,7 +614,7 @@
         }
       ],
       "default": null,
-      "description": "Judge spend across the criteria.",
+      "description": "What the checks' own model calls cost.",
       "title": "Judge Cost Usd"
     },
     "key": {
@@ -893,7 +893,7 @@
         }
       ],
       "default": null,
-      "description": "Agent plus judge plus simulator spend.",
+      "description": "Agent plus check plus simulator spend.",
       "title": "Total Cost Usd"
     },
     "total_tokens": {

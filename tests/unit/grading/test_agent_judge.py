@@ -63,10 +63,12 @@ from coder_eval.schema.inputs.sandbox import DockerDriverConfig, SandboxConfig
 from coder_eval.schema.records.common import (
     AgentErrorCategory,
     AttemptOutcome,
+    Cost,
     ErrorCategory,
     FailureBoundary,
     Outcome,
     Unmeasured,
+    Usage,
 )
 from coder_eval.schema.records.extension import Requested
 from coder_eval.schema.records.grade import CriterionResult, JudgeDetail, JudgeTranscript
@@ -409,9 +411,9 @@ class TestTheExecutor:
         self, workspace: EnvWorkspace, env: LocalEnvironment, judge_kind: JudgeScript
     ) -> None:
         judge_kind.verdicts = [verdict()]
-        detail = detail_of(await judge(workspace, env))
-        assert detail.usage is not None
-        assert (detail.usage.uncached_input, detail.usage.output) == (120, 30)
+        result = await judge(workspace, env)
+        assert result.usage is not None
+        assert (result.usage.uncached_input, result.usage.output) == (120, 30)
 
     async def test_a_disabled_judge_is_unmeasured_and_spawns_nothing(
         self, workspace: EnvWorkspace, env: LocalEnvironment, judge_kind: JudgeScript
@@ -529,7 +531,8 @@ class TestTheExecutor:
         assert (result.details or "").startswith("Judge agent crashed before producing a verdict:")
         assert "fell over" in (result.details or "")
         assert (result.error or "").startswith("judge turn crashed")
-        assert detail_of(result).usage is None
+        assert result.cost == Cost(complete=False)
+        assert result.usage is None
 
     def test_a_timeout_scores_zero_with_the_criterions_budget_in_the_text(self) -> None:
         crit = criterion(turn_timeout=30)
@@ -542,7 +545,27 @@ class TestTheExecutor:
         assert score_of(result) == 0.0
         assert result.details == "Judge agent timed out after 30s"
         assert result.error == "judge turn timeout: turn_timeout after 30s"
-        assert detail_of(result).usage is None
+        assert result.cost == Cost(complete=False)
+        assert result.usage is None
+
+    @pytest.mark.parametrize("outcome", [Outcome.TIMEOUT, Outcome.CRASHED])
+    @pytest.mark.parametrize(
+        ("priced", "floor"),
+        [
+            (Cost(usd=0.25, source="rate_card"), Cost(usd=0.25, source="rate_card", complete=False)),
+            (None, Cost(complete=False)),
+        ],
+        ids=["priced", "unpriced"],
+    )
+    def test_a_failed_turn_keeps_the_spend_its_entry_measured(
+        self, outcome: AttemptOutcome, priced: Cost | None, floor: Cost
+    ) -> None:
+        usage = Usage(uncached_input=120, output=30)
+        ended = AttemptEnded(t=SYNTHETIC_EPOCH, turn=1, attempt=1, outcome=outcome, error="it ended")
+        judged = factories.trajectory(turns=[factories.turn_entry(outcome=outcome, usage=usage, cost=priced)])
+        result = turn_reply(criterion(), AttemptResult(ended, None, None), judged, VerdictCapture(), ())
+        assert isinstance(result, CriterionResult)
+        assert (result.usage, result.cost) == (usage, floor)
 
     def test_the_two_fault_lists_split_every_agent_kind(self) -> None:
         score_zero = set(SCORE_ZERO_FAULTS) - {None}
@@ -1280,7 +1303,7 @@ class TestCleanup:
         before = judge_dirs()
 
         def survive(root: Path, patterns: frozenset[str]) -> None:
-            raise FileExistsError("could not prune 1 path(s) from the judge scratch, e.g. work/.env")
+            raise FileExistsError("could not prune 1 path(s) from the host copy, e.g. work/.env")
 
         monkeypatch.setattr(agent_judge, "prune_tree", survive)
         result = await judge(workspace, env)
@@ -1608,7 +1631,7 @@ class TestTheScratchHelpers:
         (root / "a").chmod(0o000)
         monkeypatch.setattr(agent_judge, "open_to_owner", lambda directory: None)
         try:
-            with pytest.raises(FileExistsError, match=r"could not list .*/a in the judge scratch"):
+            with pytest.raises(FileExistsError, match=r"could not list .*/a in the host copy"):
                 agent_judge.prune_tree(root, frozenset({".env"}))
         finally:
             (root / "a").chmod(0o755)
@@ -1637,7 +1660,7 @@ class TestTheScratchHelpers:
         (root / ".env").write_text("SECRET=1", encoding="utf-8")
         (root / "keep.py").write_text("k", encoding="utf-8")
         monkeypatch.setattr(agent_judge, "remove_tree", lambda path: None)
-        with pytest.raises(FileExistsError, match=r"could not prune 1 path\(s\) from the judge scratch, e.g. .*\.env"):
+        with pytest.raises(FileExistsError, match=r"could not prune 1 path\(s\) from the host copy, e.g. .*\.env"):
             agent_judge.prune_tree(root, frozenset({".env"}))
 
     def test_copy_reference_files_refuses_an_existing_target(self, tmp_path: Path) -> None:

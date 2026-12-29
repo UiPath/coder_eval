@@ -1,4 +1,4 @@
-"""The fifteen success criteria a task may declare, and the union that discriminates them.
+"""The fourteen built-in success criteria, and the open union that a plugin adds its own type to.
 
 The concrete criteria are split across :mod:`.files`, :mod:`.trajectory` and :mod:`.judges` for
 the module cap; :mod:`.base` holds what they share. Import from here: this package's surface is
@@ -27,6 +27,7 @@ from coder_eval.schema.inputs.criteria.files import (
     RegexPattern,
 )
 from coder_eval.schema.inputs.criteria.judges import AgentJudgeCriterion, LLMJudgeCriterion
+from coder_eval.schema.inputs.criteria.plugins import OpenCriterion
 from coder_eval.schema.inputs.criteria.trajectory import (
     CliCalledCriterion,
     CommandExecutedCriterion,
@@ -35,11 +36,10 @@ from coder_eval.schema.inputs.criteria.trajectory import (
     ReferenceComparisonCriterion,
     RunCommandCriterion,
     SkillTriggeredCriterion,
-    UiPathEvalCriterion,
 )
 
 
-SuccessCriterion = Annotated[
+BuiltinCriterion = Annotated[
     FileExistsCriterion
     | FileContainsCriterion
     | RunCommandCriterion
@@ -50,20 +50,22 @@ SuccessCriterion = Annotated[
     | CommandExecutedCriterion
     | CliCalledCriterion
     | CommandsEfficiencyCriterion
-    | UiPathEvalCriterion
     | ClassificationMatchCriterion
     | SkillTriggeredCriterion
     | LLMJudgeCriterion
     | AgentJudgeCriterion,
     Field(discriminator="type"),
 ]
-"""The ``type`` tag is required in YAML: a missing or unknown one raises one discriminator error
-instead of smart-union coercion across fifteen variants."""
+"""The built-in types. The ``type`` tag is required in YAML."""
+
+SuccessCriterion = Annotated[BuiltinCriterion | BaseSuccessCriterion, OpenCriterion()]
+"""A built-in criterion, or an installed plugin's: `OpenCriterion` chooses the model by ``type``."""
 
 __all__ = [
     "JUDGE_SECURITY_IGNORE_FLOOR",
     "AgentJudgeCriterion",
     "BaseSuccessCriterion",
+    "BuiltinCriterion",
     "ClassificationMatchCriterion",
     "CliCalledCriterion",
     "CommandExecutedCriterion",
@@ -84,5 +86,4 @@ __all__ = [
     "SkillTriggeredCriterion",
     "StopEarlyPolicy",
     "SuccessCriterion",
-    "UiPathEvalCriterion",
 ]

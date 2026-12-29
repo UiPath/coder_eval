@@ -176,7 +176,8 @@ def admit_evaluate(
         DetachedGradeError: the directory is missing, the plan holds other than one entry, or the
             stored target is not a replicate of a run.
         RunStoreError: the run directory holds a different plan, or a stored plan cannot be read.
-        ValidationError: a stored plan does not parse.
+        ValidationError: a stored plan does not parse, or a grade line of any key names a criterion type
+            that is not installed: the reindex after a paid grade would refuse it.
         InlineCredentialError: the directory's plan holds a credential inline.
     """
     target = request.target
@@ -198,6 +199,7 @@ def admit_evaluate(
     whole_run = target.mode is EvaluateMode.RUN_ROOT
     selected = stored_target(target.target, whole_run=whole_run, session=session)
     plan = selected.store.read_plan()
+    selected.store.index()
     explicit = compile_task(target.task_file, plan).tasks if target.task_file is not None else []
     requests, unplanned = grade_requests(
         selected.keys,

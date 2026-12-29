@@ -23,7 +23,7 @@ from coder_eval.schema.inputs.enums import CANONICAL_TOOL_NAMES
 from coder_eval.schema.inputs.harness_contract import VersionRange
 from coder_eval.schema.inputs.task import NORMALIZED_CRITERION_ALIASES, REMOVED_CRITERION_TYPES
 from tools.generate import adrs, criteria_doc, doc_indexes, generate, parity_doc
-from tools.generate.criteria_doc import UndescribedFieldError, render_criteria, tag, union_variants
+from tools.generate.criteria_doc import UndescribedFieldError, documented_models, render_criteria, tag
 from tools.generate.markers import region, replace_between
 from tools.workspace import released_kinds, unreleased_packages
 
@@ -165,7 +165,7 @@ class TestCriteriaReference:
 
     def test_every_criterion_type_appears_in_the_reference(self) -> None:
         rendered = render_criteria()
-        for cls in union_variants():
+        for cls in documented_models():
             assert f"### `{tag(cls)}`" in rendered, f"{cls.__name__} is missing from the rendered reference"
 
     def test_generated_reference_lists_every_accepted_alias(self) -> None:
@@ -183,7 +183,7 @@ class TestCriteriaReference:
         base = BaseSuccessCriterion.model_fields
         changed = {
             tag(cls)
-            for cls in union_variants()
+            for cls in documented_models()
             if cls.model_fields["pass_threshold"].default != base["pass_threshold"].default
         }
         assert changed, "no type changes pass_threshold; the rule is untested"
@@ -197,7 +197,7 @@ class TestCriteriaReference:
     def test_every_criterion_field_has_a_description(self) -> None:
         missing = [
             f"{cls.__name__}.{name}"
-            for cls in (*union_variants(), BaseSuccessCriterion, LiveSuccessCriterion)
+            for cls in (*documented_models(), BaseSuccessCriterion, LiveSuccessCriterion)
             for name, info in cls.model_fields.items()
             if name != "type" and not (info.description or "").strip()
         ]

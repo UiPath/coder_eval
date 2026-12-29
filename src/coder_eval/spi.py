@@ -1,13 +1,15 @@
 """The plugin SPI: every name a harness, criterion or environment package imports.
 
 A package outside this one imports this module and nothing else of `coder_eval`, so every
-name here is a promise. A name is here exactly when a plugin (or a plugin's test) imports it;
-`tests/test_spi.py` derives that set from the plugin sources and holds the rule both ways.
+name here is a promise. A name is here exactly when a plugin, a plugin's test or the third-party
+example imports it; `tests/test_spi.py` derives that set from their sources and holds the rule both
+ways.
 """
 
 from coder_eval.env.build import WorkspaceBuild
 from coder_eval.env.protocol import Environment
-from coder_eval.grading.checkers import Evidence, result
+from coder_eval.grading.agent_judge import prune_tree
+from coder_eval.grading.checkers import Evidence, result, scored_zero, unrunnable
 from coder_eval.grading.commands import command_detail
 from coder_eval.grading.registry import CriterionEntry
 from coder_eval.harness.base import AdapterHarness, CliHarness
@@ -20,9 +22,10 @@ from coder_eval.harness.protocol import (
 )
 from coder_eval.harness.session import AdapterTurn
 from coder_eval.kernel.base_url import base_url_problem
+from coder_eval.kernel.cancel import finished
 from coder_eval.kernel.cost_tag import CostTag
 from coder_eval.kernel.entry_points import SPI_VERSION
-from coder_eval.kernel.errors import cut_head, kind_for_http_status
+from coder_eval.kernel.errors import JudgeInfrastructureError, cut_head, kind_for_http_status
 from coder_eval.kernel.facts import (
     ContextCompacted,
     CostReported,
@@ -71,10 +74,12 @@ from coder_eval.schema.inputs.container_paths import (
     AGENT_EXPERIMENT_YAML,
     AGENT_TASK_YAML,
     REFERENCE_DIR_VAR,
+    needs_staged_reference,
     vendor_mount_point,
 )
-from coder_eval.schema.inputs.criteria import UiPathEvalCriterion
+from coder_eval.schema.inputs.criteria import BaseSuccessCriterion
 from coder_eval.schema.inputs.enums import CANONICAL_TOOL_NAMES, PERMISSION_RULE, ApiBackend, PermissionMode
+from coder_eval.schema.inputs.finite import FiniteFloat
 from coder_eval.schema.inputs.harness_contract import (
     Enforcement,
     HarnessContract,
@@ -97,6 +102,7 @@ from coder_eval.schema.records.common import (
     AgentErrorCategory,
     AttemptOutcome,
     BucketExpectation,
+    Cost,
     ErrorCategory,
     Measured,
     Outcome,
@@ -112,7 +118,7 @@ from coder_eval.schema.records.extension import (
     ProviderRetry,
     Requested,
 )
-from coder_eval.schema.records.grade import CommandDetail, CriterionResult
+from coder_eval.schema.records.grade import CommandDetail, CriterionResult, PluginDetail
 from coder_eval.schema.records.stream import HarnessLine, HarnessSource
 from coder_eval.schema.settings import CREDENTIAL, HarnessSettings, Settings
 
@@ -135,6 +141,7 @@ __all__ = [
     "Applied",
     "AttemptOutcome",
     "BaseAgentConfig",
+    "BaseSuccessCriterion",
     "BedrockRoute",
     "Block",
     "BucketExpectation",
@@ -143,6 +150,7 @@ __all__ = [
     "CommandDetail",
     "CommandResult",
     "ContextCompacted",
+    "Cost",
     "CostReported",
     "CostTag",
     "CriterionEntry",
@@ -154,6 +162,7 @@ __all__ = [
     "Evidence",
     "Fact",
     "FactBlock",
+    "FiniteFloat",
     "FollowedFile",
     "GenerationEnded",
     "GenerationStarted",
@@ -165,6 +174,7 @@ __all__ = [
     "HarnessSource",
     "InProcessTool",
     "JsonLineDecoder",
+    "JudgeInfrastructureError",
     "LaunchSpec",
     "LiteLLMRoute",
     "Measured",
@@ -173,6 +183,7 @@ __all__ = [
     "ObservationStatus",
     "Outcome",
     "PermissionMode",
+    "PluginDetail",
     "PreflightProblem",
     "ProviderRetried",
     "ProviderRetry",
@@ -193,7 +204,6 @@ __all__ = [
     "ToolStarted",
     "Trajectory",
     "TurnEnded",
-    "UiPathEvalCriterion",
     "Usage",
     "UsageGranularity",
     "UsageTotal",
@@ -207,16 +217,20 @@ __all__ = [
     "counted_turn_end",
     "cut_head",
     "epoch_stamp",
+    "finished",
     "fresh_input",
     "json_object",
     "kind_for_http_status",
+    "needs_staged_reference",
     "permission_status",
     "price_turn",
     "probe_executable",
+    "prune_tree",
     "refusal_status",
     "register_pricing",
     "renamed_args",
     "result",
+    "scored_zero",
     "sequenced",
     "sum_usage",
     "text_field",
@@ -224,6 +238,7 @@ __all__ = [
     "to_bedrock_inference_profile",
     "token_count",
     "toml_string",
+    "unrunnable",
     "usd_amount",
     "vendor_mount_point",
     "version_number",

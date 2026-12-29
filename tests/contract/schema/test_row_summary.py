@@ -7,6 +7,7 @@ from pydantic import ValidationError
 
 from coder_eval.grading.grade import not_evaluated
 from coder_eval.pipeline.legacy.compat import task_json_view
+from coder_eval.schema.inputs.criteria import FileExistsCriterion
 from coder_eval.schema.records.common import (
     Cost,
     ErrorCategory,
@@ -143,7 +144,8 @@ def test_the_three_costs_add_up_to_the_row_total() -> None:
                 gating=True,
                 score=Measured(value=1.0),
                 status="evaluated",
-                detail=JudgeDetail(cost=Cost(usd=0.5, source="native")),
+                detail=JudgeDetail(),
+                cost=Cost(usd=0.5, source="native"),
             )
         ]
     )
@@ -170,7 +172,8 @@ def _judged(cost: Cost | None) -> CriterionResult:
         gating=True,
         score=Measured(value=1.0),
         status="evaluated",
-        detail=JudgeDetail(cost=cost),
+        detail=JudgeDetail(),
+        cost=cost,
     )
 
 
@@ -200,6 +203,16 @@ def test_a_judge_checked_between_turns_makes_the_row_a_floor(check_criteria: str
     """The between-turn judge calls are not booked on the row, so its total is a floor."""
     grade = factories.grade(criteria=[_judged(_PRICED)])
     row = row_summary(Replicate(_dialog_plan(check_criteria, _LLM_JUDGE), _dialog_execution(), None, (grade,)))
+    assert row.cost_complete is complete
+
+
+@pytest.mark.parametrize(("paid", "complete"), [(True, False), (False, True)])
+def test_any_criterion_that_makes_paid_calls_between_turns_makes_the_row_a_floor(
+    monkeypatch: pytest.MonkeyPatch, paid: bool, complete: bool
+) -> None:
+    monkeypatch.setattr(FileExistsCriterion, "makes_paid_calls", paid)
+    exists = {"type": "file_exists", "description": "d", "path": "x"}
+    row = row_summary(Replicate(_dialog_plan("every_turn", exists), _dialog_execution(), None, (factories.grade(),)))
     assert row.cost_complete is complete
 
 
@@ -466,3 +479,17 @@ def test_the_row_and_task_json_agree_on_the_model_used_when_none_was_applied() -
     harness = HarnessInfo(kind="opencode", requested=Requested(model="azure/gpt-5.6-luna"))
     replicate = Replicate(factories.task_plan(), factories.execution(harness=harness), None, ())
     assert row_summary(replicate).model_used == task_json_view(replicate)["model_used"] == "azure/gpt-5.6-luna"
+
+
+@pytest.mark.parametrize("cost", [None, Cost()], ids=["no-cost", "no-price"])
+def test_a_usage_that_nothing_priced_makes_the_row_a_floor(cost: Cost | None) -> None:
+    spent = _judged(cost).model_copy(update={"usage": Usage(output=1)})
+    grade = factories.grade(criteria=[spent])
+    row = row_summary(Replicate(factories.task_plan(), factories.execution(cost=_PRICED), None, (grade,)))
+    assert (row.judge_cost_usd, row.cost_complete) == (None, False)
+
+
+def test_the_cost_of_a_diagnostic_check_is_booked() -> None:
+    grade = factories.grade(criteria=[], diagnostics=[_judged(_FLOOR)])
+    row = row_summary(Replicate(factories.task_plan(), factories.execution(cost=_PRICED), None, (grade,)))
+    assert (row.judge_cost_usd, row.cost_complete) == (0.5, False)

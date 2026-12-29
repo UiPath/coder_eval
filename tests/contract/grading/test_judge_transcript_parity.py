@@ -65,7 +65,8 @@ def test_a_fresh_judge_result_projects_the_three_judge_keys_the_capture_carries(
         criterion,
         score=1.0,
         details="score=1.000\nrationale: fine",
-        detail=JudgeDetail(findings=["a — correct"], usage=Usage(output=176), transcript_file="judge/1-0.yaml"),
+        detail=JudgeDetail(findings=["a — correct"], transcript_file="judge/1-0.yaml"),
+        usage=Usage(output=176),
     )
     projected = legacy_criterion(fresh)
     assert projected["result_kind"] == "judge"
