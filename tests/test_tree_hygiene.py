@@ -429,6 +429,7 @@ def test_an_added_rmtree_is_reported() -> None:
 WRITE_SITES = {
     "harnesses/coder_eval_codex/coder_eval_codex/adapter.py::place_copy": 1,
     "src/coder_eval/cli/console.py::configure_logging": 1,
+    "src/coder_eval/cli/init_command.py::_write_new_file": 1,
     "src/coder_eval/cli/telemetry.py::_write_config": 1,
     "src/coder_eval/env/docker_files.py::_extract": 1,
     "src/coder_eval/env/home.py::_copy_file": 1,

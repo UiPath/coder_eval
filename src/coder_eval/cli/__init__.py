@@ -1,4 +1,4 @@
-"""The ``coder-eval`` command line: `run`, `execute`, `plan`, `evaluate`, `report`, `aggregate`, `migrate`,
+"""The ``coder-eval`` command line: `init`, `run`, `execute`, `plan`, `evaluate`, `report`, `aggregate`, `migrate`,
 `export` and `harbor`.
 """
 
@@ -15,6 +15,7 @@ from coder_eval.cli.console import configure_logging, first_message, redact_outp
 from coder_eval.cli.evaluate_command import evaluate
 from coder_eval.cli.export_command import export
 from coder_eval.cli.harbor_command import harbor_app
+from coder_eval.cli.init_command import init
 from coder_eval.cli.migrate_command import migrate
 from coder_eval.cli.plan_command import plan
 from coder_eval.cli.report_command import report
@@ -29,6 +30,7 @@ from coder_eval.schema.settings import Settings, environment_names
 app = typer.Typer(name="coder-eval", help="A framework for evaluating AI coding agents", add_completion=False)
 
 COMMANDS = (
+    ("init", init),
     ("run", run_tasks),
     ("execute", execute_tasks),
     ("plan", plan),
