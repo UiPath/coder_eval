@@ -12,7 +12,7 @@ import os
 import shutil
 import tempfile
 import threading
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, get_args
@@ -1251,6 +1251,32 @@ class TestCleanup:
             await task
         assert judge_dirs() == before
 
+    async def test_a_cancel_while_the_transcript_is_written_waits_for_the_write(
+        self, workspace: EnvWorkspace, env: LocalEnvironment, judge_kind: JudgeScript
+    ) -> None:
+        writing, release = threading.Event(), threading.Event()
+
+        class SlowSink(Sink):
+            def __call__(self, index: int, transcript: JudgeTranscript) -> str:
+                writing.set()
+                release.wait(timeout=10)
+                return super().__call__(index, transcript)
+
+        sink = SlowSink()
+        judge_kind.verdicts = [verdict(0.5, "r", [])]
+        ev = Evidence(workspace=workspace, judge=services(env, sink=sink))
+        task = asyncio.create_task(judge(workspace, env, criterion(), ev=ev))
+        try:
+            assert await asyncio.to_thread(writing.wait, 10)
+            task.cancel()
+            done, _ = await asyncio.wait({task}, timeout=0.05)
+            assert not done
+        finally:
+            release.set()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert len(sink.written) == 1
+
     async def test_a_cancel_mid_copy_waits_for_the_copy_and_then_removes_the_scratch(
         self, workspace: EnvWorkspace, env: LocalEnvironment, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -1490,18 +1516,24 @@ class TestARaisedReferenceLimit:
             threads["keys"] = threading.get_ident()
             return collect(*args)
 
+        class RecordingScrubber(ReferenceScrubber):
+            def __init__(self, keys: Iterable[str] = ()) -> None:
+                threads["index"] = threading.get_ident()
+                super().__init__(keys)
+
         class RecordingSink(Sink):
             def __call__(self, index: int, transcript: JudgeTranscript) -> str:
                 threads["redaction"] = threading.get_ident()
                 return super().__call__(index, transcript)
 
         monkeypatch.setattr(agent_judge, "collect_reference_secrets", recording_collect)
+        monkeypatch.setattr(agent_judge, "ReferenceScrubber", RecordingScrubber)
         judge_kind.verdicts = [verdict(0.5, "r", [])]
         ev = Evidence(
             workspace=workspace, judge=services(env, sink=RecordingSink()), reference_dir=reference(tmp_path, a="text")
         )
         await judge(workspace, env, criterion(include_reference=True), ev=ev)
-        assert threads.keys() == {"keys", "redaction"}
+        assert threads.keys() == {"keys", "index", "redaction"}
         assert threading.get_ident() not in threads.values()
 
     async def test_a_reference_over_it_escalates_and_spawns_nothing(

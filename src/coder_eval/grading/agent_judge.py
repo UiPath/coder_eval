@@ -68,6 +68,7 @@ from coder_eval.harness.launch import LaunchSpec, agent_settings, first_credenti
 from coder_eval.harness.protocol import InProcessTool
 from coder_eval.harness.registry import registry, resolved_contract
 from coder_eval.harness.runner import TurnRunner
+from coder_eval.kernel.cancel import finished
 from coder_eval.kernel.errors import JudgeInfrastructureError, boundary_of, cut_head
 from coder_eval.schema.inputs.agent_config import BaseAgentConfig
 from coder_eval.schema.inputs.container_paths import REFERENCE_DIR_TOKEN, path_uses_token
@@ -279,8 +280,10 @@ class AgentExecutor:
         reply = turn_reply(criterion, attempt, judged, capture, scrubber)
         if isinstance(reply, CriterionResult):
             return reply
-        return await asyncio.to_thread(
-            verdict_result, criterion, ev, services, context, reply, prompt, system_prompt=SYSTEM_PROMPT
+        return await finished(
+            asyncio.to_thread(
+                verdict_result, criterion, ev, services, context, reply, prompt, system_prompt=SYSTEM_PROMPT
+            )
         )
 
     async def _run_turn(

@@ -689,9 +689,13 @@ class TestScrub:
         assert ReferenceScrubber(keys).scrub(rationale) == f"the agent wrote `{REDACTED}` and `import os`"
 
     def test_a_whole_file_quote_is_one_redaction(self, tmp_path: Path) -> None:
-        text = "def solve(numbers):\n    return sorted(numbers)[::-1]\n"
+        text = "def solve(numbers, reverse):\n    return sorted(numbers)[::-1]\n"
         keys = collect_reference_secrets(reference(tmp_path, **{"solution.py": text}), DEFAULT_REFERENCE_LIMITS, None)
         assert ReferenceScrubber(keys).scrub(f"see {text} end") == f"see {REDACTED} end"
+
+    def test_the_longest_key_at_a_place_is_the_one_redacted(self) -> None:
+        keys = ["S" * 20 + tail for tail in ("", "o", "on", "one")]
+        assert ReferenceScrubber(keys).scrub("S" * 20 + "one") == REDACTED
 
     async def test_a_reference_named_in_files_gets_its_line_keys_too(
         self, workspace: EnvWorkspace, tmp_path: Path
