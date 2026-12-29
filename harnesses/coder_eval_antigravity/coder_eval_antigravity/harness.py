@@ -3,9 +3,9 @@
 An adapter harness (ADR 0021): `launch` is one turn's data for `coder_eval_antigravity/adapter.py`,
 which runs the `google-antigravity` agent inside the environment and stores every step and every
 change of the conversation's cumulative usage. What stays on the host is the preflight and
-`during`, which reads the decoder and closes a turn at 0.8 of its budget, or after
-`NO_BUDGET_CLOSE_SECONDS` when it has none, only when that turn waits on a backgrounded job; any
-other open turn is left to the runner's deadline, which a turn with no budget does not have.
+`during`, which reads the decoder from 0.8 of the turn's budget, or from `NO_BUDGET_CLOSE_SECONDS`
+when it has none, and closes the turn only when it waits on a backgrounded job; any other open turn
+is left to the runner's deadline, which a turn with no budget does not have.
 """
 
 from __future__ import annotations
@@ -50,6 +50,9 @@ NO_BUDGET_CLOSE_SECONDS = 600.0
 
 Without it a job that never ends, such as a server the model started, would hold the turn
 forever."""
+
+CLOSE_POLL_SECONDS = 0.1
+"""How often a turn past its bound is read again: the model can finish its reply after the bound."""
 
 NO_KEY = "the antigravity harness needs GEMINI_API_KEY: the Gemini Developer API authenticates with it"
 """Why `plan` refuses a run with no Gemini credential."""
@@ -99,20 +102,23 @@ class AntigravityHarness(AdapterHarness[AntigravityDecoder]):
         return build_launch(spec)
 
     async def during(self, turn: AdapterTurn) -> None:
-        """At `CLOSE_FRACTION` of the budget, or after `NO_BUDGET_CLOSE_SECONDS` with none, close
-        the turn if it waits on a backgrounded job.
+        """From `CLOSE_FRACTION` of the budget, or from `NO_BUDGET_CLOSE_SECONDS` with none, close
+        the turn as soon as it waits on a backgrounded job.
 
-        The decision is made once: a turn that does not wait on a job then is left to the runner's
-        deadline, and with no budget there is none.
+        A turn that never waits on a job is left to the runner's deadline, and with no budget there
+        is none. The end of the turn cancels this wait.
         """
         budget = turn.turn_timeout_s
         wait = NO_BUDGET_CLOSE_SECONDS if budget is None else CLOSE_FRACTION * budget
         await asyncio.sleep(wait)
-        if waits_on_a_backgrounded_job(turn, self._decoder):
-            logger.info("the turn waiting on a backgrounded job is closed after %.0f s", wait)
-            await turn.close()
+        while not turn.stopped:
+            if waits_on_a_backgrounded_job(self._decoder):
+                logger.info("the turn waiting on a backgrounded job is closed, past its bound of %.0f s", wait)
+                await turn.close()
+                return
+            await asyncio.sleep(CLOSE_POLL_SECONDS)
 
 
-def waits_on_a_backgrounded_job(turn: AdapterTurn, decoder: AntigravityDecoder) -> bool:
-    """Whether the model finished its reply over a ``run_command`` still ACTIVE, and nothing asked for a stop."""
-    return decoder.has_orphaned_tool_call and decoder.ended_on_a_reply and not turn.stopped
+def waits_on_a_backgrounded_job(decoder: AntigravityDecoder) -> bool:
+    """Whether the model finished its reply over a ``run_command`` still ACTIVE."""
+    return decoder.has_orphaned_tool_call and decoder.ended_on_a_reply

@@ -442,7 +442,7 @@ class TestTheGraderVolume:
         populate = next(call for call in docker.calls if "run" in call)
         assert f"{GRADER_VOLUME}:{CONTAINER_GRADER_DIR}" in populate
         assert GRADER_IMAGE in populate
-        assert f"--install -s {CONTAINER_GRADER_DIR}" in populate[-1]
+        assert populate[-5:-1] == ("flock", CONTAINER_GRADER_DIR, "sh", "-c"), "one populate at a time"
 
     async def test_a_populate_that_failed_names_the_volume(self) -> None:
         class Failing(FakeDocker):
@@ -480,9 +480,9 @@ class TestTheGraderVolume:
         """
         script = await self._populate_script()
         staged = re.fullmatch(
-            rf"cp /bin/busybox ({CONTAINER_GRADER_DIR}/\.busybox\.[0-9a-f]{{32}}) "
+            rf".* \|\| {{ cp /bin/busybox ({CONTAINER_GRADER_DIR}/\.busybox\.[0-9a-f]{{32}}) "
             rf"&& mv -f \1 {CONTAINER_GRADER_DIR}/busybox "
-            rf"&& {CONTAINER_GRADER_DIR}/busybox --install -s {CONTAINER_GRADER_DIR}",
+            r"&& for tool in .*; }",
             script,
         )
         assert staged is not None, script
