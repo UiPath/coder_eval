@@ -147,6 +147,29 @@ def test_a_diagnostic_judge_is_relinked_too(tmp_path: Path) -> None:
     assert _judge_files(store, diagnostics=True) == ["judge/1-1.yaml"]
 
 
+@pytest.mark.parametrize("priced", [True, False])
+def test_a_migrated_judge_keeps_its_spend(tmp_path: Path, priced: bool) -> None:
+    """Tokens that 0.12 did not price leave the row's cost a floor."""
+    run = _copy_run(JUDGE_RUN, tmp_path / "run", JUDGE_TASK)
+
+    def spend(record: dict[str, Any]) -> None:
+        price = {"total_cost_usd": 0.25} if priced else {}
+        for item in record["success_criteria_results"]:
+            if item.get("transcript_path"):
+                item["token_usage"] = {"uncached_input_tokens": 10, "output_tokens": 20, **price}
+
+    _edit_judge_record(run, spend)
+    migrate_run(run, tmp_path / "out", redactor=Redactor())
+    store = RunStore(tmp_path / "out", redactor=Redactor())
+    (grade,) = store.load(JUDGE_KEY).grades
+    (judged,) = [item for item in grade.criteria if isinstance(item.detail, JudgeDetail)]
+    assert judged.usage is not None
+    assert (judged.usage.uncached_input, judged.usage.output) == (10, 20)
+    row = store.row(JUDGE_KEY)
+    assert row.judge_cost_usd == (0.25 if priced else None)
+    assert row.cost_complete is priced
+
+
 JUDGE_FILE = "judge/1-1.yaml"
 
 

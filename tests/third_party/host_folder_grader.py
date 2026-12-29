@@ -57,9 +57,11 @@ class HostFolderChecker:
     async def check(self, criterion: HostFolderCriterion, ev: Evidence) -> CriterionResult:
         if criterion.login == "expired":
             raise JudgeInfrastructureError("the grader's login expired")
-        env = ev.judge.env if ev.judge is not None else None
-        if criterion.login == "absent" or env is None:
+        if criterion.login == "absent":
             return unrunnable(criterion, "the grader has no login")
+        env = ev.host_env
+        if env is None:
+            return unrunnable(criterion, "the check needs the environment of the workspace")
         root = str(ev.workspace.root)
         await env.remove(f"{root}/{GRADES}")
         answer = await finished(_grade_copy(env, root))

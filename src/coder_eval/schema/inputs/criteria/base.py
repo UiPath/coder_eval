@@ -47,7 +47,9 @@ def default_judge_agent_config() -> BaseAgentConfig:
 
 
 class BaseSuccessCriterion(Input, ABC):
-    """What every criterion declares: WHAT to check, never how — the checker is `grading`'s.
+    """What every criterion declares: WHAT to check, never how — the checker is `grading`'s. In a
+    list of the criterion types it stands for each type that a plugin registers, and such an entry
+    also holds the fields of the plugin's model.
 
     ``extra='forbid'`` propagates to every concrete criterion, so a typo in a task YAML
     (``patten:`` for ``pattern:``) is an explicit ``Extra inputs are not permitted`` error.

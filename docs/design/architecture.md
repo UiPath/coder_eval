@@ -210,7 +210,8 @@ is the verdict. Every JSON record carries `schema_version` (ADR 0004#every-json-
 <a id="records"></a>**The record models** live in `schema/records/`.
 Each is frozen, and an unmeasured value is `None` or
 `Unmeasured`, never `0`. A record that does not parse quarantines its row
-(ADR 0004#record-does-not-parse).
+(ADR 0004#record-does-not-parse), but a whole grade line that does not read refuses the run
+(ADR 0032#unread-grade-refuses-run).
 
 <a id="stream-jsonl"></a>**`stream.jsonl`** holds every raw item in order, with `t`, `turn`,
 `attempt` and a closed `src` set (ADR 0004#src-set-closed). `stream_opened` is the first line
@@ -382,7 +383,8 @@ detectors under docker, and two adversarial live tasks test the boundary.
 `env/workspace.py::build_workspace` applies a list of steps: the template, the Python and Node
 environments, mock paths, the recorder shim (ADR 0011#recorder-shim-carries-own), HOME
 (ADR 0011#login-files-ones-harness), the plugins, the registered vendor steps, then `pre_run`.
-Checkers get a `Workspace` (`kernel/ports.py`), never an environment; its implementation over
+Checkers get a `Workspace` (`kernel/ports.py`), not an environment, except a check that grades a host
+copy (ADR 0032#host-copy-uses-environment); its implementation over
 an `Environment` lives here, with path containment inside it. The final grade of a `record_cli`
 task writes the recorder log into the workspace (ADR 0011#final-grade-writes-recorder-log). Under
 `grade_isolation: fresh` that is the grade container's workspace: a bind-mounted workspace is the
@@ -519,8 +521,9 @@ model (ADR 0015#scripted-dialog-sends-turns). A dialog needs a kind whose contra
 ## Grading
 
 Grading owns the checkers, the judges, the suite verdict and the `LiveVerdict` implementations.
-It reads a `Workspace` from `kernel/ports.py`, never an `Environment`: path containment is in
-the workspace, and `run` takes an explicit environment, never `os.environ`.
+It reads a `Workspace` from `kernel/ports.py`: path containment is in the workspace, and `run` takes
+an explicit environment, never `os.environ`. Only an agent judge and a plugin's check that grades a
+host copy use the `Environment` (ADR 0032#host-copy-uses-environment).
 
 <a id="checkers"></a>**The checkers.** `grading/registry.py` holds one entry per criterion type:
 the model, the checker, the live verdict, its contract cases, `read_only` and

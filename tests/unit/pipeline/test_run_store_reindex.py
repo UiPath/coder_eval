@@ -107,12 +107,15 @@ def test_a_store_reopened_over_an_existing_run_reads_its_plan(store: RunStore) -
     assert [row.key for row in reopened.reindex().rows] == [KEY_A, KEY_B]
 
 
-def test_a_grade_line_that_is_json_but_not_a_grade_is_quarantined(store: RunStore) -> None:
+def test_a_whole_grade_line_that_is_no_grade_refuses_the_run(store: RunStore) -> None:
+    """To skip it would make the earlier grade the current verdict (ADR 0032#unread-grade-refuses-run)."""
     store.write_execution(KEY_A, execution_for(KEY_A))
-    (store.replicate_dir(KEY_A) / "grades.jsonl").write_text('{"not": "a grade"}\n', encoding="utf-8")
-    row = _row(store, KEY_A, rederive=True)
-    assert row.quarantine is not None
-    assert "grades.jsonl" in row.quarantine
+    store.append_grade(KEY_A, factories.grade())
+    with (store.replicate_dir(KEY_A) / "grades.jsonl").open("a", encoding="utf-8") as handle:
+        handle.write('{"not": "a grade"}\n')
+    for read in (store.check_grades, store.reindex, lambda: store.status(KEY_A)):
+        with pytest.raises(RunStoreError, match=r"grades\.jsonl holds a grade that does not read"):
+            read()
 
 
 def test_a_row_line_for_an_unplanned_key_adds_no_row(store: RunStore) -> None:

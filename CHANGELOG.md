@@ -235,7 +235,8 @@ checks its criteria between turns (`every_turn` or `both`) and whose task has a 
 paid calls (an enabled judge, or a plugin's type that says so) has `cost_complete: false` also when
 its last grade ran no such check (a crash or a budget stop), because the paid calls of the
 between-turn checks are not booked. These also make `cost_complete` false: a check that used tokens
-with no price, a paid check that raised an exception that its grade records (a judge's infrastructure
+with no price (also in a migrated 0.12 run), a paid check that reported no usage and no cost, a judge
+with a call that reported no usage, a paid check that raised an exception that its grade records (a judge's infrastructure
 fault, a misuse of the checker and an environment failure leave no grade, so they do not), and a judge
 agent that timed out or crashed, whose result keeps the usage and the known cost of its turn as a floor. The `usage` and the `cost` of
 a check are on its criterion result, not in the `detail` of a judge, and `judge_cost_usd` sums the

@@ -11,7 +11,7 @@ import threading
 from collections.abc import Iterator
 from pathlib import Path, PurePosixPath
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, Literal
 
 import pytest
 import yaml
@@ -24,6 +24,8 @@ from coder_eval.grading.registry import CRITERIA_GROUP, load_criteria
 from coder_eval.resolve.checks import validate_between_turn_checks
 from coder_eval.resolve.contract import TaskResolutionError
 from coder_eval.resolve.plan import Plan
+from coder_eval.schema.inputs.criteria import BaseSuccessCriterion
+from coder_eval.schema.inputs.criteria.plugins import install_criterion_models
 from coder_eval.schema.inputs.task import TaskDefinition
 from coder_eval.schema.records.grade import Grade, PluginDetail
 from coder_eval.schema.settings import Settings
@@ -141,9 +143,11 @@ class HeldDownload:
     def __init__(self) -> None:
         self.copying, self.release, self.copied = asyncio.Event(), threading.Event(), threading.Event()
 
-    async def remove(self, path: str) -> None: ...
+    async def remove(self, path: str) -> None:
+        """Nothing to remove."""
 
-    async def upload(self, local: Path, remote: str) -> None: ...
+    async def upload(self, local: Path, remote: str) -> None:
+        """Nothing to keep."""
 
     async def download(self, remote: str, local: Path) -> None:
         loop = asyncio.get_running_loop()
@@ -237,6 +241,40 @@ def test_a_re_grade_with_a_missing_type_refuses_the_run_and_keeps_its_verdict(tm
         assert refused.exit_code == 1
         assert "unknown criterion type 'host_folder_grade'" in refused.output
     assert _row(run_dir)["status"] == "FAILURE"
+
+
+def _refused_resume(tmp_path: Path, run_dir: Path) -> str:
+    """The output of a `run --resume` of the built-in task, which must exit 1 and change no record."""
+    path = tmp_path / "task.yaml"
+    task = yaml.safe_load(path.read_text(encoding="utf-8"))
+    task["success_criteria"] = [{"type": "file_exists", "description": "d", "path": "answer.txt"}]
+    path.write_text(yaml.safe_dump(task), encoding="utf-8")
+    (grades,) = run_dir.rglob("grades.jsonl")
+    records = [grades, run_dir / "run.json", run_dir / "rows.jsonl"]
+    before = [record.read_bytes() for record in records]
+    refused = CliRunner().invoke(app, ["run", str(path), "--resume", "--run-dir", str(run_dir), "--repeats", "1"])
+    assert refused.exit_code == 1
+    assert [record.read_bytes() for record in records] == before
+    return refused.output
+
+
+def test_a_resume_with_a_missing_type_is_refused_and_changes_nothing(tmp_path: Path) -> None:
+    run_dir = _re_graded_by_the_plugin(tmp_path, repeats=1)
+    load_criteria(entry_points=lambda *, group: [])
+    assert "unknown criterion type 'host_folder_grade'" in _refused_resume(tmp_path, run_dir)
+
+
+def test_a_resume_with_a_changed_model_is_refused_and_changes_nothing(
+    tmp_path: Path,
+) -> None:
+    """The package dropped a field that its stored criterion holds."""
+    run_dir = _re_graded_by_the_plugin(tmp_path, repeats=1)
+
+    class Changed(BaseSuccessCriterion):
+        type: Literal["host_folder_grade"] = "host_folder_grade"  # pyright: ignore[reportIncompatibleVariableOverride] — the type narrows the open base type
+
+    install_criterion_models({"host_folder_grade": Changed})
+    assert "answer: Extra inputs are not permitted" in _refused_resume(tmp_path, run_dir)
 
 
 def test_a_missing_type_in_another_replicate_refuses_the_re_grade_before_it_grades(tmp_path: Path) -> None:

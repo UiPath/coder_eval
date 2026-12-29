@@ -23,12 +23,19 @@ means, and ADR 0003 holds the entry-point groups.
   grade the type. The export also refuses a plugin's type whose `extra` is not one of coder-eval's,
   because it installs only those.
 - <a id="criterion-union-is-open"></a>**A plugin's criterion model joins the `SuccessCriterion`
-  union when the registry loads.** `load_criteria` installs each registered model into `schema`, and
-  one validator picks the built-in union or the plugin model by `type`. An unknown type is refused
-  at load with the installed types and the extras. A stored run, its grade lines included,
-  needs the package of each type it uses, as it needs the harness package of its kind. The JSON Schema
-  admits a plugin's criterion as an object with another `type`. A plugin cannot register a removed type or an old alias: the task
-  loader rewrites or refuses that name before the union reads it.
+  union when the registry loads** (`grading/registry.py::load_criteria`,
+  `schema/inputs/criteria/plugins.py::OpenCriterion`). An unknown type is refused at load. A stored
+  run, its grade lines included, needs the package of each type it uses, as it needs the harness
+  package of its kind. A plugin cannot register a removed type or an old alias: the task loader
+  rewrites or refuses that name before the union reads it. Its model refuses an unknown key and
+  has no alias, because a plan is read again by field name.
+- <a id="unread-grade-refuses-run"></a>**A whole grade line that does not read refuses the run, before
+  a command writes or pays** (`RunStore.check_grades`). The criterion type is not installed, or an
+  installed model refuses the line. A skipped line would make an earlier verdict the current one. A torn
+  line holds no verdict, so it only quarantines its row (ADR 0004#record-does-not-parse).
+- <a id="host-copy-uses-environment"></a>**A checker that grades a host copy gets the `Environment`,
+  as `Evidence.host_env`.** It has no path containment. A plugin is installed code that runs on the
+  host, so a narrower port would protect nothing from it. Each other checker reads the `Workspace`.
 
 ## Alternatives rejected
 

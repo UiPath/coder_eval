@@ -6,7 +6,7 @@ from collections.abc import Callable
 
 import pytest
 
-from coder_eval.grading.registry import BUILTIN_ENTRIES
+from coder_eval.grading.registry import BUILTIN_ENTRIES, CriterionEntry
 from coder_eval.reports.harbor.portability import audit_criteria
 from coder_eval.schema.inputs.criteria import (
     AgentJudgeCriterion,
@@ -24,6 +24,7 @@ from coder_eval.schema.inputs.criteria import (
     RunCommandCriterion,
     SkillTriggeredCriterion,
 )
+from tests.unit.grading.fake_plugin_criterion import DemoChecker, DemoCriterion
 
 
 def test_every_built_in_type_was_asked_whether_it_exports() -> None:
@@ -125,12 +126,24 @@ def test_a_mixed_task_reports_only_the_blocking_criteria() -> None:
     ]
 
 
-@pytest.mark.parametrize(("extra", "refused"), [(None, True), ("acme", True), ("uipath", False)])
-def test_a_plugin_type_exports_only_with_an_extra_of_coder_eval(
-    monkeypatch: pytest.MonkeyPatch, extra: str | None, refused: bool
+NOT_INSTALLED = "no extra of coder-eval installs its package in the verifier"
+
+
+@pytest.mark.parametrize(
+    ("extra", "own", "reason"),
+    [
+        (None, None, NOT_INSTALLED),
+        ("acme", "it needs a login", NOT_INSTALLED),
+        ("uipath", None, None),
+        ("uipath", "it needs a login", "it needs a login"),
+    ],
+)
+def test_a_plugin_type_exports_only_with_an_extra_of_coder_eval_and_no_refusal_of_its_own(
+    monkeypatch: pytest.MonkeyPatch, extra: str | None, own: str | None, reason: str | None
 ) -> None:
     """The verifier installs ``coder-eval[<extra>]`` and nothing else."""
-    monkeypatch.setattr("coder_eval.reports.harbor.portability._BUILTIN_TYPES", frozenset())
-    monkeypatch.setattr(FileExistsCriterion, "extra", extra)
-    reasons = [issue.reason for issue in audit_criteria([FileExistsCriterion(description="d", path="p")])]
-    assert reasons == (["no extra of coder-eval installs its package in the verifier"] if refused else [])
+    monkeypatch.setattr(DemoCriterion, "extra", extra)
+    entry = CriterionEntry(DemoCriterion, DemoChecker(), export_refusal=own)
+    monkeypatch.setattr("coder_eval.reports.harbor.portability.criteria", lambda: {"demo_check": entry})
+    reasons = [issue.reason for issue in audit_criteria([DemoCriterion(description="d")])]
+    assert reasons == ([] if reason is None else [reason])

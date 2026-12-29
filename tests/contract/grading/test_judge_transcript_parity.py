@@ -73,3 +73,23 @@ def test_a_fresh_judge_result_projects_the_three_judge_keys_the_capture_carries(
     assert projected["findings"] == ["a — correct"]
     assert projected["transcript_path"] == "judge/1-0.yaml"
     assert projected["token_usage"]["output_tokens"] == 176
+
+
+def test_a_plugin_result_projects_to_a_basic_criterion_without_its_spend() -> None:
+    """The old shape has a place for a judge's spend only (docs/REPORT_SCHEMA.md)."""
+    from coder_eval.grading.checkers import result
+    from coder_eval.pipeline.legacy.compat import legacy_criterion
+    from coder_eval.schema.records.common import Cost, Usage
+    from coder_eval.schema.records.grade import PluginDetail
+    from tests.unit.grading.fake_plugin_criterion import DemoCriterion
+
+    graded = result(
+        DemoCriterion(description="d"),
+        score=1.0,
+        detail=PluginDetail(data={"a": 1}),
+        usage=Usage(output=1),
+        cost=Cost(usd=0.25, source="rate_card"),
+    )
+    projected = legacy_criterion(graded)
+    assert (projected["result_kind"], projected["criterion_type"]) == ("basic", "demo_check")
+    assert not {"token_usage", "findings", "detail", "cost"} & set(projected)

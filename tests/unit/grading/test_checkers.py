@@ -339,14 +339,44 @@ async def test_a_declared_cost_is_kept_on_the_result(monkeypatch: pytest.MonkeyP
     assert (graded.usage, graded.cost) == (Usage(output=1), Cost(usd=0.25, source="rate_card"))
 
 
-@pytest.mark.parametrize("error", [RuntimeError("fell over"), MissingEvidenceError("why")], ids=["crash", "evidence"])
 @pytest.mark.parametrize("paid", [True, False])
-async def test_a_paid_check_that_raises_leaves_its_cost_a_floor(
-    monkeypatch: pytest.MonkeyPatch, paid: bool, error: Exception
-) -> None:
+async def test_a_paid_check_that_crashes_leaves_its_cost_a_floor(monkeypatch: pytest.MonkeyPatch, paid: bool) -> None:
     monkeypatch.setattr(FileExistsCriterion, "makes_paid_calls", paid)
-    (graded,) = await run_all([criterion("a")], {"file_exists": Raising(error)})
+    (graded,) = await run_all([criterion("a")], {"file_exists": Raising(RuntimeError("fell over"))})
     assert (graded.status, graded.cost) == ("error", Cost(complete=False) if paid else None)
+
+
+async def test_a_paid_check_with_no_evidence_spent_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(FileExistsCriterion, "makes_paid_calls", True)
+    (graded,) = await run_all([criterion("a")], {"file_exists": Raising(MissingEvidenceError("why"))})
+    assert (graded.status, graded.cost) == ("error", None)
+
+
+class Returning:
+    """A checker that returns what it was given."""
+
+    def __init__(self, outcome: Any) -> None:
+        self.outcome = outcome
+
+    async def check(self, criterion: BaseSuccessCriterion, ev: Evidence) -> CriterionResult:
+        return self.outcome
+
+
+@pytest.mark.parametrize(
+    ("told", "kept"), [(None, Cost(complete=False)), (Cost(), Cost())], ids=["says nothing", "says it spent nothing"]
+)
+async def test_a_paid_check_that_reports_no_spend_has_an_unknown_cost(
+    monkeypatch: pytest.MonkeyPatch, told: Cost | None, kept: Cost
+) -> None:
+    monkeypatch.setattr(FileExistsCriterion, "makes_paid_calls", True)
+    silent = Returning(result(criterion("a"), score=1.0, cost=told))
+    (graded,) = await run_all([criterion("a")], {"file_exists": silent})
+    assert graded.cost == kept
+
+
+async def test_a_checker_that_returns_no_result_is_a_misuse_that_names_its_type() -> None:
+    with pytest.raises(CheckerMisuseError, match="'file_exists' returned None, not a CriterionResult"):
+        await run_all([criterion("a")], {"file_exists": Returning(None)})
 
 
 class ReplacesTheCancel:

@@ -45,7 +45,7 @@ from coder_eval.grading.checkers import (
     JudgeServices,
     check_all,
 )
-from coder_eval.grading.judge import AGENT_OUTPUT_HEADER, FINDINGS_RULE, SUBMIT_VERDICT_MCP_TOOL_NAME
+from coder_eval.grading.judge import AGENT_OUTPUT_HEADER, FINDINGS_RULE, SUBMIT_VERDICT_MCP_TOOL_NAME, JudgeReply
 from coder_eval.grading.judge_context import COMMAND_CUT, JudgeContext, build_judge_context
 from coder_eval.grading.live_cases import SYNTHETIC_EPOCH, ToolCallSpec, trajectory_of
 from coder_eval.harness.attempt import AttemptResult
@@ -566,6 +566,24 @@ class TestTheExecutor:
         result = turn_reply(criterion(), AttemptResult(ended, None, None), judged, VerdictCapture(), ())
         assert isinstance(result, CriterionResult)
         assert (result.usage, result.cost) == (usage, floor)
+
+    @pytest.mark.parametrize(
+        ("usage", "priced", "kept"),
+        [
+            (Usage(), Cost(), (None, Cost(complete=False))),
+            (Usage(), Cost(usd=0.25, source="native"), (None, Cost(usd=0.25, source="native"))),
+            (Usage(output=0), Cost(), (Usage(output=0), Cost())),
+        ],
+        ids=["nothing-reported", "price-only", "measured-zero"],
+    )
+    def test_a_completed_turn_that_reported_nothing_has_an_unknown_cost(
+        self, usage: Usage, priced: Cost, kept: tuple[Usage | None, Cost]
+    ) -> None:
+        ended = AttemptEnded(t=SYNTHETIC_EPOCH, turn=1, attempt=1, outcome=Outcome.COMPLETED)
+        judged = factories.trajectory(turns=[factories.turn_entry(usage=usage, cost=priced)])
+        reply = turn_reply(criterion(), AttemptResult(ended, None, None), judged, VerdictCapture(), ())
+        assert isinstance(reply, JudgeReply)
+        assert (reply.usage, reply.cost) == kept
 
     def test_the_two_fault_lists_split_every_agent_kind(self) -> None:
         score_zero = set(SCORE_ZERO_FAULTS) - {None}
@@ -1309,6 +1327,7 @@ class TestCleanup:
         result = await judge(workspace, env)
         assert score_of(result) == 0.0
         assert result.details == "(judge scratch refused)"
+        assert result.cost == Cost()
         assert ".env" in (result.error or "")
         assert judge_kind.received == []
         assert judge_dirs() == before

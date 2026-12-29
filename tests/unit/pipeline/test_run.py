@@ -1078,6 +1078,17 @@ class TestRetryErrors:
             assert kept.outcome is Outcome.CRASHED
         assert not store.replicate_dir(key).with_name("00.retried-3").exists()
 
+    async def test_a_grade_that_does_not_read_refuses_before_any_row_is_retired(self, tmp_path: Path) -> None:
+        install_fake(tmp_path / "fake-bin", "crash")
+        plan = compile_fake([fake_task(tmp_path / "tasks", name) for name in ("first", "second")])
+        run_dir = tmp_path / "run"
+        store, _ = await _run(tmp_path, plan, run_dir=run_dir)
+        grades = store.replicate_dir(plan.tasks[-1].key) / GRADES_JSONL
+        grades.write_text('{"not": "a grade"}\n', encoding="utf-8")
+        with pytest.raises(RunStoreError, match="holds a grade that does not read"):
+            await self._resumed(tmp_path, plan, run_dir)
+        assert not list(run_dir.rglob("*.retried-*"))
+
     async def test_a_retire_the_host_refuses_leaves_the_row_undecided(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
     ) -> None:

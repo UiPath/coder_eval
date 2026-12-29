@@ -45,7 +45,7 @@ from coder_eval.schema.inputs.criteria.judges import JudgeCriterion
 from coder_eval.schema.inputs.judge_defaults import DEFAULT_JUDGE_MODEL
 from coder_eval.schema.inputs.routing import ApiRoute
 from coder_eval.schema.records.common import Cost, Usage, sum_usage
-from coder_eval.schema.records.grade import CriterionResult, JudgeDetail
+from coder_eval.schema.records.grade import CriterionResult, JudgeDetail, StoredText
 from coder_eval.schema.records.views import DialogTurn, ToolCallView
 
 
@@ -117,8 +117,8 @@ class JudgeVerdict(BaseModel):
     score: float = Field(
         description="A score from 0.0 to 1.0. A score outside that range is refused, and the judge is asked again."
     )
-    rationale: str = Field(default="", description="1-2 sentence headline summary")
-    findings: list[str] = Field(default_factory=list, description=FINDINGS_RULE)
+    rationale: StoredText = Field(default="", description="1-2 sentence headline summary")
+    findings: list[StoredText] = Field(default_factory=list, description=FINDINGS_RULE)
 
     @field_validator("score", mode="before")
     @classmethod
@@ -244,9 +244,9 @@ class LLMExecutor:
 
     A score outside [0, 1] is asked for again, with a correction line, up to
     `OUT_OF_RANGE_ATTEMPTS` calls in total; after that the criterion is `unrunnable`. Any other
-    reply with no valid verdict is a 0.0 at once. The usage of every call is summed. After a
-    repeat, the transcript holds the last user message, and the details or the error name the
-    refused scores.
+    reply with no valid verdict is a 0.0 at once. The usage of every call is summed, and a call that
+    reports none makes the cost a floor. After a repeat, the transcript holds the last user message,
+    and the details or the error name the refused scores.
     """
 
     def __init__(self, transport_factory: TransportFactory = transport_for) -> None:
@@ -290,7 +290,9 @@ class LLMExecutor:
             refused.append(out_of_range)
         measured = [asked.usage for asked in replies if asked.usage is not None]
         usage = sum_usage(*measured) if measured else None
-        cost = price_turn(usage, reported_usd=None, models=[replies[-1].model, model]) if usage is not None else None
+        cost = Cost() if usage is None else price_turn(usage, reported_usd=None, models=[replies[-1].model, model])
+        if len(measured) < len(replies):
+            cost = cost.model_copy(update={"complete": False})
         refusals = ", ".join(map(str, refused))
         repeat = f"asked again after score {refusals} ({len(replies)} attempts)"
         notes = (repeat,) if refused else ()

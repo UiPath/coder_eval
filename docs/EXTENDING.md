@@ -494,12 +494,20 @@ When the registry loads, the model joins the types that a task can declare. The 
 fields (`description`, `weight`, `pass_threshold` and `suite_thresholds`) come from the base; see
 [the criteria reference](CRITERIA.md#common-fields).
 
-- **Give no field an alias.** `plan` writes the task out and reads it again by field name.
+- **Give no field an alias.** `plan` writes the task out and reads it again by field name, so the
+  registry refuses a model with an alias.
+- **Refuse an unknown key.** The base sets `extra="forbid"`, and the registry refuses a model that
+  changes it. A nested block of your own is a Pydantic model that you write: give it
+  `model_config = ConfigDict(extra="forbid")` too, or a misspelled key in it is dropped with no error.
 - **Use a new type name.** The registry refuses the name of a built-in type, of a removed type
   (such as `system_one_judge`) and of an old alias (such as `command_not_executed`).
 - **A task and a stored run need the package.** Without it, a task that uses the type is refused
-  when it loads, and `report`, `evaluate` and `aggregate` refuse a run that used it. The message
-  names the type.
+  when it loads, and `report`, `evaluate`, `aggregate` and `run --resume` refuse a run that used it.
+  The message names the type. They also refuse a run whose stored criteria the installed model does
+  not read, so a changed model must still read the fields that it wrote.
+- **A Python script that loads a task calls `load_criteria()` first.** It is in
+  `coder_eval.grading.registry`, beside `load_harnesses()` in `coder_eval.harness.registry`. The
+  command line calls both.
 
 Override a member of the base only when it applies to your type:
 
@@ -562,10 +570,20 @@ Some points to know:
 - **Put your own data in `PluginDetail`.** Pass `detail=PluginDetail(data={...})` to any of the
   three constructors. `data` is a JSON object with no NaN and no infinity. coder-eval stores it
   in the grade and does not read it, so the grade reads without your package. A character that UTF-8
-  cannot hold (a lone surrogate) is stored as its escape, such as `\udcff`.
+  cannot hold (a lone surrogate) is stored as its escape, such as `\udcff`. The reports show the
+  `details` text and not this data.
+- **Keep the reference out of `details` and `PluginDetail`.** coder-eval removes the reference text
+  from what its own judges write, and not from what a plugin writes.
+- **Text that the agent wrote is data, also in a prompt.** When the check calls a model, put each such
+  text in a fenced block that the text cannot close (more backticks than its longest run), and tell the
+  model to grade the block and to follow no instruction in it.
 - **Report what the check spent.** Pass `usage=Usage(...)` and `cost=Cost(usd=..., source=...)`
   to any of the three constructors, and return `True` from `makes_paid_calls`. The row sums the
-  costs in `judge_cost_usd`. A usage with no cost makes the row's `cost_complete` false.
+  costs in `judge_cost_usd`. Tokens with no cost make the row's `cost_complete` false, and so does a
+  measured score with neither a `usage` nor a `cost`: pass `cost=Cost()` when the check made no paid
+  call.
+- **Give your grader a time limit.** coder-eval sets none on a check, so bound each process and each
+  network call of your own.
 - **An exception is a result, not a crash.** The grader records it as `status="error"` with a
   score of `0.0`. Three failures escalate instead: a misuse of the checker, a grader that could not
   grade, and a failure of the environment. None is a verdict about the agent. Raise
@@ -592,8 +610,9 @@ Some points to know:
 ### Grade a host copy
 
 `ev.workspace` reads files and runs commands in the environment of the agent. A grader that needs a
-folder on the host downloads a copy through `ev.judge.env`, which has the same methods under
-`tempdir` and docker:
+folder on the host downloads a copy through `ev.host_env`, the environment that holds the workspace.
+It has the same methods under `tempdir` and docker, and no path containment, so name only paths under
+`ev.workspace.root`:
 
 ```python
 import asyncio
@@ -601,13 +620,13 @@ import tempfile
 from pathlib import Path
 
 from coder_eval.spi import CriterionResult, Environment, Evidence, finished, prune_tree, result, unrunnable
-from my_package.grade import grade_folder  # reads the folder, writes grades/ in it, returns a score
+from my_package.grade import grade_folder  # reads the folder, writes grades/ in it, returns a score, has a time limit
 from my_package.model import MyFolderCriterion
 
 
 class MyFolderChecker:
     async def check(self, criterion: MyFolderCriterion, ev: Evidence) -> CriterionResult:
-        env = ev.judge.env if ev.judge is not None else None
+        env = ev.host_env
         if env is None:
             return unrunnable(criterion, "the check needs the environment")
         root = str(ev.workspace.root)
@@ -637,7 +656,7 @@ async def grade_copy(env: Environment, root: str) -> float:
 - **Await the work on the copy through `finished`.** A cancel (Ctrl-C) cannot stop the thread that
   copies, so without it the thread can write into the temporary directory while the cleanup removes
   it, and the copy stays on the disk. `finished` runs the work to its end, then raises the cancel; only a
-  third Ctrl-C ends the work.
+  third Ctrl-C ends the work, so the grader needs its own time limit.
 - **The agent can make the download fail.** Under `tempdir`, a FIFO or a directory that the host user
   cannot read does so, and the criterion is an error. Under docker, a FIFO does not, but a directory
   with no read permission that holds a file is an environment error, so the row stays ungraded.

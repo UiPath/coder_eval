@@ -427,7 +427,7 @@ Spawn a Claude Code SDK agent as the judge.
 
 ### `BaseSuccessCriterion`
 
-What every criterion declares: WHAT to check, never how — the checker is `grading`'s.
+What every criterion declares: WHAT to check, never how — the checker is `grading`'s. In a list of the criterion types it stands for each type that a plugin registers, and such an entry also holds the fields of the plugin's model.
 
 | field | type | description |
 |---|---|---|
@@ -1880,7 +1880,7 @@ Spawn a Claude Code SDK agent as the judge.
 
 ### `BaseSuccessCriterion`
 
-What every criterion declares: WHAT to check, never how — the checker is `grading`'s.
+What every criterion declares: WHAT to check, never how — the checker is `grading`'s. In a list of the criterion types it stands for each type that a plugin registers, and such an entry also holds the fields of the plugin's model.
 
 | field | type | description |
 |---|---|---|

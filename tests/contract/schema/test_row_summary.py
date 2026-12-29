@@ -273,6 +273,15 @@ def test_cost_complete_is_false_when_any_part_of_the_total_is_a_floor(
     assert _costed_row(agent=agent, judge=judge, simulator=simulator).cost_complete is complete
 
 
+@pytest.mark.parametrize(
+    ("usage", "complete"), [(Usage(output=0), True), (Usage(), True), (Usage(output=1), False)], ids=str
+)
+def test_only_tokens_that_nothing_priced_make_a_check_a_floor(usage: Usage, complete: bool) -> None:
+    grade = factories.grade(criteria=[_judged(Cost()).model_copy(update={"usage": usage})])
+    row = row_summary(Replicate(factories.task_plan(), factories.execution(cost=_PRICED), None, (grade,)))
+    assert row.cost_complete is complete
+
+
 def test_an_unpriced_row_keeps_every_cost_none() -> None:
     row = row_summary(Replicate(factories.task_plan(), factories.execution(), None, (factories.grade(),)))
     assert (row.agent_cost_usd, row.judge_cost_usd, row.simulator_cost_usd, row.total_cost_usd) == (None,) * 4

@@ -29,6 +29,7 @@ from coder_eval.schema.records.common import (
     Stamp,
     Unmeasured,
     as_score,
+    reports_tokens,
     seconds,
     sum_costs,
     sum_int_measured,
@@ -272,7 +273,7 @@ def row_summary(replicate: Replicate, *, quarantine: str | None = None) -> RowSu
     task_plan, verdict = replicate.task_plan, replicate.last_grade
     usage = execution.usage
     buckets = replicate.timing
-    judge_cost = _judge_cost(verdict)
+    judge_cost = _checks_cost(verdict)
     simulator_cost = execution.dialog.cost.usd if execution.dialog and execution.dialog.cost else None
     agent_cost = execution.cost.usd
     overage = replicate.tool_calls_overage
@@ -378,7 +379,7 @@ def _total_tokens(execution: ExecutionRecord) -> int | None:
     return sum_int_measured(execution.usage.billed())
 
 
-def _judge_cost(verdict: Grade | None) -> float | None:
+def _checks_cost(verdict: Grade | None) -> float | None:
     return sum_costs(*(result.cost.usd for result in _criterion_results(verdict) if result.cost is not None))
 
 
@@ -388,11 +389,11 @@ def _cost_complete(task_plan: TaskPlan, execution: ExecutionRecord, verdict: Gra
         execution.cost.complete
         and all(_spend_is_complete(result) for result in _criterion_results(verdict))
         and (simulator is None or simulator.complete)
-        and not _judged_between_turns(task_plan, execution)
+        and not _paid_checks_between_turns(task_plan, execution)
     )
 
 
-def _judged_between_turns(task_plan: TaskPlan, execution: ExecutionRecord) -> bool:
+def _paid_checks_between_turns(task_plan: TaskPlan, execution: ExecutionRecord) -> bool:
     """A dialog whose criteria ran after each turn and whose task plans a criterion that makes paid calls:
     those calls are not booked on the row, whatever the last grade holds."""
     task = task_plan.task
@@ -406,9 +407,9 @@ def _criterion_results(verdict: Grade | None) -> list[CriterionResult]:
 
 
 def _spend_is_complete(result: CriterionResult) -> bool:
-    """Whether the check's cost is its whole spend: a usage that nothing priced is not."""
+    """Whether the check's cost is its whole spend: tokens that nothing priced are not (as `price_turn`)."""
     cost = result.cost or Cost()
-    return cost.complete and (result.usage is None or cost.usd is not None)
+    return cost.complete and (cost.usd is not None or result.usage is None or not reports_tokens(result.usage))
 
 
 def _capped(message: str | None) -> str | None:

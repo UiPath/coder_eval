@@ -125,7 +125,9 @@ evalboard and older scripts can read a run. It is built from the records of that
   is in `grades.jsonl`, and in the `judge_cost_usd` of its row in `run.json`.
 
 A Python script can build the same view from the records with
-`coder_eval.pipeline.legacy.compat.task_json_view`. For a new consumer, read the three records directly:
+`coder_eval.pipeline.legacy.compat.task_json_view`. The script first calls `load_harnesses()` of
+`coder_eval.harness.registry` and `load_criteria()` of `coder_eval.grading.registry`: a record of a
+plugin's type does not read without them. For a new consumer, read the three records directly:
 [`ExecutionRecord`](RECORD_FORMAT.md#executionrecord),
 [`Trajectory`](RECORD_FORMAT.md#trajectory) and [`Grade`](RECORD_FORMAT.md#grade).
 

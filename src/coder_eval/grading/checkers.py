@@ -57,7 +57,7 @@ carries. Bound over the store, because `grading` spells no filename (R02)."""
 
 @dataclass(frozen=True)
 class JudgeServices:
-    """Everything only a judge criterion needs, so the file family never sees it.
+    """What a judge needs beside the workspace. A plugin's checker reads its ``env`` as `Evidence.host_env`.
 
     The pipeline builds it from the grade environment, the plan and the run store; a test builds
     it by hand. ``settings`` is required: `Settings()` reads the process environment, and a grade
@@ -113,6 +113,14 @@ class Evidence:
     criterion_index: int = 0
     judge: JudgeServices | None = None
     diagnostic: bool = False
+
+    @property
+    def host_env(self) -> Environment | None:
+        """The environment the workspace is in, for a checker that grades a host copy; ``None`` when there is none.
+
+        It has no path containment: the checker names only paths under ``workspace.root``.
+        """
+        return self.judge.env if self.judge is not None else None
 
     def require_trajectory(self) -> Trajectory:
         """The trajectory.
@@ -198,13 +206,11 @@ def result(
     )
 
 
-def _cost_of_a_raise(criterion: BaseSuccessCriterion) -> Cost | None:
-    """The cost of a check that raised: a floor when it makes paid calls, because it can raise after it paid."""
-    return Cost(complete=False) if criterion.makes_paid_calls else None
-
-
 def error_result(criterion: BaseSuccessCriterion, exc: Exception) -> CriterionResult:
-    """The result a captured checker exception becomes. :func:`check_one` stamps its duration."""
+    """The result a captured checker exception becomes. :func:`check_one` stamps its duration.
+
+    The cost of a check that makes paid calls is a floor, because it can raise after it paid.
+    """
     exc_info = f"{type(exc).__name__}: {exc}"
     return result(
         criterion,
@@ -213,7 +219,7 @@ def error_result(criterion: BaseSuccessCriterion, exc: Exception) -> CriterionRe
         status="error",
         details=f"Error during check: {exc_info}",
         error=exc_info,
-        cost=_cost_of_a_raise(criterion),
+        cost=Cost(complete=False) if criterion.makes_paid_calls else None,
     )
 
 
@@ -343,11 +349,12 @@ async def check_one(
 ) -> CriterionResult:
     """Run one criterion's checker, timing it and capturing what it raised.
 
-    A `MissingEvidenceError` becomes `unrunnable` with its reason, and never escalates.
+    A `MissingEvidenceError` becomes `unrunnable` with its reason, and never escalates. An evaluated check that
+    makes paid calls and reports no spend at all gets an incomplete cost.
 
     Raises:
-        CheckerMisuseError: no checker serves ``criterion.type`` (the load already refused it),
-            or the checker itself raised one.
+        CheckerMisuseError: no checker serves ``criterion.type`` (the load already refused it), the
+            checker returned no result or an undeclared spend, or it raised one.
         JudgeInfrastructureError: the checker could not reach its transport, or its command said that
             it could not grade.
         EnvError: the environment did not answer a read, or a grade command could not start.
@@ -366,7 +373,7 @@ async def check_one(
         outcome = await checker.check(criterion, ev)
     except MissingEvidenceError as missing:
         _raise_if_cancelled(missing)
-        outcome = unrunnable(criterion, missing.reason, cost=_cost_of_a_raise(criterion))
+        outcome = unrunnable(criterion, missing.reason)
     except ESCALATING as exc:
         _raise_if_cancelled(exc)
         raise
@@ -375,7 +382,12 @@ async def check_one(
         # Every other failure is this criterion's verdict, not the run's: it is recorded, not raised.
         logger.exception("criterion %r failed to check", criterion.type)
         outcome = error_result(criterion, exc)
-    if (outcome.usage is not None or outcome.cost is not None) and not criterion.makes_paid_calls:
+    if not isinstance(outcome, CriterionResult):  # pyright: ignore[reportUnnecessaryIsInstance] — a plugin's checker
+        raise CheckerMisuseError(f"the checker of {criterion.type!r} returned {outcome!r}, not a CriterionResult")
+    spent = outcome.usage is not None or outcome.cost is not None
+    if criterion.makes_paid_calls and outcome.status == "evaluated" and not spent:
+        outcome = outcome.model_copy(update={"cost": Cost(complete=False)})
+    if spent and not criterion.makes_paid_calls:
         raise CheckerMisuseError(
             f"criterion {criterion.type!r} reported a usage or a cost, but its model's `makes_paid_calls` is false; "
             + "a run that checks it between turns would report an incomplete cost as complete."

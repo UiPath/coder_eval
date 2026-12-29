@@ -11,7 +11,8 @@ from typing import Literal, get_args
 
 import pydantic
 import pytest
-from pydantic import ValidationError
+from jsonschema import Draft202012Validator
+from pydantic import ConfigDict, Field, TypeAdapter, ValidationError
 from typer.testing import CliRunner
 
 from coder_eval.cli import app
@@ -32,7 +33,9 @@ from coder_eval.schema.inputs.criteria import (
     BuiltinCriterion,
     FileExistsCriterion,
     JsonCheckCriterion,
+    SuccessCriterion,
 )
+from coder_eval.schema.inputs.criteria import plugins as plugin_models
 from coder_eval.schema.inputs.task import NORMALIZED_CRITERION_ALIASES, REMOVED_CRITERION_TYPES, TaskDefinition
 from coder_eval.spi import SPI_VERSION
 from tests.unit.grading.fake_plugin_criterion import DEMO_ENTRY, DemoChecker, DemoCriterion
@@ -250,6 +253,24 @@ class TestRefusals:
         with pytest.raises(CriterionRegistryError, match="could not be loaded"):
             load_criteria(entry_points=points(entry_point("demo_check", "coder_eval.nonesuch:x")))  # type: ignore[arg-type]
 
+    def test_a_model_that_admits_an_unknown_key_is_refused(self) -> None:
+        class Open(DemoCriterion):
+            model_config = ConfigDict(extra="ignore")
+
+        with pytest.raises(CriterionRegistryError, match="Open must keep extra='forbid'"):
+            load_criteria(entry_points=loading([CriterionEntry(Open, DemoChecker())]))  # type: ignore[arg-type]
+
+    def test_a_model_with_an_alias_is_refused(self) -> None:
+        class ByField(DemoCriterion):
+            other: str = Field(default="", alias="Other")
+
+        class ByGenerator(DemoCriterion):
+            model_config = ConfigDict(alias_generator=str.upper)
+
+        for model in (ByField, ByGenerator):
+            with pytest.raises(CriterionRegistryError, match="gives a field an alias"):
+                load_criteria(entry_points=loading([CriterionEntry(model, DemoChecker())]))  # type: ignore[arg-type]
+
     @pytest.mark.parametrize("name", [*REMOVED_CRITERION_TYPES, *NORMALIZED_CRITERION_ALIASES])
     def test_a_name_the_task_loader_refuses_or_rewrites_is_refused(self, name: str) -> None:
         """The task would be refused, or graded by the built-in that the old name stands for."""
@@ -320,8 +341,28 @@ class TestTheInstalledModels:
 def test_uipath_eval_is_refused_without_the_extra() -> None:
     """With no entry point, a ``uipath_eval`` task does not load, and the error names the extra."""
     load_criteria(entry_points=points())  # type: ignore[arg-type]
-    with pytest.raises(ValidationError, match=r"unknown criterion type 'uipath_eval'.*uipath\)"):
+    with pytest.raises(ValidationError, match=r"unknown criterion type 'uipath_eval'.*coder-eval\[<extra>\].*uipath"):
         _task(type="uipath_eval")
+
+
+def test_a_type_read_before_any_load_names_the_load_call(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(plugin_models, "_loaded", False)
+    with pytest.raises(ValidationError, match=r"grading\.registry\.load_criteria\(\) first"):
+        _task()
+
+
+@pytest.mark.parametrize(
+    ("criterion", "admitted"),
+    [
+        ({"type": "file_exists", "description": "d", "path": "p"}, True),
+        ({"type": "file_exists", "description": "d", "path": "p", "pathh": "p"}, False),
+        ({"type": "demo_check", "description": "d", "target": "y"}, True),
+        ({"type": "demo_check"}, False),
+    ],
+)
+def test_the_json_schema_checks_a_built_in_and_admits_a_plugin(criterion: dict[str, str], admitted: bool) -> None:
+    schema = TypeAdapter(SuccessCriterion).json_schema()
+    assert Draft202012Validator(schema).is_valid(criterion) is admitted
 
 
 def test_a_broken_criterion_package_stops_a_command_that_reads_a_run(

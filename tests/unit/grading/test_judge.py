@@ -143,6 +143,15 @@ class TestVerdictResult:
         result = self._result(None, "no tool call", usage=usage, cost=cost)
         assert (result.usage, result.cost) == (usage, cost)
 
+    def test_a_lone_surrogate_in_the_verdict_keeps_the_score_and_the_spend(self) -> None:
+        usage, cost = Usage(output=6), Cost(usd=0.25, source="rate_card")
+        verdict, error = parse_verdict({"score": 0.5, "rationale": "bad \udcff", "findings": ["a \udcff"]})
+        assert error is None
+        result = self._result(verdict, None, usage=usage, cost=cost)
+        assert (score_of(result), result.usage, result.cost) == (0.5, usage, cost)
+        assert detail_of(result).findings == ["a \\udcff"]
+        assert "bad \\udcff" in (result.details or "")
+
     def test_a_known_duration_is_a_note(self) -> None:
         verdict = JudgeVerdict(score=0.5, rationale="half", findings=[])
         assert "duration: 2.5s" in (self._result(verdict, None, duration_seconds=2.5).details or "")
@@ -392,7 +401,7 @@ class TestTheExecutor:
         assert (result.score, result.passed, result.status) == (Unmeasured(), False, "error")
         assert result.error == "score: out of range (0.0 to 1.0): 1.5 (3 attempts; refused 7.0, -1.0, 1.5)"
         assert result.details == result.error
-        assert (detail_of(result).findings, result.usage, result.cost) == ([], None, None)
+        assert (detail_of(result).findings, result.usage, result.cost) == ([], None, Cost(complete=False))
 
     async def test_an_infrastructure_fault_on_a_repeat_escalates_and_writes_nothing(
         self, workspace: EnvWorkspace
@@ -463,12 +472,15 @@ class TestTheExecutor:
         transport = FakeJudgeTransport(
             [reply({"score": 7, "rationale": "ok"}), reply({"score": 1, "rationale": "ok"}, usage=measured)]
         )
-        assert (await judge(workspace, transport)).usage == measured
+        result = await judge(workspace, transport)
+        assert result.usage == measured
+        priced = price_turn(measured, reported_usd=None, models=["claude-haiku-4-5-20251001"])
+        assert result.cost == priced.model_copy(update={"complete": False})
 
-    async def test_no_usage_leaves_the_cost_unpriced(self, workspace: EnvWorkspace) -> None:
+    async def test_no_usage_leaves_the_cost_unknown(self, workspace: EnvWorkspace) -> None:
         result = await judge(workspace, FakeJudgeTransport(verdict()))
         assert result.usage is None
-        assert result.cost is None
+        assert result.cost == Cost(complete=False)
 
 
 class TestTheReferenceNeverLeaks:

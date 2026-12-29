@@ -396,8 +396,8 @@ def task_warnings(task: TaskDefinition) -> tuple[str, ...]:
 
 
 LIMITS_TIMEOUT_WARNING = (
-    "sandbox.limits.timeout bounds nothing; bound the agent with run_limits, and a uipath_eval command with "
-    + "its own timeout"
+    "sandbox.limits.timeout bounds nothing; bound the agent with run_limits, and a criterion's command with "
+    + "the criterion's own timeout"
 )
 """The warning for a task that sets ``sandbox.limits.timeout``."""
 

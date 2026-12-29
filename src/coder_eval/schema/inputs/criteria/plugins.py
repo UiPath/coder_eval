@@ -18,18 +18,17 @@ from coder_eval.schema.inputs.agent_config import package_extras
 from coder_eval.schema.inputs.criteria.base import BaseSuccessCriterion
 
 
+_loaded = False
 _PLUGIN_MODELS: dict[str, type[BaseSuccessCriterion]] = {}
 """Criterion type -> its plugin model, installed by the criterion registry. Never written by hand."""
 
 
 def install_criterion_models(models: Mapping[str, type[BaseSuccessCriterion]]) -> None:
     """Make exactly ``models`` the plugin types a task may declare; an earlier set is replaced."""
+    global _loaded
+    _loaded = True
     _PLUGIN_MODELS.clear()
     _PLUGIN_MODELS.update(models)
-
-
-UNKNOWN_CRITERION_TYPE = "unknown_criterion_type"
-"""The Pydantic error type of a criterion whose package is not installed."""
 
 
 class OpenCriterion:
@@ -69,14 +68,20 @@ class OpenCriterion:
 
 
 def _unknown_type(tag: str, builtin: tuple[str, ...]) -> PydanticCustomError:
-    extras = ", ".join(package_extras())
     return PydanticCustomError(
-        UNKNOWN_CRITERION_TYPE,
+        "unknown_criterion_type",
         "unknown criterion type '{tag}'; the installed types are {known}. Another type needs the package that "
-        + "registers it{extras}",
+        + "registers it{hint}",
         {
             "tag": tag,
             "known": ", ".join(sorted({*builtin, *_PLUGIN_MODELS})),
-            "extras": f" (the coder-eval extras are {extras})" if extras else "",
+            "hint": _hint(),
         },
     )
+
+
+def _hint() -> str:
+    if not _loaded:
+        return "; no package is loaded yet: call coder_eval.grading.registry.load_criteria() first"
+    extras = ", ".join(package_extras())
+    return f"; pip install 'coder-eval[<extra>]' installs one of the extras {extras}" if extras else ""

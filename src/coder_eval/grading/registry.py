@@ -131,7 +131,8 @@ def load_criteria(*, entry_points: EntryPoints = importlib.metadata.entry_points
 
     Raises:
         CriterionRegistryError: two entry points claim one type, an entry point will not load, an
-            entry is not a :class:`CriterionEntry` of a criterion model, its checker's module declares
+            entry is not a :class:`CriterionEntry` of a criterion model, the model admits an unknown key or
+            gives a field an alias, its checker's module declares
             no SPI version or another one, its model's ``type`` default disagrees with the name it registered
             under, that type is a removed or an old name, its live verdict and its model disagree
             about being live-observable, or it shadows a built-in.
@@ -160,6 +161,7 @@ def _validated(name: str, loaded: object) -> CriterionEntry[Any]:
         raise CriterionRegistryError(
             f"criterion type {name!r}: {loaded.model.__name__} is not a BaseSuccessCriterion, so no task can use it."
         )
+    _check_fields(name, loaded.model)
     declared = loaded.type_name
     if declared != name:
         raise CriterionRegistryError(
@@ -183,6 +185,24 @@ def _validated(name: str, loaded: object) -> CriterionEntry[Any]:
             + "so the first armed run would stop with nothing to ask (R08)."
         )
     return loaded
+
+
+def _check_fields(name: str, model: type[BaseSuccessCriterion]) -> None:
+    if model.model_config.get("extra") != "forbid":
+        raise CriterionRegistryError(
+            f"criterion type {name!r}: {model.__name__} must keep extra='forbid', so a misspelled key is refused."
+        )
+    renamed = [
+        key
+        for key, info in model.model_fields.items()
+        if info.alias or info.validation_alias or info.serialization_alias
+    ]
+    if renamed or model.model_config.get("alias_generator") is not None:
+        named = ", ".join(renamed) or "alias_generator"
+        raise CriterionRegistryError(
+            f"criterion type {name!r}: {model.__name__} gives a field an alias ({named}); "
+            + "a plan is read again by field name."
+        )
 
 
 def _check_spi(name: str, entry: CriterionEntry[Any]) -> None:
