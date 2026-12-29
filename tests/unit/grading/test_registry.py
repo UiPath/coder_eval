@@ -6,16 +6,13 @@ import importlib.metadata
 import sys
 import types
 from collections.abc import Iterable, Sequence
-from pathlib import Path
 from typing import Literal, get_args
 
 import pydantic
 import pytest
 from jsonschema import Draft202012Validator
 from pydantic import ConfigDict, Field, TypeAdapter, ValidationError
-from typer.testing import CliRunner
 
-from coder_eval.cli import app
 from coder_eval.grading import registry as registry_module
 from coder_eval.grading.classification import ClassificationMatch
 from coder_eval.grading.commands import RunCommand
@@ -27,6 +24,7 @@ from coder_eval.grading.registry import (
     checkers,
     criteria,
     load_criteria,
+    validate_entry,
 )
 from coder_eval.schema.inputs.criteria import (
     BaseSuccessCriterion,
@@ -179,7 +177,7 @@ class TestLoading:
 class TestRefusals:
     def test_an_entry_that_is_not_a_criterion_entry_is_refused(self) -> None:
         with pytest.raises(CriterionRegistryError, match="must name a CriterionEntry"):
-            load_criteria(entry_points=points(entry_point("demo_check", "os.path:sep")))  # type: ignore[arg-type]
+            validate_entry("demo_check", "/")
 
     def test_a_model_that_is_no_criterion_is_refused(self) -> None:
         class Plain(pydantic.BaseModel):
@@ -187,12 +185,12 @@ class TestRefusals:
 
         entry = CriterionEntry(Plain, DemoChecker())  # type: ignore[type-var]
         with pytest.raises(CriterionRegistryError, match="Plain is not a BaseSuccessCriterion"):
-            load_criteria(entry_points=loading([entry], names=["plain"]))  # type: ignore[arg-type]
+            validate_entry("plain", entry)
 
     def test_a_model_whose_type_disagrees_with_the_entry_name_is_refused(self) -> None:
         mismatched = CriterionEntry(JsonCheckCriterion, DemoChecker())
         with pytest.raises(CriterionRegistryError, match="declares type 'json_check'"):
-            load_criteria(entry_points=loading([mismatched], names=["demo_check"]))  # type: ignore[arg-type]
+            validate_entry("demo_check", mismatched)
 
     def test_a_checker_whose_module_declares_no_spi_version_is_refused(self) -> None:
         silent = types.ModuleType("silent_criterion_package")
@@ -204,7 +202,7 @@ class TestRefusals:
         sys.modules[silent.__name__] = silent
         try:
             with pytest.raises(CriterionRegistryError, match="declares no `spi_version`"):
-                load_criteria(entry_points=loading([CriterionEntry(DemoCriterion, Silent())]))  # type: ignore[arg-type]
+                validate_entry("demo_check", CriterionEntry(DemoCriterion, Silent()))
         finally:
             del sys.modules[silent.__name__]
 
@@ -219,7 +217,7 @@ class TestRefusals:
         sys.modules[stale.__name__] = stale
         try:
             with pytest.raises(CriterionRegistryError, match=f"written against coder_eval SPI {SPI_VERSION + 1}"):
-                load_criteria(entry_points=loading([CriterionEntry(DemoCriterion, Stale())]))  # type: ignore[arg-type]
+                validate_entry("demo_check", CriterionEntry(DemoCriterion, Stale()))
         finally:
             del sys.modules[stale.__name__]
 
@@ -228,7 +226,7 @@ class TestRefusals:
 
         silent = CriterionEntry(CommandExecutedCriterion, DemoChecker())
         with pytest.raises(CriterionRegistryError, match="LiveSuccessCriterion with no live verdict"):
-            load_criteria(entry_points=loading([silent], names=["command_executed"]))  # type: ignore[arg-type]
+            validate_entry("command_executed", silent)
 
     def test_a_live_verdict_on_a_non_live_model_is_refused(self) -> None:
         class FakeVerdict:
@@ -236,7 +234,7 @@ class TestRefusals:
 
         wrong = CriterionEntry(FileExistsCriterion, DemoChecker(), live=FakeVerdict)  # type: ignore[arg-type]
         with pytest.raises(CriterionRegistryError, match=r"not a\s+LiveSuccessCriterion"):
-            load_criteria(entry_points=loading([wrong], names=["file_exists"]))  # type: ignore[arg-type]
+            validate_entry("file_exists", wrong)
 
     def test_a_package_may_not_shadow_a_built_in(self) -> None:
         shadow = CriterionEntry(FileExistsCriterion, DemoChecker())
@@ -249,16 +247,21 @@ class TestRefusals:
         with pytest.raises(CriterionRegistryError, match="claimed by two entry points"):
             load_criteria(entry_points=points(first, second))  # type: ignore[arg-type]
 
-    def test_an_entry_point_that_will_not_load_is_refused(self) -> None:
-        with pytest.raises(CriterionRegistryError, match="could not be loaded"):
-            load_criteria(entry_points=points(entry_point("demo_check", "coder_eval.nonesuch:x")))  # type: ignore[arg-type]
+    def test_a_broken_package_may_not_claim_a_built_in(self) -> None:
+        with pytest.raises(CriterionRegistryError, match="is a built-in"):
+            load_criteria(entry_points=points(entry_point("file_exists", "coder_eval.nonesuch:x")))  # type: ignore[arg-type]
+
+    def test_two_broken_entry_points_for_one_type_are_refused(self) -> None:
+        gone = entry_point("demo_check", "coder_eval.nonesuch:x")
+        with pytest.raises(CriterionRegistryError, match="claimed by two entry points"):
+            load_criteria(entry_points=points(gone, gone))  # type: ignore[arg-type]
 
     def test_a_model_that_admits_an_unknown_key_is_refused(self) -> None:
         class Open(DemoCriterion):
             model_config = ConfigDict(extra="ignore")
 
         with pytest.raises(CriterionRegistryError, match="Open must keep extra='forbid'"):
-            load_criteria(entry_points=loading([CriterionEntry(Open, DemoChecker())]))  # type: ignore[arg-type]
+            validate_entry("demo_check", CriterionEntry(Open, DemoChecker()))
 
     def test_a_model_with_an_alias_is_refused(self) -> None:
         class ByField(DemoCriterion):
@@ -269,14 +272,14 @@ class TestRefusals:
 
         for model in (ByField, ByGenerator):
             with pytest.raises(CriterionRegistryError, match="gives a field an alias"):
-                load_criteria(entry_points=loading([CriterionEntry(model, DemoChecker())]))  # type: ignore[arg-type]
+                validate_entry("demo_check", CriterionEntry(model, DemoChecker()))
 
     @pytest.mark.parametrize("name", [*REMOVED_CRITERION_TYPES, *NORMALIZED_CRITERION_ALIASES])
     def test_a_name_the_task_loader_refuses_or_rewrites_is_refused(self, name: str) -> None:
         """The task would be refused, or graded by the built-in that the old name stands for."""
         renamed = pydantic.create_model("Renamed", __base__=BaseSuccessCriterion, type=(Literal[name], name))  # type: ignore[valid-type]
         with pytest.raises(CriterionRegistryError, match="register the criterion under another type"):
-            load_criteria(entry_points=loading([CriterionEntry(renamed, DemoChecker())]))  # type: ignore[arg-type]
+            validate_entry(name, CriterionEntry(renamed, DemoChecker()))
 
 
 def _task(**criterion: object) -> TaskDefinition:
@@ -334,7 +337,7 @@ class TestTheInstalledModels:
     def test_a_refused_load_keeps_the_models_of_the_last_one(self) -> None:
         load_criteria(entry_points=loading([DEMO_ENTRY]))  # type: ignore[arg-type]
         with pytest.raises(CriterionRegistryError):
-            load_criteria(entry_points=points(entry_point("other", "os.path:sep")))  # type: ignore[arg-type]
+            load_criteria(entry_points=points(entry_point("file_exists", "os.path:sep")))  # type: ignore[arg-type]
         assert isinstance(_task().success_criteria[0], DemoCriterion)
 
 
@@ -365,11 +368,25 @@ def test_the_json_schema_checks_a_built_in_and_admits_a_plugin(criterion: dict[s
     assert Draft202012Validator(schema).is_valid(criterion) is admitted
 
 
-def test_a_broken_criterion_package_stops_a_command_that_reads_a_run(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+@pytest.mark.parametrize(
+    ("value", "reason"),
+    [
+        ("coder_eval.nonesuch:x", "ModuleNotFoundError: No module named 'coder_eval.nonesuch'"),
+        ("os.path:sep", "must name a CriterionEntry"),
+    ],
+)
+def test_a_broken_package_is_a_warning_and_a_task_that_uses_its_type_is_refused(
+    value: str, reason: str, caplog: pytest.LogCaptureFixture
 ) -> None:
-    broken = points(entry_point("demo_check", "coder_eval.nonesuch:x"))
-    monkeypatch.setattr("coder_eval.cli.criteria", lambda: load_criteria(entry_points=broken))  # type: ignore[arg-type]
-    outcome = CliRunner().invoke(app, ["report", str(tmp_path)])
-    assert isinstance(outcome.exception, CriterionRegistryError)
-    assert "demo_check" in str(outcome.exception)
+    loaded = load_criteria(entry_points=points(entry_point("demo_check", value)))  # type: ignore[arg-type]
+    assert "demo_check" not in loaded
+    (warning,) = caplog.messages
+    assert "'demo_check' is not available" in warning
+    assert reason in warning
+    assert _task(type="file_exists", path="p").success_criteria[0].type == "file_exists"
+    with pytest.raises(ValidationError, match="'demo_check' is installed, but its package did not load") as caught:
+        _task()
+    assert reason in str(caught.value)
+    load_criteria(entry_points=points())  # type: ignore[arg-type]
+    with pytest.raises(ValidationError, match="unknown criterion type 'demo_check'"):
+        _task()

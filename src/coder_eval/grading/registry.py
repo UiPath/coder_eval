@@ -10,6 +10,7 @@ one registry, so nothing in the package hand-feeds a second list.
 from __future__ import annotations
 
 import importlib.metadata
+import logging
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
@@ -49,6 +50,8 @@ from coder_eval.schema.inputs.criteria import (
 from coder_eval.schema.inputs.criteria.plugins import install_criterion_models
 from coder_eval.schema.inputs.task import NORMALIZED_CRITERION_ALIASES, REMOVED_CRITERION_TYPES, TaskDefinition
 
+
+logger = logging.getLogger(__name__)
 
 CRITERIA_GROUP = "coder_eval.criteria"
 """The entry-point group a criterion package registers its :class:`CriterionEntry` in."""
@@ -126,33 +129,50 @@ _loaded = False
 
 
 def load_criteria(*, entry_points: EntryPoints = importlib.metadata.entry_points) -> Mapping[str, CriterionEntry[Any]]:
-    """The built-in entries plus every registered one, validated as a whole, and each registered model
-    installed, so that a task can declare its type.
+    """The built-in entries plus every registered one, with each registered model installed, so that a
+    task can declare its type.
+
+    An entry point that will not load, or that `validate_entry` refuses, is logged as a WARNING and left
+    out. A task or a stored run that uses its type is refused with the reason.
 
     Raises:
-        CriterionRegistryError: two entry points claim one type, an entry point will not load, an
-            entry is not a :class:`CriterionEntry` of a criterion model, the model admits an unknown key or
-            gives a field an alias, its checker's module declares
-            no SPI version or another one, its model's ``type`` default disagrees with the name it registered
-            under, that type is a removed or an old name, its live verdict and its model disagree
-            about being live-observable, or it shadows a built-in.
+        CriterionRegistryError: two entry points claim one type, or one claims a built-in type.
     """
     global _loaded
     built_in = {entry.type_name: entry for entry in BUILTIN_ENTRIES}
     plugins: dict[str, CriterionEntry[Any]] = {}
-    for name, loaded in load_group(CRITERIA_GROUP, entry_points=entry_points, error=CriterionRegistryError).items():
-        entry = _validated(name, loaded)
-        if name in built_in:
-            raise CriterionRegistryError(f"criterion type {name!r} is a built-in; a package must not shadow it.")
-        plugins[name] = entry
-    install_criterion_models({name: entry.model for name, entry in plugins.items()})
+    broken: dict[str, str] = {}
+
+    def leave_out(name: str, error: EntryPointError) -> None:
+        cause = error.__cause__
+        broken[name] = str(error) if cause is None else f"{error} {type(cause).__name__}: {cause}"
+
+    found = load_group(CRITERIA_GROUP, entry_points=entry_points, error=CriterionRegistryError, on_broken=leave_out)
+    for name, loaded in found.items():
+        try:
+            plugins[name] = validate_entry(name, loaded)
+        except CriterionRegistryError as error:
+            leave_out(name, error)
+    if shadowed := sorted(built_in.keys() & (plugins.keys() | broken.keys())):
+        raise CriterionRegistryError(f"criterion type {shadowed[0]!r} is a built-in; a package must not shadow it.")
+    for name, reason in broken.items():
+        logger.warning("criterion type %r is not available: %s", name, reason)
+    install_criterion_models({name: entry.model for name, entry in plugins.items()}, broken=broken)
     _CRITERIA.clear()
     _CRITERIA.update(built_in | plugins)
     _loaded = True
     return _VIEW
 
 
-def _validated(name: str, loaded: object) -> CriterionEntry[Any]:
+def validate_entry(name: str, loaded: object) -> CriterionEntry[Any]:
+    """``loaded`` as the entry of the type ``name``.
+
+    Raises:
+        CriterionRegistryError: it is not a :class:`CriterionEntry` of a criterion model, the model admits an
+            unknown key or gives a field an alias, its checker's module declares no SPI version or another
+            one, its model's ``type`` default disagrees with ``name``, that type is a removed or an old name,
+            or its live verdict and its model disagree about being live-observable.
+    """
     if not isinstance(loaded, CriterionEntry):
         raise CriterionRegistryError(
             f"criterion type {name!r}: the entry point must name a CriterionEntry, got {loaded!r}."

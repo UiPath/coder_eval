@@ -37,9 +37,10 @@ after its kind. The UiPath criterion and workspace step live in `vendors/uipath/
 - **Declare the SPI version.** `coder_eval.spi.SPI_VERSION` is `1`. Write the number as a
   literal, not as `SPI_VERSION`, so a coder_eval that moves on refuses your package. A package
   that declares another version, or none, is refused when it loads.
-- **A broken package stops the load.** An entry point that does not import, or that fails the
-  registry's checks, is an error that names the group, the name and the entry-point value.
-  The registry never skips a broken package. Two packages that claim one name are an error too.
+- **A broken package is never skipped in silence.** An entry point that does not import, or that
+  fails the registry's checks, is an error with the reason. A broken harness or workspace package stops
+  each command that loads its group. A broken criterion package logs a WARNING, and only a task or a
+  stored run that uses its type is refused. Two packages that claim one name are always an error.
 - **Install into the same environment.** An entry point is found only when your package is in
   the same virtualenv as `coder-eval`. For the GitHub Action, use its `extra-packages` input
   (see [CI Gate](CI_GATE.md#extras-and-plugins-extras-extra-packages-install-flags)).
@@ -504,7 +505,8 @@ fields (`description`, `weight`, `pass_threshold` and `suite_thresholds`) come f
 - **A task and a stored run need the package.** Without it, a task that uses the type is refused
   when it loads, and `report`, `evaluate`, `aggregate` and `run --resume` refuse a run that used it.
   The message names the type. They also refuse a run whose stored criteria the installed model does
-  not read, so a changed model must still read the fields that it wrote.
+  not read, so a changed model must still read the fields that it wrote
+  ([Change a model](#change-a-model)).
 - **A Python script that loads a task calls `load_criteria()` first.** It is in
   `coder_eval.grading.registry`, beside `load_harnesses()` in `coder_eval.harness.registry`. The
   command line calls both.
@@ -520,6 +522,45 @@ Override a member of the base only when it applies to your type:
 | `token_fields(token)` | A field can hold `$REFERENCE_DIR` or `$TASK_DIR`: return the names of the fields that hold `token`, so that `plan` refuses a task with no reference, and a task that names `$TASK_DIR`. |
 | `supports_post_failure_evaluation` (class attribute) | A deterministic check of files that can also run after the agent failed: set `True`. Its result is then a diagnostic. |
 | `extra` (class attribute) | Only a package that is an extra of `coder-eval` sets it. Leave it `None` in any other package. |
+
+### Change a model
+
+A stored run holds the fields of each criterion as the model wrote them, with no version of your
+model. The installed model reads them again, so make each change one that reads the old fields:
+
+- **A new field has a default**, and the default keeps the old behaviour.
+- **A renamed or a removed field is translated before validation.** `extra="forbid"` refuses the old
+  key and an alias is refused, so move or drop the key in a `mode="before"` validator:
+
+```python
+from typing import Any, Literal
+
+from pydantic import Field, model_validator
+
+from coder_eval.spi import BaseSuccessCriterion
+
+
+class MyCriterion(BaseSuccessCriterion):
+    """Pass when a file holds a text."""
+
+    type: Literal["my_check"] = "my_check"  # pyright: ignore[reportIncompatibleVariableOverride]
+    path: str = Field(description="The file to read, relative to the workspace.")
+    text: str = Field(description="The text that the file must hold.")
+
+    @model_validator(mode="before")
+    @classmethod
+    def _read_old_fields(cls, data: Any) -> Any:
+        if isinstance(data, dict) and "needle" in data:
+            data = {**data, "text": data["needle"]}
+            del data["needle"]
+        return data
+```
+
+- **A changed meaning gets a new type name**, such as `my_check_v2`. Keep the old entry point for as
+  long as you read its runs: a re-grade under the old name would give another verdict for the same
+  fields.
+- **Put a version of your own in `PluginDetail.data`** when you read that data back. coder-eval does
+  not read it, so your model can change its shape freely.
 
 ### Step 2 — the checker
 

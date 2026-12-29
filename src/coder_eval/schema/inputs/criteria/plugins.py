@@ -8,6 +8,7 @@ built-in types only.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from types import MappingProxyType
 from typing import Any, get_args
 
 from pydantic import GetCoreSchemaHandler, GetJsonSchemaHandler
@@ -23,12 +24,23 @@ _PLUGIN_MODELS: dict[str, type[BaseSuccessCriterion]] = {}
 """Criterion type -> its plugin model, installed by the criterion registry. Never written by hand."""
 
 
-def install_criterion_models(models: Mapping[str, type[BaseSuccessCriterion]]) -> None:
-    """Make exactly ``models`` the plugin types a task may declare; an earlier set is replaced."""
+_BROKEN: dict[str, str] = {}
+"""Criterion type -> why its installed package did not load. Installed with `_PLUGIN_MODELS`."""
+
+
+def install_criterion_models(
+    models: Mapping[str, type[BaseSuccessCriterion]], *, broken: Mapping[str, str] = MappingProxyType({})
+) -> None:
+    """Make exactly ``models`` the plugin types a task may declare; an earlier set is replaced.
+
+    ``broken`` gives the reason that each type whose package did not load is refused with.
+    """
     global _loaded
     _loaded = True
     _PLUGIN_MODELS.clear()
     _PLUGIN_MODELS.update(models)
+    _BROKEN.clear()
+    _BROKEN.update(broken)
 
 
 class OpenCriterion:
@@ -68,6 +80,12 @@ class OpenCriterion:
 
 
 def _unknown_type(tag: str, builtin: tuple[str, ...]) -> PydanticCustomError:
+    if tag in _BROKEN:
+        return PydanticCustomError(
+            "broken_criterion_type",
+            "criterion type '{tag}' is installed, but its package did not load: {reason}",
+            {"tag": tag, "reason": _BROKEN[tag]},
+        )
     return PydanticCustomError(
         "unknown_criterion_type",
         "unknown criterion type '{tag}'; the installed types are {known}. Another type needs the package that "

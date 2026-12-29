@@ -67,7 +67,6 @@ def root(
 ) -> None:
     """A framework for evaluating AI coding agents"""
     load_harnesses()
-    criteria()
     try:
         session = Session.from_environ(os.environ)
     except ValidationError as exc:
@@ -79,6 +78,7 @@ def root(
     ctx.obj = session
     redact_output(session.redactor)
     configure_logging(session, verbose=0, log_file=None, floor=logging.WARNING)
+    criteria()
     warn_legacy_plugin_group()
     init_telemetry(session.settings, version=__version__)
     if ctx.invoked_subcommand is None:

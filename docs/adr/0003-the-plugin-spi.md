@@ -9,9 +9,10 @@ not become a kind that is silently missing.
 ## Decision
 
 - <a id="three-entry-point-groups"></a>**Three entry-point groups, one registry each, read by one
-  loop that refuses a broken plugin.** The groups are `coder_eval.harnesses`, `coder_eval.criteria`
-  and `coder_eval.workspace`. An entry point that does not import, a name claimed twice and a class
-  that fails its registry's checks are named errors at load; a refused group registers nothing.
+  loop that refuses a broken plugin.** They are `coder_eval.harnesses`, `coder_eval.criteria`
+  and `coder_eval.workspace`. A failed import, a name claimed twice and a class
+  that fails its registry's checks are named errors at load; a refused group registers nothing,
+  except criteria (ADR 0032#broken-package-refuses-its-type).
 - <a id="entry-points-one-list"></a>**The entry points are the one list of kinds.** A plugin imports
   only the SPI, and R07 refuses a harness kind name in core code. `load_harnesses()` installs each
   class's `config_model` into `schema`; a process that imported `schema` alone cannot build an

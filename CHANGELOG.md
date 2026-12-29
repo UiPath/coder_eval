@@ -280,8 +280,8 @@ reference is apart from the task directory, because a task can start from its re
 
 A plugin can register its own criterion type, with its own model, result data and cost
 (`docs/EXTENDING.md#2-criterion-types`). `coder-eval export` refuses a task that uses the type of a
-package that no `coder-eval` extra installs. A criterion package that does not load stops every
-command, `report` included.
+package that no `coder-eval` extra installs. A criterion package that does not load
+logs a WARNING, and only a task or a stored run that uses its type is refused, with the reason.
 
 A plugin registers in `coder_eval.harnesses`, `coder_eval.criteria` or `coder_eval.workspace`. The
 0.12 `coder_eval.plugins` group is not read: when a package installs an entry point in it, each

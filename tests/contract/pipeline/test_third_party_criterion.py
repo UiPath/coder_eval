@@ -15,7 +15,7 @@ from typing import Any, Literal
 
 import pytest
 import yaml
-from pydantic import ValidationError
+from pydantic import ValidationError, model_validator
 from typer.testing import CliRunner
 
 from coder_eval.cli import app
@@ -275,6 +275,71 @@ def test_a_resume_with_a_changed_model_is_refused_and_changes_nothing(
 
     install_criterion_models({"host_folder_grade": Changed})
     assert "answer: Extra inputs are not permitted" in _refused_resume(tmp_path, run_dir)
+
+
+def _break_the_package(monkeypatch: pytest.MonkeyPatch) -> None:
+    gone = importlib.metadata.EntryPoint(name=POINT.name, value="tests.third_party.nonesuch:ENTRY", group=POINT.group)
+    monkeypatch.setattr(
+        "coder_eval.cli.criteria",
+        lambda: load_criteria(entry_points=lambda *, group: [gone] if group == CRITERIA_GROUP else []),
+    )
+
+
+def test_a_broken_package_does_not_stop_a_run_that_does_not_use_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path, run_dir = tmp_path / "task.yaml", tmp_path / "run"
+    files = [{"path": "answer.txt", "content": "42"}]
+    task = {
+        "task_id": "built-in",
+        "description": "d",
+        "agent": {"type": "none"},
+        "sandbox": {"driver": "tempdir", "template_sources": [{"type": "starter_files", "files": files}]},
+        "success_criteria": [{"type": "file_exists", "description": "d", "path": "answer.txt"}],
+    }
+    path.write_text(yaml.safe_dump(task), encoding="utf-8")
+    _break_the_package(monkeypatch)
+    for command in (["run", str(path), "--run-dir", str(run_dir)], ["report", str(run_dir)]):
+        outcome = CliRunner().invoke(app, command)
+        assert outcome.exit_code == 0
+        assert "'host_folder_grade' is not available" in " ".join(outcome.output.split())
+
+
+def test_a_broken_package_refuses_a_run_that_uses_it_with_the_cause(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, run_dir = _run(tmp_path, "tempdir")
+    _break_the_package(monkeypatch)
+    refused = CliRunner().invoke(app, ["report", str(run_dir)])
+    assert refused.exit_code == 1
+    assert "its package did not load" in refused.output
+    assert "ModuleNotFoundError" in refused.output
+
+
+def test_a_renamed_field_is_read_from_a_stored_run_by_a_before_validator(tmp_path: Path) -> None:
+    """The way that docs/EXTENDING.md gives to change a model."""
+    _, run_dir = _run(tmp_path, "tempdir")
+
+    class Renamed(BaseSuccessCriterion):
+        type: Literal["host_folder_grade"] = "host_folder_grade"  # pyright: ignore[reportIncompatibleVariableOverride] — the type narrows the open base type
+        expected: str
+        login: str = "valid"
+
+        @model_validator(mode="before")
+        @classmethod
+        def _read_old_fields(cls, data: Any) -> Any:
+            if isinstance(data, dict) and "answer" in data:
+                data = {**data, "expected": data["answer"]}
+                del data["answer"]
+            return data
+
+    install_criterion_models({"host_folder_grade": Renamed})
+    plan = Plan.model_validate_json((run_dir / "plan.json").read_text(encoding="utf-8"))
+    assert plan.tasks[0].task is not None
+    criterion = plan.tasks[0].task.success_criteria[0]
+    assert isinstance(criterion, Renamed)
+    assert criterion.expected == "42"
+    assert CliRunner().invoke(app, ["report", str(run_dir)]).exit_code == 0
 
 
 def test_a_missing_type_in_another_replicate_refuses_the_re_grade_before_it_grades(tmp_path: Path) -> None:

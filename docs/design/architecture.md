@@ -672,7 +672,8 @@ and one epilogue (`cli/summary.py::finish`) names why a run did not pass
 A plugin registers through three entry-point groups, one registry each:
 `coder_eval.harnesses` (harness classes, the built-ins included), `coder_eval.criteria` and
 `coder_eval.workspace` (builder steps) (ADR 0003#three-entry-point-groups). A broken plugin is
-a named error, never skipped, and `SPI_VERSION` is checked at registration.
+a named error, never skipped in silence, and `SPI_VERSION` is checked at registration. A broken
+criterion package refuses only what uses its type (ADR 0032#broken-package-refuses-its-type).
 A plugin imports only `coder_eval.spi`, and
 import-linter holds it (ADR 0003#entry-points-one-list). [EXTENDING.md](../EXTENDING.md) is
 the guide.

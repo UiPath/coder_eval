@@ -41,28 +41,35 @@ def load_group(
     *,
     entry_points: EntryPoints = importlib.metadata.entry_points,
     error: type[EntryPointError] = EntryPointError,
+    on_broken: Callable[[str, EntryPointError], None] | None = None,
 ) -> dict[str, object]:
     """Every object the ``group`` entry points name, keyed by entry-point name.
 
     ``error`` is the class the caller's own refusals carry, so one loop serves three registries
-    without a caller having to translate an exception it did not raise.
+    without a caller having to translate an exception it did not raise. With ``on_broken``, an entry
+    point that will not load is left out and given to it, and the caller must report it.
 
     Raises:
-        EntryPointError: two entry points claim one name, or one will not load. The message names
-            the group, the name and both entry-point values, because the fix is to uninstall one
-            of the two packages and only their values say which.
+        EntryPointError: two entry points claim one name, or one will not load and there is no
+            ``on_broken``. The message names the group, the name and both entry-point values, because the
+            fix is to uninstall one of the two packages and only their values say which.
     """
     loaded: dict[str, object] = {}
     sources: dict[str, str] = {}
     for entry_point in entry_points(group=group):
         name = entry_point.name
-        if name in loaded:
+        if name in sources:
             raise error(
                 f"{group}: {name!r} is claimed by two entry points ({sources[name]} and "
                 + f"{entry_point.value}); two packages must not register the same name."
             )
-        loaded[name] = _load_one(group, name, entry_point, error)
         sources[name] = entry_point.value
+        try:
+            loaded[name] = _load_one(group, name, entry_point, error)
+        except EntryPointError as broken:
+            if on_broken is None:
+                raise
+            on_broken(name, broken)
     return loaded
 
 

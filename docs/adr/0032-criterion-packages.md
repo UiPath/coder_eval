@@ -29,6 +29,11 @@ means, and ADR 0003 holds the entry-point groups.
   package of its kind. A plugin cannot register a removed type or an old alias: the task loader
   rewrites or refuses that name before the union reads it. Its model refuses an unknown key and
   has no alias, because a plan is read again by field name.
+- <a id="broken-package-refuses-its-type"></a>**A criterion package that does not load is a WARNING, and
+  its type is refused where a task or a stored run uses it, with the reason**
+  (`grading/registry.py::load_criteria`). A run that does not use the type does not need the package.
+  Two packages that claim one type, or a package that claims a built-in type, stop the load: the type
+  would have two meanings.
 - <a id="unread-grade-refuses-run"></a>**A whole grade line that does not read refuses the run, before
   a command writes or pays** (`RunStore.check_grades`). The criterion type is not installed, or an
   installed model refuses the line. A skipped line would make an earlier verdict the current one. A torn
