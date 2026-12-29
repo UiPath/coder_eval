@@ -107,6 +107,16 @@ def loading(entries: Sequence[CriterionEntry], *, names: Sequence[str] | None = 
     return discover
 
 
+class NamesALaterClass(DemoCriterion):
+    """Pydantic completes it at its first use, because ``Later`` does not exist yet."""
+
+    later: Later | None = None
+
+
+class Later(pydantic.BaseModel):
+    pass
+
+
 @pytest.fixture(autouse=True)
 def _forget_the_registry() -> Iterable[None]:
     registry_module._reset_for_tests()
@@ -390,3 +400,25 @@ def test_a_broken_package_is_a_warning_and_a_task_that_uses_its_type_is_refused(
     load_criteria(entry_points=points())  # type: ignore[arg-type]
     with pytest.raises(ValidationError, match="unknown criterion type 'demo_check'"):
         _task()
+
+
+@pytest.mark.parametrize(
+    ("model", "reason"),
+    [
+        (DemoCriterion(description="d"), "is not a BaseSuccessCriterion"),
+        (pydantic.create_model("Unfinished", __base__=DemoCriterion, other=("NoSuchType", ...)), "cannot resolve"),
+    ],
+    ids=["an instance", "an unresolved annotation"],
+)
+def test_an_entry_whose_model_cannot_validate_refuses_only_its_own_type(model: object, reason: str) -> None:
+    entry = CriterionEntry(model, DemoChecker())  # type: ignore[arg-type]
+    assert "demo_check" not in load_criteria(entry_points=loading([entry], names=["demo_check"]))  # type: ignore[arg-type]
+    assert _task(type="file_exists", path="p").success_criteria[0].type == "file_exists"
+    with pytest.raises(ValidationError, match=reason):
+        _task()
+
+
+def test_a_model_that_names_a_later_class_of_its_module_is_registered() -> None:
+    entry = CriterionEntry(NamesALaterClass, DemoChecker())
+    assert "demo_check" in load_criteria(entry_points=loading([entry]))  # type: ignore[arg-type]
+    assert _task(later={}).success_criteria[0].type == "demo_check"

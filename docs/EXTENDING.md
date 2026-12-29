@@ -609,7 +609,8 @@ Some points to know:
   `evaluate <task> <dir>`; a checker that needs it calls `ev.require_trajectory()`, and the
   grader records the criterion as unrunnable (failed, score unmeasured) when it is missing.
 - **Put your own data in `PluginDetail`.** Pass `detail=PluginDetail(data={...})` to any of the
-  three constructors. `data` is a JSON object with no NaN and no infinity. coder-eval stores it
+  three constructors. `data` is a JSON object with no NaN and no infinity, at most
+  100 levels deep. A deeper one raises, because the grade could not be read back. coder-eval stores it
   in the grade and does not read it, so the grade reads without your package. A character that UTF-8
   cannot hold (a lone surrogate) is stored as its escape, such as `\udcff`. The reports show the
   `details` text and not this data.

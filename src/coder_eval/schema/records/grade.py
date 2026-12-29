@@ -50,6 +50,20 @@ def _storable[T](value: T) -> T:
     return stored
 
 
+PLUGIN_DATA_MAX_LEVELS = 100
+"""How many levels `PluginDetail.data` may nest. The JSON reader refuses a line at about 200."""
+
+
+def _readable_back(data: dict[str, JsonValue]) -> dict[str, JsonValue]:
+    level: list[dict[str, JsonValue] | list[JsonValue]] = [data]
+    for _ in range(PLUGIN_DATA_MAX_LEVELS):
+        children = [child for item in level for child in (item.values() if isinstance(item, dict) else item)]
+        level = [child for child in children if isinstance(child, dict | list)]
+        if not level:
+            return data
+    raise ValueError(f"data nests more than {PLUGIN_DATA_MAX_LEVELS} levels, so its grade could not be read back")
+
+
 StoredText = Annotated[str, AfterValidator(_storable)]
 """Text that a check wrote, which can hold what the agent wrote."""
 
@@ -152,8 +166,9 @@ class PluginDetail(Part):
     model_config = ConfigDict(allow_inf_nan=False)
 
     kind: Literal["plugin"] = "plugin"
-    data: Annotated[dict[str, JsonValue], AfterValidator(_storable)] = Field(
-        description="The plugin's own data; coder-eval stores it and does not read it."
+    data: Annotated[dict[str, JsonValue], AfterValidator(_readable_back), AfterValidator(_storable)] = Field(
+        description=f"The plugin's own data, at most {PLUGIN_DATA_MAX_LEVELS} levels deep; coder-eval stores it and "
+        + "does not read it."
     )
 
 

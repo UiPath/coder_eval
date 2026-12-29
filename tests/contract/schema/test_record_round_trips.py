@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, JsonValue, ValidationError
 
 import coder_eval.schema.records
 from coder_eval.pipeline.legacy.execution import execution_record
@@ -52,6 +52,7 @@ from coder_eval.schema.records.extension import (
     TurnEntry,
 )
 from coder_eval.schema.records.grade import (
+    PLUGIN_DATA_MAX_LEVELS,
     ClassificationDetail,
     CommandDetail,
     Gate,
@@ -668,6 +669,35 @@ def test_a_plugin_detail_refuses_a_value_that_json_cannot_hold(value: object) ->
     """A NaN is written as ``null``, so the line that is read back would not be the one that was graded."""
     with pytest.raises(ValidationError):
         PluginDetail(data={"x": value})  # type: ignore[dict-item]
+
+
+def _nested(levels: int) -> dict[str, JsonValue]:
+    value: JsonValue = 1
+    for _ in range(levels - 1):
+        value = [value]
+    return {"x": value}
+
+
+@pytest.mark.parametrize("place", ["criteria", "diagnostics"])
+def test_the_deepest_plugin_detail_that_is_accepted_is_read_back(place: str) -> None:
+    outcome = GradeCriterionResult(
+        type="demo",
+        description="d",
+        weight=1.0,
+        pass_threshold=0.9,
+        gating=True,
+        score=Measured(value=1.0),
+        status="evaluated",
+        detail=PluginDetail(data=_nested(PLUGIN_DATA_MAX_LEVELS)),
+    )
+    graded = factories.grade(**{place: [outcome]})
+    assert Grade.model_validate_json(graded.model_dump_json()) == graded
+
+
+def test_a_plugin_detail_too_deep_to_read_back_is_refused() -> None:
+    """The reader takes a line it cannot parse for a torn one, so an earlier verdict would stay current."""
+    with pytest.raises(ValidationError, match="nests more than"):
+        PluginDetail(data=_nested(PLUGIN_DATA_MAX_LEVELS + 1))
 
 
 def test_text_that_utf_8_cannot_hold_does_not_lose_the_grade() -> None:

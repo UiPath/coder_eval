@@ -49,9 +49,12 @@ def first_line(error: Exception) -> str:
 
 def nonblank_lines(path: Path) -> list[str]:
     """Every non-blank line of a JSON Lines file, decoded with replacement, so a torn multi-byte
-    fragment spoils only its own line; none when the file cannot be read."""
+    fragment spoils only its own line; none when the file cannot be read.
+
+    A line ends at a newline only: JSON holds U+0085, U+2028 and U+2029 unescaped, and
+    ``str.splitlines`` splits on them too."""
     try:
         text = path.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return []
-    return [line for line in text.splitlines() if line.strip()]
+    return [line for line in text.split("\n") if line.strip()]

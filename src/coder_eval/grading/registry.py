@@ -168,19 +168,17 @@ def validate_entry(name: str, loaded: object) -> CriterionEntry[Any]:
     """``loaded`` as the entry of the type ``name``.
 
     Raises:
-        CriterionRegistryError: it is not a :class:`CriterionEntry` of a criterion model, the model admits an
-            unknown key or gives a field an alias, its checker's module declares no SPI version or another
-            one, its model's ``type`` default disagrees with ``name``, that type is a removed or an old name,
-            or its live verdict and its model disagree about being live-observable.
+        CriterionRegistryError: it is not a :class:`CriterionEntry` of a criterion model, an annotation of the
+            model does not resolve, the model admits an unknown key or gives a field an alias, its checker's
+            module declares no SPI version or another one, its model's ``type`` default disagrees with ``name``,
+            that type is a removed or an old name, or its live verdict and its model disagree about being
+            live-observable.
     """
     if not isinstance(loaded, CriterionEntry):
         raise CriterionRegistryError(
             f"criterion type {name!r}: the entry point must name a CriterionEntry, got {loaded!r}."
         )
-    if not issubclass(loaded.model, BaseSuccessCriterion):
-        raise CriterionRegistryError(
-            f"criterion type {name!r}: {loaded.model.__name__} is not a BaseSuccessCriterion, so no task can use it."
-        )
+    _check_model(name, loaded.model)
     _check_fields(name, loaded.model)
     declared = loaded.type_name
     if declared != name:
@@ -205,6 +203,19 @@ def validate_entry(name: str, loaded: object) -> CriterionEntry[Any]:
             + "so the first armed run would stop with nothing to ask (R08)."
         )
     return loaded
+
+
+def _check_model(name: str, model: object) -> None:
+    if not (isinstance(model, type) and issubclass(model, BaseSuccessCriterion)):
+        named = model.__name__ if isinstance(model, type) else repr(model)
+        raise CriterionRegistryError(
+            f"criterion type {name!r}: {named} is not a BaseSuccessCriterion, so no task can use it."
+        )
+    if model.model_rebuild(raise_errors=False) is False:
+        raise CriterionRegistryError(
+            f"criterion type {name!r}: pydantic cannot resolve an annotation of {model.__name__}; "
+            + "import each name that a field uses outside `if TYPE_CHECKING:`."
+        )
 
 
 def _check_fields(name: str, model: type[BaseSuccessCriterion]) -> None:

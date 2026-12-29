@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 
+from coder_eval.grading.checkers import result
 from coder_eval.grading.suite import for_variant
 from coder_eval.pipeline.redact import Redactor
 from coder_eval.pipeline.run_layout import (
@@ -21,6 +22,7 @@ from coder_eval.pipeline.run_layout import (
 )
 from coder_eval.pipeline.run_store import _JSON_OBJECT, RunStore
 from coder_eval.reports.publish import publish
+from coder_eval.schema.inputs.criteria import RunCommandCriterion
 from coder_eval.schema.records.common import Cost, ErrorCategory, FailureBoundary, Measured, Outcome, ReplicateKey
 from coder_eval.schema.records.execution import (
     EnvironmentInfo,
@@ -116,6 +118,20 @@ def test_a_whole_grade_line_that_is_no_grade_refuses_the_run(store: RunStore) ->
     for read in (store.check_grades, store.reindex, lambda: store.status(KEY_A)):
         with pytest.raises(RunStoreError, match=r"grades\.jsonl holds a grade that does not read"):
             read()
+
+
+@pytest.mark.parametrize("separator", ["\u2028", "\u2029", "\x85"])
+def test_a_line_separator_in_a_checks_text_keeps_its_grade_whole(store: RunStore, separator: str) -> None:
+    """JSON holds each one unescaped, and the ``5`` between two of them is JSON of its own."""
+    store.write_execution(KEY_A, execution_for(KEY_A))
+    check = RunCommandCriterion(description="d", command="true")
+    failed = factories.grade(
+        verdict="FAIL", criteria=[result(check, score=0.0, details=f"a{separator} 5 {separator}b")]
+    )
+    store.append_grade(KEY_A, factories.grade())
+    store.append_grade(KEY_A, failed)
+    assert store.load(KEY_A).last_grade == failed
+    assert _row(store, KEY_A).quarantine is None
 
 
 def test_a_row_line_for_an_unplanned_key_adds_no_row(store: RunStore) -> None:
