@@ -26,6 +26,7 @@ class ReferenceLimits(NamedTuple):
 
 
 DEFAULT_REFERENCE_LIMITS = ReferenceLimits(files=200, bytes=2 * 1024 * 1024)
+MAX_REFERENCE_LIMITS = ReferenceLimits(files=1_000, bytes=16 * 1024 * 1024)
 
 
 class JudgeCriterion(BaseSuccessCriterion):
@@ -176,7 +177,8 @@ class LLMJudgeCriterion(JudgeCriterion):
         description=(
             "When true (default) and task.reference is set, inline the WHOLE reference "
             "directory into the judge prompt (one labelled block per file). ``plan`` refuses a "
-            f"reference over {DEFAULT_REFERENCE_LIMITS.files} text files or 2 MiB of text. Silently omitted "
+            f"reference over {DEFAULT_REFERENCE_LIMITS.files} text files or "
+            f"{DEFAULT_REFERENCE_LIMITS.bytes // 1024**2} MiB of text. Silently omitted "
             "if no reference is configured. Never shown to the agent. Set to false to attach "
             "only specific assets via ``$REFERENCE_DIR/<path>`` entries in ``files``, or to "
             "let the reference drive ``reference_comparison`` without showing it to the grader."
@@ -261,21 +263,21 @@ class AgentJudgeCriterion(JudgeCriterion):
     max_reference_files: int = Field(
         default=DEFAULT_REFERENCE_LIMITS.files,
         ge=1,
-        le=1_000,
+        le=MAX_REFERENCE_LIMITS.files,
         description=(
             f"The most text files that the reference can hold (default {DEFAULT_REFERENCE_LIMITS.files}, at most "
-            "1000). ``plan`` and the grade refuse a larger one. A file that is empty or not UTF-8, and a symlink, "
-            "do not count."
+            f"{MAX_REFERENCE_LIMITS.files}). ``plan`` and the grade refuse a larger one. A file that is empty or "
+            "not UTF-8, and a symlink, do not count."
         ),
     )
     max_reference_bytes: int = Field(
         default=DEFAULT_REFERENCE_LIMITS.bytes,
         ge=1,
-        le=16 * 1024 * 1024,
+        le=MAX_REFERENCE_LIMITS.bytes,
         description=(
             f"The most bytes of text that the reference can hold (default {DEFAULT_REFERENCE_LIMITS.bytes}, at most "
-            "16777216). ``plan`` and the grade refuse a larger one. The files that max_reference_files does "
-            "not count do not count here either."
+            f"{MAX_REFERENCE_LIMITS.bytes}). ``plan`` and the grade refuse a larger one. The files that "
+            "max_reference_files does not count do not count here either."
         ),
     )
 

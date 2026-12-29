@@ -20,12 +20,12 @@ SDK owns the process and the wire. A dataset run can hold thousands of rows.
   level; there is no second trajectory model.
 - <a id="every-json-record-carries"></a>**Every JSON record carries `schema_version`, and the models
   generate the schemas.** `make generate` writes the JSON Schemas and the record-format docs from
-  `schema/records/`. A reader refuses a version it does not know. An optional field with a `None`
-  default is added under the same `schema_version`; a removed, renamed or retyped field bumps it
-  once that version is released; before its first release a field is removed or renamed under the
-  same version. A field whose type is widened, so that every stored record still validates, keeps
-  the version. A new reader reads every old record; an old reader that refuses a newer record (a
-  wider type gives a validation error, not a version refusal) is the accepted cost.
+  `schema/records/`. A reader refuses a version it does not know. An optional field whose
+  default keeps an old record's meaning is added under the same `schema_version`; a removed, renamed
+  or retyped field bumps it once that version is released; before its first release a field is
+  removed or renamed under the same version. A type widened so that every stored record still
+  validates keeps the version. A new reader reads every old record; an old reader that refuses a
+  newer record (a wider type gives a validation error, not a version refusal) is the accepted cost.
 - <a id="src-set-closed"></a>**A stream line is closed: its `src` set and its runner events.**
   `parse_stream_line` refuses an unknown `src`, an unknown `event` and an unknown key. A new runner
   event is a new model in `RunnerLine`.
