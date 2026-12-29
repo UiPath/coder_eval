@@ -263,8 +263,9 @@ class AgentJudgeCriterion(JudgeCriterion):
         ge=1,
         le=1_000,
         description=(
-            "The most text files that the reference can hold (at most 1000). ``plan`` and the grade refuse a "
-            "larger one. A file that is empty or not UTF-8, and a symlink, do not count."
+            f"The most text files that the reference can hold (default {DEFAULT_REFERENCE_LIMITS.files}, at most "
+            "1000). ``plan`` and the grade refuse a larger one. A file that is empty or not UTF-8, and a symlink, "
+            "do not count."
         ),
     )
     max_reference_bytes: int = Field(
@@ -272,8 +273,9 @@ class AgentJudgeCriterion(JudgeCriterion):
         ge=1,
         le=16 * 1024 * 1024,
         description=(
-            "The most bytes of text that the reference can hold (at most 16777216). ``plan`` and the grade "
-            "refuse a larger one. The files that max_reference_files does not count do not count here either."
+            f"The most bytes of text that the reference can hold (default {DEFAULT_REFERENCE_LIMITS.bytes}, at most "
+            "16777216). ``plan`` and the grade refuse a larger one. The files that max_reference_files does "
+            "not count do not count here either."
         ),
     )
 

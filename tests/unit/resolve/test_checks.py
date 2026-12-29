@@ -527,6 +527,18 @@ class TestReferenceFiles:
         validate_reference_files(self._judges({}, {"max_reference_files": 300}), task_dir=tmp_path)
         assert len([record for record in caplog.records if "blob.bin" in record.getMessage()]) == 1
 
+    def test_each_reference_names_its_own_skipped_files(self, tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+        checked: set[tuple[Path, ReferenceLimits]] = set()
+        for name in ("one", "two"):
+            (tmp_path / name).mkdir()
+            task = self._judging(tmp_path / name, 1)
+            (tmp_path / name / "ref" / f"{name}.bin").write_bytes(b"\xff\xfe\x00")
+            validate_reference_files(task, task_dir=tmp_path / name, checked=checked)
+        assert [("one.bin" in r.getMessage(), "two.bin" in r.getMessage()) for r in caplog.records] == [
+            (True, False),
+            (False, True),
+        ]
+
     def test_a_symlink_out_of_the_reference_is_refused(self, task_dir: Path) -> None:
         (task_dir / "secret.py").write_text("x = 1\n", encoding="utf-8")
         (task_dir / "ref" / "link.py").symlink_to(task_dir / "secret.py")

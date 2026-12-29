@@ -710,11 +710,27 @@ class TestScrub:
         assert scrub_reference(f"quoted {keys[123]} here", keys) == f"quoted {REDACTED} here"
         assert scrub_reference("nothing quoted", keys) == "nothing quoted"
 
+    def test_a_long_text_is_not_scanned_for_each_line_key(self) -> None:
+        class Scanned(str):
+            __slots__ = ()
+            scans = 0
+
+            def __contains__(self, key: str, /) -> bool:
+                Scanned.scans += 1
+                return super().__contains__(key)
+
+        keys = [f"reference line number {n:05}" for n in range(2_000)]
+        text = Scanned("z" * judge_context.MIN_LOOKUP_TEXT_CHARS + keys[7])
+        assert scrub_reference(text, keys) == "z" * judge_context.MIN_LOOKUP_TEXT_CHARS + REDACTED
+        assert Scanned.scans == 0
+
+    @pytest.mark.parametrize("padding", [0, judge_context.MIN_LOOKUP_TEXT_CHARS], ids=["short", "long"])
     @pytest.mark.parametrize("size", [8, 19, 20, 21, 45])
     @pytest.mark.parametrize("frame", ["{}", "{} after", "before {}", "12\t    {}\n13"])
-    def test_a_key_of_any_length_is_redacted_anywhere(self, size: int, frame: str) -> None:
+    def test_a_key_of_any_length_is_redacted_anywhere(self, size: int, frame: str, padding: int) -> None:
         key = "".join(chr(ord("a") + index % 26) for index in range(size))
-        assert scrub_reference(frame.format(key), [key]) == frame.format(REDACTED)
+        for text in ("." * padding + frame, frame + "." * padding):
+            assert scrub_reference(text.format(key), [key]) == text.format(REDACTED)
 
     @pytest.mark.parametrize(
         ("text", "keys"),

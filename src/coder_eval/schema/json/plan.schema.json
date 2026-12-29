@@ -73,7 +73,7 @@
         },
         "max_reference_bytes": {
           "default": 2097152,
-          "description": "The most bytes of text that the reference can hold (at most 16777216). ``plan`` and the grade refuse a larger one. The files that max_reference_files does not count do not count here either.",
+          "description": "The most bytes of text that the reference can hold (default 2097152, at most 16777216). ``plan`` and the grade refuse a larger one. The files that max_reference_files does not count do not count here either.",
           "maximum": 16777216,
           "minimum": 1,
           "title": "Max Reference Bytes",
@@ -81,7 +81,7 @@
         },
         "max_reference_files": {
           "default": 200,
-          "description": "The most text files that the reference can hold (at most 1000). ``plan`` and the grade refuse a larger one. A file that is empty or not UTF-8, and a symlink, do not count.",
+          "description": "The most text files that the reference can hold (default 200, at most 1000). ``plan`` and the grade refuse a larger one. A file that is empty or not UTF-8, and a symlink, do not count.",
           "maximum": 1000,
           "minimum": 1,
           "title": "Max Reference Files",
