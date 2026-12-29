@@ -67,6 +67,20 @@ def _plan(result: Plan | PlanErrors) -> Plan:
 
 
 class TestWhatItPlans:
+    def test_two_variants_name_the_skipped_reference_files_once(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        (tmp_path / "ref").mkdir()
+        (tmp_path / "ref" / "a.txt").write_text("a", encoding="utf-8")
+        (tmp_path / "ref" / "blob.bin").write_bytes(b"\xff\xfe\x00")
+        judge = {"type": "llm_judge", "description": "j", "prompt": "p"}
+        extras = {"reference": {"directory": "ref"}, "success_criteria": [judge]}
+        task_file = write_task_yaml(tmp_path, "t", agent={"type": "claude-code"}, **extras)
+        variants = [ExperimentVariant(variant_id=name) for name in ("v", "w")]
+        experiment = ExperimentDefinition(experiment_id="exp", variants=variants)
+        assert len(_plan(_compile([task_file], experiment=experiment)).tasks) == 2
+        assert len([record for record in caplog.records if "blob.bin" in record.getMessage()]) == 1
+
     def test_one_task_one_variant_is_one_replicate(self, tmp_path: Path) -> None:
         result = _plan(_compile([write_task_yaml(tmp_path, "t", agent={"type": "claude-code"})]))
         assert len(result.tasks) == 1
@@ -179,6 +193,8 @@ class TestWhatItPlans:
         ("field", "value"),
         [
             ("max_turns", 2),
+            ("max_reply_tokens", 2048),
+            ("effort", "low"),
             ("persona", "a tester"),
             ("goal", "ship it"),
             ("constraints", ["be brief"]),
@@ -221,37 +237,13 @@ class TestWhatItPlans:
             simulation={"enabled": True, "persona": "u", "goal": "g", **simulation},
         )
 
-    def test_a_simulator_model_that_takes_only_adaptive_thinking_is_refused(self, tmp_path: Path) -> None:
-        result = _compile([self._simulated(tmp_path, model="claude-opus-4-7")])
-        assert isinstance(result, PlanErrors)
-        assert [(e.path, e.message) for e in result.errors] == [
-            (
-                "simulation.model",
-                "simulation.model 'claude-opus-4-7' takes only adaptive thinking: each simulator call asks for "
-                + "a fixed thinking budget (budget_tokens), which this model refuses",
-            )
-        ]
+    def test_a_simulator_model_that_takes_only_adaptive_thinking_plans(self, tmp_path: Path) -> None:
+        (entry,) = _plan(_compile([self._simulated(tmp_path, model="claude-sonnet-5-6")])).tasks
+        assert entry.task.simulation.model == "claude-sonnet-5-6"  # type: ignore[union-attr]
 
     def test_the_default_simulator_model_plans(self, tmp_path: Path) -> None:
         (entry,) = _plan(_compile([self._simulated(tmp_path)])).tasks
         assert entry.task.simulation.model == DEFAULT_SIMULATOR_MODEL  # type: ignore[union-attr]
-
-    def test_a_disabled_simulation_is_not_refused_for_its_model_s_thinking(self, tmp_path: Path) -> None:
-        """No model plays the user of a task whose simulation is off, so its model is never called."""
-        task = write_task_yaml(
-            tmp_path,
-            "t",
-            agent={"type": "claude-code"},
-            simulation={"enabled": False, "persona": "u", "goal": "g", "model": "claude-opus-4-7"},
-        )
-        (entry,) = _plan(_compile([task])).tasks
-        assert entry.task.simulation.model == "claude-opus-4-7"  # type: ignore[union-attr]
-
-    def test_a_scripted_task_is_not_refused_for_its_model_s_thinking(self, tmp_path: Path) -> None:
-        """No model plays a scripted user, so only the scripted-user check names the field."""
-        assert self._scripted_refusals(tmp_path, model="claude-opus-4-7") == [
-            ("simulation.turns scripts the user, so model must be left out", "task")
-        ]
 
     @staticmethod
     def _judged(tmp_path: Path, *, checker_context: dict[str, Any] | None = None, **judge: Any) -> Path:

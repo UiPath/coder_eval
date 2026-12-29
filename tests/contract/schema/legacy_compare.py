@@ -53,9 +53,12 @@ NEW_KEYS: frozenset[str] = frozenset(
         ".task_config.resolved.sandbox.docker.grade_isolation",
         ".task_config.resolved.sandbox.docker.integrity",
         ".task_config.resolved.sandbox.docker.user",
+        ".task_config.resolved.simulation.effort",
+        ".task_config.resolved.simulation.max_reply_tokens",
         ".task_config.resolved.simulation.turns",
         ".task_config.resolved.success_criteria[].match_on",
         ".task_config.resolved.success_criteria[].read_only",
+        ".task_config.resolved.success_criteria[].ungraded_exit_code",
         ".tool_calls_exhausted",
     }
 )

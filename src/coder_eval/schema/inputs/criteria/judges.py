@@ -139,14 +139,16 @@ class LLMJudgeCriterion(JudgeCriterion):
             "Paths whose contents are shown to the judge. Plain entries are sandbox-relative; "
             "entries prefixed with '$REFERENCE_DIR/' are read from the host filesystem relative to "
             "the task's reference directory (useful for shared rubrics outside the sandbox). "
-            "Missing files are rendered as '<file not found>' so the rubric can penalize them."
+            "Missing files are rendered as '<file not found>' so the rubric can penalize them. "
+            "A '$REFERENCE_DIR/' entry that exists but is not readable UTF-8 text is refused."
         ),
     )
     include_reference: bool = Field(
         default=True,
         description=(
             "When true (default) and task.reference is set, inline the WHOLE reference "
-            "directory into the judge prompt (one labelled block per file). Silently omitted "
+            "directory into the judge prompt (one labelled block per file). ``plan`` refuses a "
+            "reference over 200 text files or 2 MiB of text. Silently omitted "
             "if no reference is configured. Never shown to the agent. Set to false to attach "
             "only specific assets via ``$REFERENCE_DIR/<path>`` entries in ``files``, or to "
             "let the reference drive ``reference_comparison`` without showing it to the grader."
@@ -226,7 +228,8 @@ class AgentJudgeCriterion(JudgeCriterion):
             "filesystem relative to the task's reference directory (useful for shared rubrics "
             "outside the sandbox). Missing files are rendered as '<file not found>' so the "
             "rubric can penalize them. Empty by default — without entries, the judge inspects "
-            "the sandbox copy via its tools instead."
+            "the sandbox copy via its tools instead. A '$REFERENCE_DIR/' entry that exists but is "
+            "not readable UTF-8 text is refused."
         ),
     )
     include_reference: bool = Field(
@@ -236,7 +239,8 @@ class AgentJudgeCriterion(JudgeCriterion):
             "read-only path outside the judge's working directory, which the prompt names, for "
             "Read/Glob browsing. It is staged, not inlined into the prompt — use "
             "``$REFERENCE_DIR/<path>`` entries in ``files`` to pre-attach specific assets as "
-            "text. Silently omitted if no reference is configured. Set to false if a reference "
+            "text. ``plan`` refuses a reference over 200 text files or 2 MiB of text. "
+            "Silently omitted if no reference is configured. Set to false if a reference "
             "is configured for ``reference_comparison`` only and should NOT be visible to the "
             "judge."
         ),

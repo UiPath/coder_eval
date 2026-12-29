@@ -40,7 +40,8 @@ def kind_for_http_status(status: object) -> AgentErrorCategory | None:
 
 
 class JudgeInfrastructureError(RuntimeError):
-    """A model transport in ``kernel/llm/`` could not be reached or could not be configured.
+    """A model transport in ``kernel/llm/`` could not be reached or could not be configured, or a
+    grader command said that it could not grade.
 
     An operator fault — a missing credential, an unreachable endpoint, an uninstalled extra — and
     never a fact about the agent under test.

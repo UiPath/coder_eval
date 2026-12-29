@@ -143,7 +143,8 @@ class Checker[C: BaseSuccessCriterion](Protocol):
         Raises:
             MissingEvidenceError: the run left no evidence this criterion can read.
             CheckerMisuseError: the task or the framework asked for something unanswerable.
-            JudgeInfrastructureError: a judge transport could not be reached.
+            JudgeInfrastructureError: a judge transport could not be reached, or a grader command said that
+                it could not grade.
         """
         ...
 
@@ -302,7 +303,8 @@ async def check_one(
     Raises:
         CheckerMisuseError: no checker serves ``criterion.type`` (``plan`` already refused it),
             or the checker itself raised one.
-        JudgeInfrastructureError: the checker could not reach its transport.
+        JudgeInfrastructureError: the checker could not reach its transport, or its command said that
+            it could not grade.
         EnvError: the environment did not answer a read, or a grade command could not start.
     """
     checker = checkers.get(criterion.type)

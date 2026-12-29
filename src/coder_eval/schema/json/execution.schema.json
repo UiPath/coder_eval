@@ -328,7 +328,7 @@
         },
         "simulator_failures": {
           "default": 0,
-          "description": "Simulator calls that raised.",
+          "description": "Simulator calls that raised, gave no text, or whose reply the provider cut or refused.",
           "minimum": 0,
           "title": "Simulator Failures",
           "type": "integer"

@@ -782,6 +782,7 @@ default/python-echo-simulated-judged/00
   harness: claude-code /usr/bin/claude 0.0.0
   routes: agent direct; judge direct; simulator direct
   pricing: model claude-sonnet-5-5 priced; judge anthropic.claude-sonnet-4-6 priced; simulator anthropic.claude-sonnet-4-6 priced; max_usd: not set
+  dialog: at most 4 turn(s); 2000000 uncached tokens
   plugins: none
   image: none (tempdir)
   template digest: none

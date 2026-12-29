@@ -236,8 +236,9 @@ A task file that the plan refuses is an `ERROR` row with outcome `REFUSED`, cate
 error category `task_invalid`: nothing ran, and it counts as a miss.
 
 `NOT_GRADED` comes from [`coder-eval execute`](USER_GUIDE.md#coder-eval-execute--run-without-grading),
-or from a replicate that has not run yet: no criterion was checked, so the weighted score is
-unmeasured, not `0.0`. It also comes from a dialog whose user simulator ended it before the
+from a replicate that has not run yet, or from a grade that could not be made (a judge outage, a
+`run_command` that exited with its `ungraded_exit_code`; `grade.log` has the reason): the weighted
+score is unmeasured, not `0.0`. It also comes from a dialog whose user simulator ended it before the
 agent's first turn (outcome `ENDED_BEFORE_FIRST_TURN`): only the diagnostic criteria ran, and
 `coder-eval evaluate` cannot give it a verdict. A crash, a timeout or a budget stop under `execute` still reports
 `ERROR`, `TIMEOUT` or the budget status.

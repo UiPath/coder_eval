@@ -77,6 +77,19 @@ class RunCommandCriterion(BaseSuccessCriterion):
     )
     timeout: int = Field(default=30, ge=1, description="Timeout in seconds")
     expected_exit_code: int = Field(default=0, description="Expected exit code")
+    ungraded_exit_code: int | None = Field(
+        default=None,
+        ge=3,
+        le=125,
+        description=(
+            "The exit code by which the command says that it could not grade, for example because a login "
+            "expired. The row then gets no grade, and `run --resume` grades it again; in a check between turns "
+            "the dialog ends as a crash. Set it only for a trusted tool that does not pass on the exit code of "
+            "the agent's code, and whose choice of this code depends on nothing that the agent can write (a login "
+            "file in HOME, the workspace, a tool on PATH). From 3 to 125, because a crash gives 1 or 2; 75 is a "
+            "good choice. Refused on a criterion with weight 0."
+        ),
+    )
     expected_stdout: str | None = Field(
         default=None, description="Expected stdout content. When set, stdout is also checked."
     )
@@ -88,7 +101,8 @@ class RunCommandCriterion(BaseSuccessCriterion):
         default=False,
         description=(
             "When true, read a float score (0.0-1.0) from the first line of stdout. "
-            "Remaining lines are captured as details. Non-zero exit code or parse failure -> score 0.0. "
+            "Remaining lines are captured as details. "
+            "Non-zero exit code (except ungraded_exit_code) or parse failure -> score 0.0. "
             "Mutually exclusive with expected_stdout."
         ),
     )
@@ -106,6 +120,16 @@ class RunCommandCriterion(BaseSuccessCriterion):
     def runs_after_failure(self) -> bool:
         """Only when the task author declared the command `read_only`."""
         return self.read_only
+
+    @model_validator(mode="after")
+    def check_ungraded_exit_code(self) -> RunCommandCriterion:
+        if self.ungraded_exit_code == self.expected_exit_code:
+            raise ValueError("'ungraded_exit_code' and 'expected_exit_code' must differ: one code has one meaning.")
+        if self.ungraded_exit_code is not None and self.weight == 0.0:
+            raise ValueError(
+                "'ungraded_exit_code' needs a weight above 0: an informational command must not leave the row ungraded."
+            )
+        return self
 
     @model_validator(mode="after")
     def check_score_from_stdout_exclusivity(self) -> RunCommandCriterion:

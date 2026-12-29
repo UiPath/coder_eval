@@ -288,7 +288,8 @@ of a task in one order (ADR 0014#one-pass-reports-every), and
 `resolve/contract.py::validate_harness_contract` checks the contract.
 `resolve/render.py::render_plan` prints one line per `PlanError`, with the layer that set the
 value. For each row, `plan` prints the resolved config with lineage, the contract check, the
-harness version (or `probed at execute`), the route, the price, the staged skills and the image;
+harness version (or `probed at execute`), the route, the price, the turn cap and the token
+budget of a simulated task, the staged skills and the image;
 `tests/unit/resolve/snapshots/plan_corpus.txt` holds that output. ADR 0014 holds what `plan`
 refuses and warns about.
 
@@ -778,8 +779,9 @@ fails when it changes, and "none" means no test fixes it.
 | 5000: difflib runs `autojunk=False` up to it and autojunk past it, because the exact match grows faster than quadratic | `src/coder_eval/grading/scoring.py::EXACT_SIMILARITY_LIMIT` | `tests/unit/grading/test_scoring.py::TestAutojunk` |
 | `reference_comparison.pass_threshold` defaults to 0.8, the one threshold | `src/coder_eval/schema/inputs/criteria/trajectory.py::ReferenceComparisonCriterion` | `tests/unit/grading/test_reference.py::test_the_default_threshold_is_0_8` |
 | 20 characters: a reference line this long is a judge scrub key, beside the whole file | `src/coder_eval/grading/judge_context.py::MIN_LINE_KEY_CHARS` | `tests/unit/grading/test_judge_context.py::TestScrub` |
+| 200 text files and 2 MiB of text: over either, no judge grades with the reference | `src/coder_eval/grading/judge_context.py::MAX_REFERENCE_FILES` and `MAX_REFERENCE_BYTES` | `tests/unit/resolve/test_checks.py::TestReferenceFiles` |
 | 1,000 characters: a command in the judge's tool-call list and in the judge transcript is whole up to this length, else its head and its tail | `src/coder_eval/grading/judge_context.py::COMMAND_CHARS` | `tests/unit/grading/test_judge_context.py::TestSummarizeCommands::test_a_command_up_to_the_cap_is_whole` |
-| The simulator's thinking budget: 2048 tokens; with the 1024 of `SIMULATOR_MAX_TOKENS`, one call spends at most 3072 over thinking and text together | `src/coder_eval/harness/simulator.py::SIMULATOR_THINKING_TOKENS` | `tests/unit/harness/test_simulator.py::TestWhatTheCallCosts` |
+| The simulator's thinking budget: 2048 tokens; with the default 1024 of `simulation.max_reply_tokens`, one call spends at most 3072 over thinking and text together | `src/coder_eval/harness/simulator.py::SIMULATOR_THINKING_TOKENS` | `tests/unit/harness/test_simulator.py::TestWhatTheCallCosts` |
 
 <a id="values-spi"></a>
 

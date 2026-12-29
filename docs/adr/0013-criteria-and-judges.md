@@ -71,6 +71,13 @@ task author wrote, and a fault on either side must land on that side. ADR 0031 h
   diagnostic after an execution fact, and its result goes to `Grade.diagnostics`, never to the
   score** (ADR 0015#after-execution-fact-nothing). The task author declares it, and nothing checks
   it, because no check can decide that a shell command is pure.
+- <a id="grader-says-it-could-not-grade"></a>**A `run_command` may reserve one exit code, its
+  `ungraded_exit_code`, for "I could not grade"**: an expired login or a service that is down. The row
+  then stays ungraded, as after a judge outage. In a check between turns, the dialog ends as a crash.
+  It is opt-in, because an agent that chooses the code could take a failed row out of the pass rate.
+  So the author sets it only for a trusted tool that does not pass on the exit code of the agent's
+  code, and whose choice depends on nothing that the agent can write. Load refuses 1 and 2, which a
+  crash gives, and weight 0: an informational command must not remove the verdict.
 - <a id="reference-comparison-two-scorers"></a>**`reference_comparison` scores with `ast` or
   `token`.** 0.12.7's `complexity` method is not kept: its formula gives an empty file 0.8 and
   code identical to the reference 0.47, so it passes absent work and fails a perfect copy.
@@ -89,6 +96,10 @@ task author wrote, and a fault on either side must land on that side. ADR 0031 h
   scorer with no baseline to compare against.
 - **A per-instance `read_only` on every criterion type.** A judge is neither deterministic nor
   free, so only the type whose safety depends on its author gets the flag.
+- **A marker on stdout, or a default code, for "I could not grade".** The agent's code can print a
+  marker, and a default code changes what an existing task scores.
+- **A warning on the form of a command that has an `ungraded_exit_code`.** It misses commands, and
+  an ungraded row is visible: the run exits 1.
 - **Port the 0.12.x `system_one_judge` now.** It is a large criterion that no task uses.
 
 ## Consequences

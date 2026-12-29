@@ -7,6 +7,7 @@ import pytest
 from coder_eval.kernel import pricing
 from coder_eval.kernel.pricing import (
     ModelPricing,
+    bare_model_id,
     builtin_rates,
     calculate_cost,
     is_estimate,
@@ -269,7 +270,7 @@ class TestTheModelFamily:
 class TestBuiltinRates:
     def test_the_table_holds_every_priced_model(self) -> None:
         """A floor would let a whole vendor block vanish unnoticed."""
-        assert len(builtin_rates()) == 83
+        assert len(builtin_rates()) == 85
 
     def test_it_is_read_only(self) -> None:
         with pytest.raises(TypeError):
@@ -281,13 +282,22 @@ class TestBuiltinRates:
 
 
 class TestRateShapes:
-    def test_opus_5_5_cache_read_is_five_percent_of_input(self) -> None:
-        rate = builtin_rates()["claude-opus-5-5"]
-        assert rate.cache_read_per_mtok == pytest.approx(0.05 * rate.input_per_mtok)
-
-    def test_sonnet_5_5_cache_read_is_five_percent_of_input(self) -> None:
-        rate = builtin_rates()["claude-sonnet-5-5"]
-        assert rate.cache_read_per_mtok == pytest.approx(0.05 * rate.input_per_mtok)
+    @pytest.mark.parametrize(
+        ("model", "input_rate", "output_rate"),
+        [
+            ("claude-opus-5-6", 4.0, 20.0),
+            ("claude-opus-5-5", 4.0, 20.0),
+            ("global.anthropic.claude-sonnet-5-6", 2.0, 10.0),
+            ("claude-sonnet-5-5", 2.0, 10.0),
+        ],
+    )
+    def test_opus_and_sonnet_from_5_5_read_the_cache_at_five_percent_of_input(
+        self, model: str, input_rate: float, output_rate: float
+    ) -> None:
+        rate = builtin_rates()[bare_model_id(model)]
+        assert (rate.input_per_mtok, rate.output_per_mtok) == (input_rate, output_rate)
+        assert rate.cache_write_per_mtok == pytest.approx(1.25 * input_rate)
+        assert rate.cache_read_per_mtok == pytest.approx(0.05 * input_rate)
 
     def test_haiku_5_5_cache_read_is_a_tenth_of_input(self) -> None:
         rate = builtin_rates()["claude-haiku-5-5"]

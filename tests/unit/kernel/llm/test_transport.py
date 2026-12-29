@@ -65,9 +65,11 @@ class Scripted:
         self.answers = list(answers)
         self.calls: list[tuple[str, dict[str, str], dict[str, Any]]] = []
         self.slept: list[float] = []
+        self.timeouts: list[float] = []
 
     def post(self, url: str, headers: Mapping[str, str], body: Mapping[str, Any], timeout: float) -> tuple[int, bytes]:
         self.calls.append((url, dict(headers), dict(body)))
+        self.timeouts.append(timeout)
         status, payload = self.answers.pop(0)
         if isinstance(payload, Exception):
             raise payload
@@ -112,6 +114,7 @@ class TestTheDirectEndpoint:
         assert body["model"] == "claude-haiku-4-5-20251001"
         assert body["temperature"] == 0.3
         assert body["max_tokens"] == 256
+        assert isinstance(body["system"], str)
         assert body["tool_choice"] == {"type": "tool", "name": "submit_verdict"}
         assert body["tools"][0]["input_schema"] == {"type": "object"}
         assert "anthropic_version" not in body
@@ -245,7 +248,7 @@ class TestRetries:
     async def test_a_transport_error_that_persists_escalates_naming_it(self, error: Exception) -> None:
         scripted = Scripted(*[(0, error)] * (MAX_RETRIES + 1))
         with pytest.raises(
-            JudgeInfrastructureError, match=rf"judge transport error: .*after {MAX_RETRIES + 1} attempts"
+            JudgeInfrastructureError, match=rf"^model transport error: .*after {MAX_RETRIES + 1} attempts"
         ):
             await ask(direct(scripted))
         assert len(scripted.calls) == MAX_RETRIES + 1
@@ -313,8 +316,24 @@ class TestTheResponseParse:
         )
         assert result.usage is not None
         assert (result.text, result.usage.uncached_input, result.usage.output) == ("OK", 18, 4)
-        assert scripted.calls[0][2]["messages"] == [{"role": "user", "content": "hi"}]
+        assert scripted.calls[0][2]["messages"] == [{"role": "user", "content": cached("hi")}]
+        assert scripted.calls[0][2]["system"] == cached("s")
         assert "tools" not in scripted.calls[0][2]
+
+    @pytest.mark.parametrize(
+        ("stop_reason", "cut"),
+        [
+            ("max_tokens", "max_tokens"),
+            ("model_context_window_exceeded", "model_context_window_exceeded"),
+            ("refusal", "refusal"),
+            ("end_turn", None),
+            (None, None),
+            (["max_tokens"], None),
+        ],
+    )
+    async def test_a_cut_reply_names_its_stop_reason(self, stop_reason: Any, cut: str | None) -> None:
+        result = await complete(direct(Scripted((200, TEXT_ANSWER | {"stop_reason": stop_reason}))))
+        assert (result.text, result.cut) == ("OK", cut)
 
     async def test_complete_keeps_the_cache_buckets(self) -> None:
         usage = {
@@ -337,6 +356,10 @@ class TestTheResponseParse:
         assert result.usage is None
 
 
+def cached(text: str) -> list[dict[str, Any]]:
+    return [{"type": "text", "text": text, "cache_control": {"type": "ephemeral"}}]
+
+
 TEXT_ANSWER: dict[str, Any] = {"content": [{"type": "text", "text": "OK"}], "usage": {"output_tokens": 4}}
 
 
@@ -344,6 +367,22 @@ async def complete(transport: MessagesApiTransport, **thinking: int):
     return await transport.complete(
         model="claude-haiku-4-5-20251001", system="s", messages=[ChatMessage("user", "hi")], max_tokens=1024, **thinking
     )
+
+
+class TestTheCachedPrefix:
+    """`complete` marks the end of the system prompt and of the last message, and never an empty text."""
+
+    async def test_only_the_last_message_is_marked_and_an_empty_system_is_sent_plain(self) -> None:
+        scripted = Scripted((200, TEXT_ANSWER))
+        messages = [ChatMessage("user", "a"), ChatMessage("assistant", "b"), ChatMessage("user", "c")]
+        await bedrock(scripted).complete(model="claude-haiku-4-5-20251001", system="", messages=messages, max_tokens=8)
+        body = scripted.calls[0][2]
+        assert body["messages"] == [
+            {"role": "user", "content": "a"},
+            {"role": "assistant", "content": "b"},
+            {"role": "user", "content": cached("c")},
+        ]
+        assert body["system"] == ""
 
 
 class TestTheThinkingBudget:
@@ -355,6 +394,46 @@ class TestTheThinkingBudget:
         body = scripted.calls[0][2]
         assert body["max_tokens"] == 3072
         assert body["thinking"] == {"type": "enabled", "budget_tokens": 2048}
+
+    @pytest.mark.parametrize(
+        ("max_tokens", "seconds"), [(1024, 120.0), (3952, 120.0), (16384, 368.64)], ids=["default", "edge", "largest"]
+    )
+    async def test_a_large_reply_gets_the_time_to_finish(self, max_tokens: int, seconds: float) -> None:
+        """The answer arrives whole, so a try that is too short is billed and made again."""
+        scripted = Scripted((200, TEXT_ANSWER))
+        await direct(scripted).complete(
+            model="claude-sonnet-5-6",
+            system="s",
+            messages=[ChatMessage("user", "hi")],
+            max_tokens=max_tokens,
+            thinking_tokens=2048,
+        )
+        assert scripted.timeouts == [pytest.approx(seconds)]
+
+    @pytest.mark.parametrize("model", ["claude-haiku-5-5", "anthropic.claude-sonnet-5-6"])
+    async def test_a_model_that_refuses_a_budget_gets_adaptive_thinking_under_the_same_cap(self, model: str) -> None:
+        scripted = Scripted((200, TEXT_ANSWER))
+        await bedrock(scripted).complete(
+            model=model, system="s", messages=[ChatMessage("user", "hi")], max_tokens=1024, thinking_tokens=2048
+        )
+        body = scripted.calls[0][2]
+        assert body["thinking"] == {"type": "adaptive"}
+        assert body["max_tokens"] == 3072
+        assert "output_config" not in body
+
+    async def test_an_effort_is_sent_beside_adaptive_thinking(self) -> None:
+        scripted = Scripted((200, TEXT_ANSWER))
+        await bedrock(scripted).complete(
+            model="claude-haiku-5-5",
+            system="s",
+            messages=[ChatMessage("user", "hi")],
+            max_tokens=1024,
+            thinking_tokens=2048,
+            effort="low",
+        )
+        body = scripted.calls[0][2]
+        assert body["thinking"] == {"type": "adaptive"}
+        assert body["output_config"] == {"effort": "low"}
 
     async def test_a_call_without_a_budget_sends_no_thinking(self) -> None:
         scripted = Scripted((200, TEXT_ANSWER))

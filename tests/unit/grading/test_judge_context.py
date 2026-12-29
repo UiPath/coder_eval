@@ -3,6 +3,8 @@ transcript, over the real `EnvWorkspace` and synthetic trajectories."""
 
 from __future__ import annotations
 
+import logging
+import os
 from pathlib import Path
 from typing import Any
 
@@ -10,6 +12,7 @@ import pytest
 
 from coder_eval.env.workspace import EnvWorkspace
 from coder_eval.grading import judge_context
+from coder_eval.grading.checkers import CheckerMisuseError
 from coder_eval.grading.judge_context import (
     COMMAND_CHARS,
     COMMAND_CUT,
@@ -154,22 +157,6 @@ class TestFiles:
         assert ctx.files == [FileBlock(path="pkg", content="<error reading file: not a file>")]
         assert ctx.missing_files == []
 
-    async def test_a_host_file_that_fails_to_read_is_an_error_block_not_a_missing_file(
-        self, workspace: EnvWorkspace, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        (tmp_path / "rubric.md").write_text("grade it", encoding="utf-8")
-        real_read_text = Path.read_text
-
-        def boom(self: Path, *args: Any, **kwargs: Any) -> str:
-            if self.name == "rubric.md":
-                raise OSError("disk error")
-            return real_read_text(self, *args, **kwargs)
-
-        monkeypatch.setattr(Path, "read_text", boom)
-        ctx = await build(workspace, files=["$REFERENCE_DIR/rubric.md"], reference_dir=tmp_path)
-        assert ctx.files[0].content == "<error reading file: disk error>"
-        assert ctx.missing_files == []
-
     async def test_a_host_file_is_read_as_utf8(self, workspace: EnvWorkspace, tmp_path: Path) -> None:
         (tmp_path / "rubric.md").write_text("Café — rationale\nμ test", encoding="utf-8")
         ctx = await build(workspace, files=["$REFERENCE_DIR/rubric.md"], reference_dir=tmp_path)
@@ -203,16 +190,51 @@ class TestFiles:
         assert ctx.files[0].content == "x" * 100
 
 
-class TestAHostFileThatIsNotUtf8:
-    async def test_a_reference_file_is_an_error_block_with_no_scrub_key(
-        self, workspace: EnvWorkspace, tmp_path: Path
+class TestAHostFileThatCannotBeRead:
+    async def test_the_judge_does_not_grade_without_it(
+        self, workspace: EnvWorkspace, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        directory = reference(tmp_path, **{"rubric.md": "the rules"})
+
+        def refusing(self: Path, **kwargs: Any) -> str:
+            raise PermissionError("denied")
+
+        monkeypatch.setattr(Path, "read_text", refusing)
+        with pytest.raises(CheckerMisuseError, match=r"rubric\.md cannot be read \(denied\)"):
+            await build(workspace, files=["$REFERENCE_DIR/rubric.md"], reference_dir=directory)
+
+    async def test_a_file_whose_state_cannot_be_read_is_not_a_missing_one(
+        self, workspace: EnvWorkspace, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A parent directory that denies the search fails the stat, before any read."""
+        directory = reference(tmp_path, **{"rubric.md": "the rules"})
+        real_stat = Path.stat
+
+        def refusing(self: Path, **kwargs: Any) -> os.stat_result:
+            if self.name == "rubric.md":
+                raise PermissionError("denied")
+            return real_stat(self, **kwargs)
+
+        monkeypatch.setattr(Path, "stat", refusing)
+        with pytest.raises(CheckerMisuseError, match=r"rubric\.md cannot be read \(denied\)"):
+            await build(workspace, files=["$REFERENCE_DIR/rubric.md"], reference_dir=directory)
+
+    async def test_a_file_that_is_not_utf8_gets_no_grade(self, workspace: EnvWorkspace, tmp_path: Path) -> None:
         directory = reference(tmp_path)
         (directory / "blob.bin").write_bytes(b"\xff\xfe\x00")
-        ctx = await build(workspace, files=["$REFERENCE_DIR/blob.bin"], reference_dir=directory)
-        assert ctx.files[0].content is not None
-        assert ctx.files[0].content.startswith("<error reading file: ")
-        assert ctx.reference_secrets == []
+        with pytest.raises(CheckerMisuseError, match=r"blob\.bin cannot be read .*utf-8"):
+            await build(workspace, files=["$REFERENCE_DIR/blob.bin"], reference_dir=directory)
+
+    async def test_a_directory_gets_no_grade(self, workspace: EnvWorkspace, tmp_path: Path) -> None:
+        directory = reference(tmp_path)
+        (directory / "sub").mkdir()
+        with pytest.raises(CheckerMisuseError, match=r"/sub cannot be read \(not a regular file\)"):
+            await build(workspace, files=["$REFERENCE_DIR/sub"], reference_dir=directory)
+
+    async def test_a_path_under_a_file_is_missing(self, workspace: EnvWorkspace, tmp_path: Path) -> None:
+        directory = reference(tmp_path, **{"rubric.md": "the rules"})
+        ctx = await build(workspace, files=["$REFERENCE_DIR/rubric.md/below"], reference_dir=directory)
+        assert ctx.missing_files == ["$REFERENCE_DIR/rubric.md/below"]
 
 
 class TestTheReference:
@@ -305,8 +327,9 @@ class TestTheReference:
     def test_render_of_an_empty_reference_is_none(self, tmp_path: Path) -> None:
         assert render_reference_dir(reference(tmp_path), 100) is None
 
-    def test_secrets_of_a_missing_directory_are_empty(self, tmp_path: Path) -> None:
-        assert collect_reference_secrets(tmp_path / "nope", None) == []
+    def test_a_missing_reference_directory_is_refused(self, tmp_path: Path) -> None:
+        with pytest.raises(CheckerMisuseError, match="nope cannot be read"):
+            collect_reference_secrets(tmp_path / "nope", None)
 
     def test_secrets_skip_symlinks(self, tmp_path: Path) -> None:
         outside = tmp_path / "secret.txt"
@@ -315,46 +338,92 @@ class TestTheReference:
         (directory / "link.txt").symlink_to(outside)
         assert collect_reference_secrets(directory, None) == ["REAL_SECRET_BODY_1"]
 
-    def test_the_walk_is_bounded_by_file_count(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_a_text_file_past_the_file_limit_is_refused_by_name(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         monkeypatch.setattr(judge_context, "MAX_REFERENCE_FILES", 2)
         directory = reference(tmp_path, **{"a.txt": "AAAAAAAAAA", "b.txt": "BBBBBBBBBB", "c.txt": "CCCCCCCCCC"})
-        assert len(collect_reference_secrets(directory, None)) == 2
+        with pytest.raises(CheckerMisuseError, match=r"more than 2 text files .*c\.txt.*include_reference: false"):
+            collect_reference_secrets(directory, None)
 
-    def test_the_walk_is_bounded_by_total_bytes_and_never_reads_an_oversized_file(
+    def test_a_file_that_no_judge_sees_does_not_count(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A binary and an empty file are never given to a judge, so neither uses up the file limit."""
+        monkeypatch.setattr(judge_context, "MAX_REFERENCE_FILES", 2)
+        directory = reference(tmp_path, **{"a.txt": "AAAAAAAAAA", "b.txt": "BBBBBBBBBB", "z.txt": ""})
+        (directory / "image.png").write_bytes(b"\x89PNG\xff\xfe")
+        assert collect_reference_secrets(directory, None) == ["AAAAAAAAAA", "BBBBBBBBBB"]
+
+    def test_an_exact_fit_is_accepted_and_one_byte_over_is_refused(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(judge_context, "MAX_REFERENCE_BYTES", 20)
+        fit = reference(tmp_path / "fit", **{"a.txt": "A" * 10, "b.txt": "B" * 10})
+        assert collect_reference_secrets(fit, None) == ["A" * 10, "B" * 10]
+        over = reference(tmp_path / "over", **{"a.txt": "A" * 10, "b.txt": "B" * 11})
+        with pytest.raises(CheckerMisuseError, match=r"20 bytes of text .*b\.txt"):
+            collect_reference_secrets(over, None)
+        after_a_fit = reference(tmp_path / "after", **{"a.txt": "A" * 10, "b.txt": "B" * 10, "c.txt": "C"})
+        with pytest.raises(CheckerMisuseError, match=r"20 bytes of text .*c\.txt"):
+            collect_reference_secrets(after_a_fit, None)
+
+    def test_the_byte_limit_counts_bytes_and_not_characters(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(judge_context, "MAX_REFERENCE_BYTES", 15)
-        directory = reference(tmp_path, **{"a.txt": "AAAAAAAAAA", "b.txt": "BBBBBBBBBB"})
-        assert collect_reference_secrets(directory, None) == ["AAAAAAAAAA"]
+        with pytest.raises(CheckerMisuseError, match=r"a\.txt"):
+            collect_reference_secrets(reference(tmp_path, **{"a.txt": "\u00e9" * 10}), None)
 
-    def test_an_exact_fit_is_accepted_and_one_byte_over_is_not(
+    def test_a_binary_over_the_byte_limit_is_skipped(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(judge_context, "MAX_REFERENCE_BYTES", 15)
+        directory = reference(tmp_path, **{"b.txt": "BBBBBBBBBB"})
+        (directory / "a.bin").write_bytes(b"\xff" * 100)
+        assert collect_reference_secrets(directory, None) == ["BBBBBBBBBB"]
+
+    def test_a_text_over_the_limit_is_refused_without_a_read_to_its_end(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setattr(judge_context, "MAX_REFERENCE_BYTES", 10)
-        assert collect_reference_secrets(reference(tmp_path / "fit", **{"a.txt": "A" * 10}), None) == ["A" * 10]
-        assert collect_reference_secrets(reference(tmp_path / "over", **{"a.txt": "A" * 11}), None) == []
+        """The bad last byte makes a full read fail to decode, and a file that does not decode is skipped."""
+        monkeypatch.setattr(judge_context, "MAX_REFERENCE_BYTES", 15)
+        directory = reference(tmp_path)
+        directory.mkdir(exist_ok=True)
+        (directory / "big.txt").write_bytes(b"A" * 1_000_000 + b"\xff")
+        with pytest.raises(CheckerMisuseError, match=r"big\.txt"):
+            collect_reference_secrets(directory, None)
 
-    def test_a_file_that_vanishes_mid_walk_is_skipped(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Only the bare size-check ``stat()`` fails; ``is_file``/``is_symlink`` pass kwargs and go through."""
+    async def test_a_judge_of_a_cut_reference_gets_no_context(
+        self, workspace: EnvWorkspace, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(judge_context, "MAX_REFERENCE_FILES", 1)
+        directory = reference(tmp_path, **{"a.txt": "AAAAAAAAAA", "b.txt": "BBBBBBBBBB"})
+        with pytest.raises(CheckerMisuseError):
+            await build(workspace, include_reference=True, reference_dir=directory)
+
+    @pytest.mark.parametrize("error", [FileNotFoundError("vanished"), PermissionError("denied")])
+    def test_a_file_that_vanishes_or_does_not_read_is_refused(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: OSError
+    ) -> None:
         directory = reference(tmp_path, **{"real.txt": "real content", "ghost.txt": "ghost content"})
-        real_stat = Path.stat
+        real_open = Path.open
 
-        def flaky_stat(self: Path, *args: Any, **kwargs: Any) -> Any:
-            if self.name == "ghost.txt" and not args and not kwargs:
-                raise OSError("file vanished")
-            return real_stat(self, *args, **kwargs)
+        def flaky_open(self: Path, *args: Any, **kwargs: Any) -> Any:
+            if self.name == "ghost.txt":
+                raise error
+            return real_open(self, *args, **kwargs)
 
-        monkeypatch.setattr(Path, "stat", flaky_stat)
-        assert collect_reference_secrets(directory, None) == ["real content"]
+        monkeypatch.setattr(Path, "open", flaky_open)
+        with pytest.raises(CheckerMisuseError, match=r"ghost\.txt cannot be read.*include_reference: false"):
+            collect_reference_secrets(directory, None)
 
     def test_the_walk_order_is_sorted_rglob_order(self, tmp_path: Path) -> None:
         directory = reference(tmp_path, **{"a__b.txt": "1", "a.txt": "2", "a-b__c": "3", "A__z": "4", "ab": "5"})
         walked = [path for path, _ in iter_reference_files(directory)]
         assert walked == [path for path in sorted(directory.rglob("*")) if path.is_file()]
 
-    def test_the_walk_stops_listing_at_the_file_cap(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_the_walk_lists_no_directory_after_the_file_it_refuses(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         monkeypatch.setattr(judge_context, "MAX_REFERENCE_FILES", 2)
-        directory = reference(tmp_path, **{"a.txt": "1", "b.txt": "2", "z__c.txt": "3"})
+        directory = reference(tmp_path, **{"a.txt": "1", "b.txt": "2", "c.txt": "3", "z__d.txt": "4"})
         listed: list[str] = []
         real_iterdir = Path.iterdir
 
@@ -363,38 +432,88 @@ class TestTheReference:
             return real_iterdir(self)
 
         monkeypatch.setattr(Path, "iterdir", recording_iterdir)
-        assert len(list(iter_reference_files(directory))) == 2
+        with pytest.raises(CheckerMisuseError):
+            list(iter_reference_files(directory))
         assert listed == ["reference"]
 
-    def test_an_unreadable_sub_directory_is_skipped_and_the_walk_goes_on(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    @pytest.mark.parametrize("refused", ["reference", "b"], ids=["root", "sub-directory"])
+    def test_a_directory_that_cannot_be_listed_is_refused(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, refused: str
     ) -> None:
         directory = reference(tmp_path, **{"a__1.txt": "one", "b__2.txt": "two", "c__3.txt": "three"})
         real_iterdir = Path.iterdir
 
         def refusing_iterdir(self: Path) -> Any:
-            if self.name == "b":
+            """Only below the reference: the temp-directory sensor lists its own root at teardown."""
+            if self.name == refused and self.is_relative_to(directory):
                 raise PermissionError("denied")
             return real_iterdir(self)
 
         monkeypatch.setattr(Path, "iterdir", refusing_iterdir)
-        assert [text for _, text in iter_reference_files(directory)] == ["one", "three"]
+        with pytest.raises(CheckerMisuseError, match=rf"{refused} cannot be read"):
+            list(iter_reference_files(directory))
 
-    def test_an_unreadable_root_is_a_warning(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    @pytest.mark.parametrize("error", [FileNotFoundError, NotADirectoryError])
+    def test_a_directory_that_vanishes_is_refused(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: type[OSError]
     ) -> None:
-        directory = reference(tmp_path, **{"a.txt": "one"})
+        directory = reference(tmp_path, **{"a__1.txt": "one", "b__2.txt": "two"})
         real_iterdir = Path.iterdir
 
-        def refusing_iterdir(self: Path) -> Any:
-            """Only the reference: the temp-directory sensor lists its own root at teardown."""
-            if self == directory:
-                raise PermissionError("denied")
+        def flaky_iterdir(self: Path) -> Any:
+            if self == directory / "b":
+                raise error("vanished")
             return real_iterdir(self)
 
-        monkeypatch.setattr(Path, "iterdir", refusing_iterdir)
-        assert list(iter_reference_files(directory)) == []
-        assert "cannot walk the reference directory" in caplog.text
+        monkeypatch.setattr(Path, "iterdir", flaky_iterdir)
+        with pytest.raises(CheckerMisuseError, match=r"b cannot be read \(vanished\)"):
+            list(iter_reference_files(directory))
+
+    def test_each_file_that_no_judge_can_get_is_named_in_the_log(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        directory = reference(tmp_path, **{"a.txt": "one", "empty.txt": "", "sub__b.txt": "two"})
+        (directory / "latin.md").write_bytes("caf\u00e9".encode("latin-1"))
+        (directory / "link.md").symlink_to(directory / "a.txt")
+        assert [text for _, text in iter_reference_files(directory)] == ["one", "two"]
+        assert [record.args for record in caplog.records] == [(directory, "latin.md, link.md")]
+
+    async def test_one_judge_context_names_the_skipped_files_once(
+        self, workspace: EnvWorkspace, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        directory = reference(tmp_path, **{"a.txt": "one"})
+        (directory / "blob.bin").write_bytes(b"\xff\xfe\x00")
+        await build(workspace, include_reference=True, reference_dir=directory)
+        assert [record.args for record in caplog.records if record.levelno == logging.WARNING] == [
+            (directory, "blob.bin")
+        ]
+
+    def test_a_link_is_not_followed_to_learn_what_it_is(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A link into a directory that cannot be searched makes ``is_dir`` raise."""
+        directory = reference(tmp_path, **{"a.txt": "one"})
+        (directory / "link").symlink_to(tmp_path / "elsewhere")
+        real_is_dir = Path.is_dir
+
+        def refusing_is_dir(self: Path, **kwargs: Any) -> bool:
+            if self.name == "link":
+                raise PermissionError("denied")
+            return real_is_dir(self, **kwargs)
+
+        monkeypatch.setattr(Path, "is_dir", refusing_is_dir)
+        assert [text for _, text in iter_reference_files(directory)] == ["one"]
+
+    def test_an_entry_that_gives_no_file_status_is_refused(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A directory that lists its names and refuses their status, as mode 0444 does."""
+        directory = reference(tmp_path, **{"a.txt": "one"})
+
+        def refusing_lstat(self: Path) -> Any:
+            raise PermissionError("denied")
+
+        monkeypatch.setattr(Path, "lstat", refusing_lstat)
+        with pytest.raises(CheckerMisuseError, match=r"a\.txt cannot be read"):
+            list(iter_reference_files(directory))
 
     def test_a_binary_file_is_skipped(self, tmp_path: Path) -> None:
         directory = reference(tmp_path, **{"text.txt": "TEXT_BODY_12345"})

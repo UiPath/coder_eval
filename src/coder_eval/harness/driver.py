@@ -18,6 +18,7 @@ from coder_eval.harness.attempt import AttemptResult
 from coder_eval.harness.launch import LaunchSpec
 from coder_eval.harness.runner import TurnRunner
 from coder_eval.harness.simulator import SimulatorResult, UserSimulator, evaluate_stop
+from coder_eval.kernel.errors import JudgeInfrastructureError, truncate_crash_message
 from coder_eval.kernel.pricing import UNPRICED, price_turn, total_cost
 from coder_eval.kernel.reducer import ClosedAttempt
 from coder_eval.kernel.timing import Clock, elapsed_ms
@@ -77,6 +78,8 @@ class DialogResult:
     dialog: DialogInfo
     grader_failed: bool = False
     """The between-turn grader raised and cut the dialog short, before its own stop rules fired."""
+    simulator_failure: str | None = None
+    """Why the simulator failed: its call raised, or its reply could not be used. ``None`` when it did not fail."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -129,6 +132,7 @@ class DialogDriver:
         self._clock = clock
         self._totals = _Totals()
         self._grader_failed = False
+        self._simulator_failure: str | None = None
 
     async def run(self, spec_for: SpecFor) -> DialogResult:
         """Run the dialog to its end.
@@ -258,12 +262,16 @@ class DialogDriver:
         )
 
     async def _solicit(self, history: Sequence[tuple[str, str]]) -> _Utterance | None:
-        """One simulated utterance, timed, or ``None`` when the simulator raised (ruff BLE001)."""
+        """One simulated utterance, timed, or ``None`` when the simulator raised (ruff BLE001) or its
+        reply is not a whole message (ADR 0015#cut-reply-ends-dialog)."""
         started = self._clock.now()
         try:
             result = await self._simulator.next_user_message(history)
-        except Exception:
+        except Exception as error:
             logger.exception("the user simulator failed; the dialog ends")
+            reason = str(error) if isinstance(error, JudgeInfrastructureError) else f"{type(error).__name__}: {error}"
+            self._simulator_failure = truncate_crash_message(f"its call failed: {reason}")
+            self._totals.simulator_costs.append(self._simulator_cost(Usage()))
             return None
         completed = self._clock.now()
         usage = _simulator_usage(result.info)
@@ -274,6 +282,13 @@ class DialogDriver:
             result.info.input_tokens is None or result.info.output_tokens is None
         ):
             self._warn_floor()
+        self._simulator_failure = _unusable(result)
+        if self._simulator_failure is not None:
+            logger.error(
+                "the user simulator failed: %s; the dialog ends (for a token limit, raise simulation.max_reply_tokens)",
+                self._simulator_failure,
+            )
+            return None
         return _Utterance(
             result=result,
             user=UserStepExtension(
@@ -288,8 +303,8 @@ class DialogDriver:
         )
 
     def _simulator_cost(self, usage: Usage) -> Cost:
-        """One simulator call's price. A model call that reported no billed token spent tokens that
-        nobody measured, so it is ``UNPRICED``, not "nothing billed"; a scripted user costs nothing."""
+        """One simulator call's price. A model call that reported no billed token, or that raised,
+        can have spent tokens that nobody measured, so it is ``UNPRICED``; a scripted user costs nothing."""
         if self._simulator.model is not None and not reports_tokens(usage):
             return UNPRICED
         return price_turn(usage, reported_usd=None, models=[self._simulator.model])
@@ -323,6 +338,7 @@ class DialogDriver:
         return DialogResult(
             attempts=attempts,
             grader_failed=grader_failed,
+            simulator_failure=self._simulator_failure,
             dialog=DialogInfo(
                 n_trials=self._n_trials,
                 trial_index=self._trial_index,
@@ -334,6 +350,14 @@ class DialogDriver:
                 cost=total_cost(self._totals.simulator_costs),
             ),
         )
+
+
+def _unusable(result: SimulatorResult) -> str | None:
+    """Why the agent cannot get this reply, or ``None``. A cut reply that holds the stop token is
+    usable: it ends the dialog, and the agent never gets its text."""
+    if result.cut is not None and not result.info.stop_requested:
+        return f"its reply was cut ({result.cut})"
+    return None if result.text else "its reply has no text"
 
 
 def _agent_tokens(closed: ClosedAttempt) -> int:

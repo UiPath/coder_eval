@@ -33,6 +33,7 @@ def test_the_simulation_defaults() -> None:
     assert config.model == DEFAULT_SIMULATOR_MODEL
     assert config.enabled is False
     assert config.max_turns == 8
+    assert config.max_reply_tokens == 1024
     assert config.n_trials == 1
     assert config.check_criteria == "end_of_dialog"
     # False so the default `check_criteria` pairing is internally consistent.
@@ -61,10 +62,38 @@ def test_the_stop_token_may_not_be_empty() -> None:
         simulation(stop_token="")
 
 
-@pytest.mark.parametrize("max_turns", [0, 101])
+@pytest.mark.parametrize("max_turns", [0, 501])
 def test_max_turns_is_bounded(max_turns: int) -> None:
     with pytest.raises(ValidationError):
         simulation(max_turns=max_turns)
+
+
+def test_a_dialog_of_500_turns_loads() -> None:
+    assert simulation(max_turns=500).turn_limit == 500
+
+
+def test_a_script_of_500_turns_loads() -> None:
+    assert scripted(turns=["go"] * 500).turn_limit == 500
+
+
+def test_a_script_of_501_turns_is_refused() -> None:
+    with pytest.raises(ValidationError, match="turns"):
+        scripted(turns=["go"] * 501)
+
+
+@pytest.mark.parametrize("cap", [0, 16385])
+def test_max_reply_tokens_is_bounded(cap: int) -> None:
+    with pytest.raises(ValidationError, match=r"max_reply_tokens\n.*(greater|less) than or equal"):
+        simulation(max_reply_tokens=cap)
+
+
+@pytest.mark.parametrize("cap", [1, 16384])
+def test_max_reply_tokens_takes_its_bounds(cap: int) -> None:
+    assert simulation(max_reply_tokens=cap).max_reply_tokens == cap
+
+
+def test_max_reply_tokens_steers_only_a_model_user() -> None:
+    assert scripted(max_reply_tokens=2048).changed_model_user_fields == ("max_reply_tokens",)
 
 
 @pytest.mark.parametrize("n_trials", [0, 101])

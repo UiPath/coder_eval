@@ -238,6 +238,31 @@ class TestThePricingLine:
         assert _pricing(_entry(task=task, routes=self._JUDGED)).endswith("; max_usd 1.0")
 
 
+class TestTheDialogLine:
+    """A simulated task shows its turn cap and its token budget; another task shows no line."""
+
+    @pytest.mark.parametrize(
+        ("simulation", "expected"),
+        [
+            ({"persona": "u", "goal": "g"}, ["  dialog: at most 8 turn(s); 2000000 uncached tokens"]),
+            (
+                {"persona": "u", "goal": "g", "max_turns": 40, "max_total_tokens": None},
+                ["  dialog: at most 40 turn(s); no token budget"],
+            ),
+            ({"turns": ["a", "b", "c"]}, ["  dialog: at most 3 turn(s); 2000000 uncached tokens"]),
+            ({"persona": "u", "goal": "g", "enabled": False}, []),
+            (None, []),
+        ],
+        ids=["default", "no-budget", "scripted", "disabled", "not-simulated"],
+    )
+    def test_the_line_of_a_task(self, simulation: dict[str, object] | None, expected: list[str]) -> None:
+        config = SimulationConfig.model_validate({"enabled": True, **simulation}) if simulation else None
+        prompt = None if config is not None and config.scripted else "go"
+        task = _task(simulation=config, initial_prompt=prompt)
+        rendered = render_plan(_plan(_entry(task=task)), probe=_fake_probe)
+        assert [line for line in rendered.splitlines() if line.startswith("  dialog:")] == expected
+
+
 class TestTheIgnoredInputWarning:
     _WITH_LAYER = IgnoredInput(path="max_iterations", value=2, layer="task", reason="It has no effect.")
     _WITHOUT_LAYER = IgnoredInput(path="agent.plugins", value=["/p"], reason="Not supported.")

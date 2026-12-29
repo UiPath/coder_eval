@@ -31,18 +31,18 @@ cap must agree, and a cost cap that nothing can price must not let the agent spe
 - <a id="row-complete-covers-every-part"></a>**A row's `cost_complete` covers every part of its
   total.** It is false when the agent's cost, a judge's cost or the simulator's cost is a floor. The
   simulator is priced with `price_turn` per call, over that call's usage and its pinned model, as a
-  judge prices each reply. A proxy record group that matches no turn makes the cost incomplete,
+  judge prices each reply; a call that raised is a floor, because a try that timed out can be billed. A proxy record group that matches no turn makes the cost incomplete,
   because its spend is not booked. A dialog whose criteria ran after each turn (`every_turn`,
   `both`) and whose task plans an enabled judge is a floor too, whatever its last grade holds,
   because the between-turn judge calls are not booked.
 - <a id="dialog-token-budget-floor"></a>**A dialog's token budget counts the uncached input and the
   output, and a count that nobody measured counts as 0 with a warning.** `simulation.max_total_tokens`
-  reads these two buckets of each agent turn and of each simulator call. The simulator's cache
-  buckets are priced and recorded (`SimulatorInfo.cache_creation`, `.cache_read`), but the budget
-  does not count them. When the budget reads an unmeasured count of an agent turn or of a model that
-  plays the user, the driver logs one WARNING per dialog: the total is a floor. The warning never
-  stops the dialog, and a dialog with no budget gets none. The trajectory keeps each unmeasured count
-  as `None` (R04), so the record needs no key for the floor.
+  reads these two buckets of each agent turn and of each simulator call. A simulator call
+  caches its prompt and the dialog so far. A cached part is priced and recorded, but the budget
+  counts neither its write nor its read. When the budget reads an unmeasured count of
+  an agent turn or of a model that plays the user, the driver logs one WARNING per dialog: the total
+  is a floor. The warning never stops the dialog, and a dialog with no budget gets none. The trajectory
+  keeps each unmeasured count as `None` (R04).
 - <a id="split-kept-only-adds"></a>**A split by model is exact or absent.** A turn that ran two or
   more models records `by_model` only when the split adds up to the turn's usage in the four priced
   buckets with no negative bucket. The split clamps nothing and guesses no model, because a wrong

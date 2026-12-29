@@ -57,6 +57,7 @@ class FakeJudgeTransport:
         messages: list[ChatMessage],
         max_tokens: int,
         thinking_tokens: int | None = None,
+        effort: str | None = None,
     ) -> CompletionResult:
         return CompletionResult(text="canned")
 

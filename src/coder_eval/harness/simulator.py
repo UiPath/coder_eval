@@ -22,13 +22,10 @@ from coder_eval.schema.records.execution import DialogStopReason
 from coder_eval.schema.records.extension import SimulatorInfo
 
 
-SIMULATOR_MAX_TOKENS = 1024
-"""With ``SIMULATOR_THINKING_TOKENS``, the bound of one simulator call: it spends at most the sum
-over the thinking and the text together. The dialog-wide bound is ``max_total_tokens``."""
-
 SIMULATOR_THINKING_TOKENS = 2048
 """The extended thinking that each simulator call asks for before the utterance
-(ADR 0015#simulator-thinks-first)."""
+(ADR 0015#simulator-thinks-first). One call spends at most this and ``simulation.max_reply_tokens``
+together, over the thinking and the text."""
 
 OPENER_NUDGE = "Begin the conversation now: send your opening message as the user to the coding agent."
 """What the simulator is asked when there is no history yet and no prompt was pinned."""
@@ -59,12 +56,14 @@ class SimulatorResult:
     """One simulated utterance: what the agent is sent, and what the record keeps.
 
     ``text`` is safe to hand to the coding agent — the stop token is gone. ``raw_text`` is what
-    the model really wrote, and ``info`` is the record part a user step carries.
+    the model really wrote, and ``info`` is the record part a user step carries. ``cut`` is the
+    provider's stop reason when the text can end before its last word.
     """
 
     text: str
     raw_text: str
     info: SimulatorInfo
+    cut: str | None
 
 
 class UserSimulator(Protocol):
@@ -220,8 +219,9 @@ class ModelUserSimulator:
             model=self._config.model,
             system=self._system_prompt,
             messages=_messages(history),
-            max_tokens=SIMULATOR_MAX_TOKENS,
+            max_tokens=self._config.max_reply_tokens,
             thinking_tokens=SIMULATOR_THINKING_TOKENS,
+            effort=self._config.effort,
         )
         return self._result(answer)
 
@@ -237,6 +237,7 @@ class ModelUserSimulator:
         return SimulatorResult(
             text=text,
             raw_text=raw,
+            cut=answer.cut,
             info=SimulatorInfo(
                 model=answer.model or self._config.model,
                 input_tokens=usage.uncached_input,
@@ -266,7 +267,7 @@ class ScriptedUser:
             IndexError: the script has no turn left. The driver stops first, at ``turn_limit``.
         """
         text = self._turns[len(history)]
-        return SimulatorResult(text=text, raw_text=text, info=SimulatorInfo(model=None, stop_requested=False))
+        return SimulatorResult(text=text, raw_text=text, cut=None, info=SimulatorInfo(model=None, stop_requested=False))
 
 
 def _messages(history: DialogHistory) -> list[ChatMessage]:

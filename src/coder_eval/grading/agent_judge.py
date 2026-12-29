@@ -223,7 +223,8 @@ class AgentExecutor:
 
         Raises:
             CheckerMisuseError: the judge services or their environment are missing, no
-                installed harness can host the verdict tool, or the judge kind's contract does not resolve.
+                installed harness can host the verdict tool, the judge kind's contract does not resolve,
+                or the reference is over a judge's limits or cannot be read.
             JudgeInfrastructureError: the judge's turn crashed on an infrastructure fault (its provider's or its
                 sandbox's).
         """
@@ -455,8 +456,8 @@ class JudgeScratch:
         """The reference files at `reference`, beside the workspace copy and never inside it.
 
         Exactly the files `collect_reference_secrets` keys: the one walk decides both what the
-        judge can read and what is scrubbed from what it says, so a reference past the walk's
-        budget cannot reach the judge unkeyed.
+        judge can read and what is scrubbed from what it says, and a reference over the walk's
+        limits raises before the judge runs.
         """
         await self._shielded(asyncio.to_thread(copy_reference_files, reference_dir, self.reference))
 

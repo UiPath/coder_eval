@@ -126,7 +126,9 @@ zero-turn record (an agentless task, for one), not a torn one.
 
 **A `status` of `NOT_GRADED` (category `ungraded`) is not a failure — it is a row nothing
 measured.** `coder-eval execute` runs the agent and deliberately skips every criterion, and
-a planned replicate that never ran is `NOT_GRADED` with `outcome: null`. Such a row has an
+a planned replicate that never ran is `NOT_GRADED` with `outcome: null`. A grade that could not be
+made (a judge outage, a `run_command` that exited with its `ungraded_exit_code`) is also `NOT_GRADED`:
+`grade.log` has the reason, and `run --resume` grades it again. Such a row has an
 unmeasured `weighted_score` and no grade line. A dialog whose simulator stopped before the
 agent's first turn is `NOT_GRADED` with `outcome: ENDED_BEFORE_FIRST_TURN`: `evaluate` cannot
 change it, so report it as a persona or task problem. The tallies already exclude `ungraded` from

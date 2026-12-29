@@ -23,6 +23,9 @@ INSTALL_HINT = (
     "checker_context route 'litellm' needs the litellm library. Install with: pip install 'coder-eval[litellm]'"
 )
 
+CUT_FINISH_REASONS = frozenset({"length", "content_filter", "refusal"})
+"""The finish reasons that can end a reply before its last word."""
+
 
 class LiteLLMTransport:
     """`JudgeTransport` over ``litellm.acompletion``, which answers in the OpenAI shape whatever the provider.
@@ -77,15 +80,17 @@ class LiteLLMTransport:
         messages: Sequence[ChatMessage],
         max_tokens: int,
         thinking_tokens: int | None = None,  # noqa: ARG002 — the protocol's shape; see the docstring
+        effort: str | None = None,  # noqa: ARG002 — the protocol's shape; see the docstring
     ) -> CompletionResult:
-        """`kernel.ports.Completion.complete`, which sends no thinking: a gateway model's thinking
-        parameter is not known here, so ``max_tokens`` is the whole bound."""
+        """`kernel.ports.Completion.complete`, which sends no thinking and no effort: a gateway
+        model's parameters for them are not known here, so ``max_tokens`` is the whole bound."""
         chat = [{"role": "system", "content": system}, *({"role": m.role, "content": m.text} for m in messages)]
         response = await self._call(model, chat, max_tokens)
         return CompletionResult(
             text=message_text(response),
             usage=usage_from_openai(response),
             model=model_of(response, model),
+            cut=cut_reason(response),
         )
 
     async def _call(self, model: str, messages: list[dict[str, str]], max_tokens: int, **extra: Any) -> dict[str, Any]:
@@ -151,8 +156,7 @@ def last_function_call(response: Mapping[str, Any], name: str) -> tuple[Mapping[
     OpenAI delivers tool arguments as a JSON string; one that will not decode to an object is an
     invalid call, not a missing one.
     """
-    choices = response.get("choices") or []
-    message = choices[0].get("message") if choices and isinstance(choices[0], dict) else None
+    message = _first_choice(response).get("message")
     calls = message.get("tool_calls") if isinstance(message, dict) else None
     seen = False
     last: Mapping[str, Any] | None = None
@@ -174,9 +178,19 @@ def last_function_call(response: Mapping[str, Any], name: str) -> tuple[Mapping[
     return last, None
 
 
+def _first_choice(response: Mapping[str, Any]) -> Mapping[str, Any]:
+    choices = response.get("choices") or []
+    return choices[0] if choices and isinstance(choices[0], dict) else {}
+
+
+def cut_reason(response: Mapping[str, Any]) -> str | None:
+    """The first choice's finish reason when it is one of `CUT_FINISH_REASONS`, else ``None``."""
+    reason = _first_choice(response).get("finish_reason")
+    return reason if isinstance(reason, str) and reason in CUT_FINISH_REASONS else None
+
+
 def message_text(response: Mapping[str, Any]) -> str:
     """The first choice's message content, or an empty string."""
-    choices = response.get("choices") or []
-    message = choices[0].get("message") if choices and isinstance(choices[0], dict) else None
+    message = _first_choice(response).get("message")
     content = message.get("content") if isinstance(message, dict) else None
     return content.strip() if isinstance(content, str) else ""

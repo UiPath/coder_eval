@@ -10,7 +10,7 @@ from pydantic import Field
 from coder_eval.spi import BaseAgentConfig, PermissionMode
 
 
-type DelegateEffort = Literal["low", "medium", "high", "xhigh", "max"]
+type DelegateEffort = Literal["low", "medium", "high", "xhigh", "max"]  # noqa: R14 reason: the SDK's levels, not the Messages API's docs/adr/0015-tallies-suites-and-experiments.md#simulator-effort-adaptive-only
 """The reasoning-effort values the SDK accepts; it only warns on any other value."""
 
 
