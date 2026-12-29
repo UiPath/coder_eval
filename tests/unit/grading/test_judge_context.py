@@ -722,6 +722,31 @@ class TestScrub:
         assert scrub_reference(f"quoted {keys[123]} here", keys) == f"quoted {REDACTED} here"
         assert scrub_reference("nothing quoted", keys) == "nothing quoted"
 
+    @pytest.mark.parametrize("size", [8, 19, 20, 21, 45])
+    @pytest.mark.parametrize("frame", ["{}", "{} after", "before {}", "12\t    {}\n13"])
+    def test_a_key_of_any_length_is_redacted_anywhere(self, size: int, frame: str) -> None:
+        key = "".join(chr(ord("a") + index % 26) for index in range(size))
+        assert scrub_reference(frame.format(key), [key]) == frame.format(REDACTED)
+
+    @pytest.mark.parametrize(
+        ("text", "keys"),
+        [
+            ("S" * 20 + "one", ["S" * 20, "S" * 20 + "one", "S" * 20 + "two", "S" * 20 + "one more"]),
+            ("S" * 20 + "a" + "E" * 20, ["S" * 20 + "a" + "E" * 20, "S" * 20 + "b" + "E" * 20]),
+            ("abcdefghij" * 3, ["abcdefghij" * 2, "fghijabcde" * 2, "abcdefghij" * 4]),
+            ("=" * 60, ["=" * 7, "=" * 8, "=" * 30, "=" * 60, "=" * 61]),
+            ("short", ["short", "x" * 20]),
+            (
+                "H" * (judge_context.MAX_LOOKUP_KEY_CHARS + 1),
+                ["H" * (judge_context.MAX_LOOKUP_KEY_CHARS + n) for n in range(-1, 3)],
+            ),
+        ],
+        ids=["shared start", "shared ends", "overlap", "one character", "short text", "longest lookup"],
+    )
+    def test_the_keys_found_are_exactly_those_in_the_text(self, text: str, keys: list[str]) -> None:
+        expected = {key for key in keys if len(key) >= judge_context.MIN_SECRET_CHARS and key in text}
+        assert judge_context._occurring_keys(text, keys) == expected
+
     def test_no_secrets_is_a_no_op(self) -> None:
         assert scrub_reference("text", None) == "text"
         assert scrub_reference("text", []) == "text"

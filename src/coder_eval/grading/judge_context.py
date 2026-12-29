@@ -13,6 +13,7 @@ import functools
 import logging
 import re
 import stat
+from collections import defaultdict
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -55,6 +56,10 @@ MIN_SECRET_CHARS = 8
 MIN_LINE_KEY_CHARS = 20
 """A reference line this long or longer is a scrub key of its own; a shorter one (``import os``) is
 too common to redact."""
+
+MAX_LOOKUP_KEY_CHARS = 1_000
+"""A longer key is searched for in the text: a lookup of it makes a copy as long as a whole file at each
+place where files share a first line."""
 
 MAX_REFERENCE_FILES = 200
 MAX_REFERENCE_BYTES = 2 * 1024 * 1024
@@ -105,10 +110,38 @@ def scrub_reference(content: str, secrets: Sequence[str] | None) -> str:
     """
     if not secrets:
         return content
-    present = tuple(
-        sorted({key for key in secrets if len(key) >= MIN_SECRET_CHARS and key in content}, key=len, reverse=True)
-    )
+    present = tuple(sorted(_occurring_keys(content, secrets), key=len, reverse=True))
     return _scrub_pattern(present).sub(REDACTED, content) if present else content
+
+
+def _occurring_keys(content: str, secrets: Sequence[str]) -> set[str]:
+    """The keys of at least `MIN_SECRET_CHARS` that occur in ``content``.
+
+    A large reference has hundreds of thousands of line keys, and a scan for each one takes minutes
+    over the texts of one judge transcript. So the text is walked once: where a line key starts, the
+    parts of the text that have the length of such a key are looked up. A shorter or a longer key is
+    searched for in the text.
+    """
+    lines = {key for key in secrets if MIN_LINE_KEY_CHARS <= len(key) <= MAX_LOOKUP_KEY_CHARS}
+    found = {key for key in secrets if len(key) >= MIN_SECRET_CHARS and key not in lines and key in content}
+    starts = {key[:MIN_LINE_KEY_CHARS] for key in lines}
+    offsets = [
+        offset
+        for offset in range(len(content) - MIN_LINE_KEY_CHARS + 1)
+        if content[offset : offset + MIN_LINE_KEY_CHARS] in starts
+    ]
+    if not offsets:
+        return found
+    sizes: defaultdict[str, set[int]] = defaultdict(set)
+    reached = {content[offset : offset + MIN_LINE_KEY_CHARS] for offset in offsets}
+    for key in lines:
+        if key[:MIN_LINE_KEY_CHARS] in reached:
+            sizes[key[:MIN_LINE_KEY_CHARS]].add(len(key))
+    for offset in offsets:
+        for size in sizes[content[offset : offset + MIN_LINE_KEY_CHARS]]:
+            if (part := content[offset : offset + size]) in lines:
+                found.add(part)
+    return found
 
 
 @functools.lru_cache(maxsize=32)
