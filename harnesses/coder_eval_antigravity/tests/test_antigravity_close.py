@@ -3,7 +3,8 @@
 `AntigravityHarness.during` reads the decoder on the host and sends a ``close`` line; the
 backgrounded-job live case only sees the turn end, which the runner's deadline would also give.
 So the case here reads the requests the fake adapter received: a ``close`` arrives at 0.8 of the
-budget after the turn request, and no ``deadline_expired`` is written. A turn whose decoder does not
+budget after the turn request, or when the reply finishes after that, and no ``deadline_expired`` is
+written. A turn whose decoder does not
 wait on a job, and a turn the runner stopped, get no close. A turn with no budget waits
 `NO_BUDGET_CLOSE_SECONDS` instead.
 """
@@ -151,13 +152,28 @@ async def test_a_waiting_turn_with_no_budget_is_closed_after_the_fixed_wait(
     assert steps.closes == 1
 
 
+async def test_a_reply_that_finishes_after_the_bound_still_closes_the_turn(tmp_path: Path) -> None:
+    spec = conformance_spec(AntigravityAgentConfig(type="antigravity"), workspace_cwd=str(tmp_path))
+    turn, steps = adapter_turn(None, spec, turn_timeout_s=0.1)  # type: ignore[arg-type]
+    harness = AntigravityHarness()
+    for payload in STILL_REPLYING:
+        list(harness.decode(harness_line(json.dumps(payload))))
+    during = asyncio.create_task(harness.during(turn))
+    done, _ = await asyncio.wait({during}, timeout=0.3)
+    assert (done, steps.closes) == (set(), 0), "closed while the model was still replying"
+    list(harness.decode(harness_line(json.dumps(WAITING[-1]))))
+    await asyncio.wait_for(during, timeout=5)
+    assert steps.closes == 1
+
+
 async def test_a_turn_with_no_budget_not_waiting_on_a_job_gets_no_close(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(harness_module, "NO_BUDGET_CLOSE_SECONDS", 0.0)
     spec = conformance_spec(AntigravityAgentConfig(type="antigravity"), workspace_cwd=str(tmp_path))
     turn, steps = adapter_turn(None, spec, turn_timeout_s=None)  # type: ignore[arg-type]
-    await AntigravityHarness().during(turn)
+    with pytest.raises(TimeoutError):
+        await asyncio.wait_for(AntigravityHarness().during(turn), timeout=0.3)
     assert steps.closes == 0
 
 
