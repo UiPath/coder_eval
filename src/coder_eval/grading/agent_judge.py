@@ -74,6 +74,7 @@ from coder_eval.schema.inputs.container_paths import REFERENCE_DIR_TOKEN, path_u
 from coder_eval.schema.inputs.credentials import credential_free_environ
 from coder_eval.schema.inputs.criteria import JUDGE_SECURITY_IGNORE_FLOOR, AgentJudgeCriterion
 from coder_eval.schema.inputs.criteria.base import default_judge_agent_config
+from coder_eval.schema.inputs.criteria.judges import ReferenceLimits
 from coder_eval.schema.inputs.enums import PreservationMode
 from coder_eval.schema.inputs.harness_contract import HarnessContract
 from coder_eval.schema.inputs.limits import RunLimits
@@ -251,7 +252,9 @@ class AgentExecutor:
         reference_dir = ev.reference_dir if criterion.include_reference else None
         secrets = list(context.reference_secrets)
         if reference_dir is not None:
-            secrets.extend(collect_reference_secrets(reference_dir, criterion.max_file_chars))
+            secrets.extend(
+                collect_reference_secrets(reference_dir, criterion.reference_limits, criterion.max_file_chars)
+            )
 
         scratch = JudgeScratch(Path(tempfile.mkdtemp(prefix=JUDGE_DIR_PREFIX)))
         try:
@@ -259,7 +262,7 @@ class AgentExecutor:
             try:
                 await scratch.copy_workspace(services.env.download, ev.workspace.root, patterns)
                 if reference_dir is not None:
-                    await scratch.copy_reference(reference_dir)
+                    await scratch.copy_reference(reference_dir, criterion.reference_limits)
             except FileExistsError as error:
                 return scored_zero(criterion, details="(judge scratch refused)", error=str(error), cost=Cost())
             attempt, judged, user_message = await self._run_turn(
@@ -452,14 +455,14 @@ class JudgeScratch:
         await self._shielded(download(source.as_posix(), self.work))
         await self._shielded(asyncio.to_thread(prune_tree, self.work, patterns))
 
-    async def copy_reference(self, reference_dir: Path) -> None:
+    async def copy_reference(self, reference_dir: Path, limits: ReferenceLimits) -> None:
         """The reference files at `reference`, beside the workspace copy and never inside it.
 
         Exactly the files `collect_reference_secrets` keys: the one walk decides both what the
         judge can read and what is scrubbed from what it says, and a reference over the walk's
         limits raises before the judge runs.
         """
-        await self._shielded(asyncio.to_thread(copy_reference_files, reference_dir, self.reference))
+        await self._shielded(asyncio.to_thread(copy_reference_files, reference_dir, self.reference, limits))
 
     async def remove(self) -> None:
         if self._pending:
@@ -509,10 +512,10 @@ def _refuse_unlisted(error: OSError) -> None:
     raise FileExistsError(f"could not list {error.filename} in the host copy") from error
 
 
-def copy_reference_files(source: Path, target: Path) -> None:
+def copy_reference_files(source: Path, target: Path, limits: ReferenceLimits) -> None:
     """Write the files `iter_reference_files` yields under a new ``target``; an existing one is refused."""
     target.mkdir()
-    for path, text in iter_reference_files(source):
+    for path, text in iter_reference_files(source, limits):
         destination = target / path.relative_to(source)
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_text(text, encoding="utf-8")  # noqa: R02 reason: the judge's host scratch is no run-directory record docs/design/architecture.md#judges

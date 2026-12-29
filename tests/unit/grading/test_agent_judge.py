@@ -56,6 +56,7 @@ from coder_eval.schema.inputs.agent_config import _reset_kind_configs as reset_k
 from coder_eval.schema.inputs.agent_config import parse_agent_config
 from coder_eval.schema.inputs.criteria import JUDGE_SECURITY_IGNORE_FLOOR, AgentJudgeCriterion
 from coder_eval.schema.inputs.criteria.base import default_judge_agent_config
+from coder_eval.schema.inputs.criteria.judges import DEFAULT_REFERENCE_LIMITS
 from coder_eval.schema.inputs.enums import PermissionMode, PreservationMode
 from coder_eval.schema.inputs.harness_contract import HarnessContract
 from coder_eval.schema.inputs.routing import BedrockRoute, DirectRoute
@@ -1454,6 +1455,33 @@ class TestThePrompt:
         assert "Do NOT emit JSON in text" in SYSTEM_PROMPT
 
 
+class TestARaisedReferenceLimit:
+    async def test_the_judge_gets_all_of_it_and_no_part_leaks(
+        self, workspace: EnvWorkspace, env: LocalEnvironment, judge_kind: JudgeScript, tmp_path: Path
+    ) -> None:
+        names = [f"{number:03}.txt" for number in range(201)]
+        line = "the line that only a raised limit lets in"
+        directory = reference(tmp_path, **dict.fromkeys(names, "x"))
+        (directory / names[-1]).write_text(f"first\n{line}\n", encoding="utf-8")
+        judge_kind.verdicts = [verdict(0.5, f"saw {line}", [f"found {line}"])]
+        sink = Sink()
+        ev = Evidence(workspace=workspace, judge=services(env, sink=sink), reference_dir=directory)
+        result = await judge(workspace, env, criterion(include_reference=True, max_reference_files=201), ev=ev)
+        assert judge_kind.seen_reference == names
+        assert detail_of(result).findings == ["found <reference redacted>"]
+        assert line not in result.model_dump_json()
+        assert line not in sink.written[0][1].model_dump_json()
+
+    async def test_a_reference_over_it_escalates_and_spawns_nothing(
+        self, workspace: EnvWorkspace, env: LocalEnvironment, judge_kind: JudgeScript, tmp_path: Path
+    ) -> None:
+        directory = reference(tmp_path, **{f"{number:03}.txt": "x" for number in range(202)})
+        ev = Evidence(workspace=workspace, judge=services(env), reference_dir=directory)
+        with pytest.raises(CheckerMisuseError, match="more than 201 text files"):
+            await judge(workspace, env, criterion(include_reference=True, max_reference_files=201), ev=ev)
+        assert judge_kind.received == []
+
+
 class TestTheReferenceNeverLeaks:
     SECRET_MAIN = "REF_DIR_SECRET_MAIN_111_AAAAAAAAAA"  # noqa: S105 — a leak canary, not a credential
     SECRET_HELPER = "REF_DIR_SECRET_HELPER_222_BBBBBBBB"  # noqa: S105 — a leak canary, not a credential
@@ -1691,9 +1719,9 @@ class TestTheScratchHelpers:
         target = tmp_path / "dst"
         target.mkdir()
         with pytest.raises(FileExistsError):
-            agent_judge.copy_reference_files(source, target)
+            agent_judge.copy_reference_files(source, target, DEFAULT_REFERENCE_LIMITS)
         shutil.rmtree(target)
-        agent_judge.copy_reference_files(source, target)
+        agent_judge.copy_reference_files(source, target, DEFAULT_REFERENCE_LIMITS)
         assert (target / "a").read_text(encoding="utf-8") == "a"
         assert (target / "sub" / "b").read_text(encoding="utf-8") == "b"
 
@@ -1704,9 +1732,9 @@ class TestTheScratchHelpers:
         source = reference(tmp_path, **{"a.txt": "KEY_A", "b.txt": "KEY_B"})
         (source / "blob.bin").write_bytes(b"\xff\xfe\x00binary")
         target = tmp_path / "copy"
-        agent_judge.copy_reference_files(source, target)
+        agent_judge.copy_reference_files(source, target, DEFAULT_REFERENCE_LIMITS)
         copied = sorted(path.name for path in target.rglob("*") if path.is_file())
-        keyed = judge_context.collect_reference_secrets(source, None)
+        keyed = judge_context.collect_reference_secrets(source, DEFAULT_REFERENCE_LIMITS, None)
         assert copied == ["a.txt", "b.txt"]
         assert keyed == ["KEY_A", "KEY_B"]
         assert sorted((target / name).read_text(encoding="utf-8") for name in copied) == sorted(keyed)

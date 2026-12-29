@@ -23,7 +23,7 @@ from coder_eval.grading.files import read_or_none
 from coder_eval.kernel.errors import TRUNCATION_MARK, cut_head, truncate_log
 from coder_eval.kernel.ports import Workspace
 from coder_eval.schema.inputs.container_paths import resolve_host_path
-from coder_eval.schema.inputs.criteria.judges import AnyJudgeCriterion
+from coder_eval.schema.inputs.criteria.judges import AnyJudgeCriterion, ReferenceLimits
 from coder_eval.schema.records.atif import Trajectory
 from coder_eval.schema.records.common import Usage
 from coder_eval.schema.records.grade import JudgeTranscript, JudgeTranscriptToolCall
@@ -60,10 +60,6 @@ too common to redact."""
 MAX_LOOKUP_KEY_CHARS = 1_000
 """A longer key is searched for in the text: a lookup of it makes a copy as long as a whole file at each
 place where files share a first line."""
-
-MAX_REFERENCE_FILES = 200
-MAX_REFERENCE_BYTES = 2 * 1024 * 1024
-"""A runaway reference tree must not pull the host into an OOM; past either limit no judge grades."""
 
 MAX_RENDERED_REFERENCE_CHARS = 200_000
 """Many small files could still blow the judge's context, which surfaces as a failed call."""
@@ -159,7 +155,9 @@ def reference_keys(text: str, max_file_chars: int | None) -> list[str]:
     return keys
 
 
-def iter_reference_files(reference_dir: Path, *, name_skipped: bool = True) -> Iterator[tuple[Path, str]]:
+def iter_reference_files(
+    reference_dir: Path, limits: ReferenceLimits, *, name_skipped: bool = True
+) -> Iterator[tuple[Path, str]]:
     """Every text file under the reference, sorted; with ``name_skipped``, a WARNING names each
     symlink and non-UTF-8 file.
 
@@ -182,7 +180,7 @@ def iter_reference_files(reference_dir: Path, *, name_skipped: bool = True) -> I
                 skipped.append(path.relative_to(reference_dir).as_posix())
                 continue
             with path.open(encoding="utf-8") as stream:
-                text = stream.read(MAX_REFERENCE_BYTES - total + 1)
+                text = stream.read(limits.bytes - total + 1)
         except UnicodeDecodeError:
             skipped.append(path.relative_to(reference_dir).as_posix())
             continue
@@ -190,11 +188,12 @@ def iter_reference_files(reference_dir: Path, *, name_skipped: bool = True) -> I
             raise _unreadable(path, error) from error
         if not text:
             continue
-        if emitted == MAX_REFERENCE_FILES or total + status.st_size > MAX_REFERENCE_BYTES:
+        if emitted == limits.files or total + status.st_size > limits.bytes:
             raise CheckerMisuseError(
-                f"the reference {reference_dir} holds more than {MAX_REFERENCE_FILES} text files or "
-                + f"{MAX_REFERENCE_BYTES} bytes of text (at {path}), so a judge cannot get all of it; keep only the "
-                + "files that the judge needs, or set include_reference: false"
+                f"the reference {reference_dir} holds more than {limits.files} text files or "
+                + f"{limits.bytes} bytes of text (at {path}), so a judge cannot get all of it; keep only the "
+                + "files that the judge needs, set include_reference: false, or on an agent_judge raise "
+                + "max_reference_files or max_reference_bytes"
             )
         emitted += 1
         total += status.st_size
@@ -240,7 +239,7 @@ def _sorted_walk(top: Path) -> Iterator[Path]:
             pending.append(iter(_listing(entry)))
 
 
-def collect_reference_secrets(reference_dir: Path, max_file_chars: int | None) -> list[str]:
+def collect_reference_secrets(reference_dir: Path, limits: ReferenceLimits, max_file_chars: int | None) -> list[str]:
     """Every reference file's `reference_keys`.
 
     ``max_file_chars`` must be the limit the judge saw the files under: the scrub is an exact
@@ -250,11 +249,11 @@ def collect_reference_secrets(reference_dir: Path, max_file_chars: int | None) -
     Raises:
         CheckerMisuseError: as `iter_reference_files`.
     """
-    walk = iter_reference_files(reference_dir, name_skipped=False)
+    walk = iter_reference_files(reference_dir, limits, name_skipped=False)
     return [key for _, text in walk for key in reference_keys(text, max_file_chars)]
 
 
-def render_reference_dir(reference_dir: Path, max_file_chars: int) -> str | None:
+def render_reference_dir(reference_dir: Path, limits: ReferenceLimits, max_file_chars: int) -> str | None:
     """The reference as one labelled block per file, or ``None`` when it holds no text.
 
     Trailing files are dropped whole rather than clipped mid-block, and the omission is said, so
@@ -266,7 +265,7 @@ def render_reference_dir(reference_dir: Path, max_file_chars: int) -> str | None
     blocks: list[str] = []
     used = 0
     dropped = 0
-    for path, text in iter_reference_files(reference_dir):
+    for path, text in iter_reference_files(reference_dir, limits):
         label = path.relative_to(reference_dir).as_posix()
         block = f"--- {label} ---\n{truncate(text, max_file_chars)}"
         if used + len(block) > MAX_RENDERED_REFERENCE_CHARS and blocks:
@@ -336,7 +335,7 @@ async def build_judge_context(
         else:
             await _collect_workspace_file(path, workspace, ctx, criterion.max_file_chars)
     if include_reference:
-        _collect_reference(reference_dir, ctx, criterion.max_file_chars)
+        _collect_reference(reference_dir, ctx, criterion.reference_limits, criterion.max_file_chars)
     _collect_trajectory(criterion, trajectory, ctx)
     return ctx
 
@@ -389,10 +388,12 @@ async def _collect_workspace_file(path: str, workspace: Workspace, ctx: JudgeCon
     ctx.files.append(FileBlock(path=path, content=truncate(content, max_file_chars)))
 
 
-def _collect_reference(reference_dir: Path | None, ctx: JudgeContext, max_file_chars: int) -> None:
-    if reference_dir is not None and (rendered := render_reference_dir(reference_dir, max_file_chars)):
+def _collect_reference(
+    reference_dir: Path | None, ctx: JudgeContext, limits: ReferenceLimits, max_file_chars: int
+) -> None:
+    if reference_dir is not None and (rendered := render_reference_dir(reference_dir, limits, max_file_chars)):
         ctx.reference = rendered
-        ctx.reference_secrets.extend(collect_reference_secrets(reference_dir, max_file_chars))
+        ctx.reference_secrets.extend(collect_reference_secrets(reference_dir, limits, max_file_chars))
         return
     logger.debug("include_reference=True but there is no reference text")
 

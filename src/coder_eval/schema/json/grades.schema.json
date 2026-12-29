@@ -47,7 +47,7 @@
         },
         "include_reference": {
           "default": true,
-          "description": "When true (default) and task.reference is set, copy the reference tree to a read-only path outside the judge's working directory, which the prompt names, for Read/Glob browsing. It is staged, not inlined into the prompt \u2014 use ``$REFERENCE_DIR/<path>`` entries in ``files`` to pre-attach specific assets as text. ``plan`` refuses a reference over 200 text files or 2 MiB of text. Silently omitted if no reference is configured. Set to false if a reference is configured for ``reference_comparison`` only and should NOT be visible to the judge.",
+          "description": "When true (default) and task.reference is set, copy the reference tree to a read-only path outside the judge's working directory, which the prompt names, for Read/Glob browsing. It is staged, not inlined into the prompt \u2014 use ``$REFERENCE_DIR/<path>`` entries in ``files`` to pre-attach specific assets as text. ``plan`` refuses a reference over max_reference_files or max_reference_bytes. Silently omitted if no reference is configured. Set to false if a reference is configured for ``reference_comparison`` only and should NOT be visible to the judge.",
           "title": "Include Reference",
           "type": "boolean"
         },
@@ -69,6 +69,22 @@
           "description": "Per-message truncation budget for the pre-attached files and the trajectory blocks (agent_output, dialog turns, the tool-call list).",
           "exclusiveMinimum": 0,
           "title": "Max File Chars",
+          "type": "integer"
+        },
+        "max_reference_bytes": {
+          "default": 2097152,
+          "description": "The most bytes of text that the reference can hold (at most 16777216). ``plan`` and the grade refuse a larger one. The files that max_reference_files does not count do not count here either.",
+          "maximum": 16777216,
+          "minimum": 1,
+          "title": "Max Reference Bytes",
+          "type": "integer"
+        },
+        "max_reference_files": {
+          "default": 200,
+          "description": "The most text files that the reference can hold (at most 1000). ``plan`` and the grade refuse a larger one. A file that is empty or not UTF-8, and a symlink, do not count.",
+          "maximum": 1000,
+          "minimum": 1,
+          "title": "Max Reference Files",
           "type": "integer"
         },
         "max_transcript_chars": {

@@ -33,6 +33,7 @@ from coder_eval.grading.judge_context import (
 from coder_eval.grading.live_cases import ToolCallSpec, trajectory_of
 from coder_eval.schema.inputs.container_paths import resolve_host_path
 from coder_eval.schema.inputs.criteria import LLMJudgeCriterion
+from coder_eval.schema.inputs.criteria.judges import DEFAULT_REFERENCE_LIMITS
 from coder_eval.schema.records.atif import Trajectory
 from coder_eval.schema.records.common import Outcome, Usage
 from coder_eval.schema.records.views import tool_calls
@@ -306,11 +307,11 @@ class TestTheReference:
 
     def test_render_orders_files_deterministically(self, tmp_path: Path) -> None:
         directory = reference(tmp_path, **{"z.py": "zz", "a.py": "aa", "m__n.py": "nn"})
-        rendered = render_reference_dir(directory, 1000) or ""
+        rendered = render_reference_dir(directory, DEFAULT_REFERENCE_LIMITS, 1000) or ""
         assert rendered.index("--- a.py ---") < rendered.index("--- m/n.py ---") < rendered.index("--- z.py ---")
 
     def test_render_truncates_each_file(self, tmp_path: Path) -> None:
-        rendered = render_reference_dir(reference(tmp_path, **{"a.py": "x" * 50}), 10) or ""
+        rendered = render_reference_dir(reference(tmp_path, **{"a.py": "x" * 50}), DEFAULT_REFERENCE_LIMITS, 10) or ""
         assert "truncated, orig 50 chars" in rendered
 
     def test_render_drops_files_past_the_prompt_budget_and_says_so(
@@ -318,83 +319,71 @@ class TestTheReference:
     ) -> None:
         monkeypatch.setattr(judge_context, "MAX_RENDERED_REFERENCE_CHARS", 40)
         rendered = render_reference_dir(
-            reference(tmp_path, **{"a.py": "a" * 20, "b.py": "b" * 20, "c.py": "c" * 20}), 100
+            reference(tmp_path, **{"a.py": "a" * 20, "b.py": "b" * 20, "c.py": "c" * 20}), DEFAULT_REFERENCE_LIMITS, 100
         )
         assert rendered is not None
         assert "--- a.py ---" in rendered
         assert "further reference file(s) omitted: prompt budget" in rendered
 
     def test_render_of_an_empty_reference_is_none(self, tmp_path: Path) -> None:
-        assert render_reference_dir(reference(tmp_path), 100) is None
+        assert render_reference_dir(reference(tmp_path), DEFAULT_REFERENCE_LIMITS, 100) is None
 
     def test_a_missing_reference_directory_is_refused(self, tmp_path: Path) -> None:
         with pytest.raises(CheckerMisuseError, match="nope cannot be read"):
-            collect_reference_secrets(tmp_path / "nope", None)
+            collect_reference_secrets(tmp_path / "nope", DEFAULT_REFERENCE_LIMITS, None)
 
     def test_secrets_skip_symlinks(self, tmp_path: Path) -> None:
         outside = tmp_path / "secret.txt"
         outside.write_text("OUTSIDE_SECRET_BODY", encoding="utf-8")
         directory = reference(tmp_path, **{"real.txt": "REAL_SECRET_BODY_1"})
         (directory / "link.txt").symlink_to(outside)
-        assert collect_reference_secrets(directory, None) == ["REAL_SECRET_BODY_1"]
+        assert collect_reference_secrets(directory, DEFAULT_REFERENCE_LIMITS, None) == ["REAL_SECRET_BODY_1"]
 
-    def test_a_text_file_past_the_file_limit_is_refused_by_name(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setattr(judge_context, "MAX_REFERENCE_FILES", 2)
+    def test_a_text_file_past_the_file_limit_is_refused_by_name(self, tmp_path: Path) -> None:
         directory = reference(tmp_path, **{"a.txt": "AAAAAAAAAA", "b.txt": "BBBBBBBBBB", "c.txt": "CCCCCCCCCC"})
         with pytest.raises(CheckerMisuseError, match=r"more than 2 text files .*c\.txt.*include_reference: false"):
-            collect_reference_secrets(directory, None)
+            collect_reference_secrets(directory, DEFAULT_REFERENCE_LIMITS._replace(files=2), None)
 
-    def test_a_file_that_no_judge_sees_does_not_count(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_a_file_that_no_judge_sees_does_not_count(self, tmp_path: Path) -> None:
         """A binary and an empty file are never given to a judge, so neither uses up the file limit."""
-        monkeypatch.setattr(judge_context, "MAX_REFERENCE_FILES", 2)
         directory = reference(tmp_path, **{"a.txt": "AAAAAAAAAA", "b.txt": "BBBBBBBBBB", "z.txt": ""})
         (directory / "image.png").write_bytes(b"\x89PNG\xff\xfe")
-        assert collect_reference_secrets(directory, None) == ["AAAAAAAAAA", "BBBBBBBBBB"]
+        assert collect_reference_secrets(directory, DEFAULT_REFERENCE_LIMITS._replace(files=2), None) == [
+            "AAAAAAAAAA",
+            "BBBBBBBBBB",
+        ]
 
-    def test_an_exact_fit_is_accepted_and_one_byte_over_is_refused(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setattr(judge_context, "MAX_REFERENCE_BYTES", 20)
+    def test_an_exact_fit_is_accepted_and_one_byte_over_is_refused(self, tmp_path: Path) -> None:
         fit = reference(tmp_path / "fit", **{"a.txt": "A" * 10, "b.txt": "B" * 10})
-        assert collect_reference_secrets(fit, None) == ["A" * 10, "B" * 10]
+        assert collect_reference_secrets(fit, DEFAULT_REFERENCE_LIMITS._replace(bytes=20), None) == ["A" * 10, "B" * 10]
         over = reference(tmp_path / "over", **{"a.txt": "A" * 10, "b.txt": "B" * 11})
         with pytest.raises(CheckerMisuseError, match=r"20 bytes of text .*b\.txt"):
-            collect_reference_secrets(over, None)
+            collect_reference_secrets(over, DEFAULT_REFERENCE_LIMITS._replace(bytes=20), None)
         after_a_fit = reference(tmp_path / "after", **{"a.txt": "A" * 10, "b.txt": "B" * 10, "c.txt": "C"})
         with pytest.raises(CheckerMisuseError, match=r"20 bytes of text .*c\.txt"):
-            collect_reference_secrets(after_a_fit, None)
+            collect_reference_secrets(after_a_fit, DEFAULT_REFERENCE_LIMITS._replace(bytes=20), None)
 
-    def test_the_byte_limit_counts_bytes_and_not_characters(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setattr(judge_context, "MAX_REFERENCE_BYTES", 15)
+    def test_the_byte_limit_counts_bytes_and_not_characters(self, tmp_path: Path) -> None:
         with pytest.raises(CheckerMisuseError, match=r"a\.txt"):
-            collect_reference_secrets(reference(tmp_path, **{"a.txt": "\u00e9" * 10}), None)
+            collect_reference_secrets(
+                reference(tmp_path, **{"a.txt": "\u00e9" * 10}), DEFAULT_REFERENCE_LIMITS._replace(bytes=15), None
+            )
 
-    def test_a_binary_over_the_byte_limit_is_skipped(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(judge_context, "MAX_REFERENCE_BYTES", 15)
+    def test_a_binary_over_the_byte_limit_is_skipped(self, tmp_path: Path) -> None:
         directory = reference(tmp_path, **{"b.txt": "BBBBBBBBBB"})
         (directory / "a.bin").write_bytes(b"\xff" * 100)
-        assert collect_reference_secrets(directory, None) == ["BBBBBBBBBB"]
+        assert collect_reference_secrets(directory, DEFAULT_REFERENCE_LIMITS._replace(bytes=15), None) == ["BBBBBBBBBB"]
 
-    def test_a_text_over_the_limit_is_refused_without_a_read_to_its_end(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_a_text_over_the_limit_is_refused_without_a_read_to_its_end(self, tmp_path: Path) -> None:
         """The bad last byte makes a full read fail to decode, and a file that does not decode is skipped."""
-        monkeypatch.setattr(judge_context, "MAX_REFERENCE_BYTES", 15)
         directory = reference(tmp_path)
         directory.mkdir(exist_ok=True)
         (directory / "big.txt").write_bytes(b"A" * 1_000_000 + b"\xff")
         with pytest.raises(CheckerMisuseError, match=r"big\.txt"):
-            collect_reference_secrets(directory, None)
+            collect_reference_secrets(directory, DEFAULT_REFERENCE_LIMITS._replace(bytes=15), None)
 
-    async def test_a_judge_of_a_cut_reference_gets_no_context(
-        self, workspace: EnvWorkspace, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setattr(judge_context, "MAX_REFERENCE_FILES", 1)
-        directory = reference(tmp_path, **{"a.txt": "AAAAAAAAAA", "b.txt": "BBBBBBBBBB"})
+    async def test_a_judge_of_a_cut_reference_gets_no_context(self, workspace: EnvWorkspace, tmp_path: Path) -> None:
+        directory = reference(tmp_path, **{f"{n:03}.txt": "x" for n in range(201)})
         with pytest.raises(CheckerMisuseError):
             await build(workspace, include_reference=True, reference_dir=directory)
 
@@ -412,17 +401,16 @@ class TestTheReference:
 
         monkeypatch.setattr(Path, "open", flaky_open)
         with pytest.raises(CheckerMisuseError, match=r"ghost\.txt cannot be read.*include_reference: false"):
-            collect_reference_secrets(directory, None)
+            collect_reference_secrets(directory, DEFAULT_REFERENCE_LIMITS, None)
 
     def test_the_walk_order_is_sorted_rglob_order(self, tmp_path: Path) -> None:
         directory = reference(tmp_path, **{"a__b.txt": "1", "a.txt": "2", "a-b__c": "3", "A__z": "4", "ab": "5"})
-        walked = [path for path, _ in iter_reference_files(directory)]
+        walked = [path for path, _ in iter_reference_files(directory, DEFAULT_REFERENCE_LIMITS)]
         assert walked == [path for path in sorted(directory.rglob("*")) if path.is_file()]
 
     def test_the_walk_lists_no_directory_after_the_file_it_refuses(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setattr(judge_context, "MAX_REFERENCE_FILES", 2)
         directory = reference(tmp_path, **{"a.txt": "1", "b.txt": "2", "c.txt": "3", "z__d.txt": "4"})
         listed: list[str] = []
         real_iterdir = Path.iterdir
@@ -433,7 +421,7 @@ class TestTheReference:
 
         monkeypatch.setattr(Path, "iterdir", recording_iterdir)
         with pytest.raises(CheckerMisuseError):
-            list(iter_reference_files(directory))
+            list(iter_reference_files(directory, DEFAULT_REFERENCE_LIMITS._replace(files=2)))
         assert listed == ["reference"]
 
     @pytest.mark.parametrize("refused", ["reference", "b"], ids=["root", "sub-directory"])
@@ -451,7 +439,7 @@ class TestTheReference:
 
         monkeypatch.setattr(Path, "iterdir", refusing_iterdir)
         with pytest.raises(CheckerMisuseError, match=rf"{refused} cannot be read"):
-            list(iter_reference_files(directory))
+            list(iter_reference_files(directory, DEFAULT_REFERENCE_LIMITS))
 
     @pytest.mark.parametrize("error", [FileNotFoundError, NotADirectoryError])
     def test_a_directory_that_vanishes_is_refused(
@@ -467,7 +455,7 @@ class TestTheReference:
 
         monkeypatch.setattr(Path, "iterdir", flaky_iterdir)
         with pytest.raises(CheckerMisuseError, match=r"b cannot be read \(vanished\)"):
-            list(iter_reference_files(directory))
+            list(iter_reference_files(directory, DEFAULT_REFERENCE_LIMITS))
 
     def test_each_file_that_no_judge_can_get_is_named_in_the_log(
         self, tmp_path: Path, caplog: pytest.LogCaptureFixture
@@ -475,7 +463,7 @@ class TestTheReference:
         directory = reference(tmp_path, **{"a.txt": "one", "empty.txt": "", "sub__b.txt": "two"})
         (directory / "latin.md").write_bytes("caf\u00e9".encode("latin-1"))
         (directory / "link.md").symlink_to(directory / "a.txt")
-        assert [text for _, text in iter_reference_files(directory)] == ["one", "two"]
+        assert [text for _, text in iter_reference_files(directory, DEFAULT_REFERENCE_LIMITS)] == ["one", "two"]
         assert [record.args for record in caplog.records] == [(directory, "latin.md, link.md")]
 
     async def test_one_judge_context_names_the_skipped_files_once(
@@ -500,7 +488,7 @@ class TestTheReference:
             return real_is_dir(self, **kwargs)
 
         monkeypatch.setattr(Path, "is_dir", refusing_is_dir)
-        assert [text for _, text in iter_reference_files(directory)] == ["one"]
+        assert [text for _, text in iter_reference_files(directory, DEFAULT_REFERENCE_LIMITS)] == ["one"]
 
     def test_an_entry_that_gives_no_file_status_is_refused(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -513,12 +501,12 @@ class TestTheReference:
 
         monkeypatch.setattr(Path, "lstat", refusing_lstat)
         with pytest.raises(CheckerMisuseError, match=r"a\.txt cannot be read"):
-            list(iter_reference_files(directory))
+            list(iter_reference_files(directory, DEFAULT_REFERENCE_LIMITS))
 
     def test_a_binary_file_is_skipped(self, tmp_path: Path) -> None:
         directory = reference(tmp_path, **{"text.txt": "TEXT_BODY_12345"})
         (directory / "blob.bin").write_bytes(b"\xff\xfe\x00")
-        assert collect_reference_secrets(directory, None) == ["TEXT_BODY_12345"]
+        assert collect_reference_secrets(directory, DEFAULT_REFERENCE_LIMITS, None) == ["TEXT_BODY_12345"]
 
 
 class TestTheTrajectoryBlocks:
@@ -698,13 +686,13 @@ class TestScrub:
     def test_a_quoted_line_of_a_reference_is_redacted_and_a_short_one_is_kept(self, tmp_path: Path) -> None:
         line = "total = sum(price * qty for item)"
         directory = reference(tmp_path, **{"solution.py": f"import os\n    {line}\nreturn total_cost\n"})
-        keys = collect_reference_secrets(directory, None)
+        keys = collect_reference_secrets(directory, DEFAULT_REFERENCE_LIMITS, None)
         rationale = f"the agent wrote `{line}` and `import os`"
         assert scrub_reference(rationale, keys) == f"the agent wrote `{REDACTED}` and `import os`"
 
     def test_a_whole_file_quote_is_one_redaction(self, tmp_path: Path) -> None:
         text = "def solve(numbers):\n    return sorted(numbers)[::-1]\n"
-        keys = collect_reference_secrets(reference(tmp_path, **{"solution.py": text}), None)
+        keys = collect_reference_secrets(reference(tmp_path, **{"solution.py": text}), DEFAULT_REFERENCE_LIMITS, None)
         assert scrub_reference(f"see {text} end", keys) == f"see {REDACTED} end"
 
     async def test_a_reference_named_in_files_gets_its_line_keys_too(

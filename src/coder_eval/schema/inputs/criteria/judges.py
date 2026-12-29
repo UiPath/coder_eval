@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from types import MappingProxyType
-from typing import Literal
+from typing import Literal, NamedTuple
 
 from pydantic import Field, field_validator
 
@@ -16,6 +16,16 @@ from coder_eval.schema.inputs.agent_config import BaseAgentConfig, ResolvedAgent
 from coder_eval.schema.inputs.container_paths import host_paths, path_uses_token, require_bare_tokens
 from coder_eval.schema.inputs.criteria.base import BaseSuccessCriterion, default_judge_agent_config
 from coder_eval.schema.inputs.judge_defaults import DEFAULT_JUDGE_MODEL
+
+
+class ReferenceLimits(NamedTuple):
+    """The most reference text that a judge takes; over either limit it does not grade."""
+
+    files: int
+    bytes: int
+
+
+DEFAULT_REFERENCE_LIMITS = ReferenceLimits(files=200, bytes=2 * 1024 * 1024)
 
 
 class JudgeCriterion(BaseSuccessCriterion):
@@ -42,6 +52,11 @@ class JudgeCriterion(BaseSuccessCriterion):
     @property
     def makes_paid_calls(self) -> bool:
         return self.enabled
+
+    @property
+    def reference_limits(self) -> ReferenceLimits:
+        """The one limit that `plan`, the judge's copy and its redaction keys use."""
+        return DEFAULT_REFERENCE_LIMITS
 
     files: list[str] = Field(
         default_factory=list,
@@ -161,7 +176,7 @@ class LLMJudgeCriterion(JudgeCriterion):
         description=(
             "When true (default) and task.reference is set, inline the WHOLE reference "
             "directory into the judge prompt (one labelled block per file). ``plan`` refuses a "
-            "reference over 200 text files or 2 MiB of text. Silently omitted "
+            f"reference over {DEFAULT_REFERENCE_LIMITS.files} text files or 2 MiB of text. Silently omitted "
             "if no reference is configured. Never shown to the agent. Set to false to attach "
             "only specific assets via ``$REFERENCE_DIR/<path>`` entries in ``files``, or to "
             "let the reference drive ``reference_comparison`` without showing it to the grader."
@@ -237,12 +252,35 @@ class AgentJudgeCriterion(JudgeCriterion):
             "read-only path outside the judge's working directory, which the prompt names, for "
             "Read/Glob browsing. It is staged, not inlined into the prompt — use "
             "``$REFERENCE_DIR/<path>`` entries in ``files`` to pre-attach specific assets as "
-            "text. ``plan`` refuses a reference over 200 text files or 2 MiB of text. "
+            "text. ``plan`` refuses a reference over max_reference_files or max_reference_bytes. "
             "Silently omitted if no reference is configured. Set to false if a reference "
             "is configured for ``reference_comparison`` only and should NOT be visible to the "
             "judge."
         ),
     )
+    max_reference_files: int = Field(
+        default=DEFAULT_REFERENCE_LIMITS.files,
+        ge=1,
+        le=1_000,
+        description=(
+            "The most text files that the reference can hold (at most 1000). ``plan`` and the grade refuse a "
+            "larger one. A file that is empty or not UTF-8, and a symlink, do not count."
+        ),
+    )
+    max_reference_bytes: int = Field(
+        default=DEFAULT_REFERENCE_LIMITS.bytes,
+        ge=1,
+        le=16 * 1024 * 1024,
+        description=(
+            "The most bytes of text that the reference can hold (at most 16777216). ``plan`` and the grade "
+            "refuse a larger one. The files that max_reference_files does not count do not count here either."
+        ),
+    )
+
+    @property
+    def reference_limits(self) -> ReferenceLimits:
+        return ReferenceLimits(self.max_reference_files, self.max_reference_bytes)
+
     max_file_chars: int = Field(
         default=20_000,
         gt=0,
