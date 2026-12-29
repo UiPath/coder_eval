@@ -13,7 +13,7 @@ import sys
 from collections.abc import Generator, Mapping, Sequence
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Final, Self, TextIO, cast
+from typing import Final, NoReturn, Self, TextIO, cast
 
 import typer
 from pydantic import ValidationError
@@ -150,6 +150,12 @@ def echo_plan_warnings(plan: Plan) -> None:
 def first_message(error: ValidationError) -> str:
     """The first refusal of a model validator, as an option error prints it."""
     return str(error.errors()[0]["msg"]).removeprefix("Value error, ")
+
+
+def fail(message: str) -> NoReturn:
+    """Print ``Error: <message>`` on stderr and exit 1."""
+    typer.echo(f"Error: {message}", err=True)
+    raise typer.Exit(1)
 
 
 @contextmanager

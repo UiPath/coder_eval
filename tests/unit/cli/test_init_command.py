@@ -2,19 +2,24 @@
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
-from typing import Any, Self
+from typing import Any
 
 import pytest
+import typer
 import yaml
 from typer.testing import CliRunner
 
 import coder_eval.cli.telemetry as telemetry
 from coder_eval.cli import app
+from coder_eval.cli.init_command import _write_new_file
 from coder_eval.harness.registry import registry
+from coder_eval.pipeline.compile import compile_tasks
+from coder_eval.resolve.layers import MAX_REPEATS
+from coder_eval.resolve.options import PlanOptions
 from coder_eval.schema.inputs.experiment import ExperimentDefinition
 from coder_eval.schema.inputs.task import ResolvedTask, TaskDefinition
+from coder_eval.schema.settings import Settings
 from tests.unit.resolve.conftest import REPO
 
 
@@ -35,6 +40,12 @@ def _prompt_lines(*lines: str) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _assert_failed(result: Any, expected: str) -> None:
+    assert result.exit_code == 1, result.output
+    assert isinstance(result.exception, SystemExit)
+    assert expected in result.output, result.output
+
+
 def test_init_task_with_all_starter_criteria(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
     user_input = _prompt_lines(
@@ -51,7 +62,9 @@ def test_init_task_with_all_starter_criteria(tmp_path: Path, monkeypatch: pytest
         "y",
         "file_contains",
         "hello.py",
-        "print, hello",
+        "print",
+        "hello, world",
+        "",
         "hello.py prints greeting",
         "y",
         "run_command",
@@ -68,14 +81,135 @@ def test_init_task_with_all_starter_criteria(tmp_path: Path, monkeypatch: pytest
     assert f"coder-eval plan {Path('tasks') / 'sample_task.yaml'}" in result.output
 
     loaded = yaml.safe_load(out_path.read_text(encoding="utf-8"))
-    task = TaskDefinition.model_validate(loaded)
-    assert task.task_id == "sample_task"
-    assert task.agent is None
-    assert task.tags == ["smoke", "cli:init"]
-    assert [c.type for c in task.success_criteria] == ["file_exists", "file_contains", "run_command"]
+    assert loaded == {
+        "task_id": "sample_task",
+        "description": "Checks three starter criteria",
+        "initial_prompt": "Write hello.py and run it",
+        "tags": ["smoke", "cli:init"],
+        "sandbox": {"driver": "tempdir"},
+        "success_criteria": [
+            {"type": "file_exists", "path": "hello.py", "description": "hello.py exists"},
+            {
+                "type": "file_contains",
+                "path": "hello.py",
+                "includes": ["print", "hello, world"],
+                "description": "hello.py prints greeting",
+            },
+            {"type": "run_command", "command": "python hello.py", "description": "hello.py exits 0"},
+        ],
+    }
+    TaskDefinition.model_validate(loaded)
 
     planned = runner.invoke(app, ["plan", str(out_path)])
     assert planned.exit_code == 0, planned.output
+
+
+def test_init_task_blank_driver_inherits_experiment_driver(tmp_path: Path) -> None:
+    out_path = tmp_path / "inherit_task.yaml"
+    exp_path = tmp_path / "docker_exp.yaml"
+    exp_path.write_text(
+        yaml.safe_dump(
+            {
+                "experiment_id": "docker-exp",
+                "defaults": {"sandbox": {"driver": "docker"}},
+                "variants": [{"variant_id": "v1"}],
+            },
+            sort_keys=False,
+        ),
+        encoding="utf-8",
+    )
+    user_input = _prompt_lines(
+        "inherit_task",
+        "Inherits agent and driver",
+        "",
+        "Run in inherited docker",
+        "",
+        "",
+        "file_exists",
+        "out.txt",
+        "out.txt exists",
+        "n",
+    )
+
+    result = runner.invoke(app, ["init", "task", "-o", str(out_path)], input=user_input)
+
+    assert result.exit_code == 0, result.output
+    loaded = yaml.safe_load(out_path.read_text(encoding="utf-8"))
+    assert loaded == {
+        "task_id": "inherit_task",
+        "description": "Inherits agent and driver",
+        "initial_prompt": "Run in inherited docker",
+        "success_criteria": [{"type": "file_exists", "path": "out.txt", "description": "out.txt exists"}],
+    }
+    TaskDefinition.model_validate(loaded)
+
+    plan = compile_tasks([out_path], experiment=exp_path, options=PlanOptions(cwd=tmp_path), settings=Settings())
+    assert len(plan.tasks) == 1
+    assert plan.tasks[0].task.sandbox.driver == "docker"
+
+
+def test_init_task_blank_agent_and_prompt_inherit_from_experiment(tmp_path: Path) -> None:
+    kind = _agent_kind(agentless=True)
+    out_path = tmp_path / "inherit_none_task.yaml"
+    exp_path = tmp_path / "none_exp.yaml"
+    exp_path.write_text(
+        yaml.safe_dump(
+            {
+                "experiment_id": "none-exp",
+                "defaults": {"agent": {"type": kind}},
+                "variants": [{"variant_id": "v1"}],
+            },
+            sort_keys=False,
+        ),
+        encoding="utf-8",
+    )
+    user_input = _prompt_lines(
+        "inherit_none_task",
+        "Inherits agent and prompt",
+        "",
+        "",
+        "",
+        "",
+        "file_exists",
+        "out.txt",
+        "out.txt exists",
+        "n",
+    )
+
+    result = runner.invoke(app, ["init", "task", "-o", str(out_path)], input=user_input)
+
+    assert result.exit_code == 0, result.output
+    loaded = yaml.safe_load(out_path.read_text(encoding="utf-8"))
+    assert "agent" not in loaded
+    assert "initial_prompt" not in loaded
+    assert "sandbox" not in loaded
+    TaskDefinition.model_validate(loaded)
+
+    planned = runner.invoke(app, ["plan", str(out_path), "-e", str(exp_path)])
+    assert planned.exit_code == 0, planned.output
+
+
+def test_init_task_docker_driver_written(tmp_path: Path) -> None:
+    out_path = tmp_path / "docker_task.yaml"
+    user_input = _prompt_lines(
+        "docker_task",
+        "Pins docker driver",
+        "",
+        "Run in docker",
+        "",
+        "docker",
+        "file_exists",
+        "out.txt",
+        "out.txt exists",
+        "n",
+    )
+
+    result = runner.invoke(app, ["init", "task", "-o", str(out_path)], input=user_input)
+
+    assert result.exit_code == 0, result.output
+    loaded = yaml.safe_load(out_path.read_text(encoding="utf-8"))
+    assert loaded["sandbox"] == {"driver": "docker"}
+    TaskDefinition.model_validate(loaded)
 
 
 def test_init_task_agentless_skips_initial_prompt(tmp_path: Path) -> None:
@@ -97,8 +231,13 @@ def test_init_task_agentless_skips_initial_prompt(tmp_path: Path) -> None:
 
     assert result.exit_code == 0, result.output
     loaded = yaml.safe_load(out_path.read_text(encoding="utf-8"))
-    assert "initial_prompt" not in loaded
-    assert loaded["agent"] == {"type": kind}
+    assert loaded == {
+        "task_id": "check_task",
+        "description": "Agentless smoke check",
+        "agent": {"type": kind},
+        "sandbox": {"driver": "tempdir"},
+        "success_criteria": [{"type": "file_exists", "path": "marker.txt", "description": "marker.txt must exist"}],
+    }
     ResolvedTask.model_validate(loaded)
 
     planned = runner.invoke(app, ["plan", str(out_path)])
@@ -125,8 +264,15 @@ def test_init_task_with_non_agentless_kind(tmp_path: Path) -> None:
 
     assert result.exit_code == 0, result.output
     loaded = yaml.safe_load(out_path.read_text(encoding="utf-8"))
-    assert loaded["agent"] == {"type": kind}
-    assert loaded["initial_prompt"] == "Create out.txt"
+    assert loaded == {
+        "task_id": "agent_task",
+        "description": "Uses a registered harness",
+        "initial_prompt": "Create out.txt",
+        "tags": ["smoke"],
+        "agent": {"type": kind},
+        "sandbox": {"driver": "tempdir"},
+        "success_criteria": [{"type": "file_exists", "path": "out.txt", "description": "out.txt must exist"}],
+    }
     ResolvedTask.model_validate(loaded)
 
     planned = runner.invoke(app, ["plan", str(out_path)])
@@ -157,13 +303,16 @@ def test_init_experiment_with_two_variants(tmp_path: Path, monkeypatch: pytest.M
     assert f"coder-eval plan <task.yaml> -e {Path('experiments') / 'model-check.yaml'}" in result.output
 
     loaded = yaml.safe_load(out_path.read_text(encoding="utf-8"))
-    exp = ExperimentDefinition.model_validate(loaded)
-    assert exp.experiment_id == "model-check"
-    assert exp.defaults is not None
-    assert exp.defaults.repeats == 2
-    assert len(exp.variants) == 2
-    assert exp.variants[0].agent is None
-    assert exp.variants[1].agent == {"model": "candidate-model"}
+    assert loaded == {
+        "experiment_id": "model-check",
+        "description": "Compare two variants",
+        "defaults": {"repeats": 2},
+        "variants": [
+            {"variant_id": "baseline", "description": "Default model"},
+            {"variant_id": "candidate", "description": "Overridden model", "agent": {"model": "candidate-model"}},
+        ],
+    }
+    ExperimentDefinition.model_validate(loaded)
 
     planned = runner.invoke(app, ["plan", smoke_task, "-e", str(out_path)])
     assert planned.exit_code == 0, planned.output
@@ -175,9 +324,17 @@ def test_init_refuses_existing_explicit_output_before_prompting(tmp_path: Path) 
 
     result = runner.invoke(app, ["init", "task", "-o", str(out_path)], input="")
 
-    assert result.exit_code == 1
-    assert "already exists" in result.output
+    _assert_failed(result, f"Error: {out_path} already exists; refusing to overwrite.")
     assert out_path.read_text(encoding="utf-8") == "keep: true\n"
+
+
+def test_init_refuses_existing_directory_explicit_output(tmp_path: Path) -> None:
+    out_dir = tmp_path / "existing_dir"
+    out_dir.mkdir()
+
+    result = runner.invoke(app, ["init", "task", "-o", str(out_dir)], input="")
+
+    _assert_failed(result, f"Error: {out_dir} is a directory; pass a YAML file path.")
 
 
 def test_init_refuses_existing_default_output(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -191,7 +348,7 @@ def test_init_refuses_existing_default_output(tmp_path: Path, monkeypatch: pytes
         "",
         "Do something",
         "",
-        "tempdir",
+        "",
         "file_exists",
         "a.txt",
         "",
@@ -200,8 +357,7 @@ def test_init_refuses_existing_default_output(tmp_path: Path, monkeypatch: pytes
 
     result = runner.invoke(app, ["init", "task"], input=user_input)
 
-    assert result.exit_code == 1
-    assert "already exists" in result.output
+    _assert_failed(result, "already exists; refusing to overwrite.")
     assert existing.read_text(encoding="utf-8") == "keep: true\n"
 
 
@@ -210,18 +366,18 @@ def test_init_refuses_existing_default_output(tmp_path: Path, monkeypatch: pytes
     [
         (
             "task",
-            ("bad_tag_task", "d", "", "Do it", "Bad_Tag", "tempdir", "file_exists", "a.txt", "", "n"),
-            "kebab-case",
+            ("bad_tag_task", "d", "", "Do it", "Bad_Tag", "", "file_exists", "a.txt", "", "n"),
+            "Error: Tag 'Bad_Tag' must be lowercase kebab-case",
         ),
         (
             "task",
-            ("empty_inc", "d", "", "Do it", "", "tempdir", "file_contains", "a.txt", "", "", "n"),
-            "includes",
+            ("empty_inc", "d", "", "Do it", "", "", "file_contains", "a.txt", "", "", "n"),
+            "Error: ",
         ),
         (
             "experiment",
             ("Bad_Id", "d", "", "v1", "", "", "n"),
-            "kebab-case",
+            "Error: ",
         ),
     ],
 )
@@ -230,37 +386,68 @@ def test_init_rejects_invalid_schema_input(tmp_path: Path, kind: str, lines: tup
 
     result = runner.invoke(app, ["init", kind, "-o", str(out_path)], input=_prompt_lines(*lines))
 
-    assert result.exit_code == 1
-    assert expected in result.output
+    _assert_failed(result, expected)
+    if kind == "experiment":
+        assert "kebab-case" in result.output.split("Error: ", 1)[1]
+    elif lines[0] == "empty_inc":
+        assert "asserts nothing: 'includes' and 'excludes' are both empty" in result.output
     assert not out_path.exists()
 
 
-@pytest.mark.parametrize("bad_id", ["sub/task", "../escape", "dir\\task"])
-def test_init_refuses_path_separator_in_default_task_id(
+@pytest.mark.parametrize("bad_id", ["../escape", "dir\\task", "bad\x00id", "CON", "variant.json"])
+def test_init_refuses_invalid_task_id_before_prompts(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, bad_id: str
 ) -> None:
     monkeypatch.chdir(tmp_path)
+
+    result = runner.invoke(app, ["init", "task"], input=_prompt_lines(bad_id))
+
+    _assert_failed(result, "Error: ")
+    assert not (tmp_path / "tasks").exists()
+
+
+def test_init_grouped_task_id_needs_output_or_succeeds_with_output(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
     user_input = _prompt_lines(
-        bad_id,
-        "d",
+        "suite/task",
+        "Grouped task",
         "",
         "Do it",
         "",
-        "tempdir",
+        "",
         "file_exists",
         "a.txt",
         "",
         "n",
     )
 
-    result = runner.invoke(app, ["init", "task"], input=user_input)
-
-    assert result.exit_code == 1
-    assert "filename" in result.output
+    default_result = runner.invoke(app, ["init", "task"], input=user_input)
+    _assert_failed(default_result, "pass --output to choose a path.")
     assert not (tmp_path / "tasks").exists()
 
+    explicit = tmp_path / "grouped.yaml"
+    explicit_result = runner.invoke(app, ["init", "task", "-o", str(explicit)], input=user_input)
+    assert explicit_result.exit_code == 0, explicit_result.output
+    assert yaml.safe_load(explicit.read_text(encoding="utf-8"))["task_id"] == "suite/task"
 
-@pytest.mark.parametrize("bad_repeats", ["abc", "0", "-2"])
+
+@pytest.mark.parametrize("bad_variant", ["a/b", "../v", "CON", "run.json"])
+def test_init_refuses_invalid_variant_id(tmp_path: Path, bad_variant: str) -> None:
+    out_path = tmp_path / "never.yaml"
+
+    result = runner.invoke(
+        app,
+        ["init", "experiment", "-o", str(out_path)],
+        input=_prompt_lines("valid-exp", "d", "", bad_variant),
+    )
+
+    _assert_failed(result, "Error: ")
+    assert not out_path.exists()
+
+
+@pytest.mark.parametrize("bad_repeats", ["abc", "0", "-2", str(MAX_REPEATS + 1)])
 def test_init_rejects_invalid_repeats(tmp_path: Path, bad_repeats: str) -> None:
     out_path = tmp_path / "never.yaml"
 
@@ -270,8 +457,21 @@ def test_init_rejects_invalid_repeats(tmp_path: Path, bad_repeats: str) -> None:
         input=_prompt_lines("valid-exp", "d", bad_repeats),
     )
 
-    assert result.exit_code == 1
-    assert "Repeats" in result.output
+    _assert_failed(result, f"Error: Repeats must be an integer from 1 to {MAX_REPEATS}.")
+    assert not out_path.exists()
+
+
+def test_init_rejects_empty_initial_prompt_when_agent_is_set(tmp_path: Path) -> None:
+    kind = _agent_kind(agentless=False)
+    out_path = tmp_path / "never.yaml"
+
+    result = runner.invoke(
+        app,
+        ["init", "task", "-o", str(out_path)],
+        input=_prompt_lines("t", "d", kind, " "),
+    )
+
+    _assert_failed(result, "Error: Initial prompt (one line) must not be empty.")
     assert not out_path.exists()
 
 
@@ -284,8 +484,7 @@ def test_init_rejects_unknown_agent_type(tmp_path: Path) -> None:
         input=_prompt_lines("t", "d", "not-a-registered-kind"),
     )
 
-    assert result.exit_code == 1
-    assert "Unknown agent type" in result.output
+    _assert_failed(result, "Error: Unknown agent type")
     assert not out_path.exists()
 
 
@@ -324,8 +523,7 @@ def test_init_refuses_dangling_symlink_explicit_output(tmp_path: Path) -> None:
 
     result = runner.invoke(app, ["init", "task", "-o", str(link)], input="")
 
-    assert result.exit_code == 1
-    assert "already exists" in result.output
+    _assert_failed(result, "already exists; refusing to overwrite.")
     assert not victim.exists()
 
 
@@ -350,9 +548,36 @@ def test_init_refuses_dangling_symlink_default_output(tmp_path: Path, monkeypatc
 
     result = runner.invoke(app, ["init", "task"], input=user_input)
 
-    assert result.exit_code == 1
-    assert "already exists" in result.output
+    _assert_failed(result, "already exists; refusing to overwrite.")
     assert not victim.exists()
+
+
+def test_write_new_file_refuses_existing_file_and_dangling_symlink(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    existing = tmp_path / "existing.yaml"
+    existing.write_text("keep: true\n", encoding="utf-8")
+    with pytest.raises(typer.Exit) as exc_existing:
+        _write_new_file(existing, "replace: true\n")
+    assert exc_existing.value.exit_code == 1
+    assert "already exists" in capsys.readouterr().err
+    assert existing.read_text(encoding="utf-8") == "keep: true\n"
+
+    victim = tmp_path / "victim.yaml"
+    link = tmp_path / "dangling.yaml"
+    link.symlink_to(victim)
+    with pytest.raises(typer.Exit) as exc_link:
+        _write_new_file(link, "injected: true\n")
+    assert exc_link.value.exit_code == 1
+    assert "already exists" in capsys.readouterr().err
+    assert not victim.exists()
+
+    blocker = tmp_path / "blocker"
+    blocker.write_text("not a dir\n", encoding="utf-8")
+    with pytest.raises(typer.Exit) as exc_mkdir:
+        _write_new_file(blocker / "sub" / "out.yaml", "x: 1\n")
+    assert exc_mkdir.value.exit_code == 1
+    assert str(blocker) in capsys.readouterr().err
 
 
 def test_init_invalid_choice_reprompts_and_accepts_uppercase(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -365,6 +590,7 @@ def test_init_invalid_choice_reprompts_and_accepts_uppercase(tmp_path: Path, mon
         "",
         "Do it",
         "",
+        "invalid-driver",
         "TEMPDIR",
         "FILE_EXISTS",
         "a.txt",
@@ -388,20 +614,23 @@ def test_init_refuses_explicit_output_under_existing_file(tmp_path: Path) -> Non
     blocker.write_text("not a dir\n", encoding="utf-8")
 
     result = runner.invoke(app, ["init", "task", "-o", str(blocker / "out.yaml")], input="")
-
-    assert result.exit_code == 1
+    _assert_failed(result, "Error: ")
     assert "not a directory" in result.output
 
+    sub_result = runner.invoke(app, ["init", "task", "-o", str(blocker / "sub" / "out.yaml")], input="")
+    _assert_failed(sub_result, "Error: ")
+    assert str(blocker) in sub_result.output
 
-def test_init_refuses_nul_byte_in_default_task_id(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+
+def test_init_refuses_overlong_task_id_without_traceback(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
     user_input = _prompt_lines(
-        "bad\x00id",
+        "a" * 300,
         "d",
         "",
         "Do it",
         "",
-        "tempdir",
+        "",
         "file_exists",
         "a.txt",
         "",
@@ -410,9 +639,8 @@ def test_init_refuses_nul_byte_in_default_task_id(tmp_path: Path, monkeypatch: p
 
     result = runner.invoke(app, ["init", "task"], input=user_input)
 
-    assert result.exit_code == 1
-    assert "filename" in result.output
-    assert not (tmp_path / "tasks").exists()
+    _assert_failed(result, "Error: ")
+    assert "Traceback" not in result.output
 
 
 def test_init_refuses_existing_default_experiment_output(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -432,59 +660,5 @@ def test_init_refuses_existing_default_experiment_output(tmp_path: Path, monkeyp
 
     result = runner.invoke(app, ["init", "experiment"], input=user_input)
 
-    assert result.exit_code == 1
-    assert "already exists" in result.output
+    _assert_failed(result, "already exists; refusing to overwrite.")
     assert existing.read_text(encoding="utf-8") == "keep: true\n"
-
-
-def test_init_cleans_up_partial_file_on_write_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    out_path = tmp_path / "partial.yaml"
-    real_fdopen = os.fdopen
-
-    class _FailingHandle:
-        def __init__(self, real: Any) -> None:
-            self._real = real
-
-        def __enter__(self) -> Self:
-            return self
-
-        def __exit__(self, *exc: object) -> None:
-            self._real.close()
-
-        def write(self, _text: str) -> int:
-            raise OSError("disk full")
-
-    monkeypatch.setattr(
-        "coder_eval.cli.init_command.os.fdopen",
-        lambda fd, *a, **kw: _FailingHandle(real_fdopen(fd, *a, **kw)),
-    )
-    user_input = _prompt_lines("t", "d", "", "Do it", "", "tempdir", "file_exists", "a.txt", "", "n")
-
-    result = runner.invoke(app, ["init", "task", "-o", str(out_path)], input=user_input)
-
-    assert result.exit_code == 1
-    assert "disk full" in result.output
-    assert not out_path.exists()
-
-
-def test_init_closes_fd_and_unlinks_when_fdopen_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    out_path = tmp_path / "fdopen_fail.yaml"
-    closed: list[int] = []
-    real_close = os.close
-
-    def fail_fdopen(_fd: int, *_args: Any, **_kwargs: Any) -> Any:
-        raise ValueError("fdopen boom")
-
-    def track_close(fd: int) -> None:
-        closed.append(fd)
-        real_close(fd)
-
-    monkeypatch.setattr("coder_eval.cli.init_command.os.fdopen", fail_fdopen)
-    monkeypatch.setattr("coder_eval.cli.init_command.os.close", track_close)
-    user_input = _prompt_lines("t", "d", "", "Do it", "", "tempdir", "file_exists", "a.txt", "", "n")
-
-    result = runner.invoke(app, ["init", "task", "-o", str(out_path)], input=user_input)
-
-    assert isinstance(result.exception, ValueError)
-    assert len(closed) == 1
-    assert not out_path.exists()

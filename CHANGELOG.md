@@ -123,7 +123,8 @@ a `simulation.model`.
 Three 0.12.7 options are refused, and the message names the replacement: `report --rebuild` (use
 `coder-eval aggregate <run dir>`), and `--logging-dir` (use `--run-dir` for the records or
 `--log-file` for the log) and `--artifacts-dir` (use `--workspace-dir`) of `run` and `execute`. The
-internal `_run-task-internal` command is gone. `plan` takes `-T`, `-m`, `-D`, `--driver`, `-b` and
+internal `_run-task-internal` command is gone. `coder-eval init [task|experiment] [-o PATH]`
+creates a task or experiment YAML file from prompts and refuses to overwrite a file. `plan` takes `-T`, `-m`, `-D`, `--driver`, `-b` and
 `--repeats`, as `run` does. A bad setting in the environment stops a command with exit 2 and one line
 that names the variable. `LOG_LEVEL` must be the name of a logging level: an unknown name stops every
 command with exit 2 (0.12.7 used `INFO`). `[uipath]` reads `CODER_EVAL_REMEDIATE_HOME_PLUGINS` as a
