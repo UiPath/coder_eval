@@ -61,21 +61,6 @@ jobs:
           head_repo=$(printf 'Authorization: Bearer %s\n' "$GH_TOKEN" | curl -fsS --proto '=https' --connect-timeout 15 --max-time 30 -H @- -H 'Accept: application/vnd.github+json' "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/pulls/$PR" | jq -r '.head.repo.full_name // ""')
           if [ "$head_repo" != "$GITHUB_REPOSITORY" ]; then echo "::error::@claude reviews only a pull request whose branch is in $GITHUB_REPOSITORY (this one: ${head_repo:-a deleted fork})"; exit 1; fi
 
-      - name: Set up Node.js 22
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
-        with:
-          node-version: "22"
-
-      # Opus 5.6 needs Claude Code 2.1.354 or later, and the action's v1.0.298 installs 2.1.345.
-      # The action's commits that install a later version give their inputs to Bun through a
-      # pipe, and the action cannot read it on this runner, where Safe Chain wraps Bun. Delete
-      # this step and `path_to_claude_code_executable` when a release of the action does both.
-      # The install is before the checkout and outside it, so that a pull request's .npmrc
-      # does not apply.
-      - name: Install Claude Code
-        working-directory: ${{ runner.temp }}
-        run: npm install --prefix "$RUNNER_TEMP/claude-code" --no-audit --no-fund "@anthropic-ai/claude-code@2.1.358"
-
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -133,7 +118,6 @@ jobs:
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           use_bedrock: ${{ vars.CLAUDE_REVIEWER_USE_BEDROCK }}
-          path_to_claude_code_executable: ${{ runner.temp }}/claude-code/node_modules/.bin/claude
           # Dummy value to satisfy the action's pre-flight validator, which
           # requires anthropic_api_key OR claude_code_oauth_token regardless
           # of provider. With use_bedrock: true the SDK ignores this key and
