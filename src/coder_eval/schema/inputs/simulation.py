@@ -32,6 +32,10 @@ CriteriaCheckTiming = Literal["end_of_dialog", "every_turn", "both"]
 """When success criteria are evaluated inside a simulated dialog."""
 
 
+SimulatorEffort = Literal["low", "medium", "high", "xhigh", "max"]  # noqa: R14 reason: the Messages API's levels, not Delegate's docs/adr/0015-tallies-suites-and-experiments.md#simulator-effort-adaptive-only
+"""The effort levels of the Messages API."""
+
+
 _MODEL_USER_FIELDS = (
     "persona",
     "goal",
@@ -39,6 +43,7 @@ _MODEL_USER_FIELDS = (
     "model",
     "max_turns",
     "max_reply_tokens",
+    "effort",
     "stop_token",
     "stop_on_criteria_pass",
     "check_criteria",
@@ -74,8 +79,8 @@ class SimulationConfig(Input):
         description=(
             "Scripted user turns, sent verbatim and in order in one agent session. turns[0] is the first "
             "prompt, so the task sets no initial_prompt. No model plays the user: persona, goal, "
-            "constraints, model, max_turns, max_reply_tokens, stop_token, stop_on_criteria_pass and "
-            "check_criteria must keep their defaults. The dialog ends after the last turn with "
+            "constraints, model, max_turns, max_reply_tokens, effort, stop_token, stop_on_criteria_pass "
+            "and check_criteria must keep their defaults. The dialog ends after the last turn with "
             "stop_reason 'max_turns', or earlier with stop_reason 'budget' when max_total_tokens is spent."
         ),
     )
@@ -128,12 +133,21 @@ class SimulationConfig(Input):
     max_reply_tokens: int = Field(
         default=1024,
         ge=1,
-        le=4096,
+        le=16384,
         description=(
             "Output tokens that a simulator call has for its message, beside a fixed amount for thinking. The "
             "call has one cap, the sum of both, so a message can be longer when the model thinks less. On a "
             "model that takes only adaptive thinking, the thinking can spend the whole cap. A reply with no "
             "text, or one that the provider cut or refused, ends the dialog as a simulator failure."
+        ),
+    )
+    effort: SimulatorEffort | None = Field(
+        default=None,
+        description=(
+            "How much the simulator thinks, on a model that takes only adaptive thinking (Claude Opus 4.7 and "
+            "later, Sonnet 5 and later, Haiku 5 and later, Fable, Mythos). A lower level leaves more of the "
+            "call's cap for the message. None sends nothing, so the model's default applies. `plan` refuses it "
+            "for another model, whose thinking has a fixed budget."
         ),
     )
     stop_token: str = Field(

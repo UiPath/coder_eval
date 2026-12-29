@@ -14,7 +14,7 @@ import pytest
 
 from coder_eval.harness.simulator import SIMULATOR_THINKING_TOKENS
 from coder_eval.kernel.llm.route import transport_for
-from coder_eval.kernel.llm.transport import takes_a_thinking_budget
+from coder_eval.kernel.llm.transport import JudgeTransport, takes_a_thinking_budget
 from coder_eval.kernel.ports import ChatMessage
 from coder_eval.schema.settings import Settings
 from tests.live.grading.conftest import judge_route_named
@@ -29,8 +29,9 @@ TEXT_TOKENS = 64
 FACTS = "\n".join(f"Shelf {number} holds {number * 7 % 101} blue boxes." for number in range(400))
 """A prompt above the length below which `HAIKU` caches nothing."""
 
-CACHE_READ_CALLS = 3
-"""How many later calls may miss the cache: Bedrock can route one to a place that does not hold it."""
+CACHE_TRIES = 3
+"""How many fresh dialogs the case tries: Bedrock can route a second call to a place that does not hold
+the cache. Each try has its own prompt, so no call reads what an earlier try wrote."""
 
 
 @pytest.mark.parametrize("name", ["direct", "bedrock"])
@@ -56,8 +57,9 @@ async def test_a_thinking_call_answers_and_bills_the_thinking(name: str) -> None
     assert thought.usage.output > plain.usage.output, (plain.usage.output, thought.usage.output)
 
 
+@pytest.mark.parametrize("effort", [None, "low"])
 @pytest.mark.parametrize("name", ["direct", "bedrock"])
-async def test_a_model_that_takes_only_adaptive_thinking_answers(name: str) -> None:
+async def test_a_model_that_takes_only_adaptive_thinking_answers(name: str, effort: str | None) -> None:
     """Only the answer is asserted: the model decides whether it thinks."""
     assert not takes_a_thinking_budget(HAIKU)
     transport = transport_for(judge_route_named(name).route, Settings())
@@ -68,6 +70,7 @@ async def test_a_model_that_takes_only_adaptive_thinking_answers(name: str) -> N
         messages=[ChatMessage(role="user", text=QUESTION)],
         max_tokens=1024,
         thinking_tokens=SIMULATOR_THINKING_TOKENS,
+        effort=effort,
     )
     assert ANSWER in reply.text, reply.text
 
@@ -76,6 +79,18 @@ async def test_a_model_that_takes_only_adaptive_thinking_answers(name: str) -> N
 async def test_the_second_call_of_a_dialog_reads_the_cached_prompt(name: str) -> None:
     transport = transport_for(judge_route_named(name).route, Settings())
     assert transport is not None
+    tries: list[tuple[int, int]] = []
+    for _ in range(CACHE_TRIES):
+        written, read = await _cache_of_two_calls(transport)
+        assert written
+        if read >= written:
+            return
+        tries.append((written, read))
+    pytest.fail(f"no second call read the prompt that its first call cached; (written, read) tokens: {tries}")
+
+
+async def _cache_of_two_calls(transport: JudgeTransport) -> tuple[int, int]:
+    """The tokens that the first call of a new dialog wrote to the cache, and those that its second call read."""
     system = f"[{uuid.uuid4()}] Answer in one short sentence.\n{FACTS}"
     messages = [ChatMessage(role="user", text="How many boxes does shelf 1 hold?")]
     first = await transport.complete(
@@ -83,15 +98,9 @@ async def test_the_second_call_of_a_dialog_reads_the_cached_prompt(name: str) ->
     )
     assert first.text
     messages += [ChatMessage(role="assistant", text=first.text), ChatMessage(role="user", text="And shelf 2?")]
+    second = await transport.complete(
+        model=HAIKU, system=system, messages=messages, max_tokens=1024, thinking_tokens=SIMULATOR_THINKING_TOKENS
+    )
     assert first.usage is not None
-    assert first.usage.cache_creation
-    read = 0
-    for _ in range(CACHE_READ_CALLS):
-        later = await transport.complete(
-            model=HAIKU, system=system, messages=messages, max_tokens=1024, thinking_tokens=SIMULATOR_THINKING_TOKENS
-        )
-        assert later.usage is not None
-        read = later.usage.cache_read or 0
-        if read >= first.usage.cache_creation:
-            return
-    pytest.fail(f"no later call read the cached prompt: {read} of {first.usage.cache_creation} tokens")
+    assert second.usage is not None
+    return first.usage.cache_creation or 0, second.usage.cache_read or 0

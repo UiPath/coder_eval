@@ -10,15 +10,12 @@ import { PRICING, resolvePricing } from "../pricing";
 
 describe("pricing table", () => {
     test("is not silently narrow", () => {
-        // 59 built-in Python rows, minus the 3 per_request_billing ones and the
-        // 4 in NOT_ON_THE_BOARD.
         expect(Object.keys(PRICING).length).toBeGreaterThanOrEqual(52);
     });
 
     test("each field carries its own rate", () => {
         // A FROZEN legacy key with four distinct rates: it pins the
-        // Python-field -> TS-field mapping without re-creating the two-file
-        // edit that generating the table exists to remove. Never pin a live,
+        // Python-field -> TS-field mapping. Never pin a live,
         // actively-repriced model here.
         expect(PRICING["claude-3-haiku-20240307"]).toEqual({
             inputPerMTok: 0.25,
@@ -28,7 +25,7 @@ describe("pricing table", () => {
         });
     });
 
-    test("prefix stripping still resolves through the generated table", () => {
+    test("prefix stripping still resolves through the table", () => {
         expect(resolvePricing("eu.anthropic.claude-opus-4-8")).not.toBeNull();
     });
 

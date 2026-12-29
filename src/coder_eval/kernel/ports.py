@@ -133,13 +133,15 @@ class Completion(Protocol):
         messages: Sequence[ChatMessage],
         max_tokens: int,
         thinking_tokens: int | None = None,
+        effort: str | None = None,
     ) -> CompletionResult:
         """Answer ``messages`` under ``system``, spending at most ``max_tokens`` without thinking.
 
         ``thinking_tokens`` asks for extended thinking, where the transport supports it: then one call
         spends at most ``max_tokens + thinking_tokens`` over the thinking and the text together. The
         thinking spends at most ``thinking_tokens`` only on a model that takes a fixed budget; on another
-        it can spend the whole sum and leave the text empty.
+        it can spend the whole sum and leave the text empty. ``effort`` is sent as given, where the
+        transport supports it: the caller checks that ``model`` takes it.
 
         Raises:
             Exception: whatever the transport raises. A caller that must not fail for a failed

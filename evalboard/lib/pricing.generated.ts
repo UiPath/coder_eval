@@ -1,6 +1,7 @@
 // The Evalboard's copy of the rate card, src/coder_eval/kernel/pricing.py. Hand-kept: add a row here
 // when you add one there. tests/unit/kernel/test_evalboard_rates.py fails when a row is missing or differs.
-// The rows with no row there are the ids that Delegate, Grok Build and older runs record.
+// A hyphen spelling of a card id (gpt-5-4 for gpt-5.4), which older runs record, has the card's rates.
+// The other rows with no row there are in the BOARD_ONLY list of that test.
 
 import type { Pricing } from "./pricing";
 
@@ -42,9 +43,9 @@ export const PRICING: Record<string, Pricing> = {
     "claude-sonnet-5-6": { inputPerMTok: 2.0, outputPerMTok: 10.0, cacheWritePerMTok: 2.5, cacheReadPerMTok: 0.1 },
     "codex-mini-latest": { inputPerMTok: 1.5, outputPerMTok: 6.0, cacheWritePerMTok: 1.5, cacheReadPerMTok: 0.375 },
     "deepseek.v3.2": { inputPerMTok: 0.74, outputPerMTok: 2.22, cacheWritePerMTok: 0.74, cacheReadPerMTok: 0.0 },
-    "gemini-3-1-pro-preview": { inputPerMTok: 2.0, outputPerMTok: 12.0, cacheWritePerMTok: 0.0, cacheReadPerMTok: 0.2 },
-    "gemini-3-5-flash": { inputPerMTok: 1.5, outputPerMTok: 9.0, cacheWritePerMTok: 0.0, cacheReadPerMTok: 0.15 },
-    "gemini-3-6-flash": { inputPerMTok: 1.5, outputPerMTok: 7.5, cacheWritePerMTok: 0.0, cacheReadPerMTok: 0.15 },
+    "gemini-3-1-pro-preview": { inputPerMTok: 2.0, outputPerMTok: 12.0, cacheWritePerMTok: 2.0, cacheReadPerMTok: 0.2 },
+    "gemini-3-5-flash": { inputPerMTok: 1.5, outputPerMTok: 9.0, cacheWritePerMTok: 1.5, cacheReadPerMTok: 0.15 },
+    "gemini-3-6-flash": { inputPerMTok: 1.5, outputPerMTok: 7.5, cacheWritePerMTok: 1.5, cacheReadPerMTok: 0.15 },
     "gemini-3-flash-preview": { inputPerMTok: 0.5, outputPerMTok: 3.0, cacheWritePerMTok: 0.5, cacheReadPerMTok: 0.05 },
     "gemini-3-pro-preview": { inputPerMTok: 2.0, outputPerMTok: 12.0, cacheWritePerMTok: 2.0, cacheReadPerMTok: 0.2 },
     "gemini-3.1-flash-lite": { inputPerMTok: 0.25, outputPerMTok: 1.5, cacheWritePerMTok: 0.25, cacheReadPerMTok: 0.025 },
@@ -62,8 +63,8 @@ export const PRICING: Record<string, Pricing> = {
     "gemini-4-neon": { inputPerMTok: 3.0, outputPerMTok: 15.0, cacheWritePerMTok: 3.0, cacheReadPerMTok: 0.15 },
     "glm-5-3-flash": { inputPerMTok: 0.15, outputPerMTok: 0.5, cacheWritePerMTok: 0.0, cacheReadPerMTok: 0.03 },
     "gpt-5": { inputPerMTok: 1.25, outputPerMTok: 10.0, cacheWritePerMTok: 1.25, cacheReadPerMTok: 0.125 },
-    "gpt-5-4": { inputPerMTok: 2.5, outputPerMTok: 15.0, cacheWritePerMTok: 15.0, cacheReadPerMTok: 0.25 },
-    "gpt-5-5": { inputPerMTok: 5.0, outputPerMTok: 30.0, cacheWritePerMTok: 30.0, cacheReadPerMTok: 0.5 },
+    "gpt-5-4": { inputPerMTok: 2.5, outputPerMTok: 15.0, cacheWritePerMTok: 2.5, cacheReadPerMTok: 0.25 },
+    "gpt-5-5": { inputPerMTok: 5.0, outputPerMTok: 30.0, cacheWritePerMTok: 5.0, cacheReadPerMTok: 0.5 },
     "gpt-5-6-luna": { inputPerMTok: 0.2, outputPerMTok: 1.2, cacheWritePerMTok: 0.25, cacheReadPerMTok: 0.02 },
     "gpt-5-6-sol": { inputPerMTok: 5.0, outputPerMTok: 30.0, cacheWritePerMTok: 6.25, cacheReadPerMTok: 0.5 },
     "gpt-5-6-terra": { inputPerMTok: 2.0, outputPerMTok: 12.0, cacheWritePerMTok: 2.5, cacheReadPerMTok: 0.2 },

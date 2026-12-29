@@ -19,7 +19,7 @@ from coder_eval.env import host
 from coder_eval.env.docker_args import validate_extra_mount
 from coder_eval.grading.checkers import CheckerMisuseError
 from coder_eval.grading.json_check import HostSchemaError, load_host_schema
-from coder_eval.grading.judge_context import iter_reference_files
+from coder_eval.grading.judge_context import check_host_files, iter_reference_files
 from coder_eval.grading.reference import ReferenceFileError, read_reference_file
 from coder_eval.grading.registry import servable_types
 from coder_eval.harness.base import Harness
@@ -35,7 +35,7 @@ from coder_eval.resolve.contract import (
 )
 from coder_eval.resolve.material import grading_paths, overlaps, validate_build_and_template_sources
 from coder_eval.resolve.plugins import PluginReads, validate_plugins
-from coder_eval.resolve.routes import route_for_task, validate_judge_temperature
+from coder_eval.resolve.routes import route_for_task, validate_judge_temperature, validate_simulator_effort
 from coder_eval.schema.inputs.container_paths import (
     REFERENCE_DIR_TOKEN,
     REFERENCE_DIR_VAR,
@@ -130,6 +130,7 @@ def validate_resolved_task(
     _collect(errors, validate_judge_route, task)
     _collect(errors, validate_cli_called, task)
     _collect(errors, validate_scripted_user, task)
+    _collect(errors, validate_simulator_effort, task)
     _collect(errors, validate_early_stop, task, contract=contract)
     _collect(errors, validate_agent_ignore_patterns, task)
     refused_before_contract = len(errors)
@@ -625,7 +626,7 @@ def validate_host_json_schemas(task: TaskDefinition, *, task_dir: Path) -> None:
 def validate_reference_files(task: TaskDefinition, *, task_dir: Path, checked: set[Path] | None = None) -> None:
     """Refuse a declared ``reference:`` whose directory is missing or holds no file or more than its
     judge can get (ADR 0031#judge-gets-whole-reference), and a ``reference_comparison.reference_file``
-    that grade would refuse.
+    or a ``$REFERENCE_DIR`` entry of an enabled judge's ``files`` that grade would refuse.
 
     A file is read with grade's own ``read_reference_file``; grade still checks it, for a plan
     graded later from a changed checkout. Load already refused a criterion with no ``reference``
@@ -634,8 +635,8 @@ def validate_reference_files(task: TaskDefinition, *, task_dir: Path, checked: s
 
     Raises:
         TaskResolutionError: the reference directory is missing, holds no file, or is over a judge's
-            limits or not readable for it, or the file escapes the reference, will not read, is empty
-            or is not Python.
+            limits or not readable for it, a judge file will not read, or the compared file escapes
+            the reference, will not read, is empty or is not Python.
     """
     if task.reference is None:
         return
@@ -655,6 +656,11 @@ def validate_reference_files(task: TaskDefinition, *, task_dir: Path, checked: s
             raise TaskResolutionError(str(exc), path="reference.directory") from exc
         checked.add(reference_dir)
     for index, criterion in enumerate(task.success_criteria):
+        if isinstance(criterion, LLMJudgeCriterion | AgentJudgeCriterion) and criterion.enabled:
+            try:
+                check_host_files(criterion.files, reference_dir)
+            except CheckerMisuseError as exc:
+                raise TaskResolutionError(str(exc), path=f"success_criteria[{index}].files") from exc
         if not isinstance(criterion, ReferenceComparisonCriterion):
             continue
         try:

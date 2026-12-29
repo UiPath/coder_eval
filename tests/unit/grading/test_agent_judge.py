@@ -1138,8 +1138,14 @@ class TestTheCopy:
         assert judge_kind.seen_reference == ["real.txt"]
 
     async def test_an_empty_reference_is_staged_empty(
-        self, workspace: EnvWorkspace, env: LocalEnvironment, judge_kind: JudgeScript, tmp_path: Path
+        self,
+        workspace: EnvWorkspace,
+        env: LocalEnvironment,
+        judge_kind: JudgeScript,
+        tmp_path: Path,
+        caplog: pytest.LogCaptureFixture,
     ) -> None:
+        """The WARNING names the skipped file once, though the copy and the scrub keys each walk the reference."""
         directory = reference(tmp_path)
         (directory / "blob.bin").write_bytes(b"\xff\xfe\x00binary")
         judge_kind.verdicts = [verdict()]
@@ -1148,6 +1154,7 @@ class TestTheCopy:
         assert result.status == "evaluated"
         assert REFERENCE_AT.search(judge_kind.received[0].prompt) is not None
         assert (judge_kind.reference_is_dir, judge_kind.seen_reference) == (True, [])
+        assert len([record for record in caplog.records if "blob.bin" in record.getMessage()]) == 1
 
     async def test_a_symlink_in_the_reference_is_dropped(
         self, workspace: EnvWorkspace, env: LocalEnvironment, judge_kind: JudgeScript, tmp_path: Path

@@ -139,7 +139,8 @@ class LLMJudgeCriterion(JudgeCriterion):
             "Paths whose contents are shown to the judge. Plain entries are sandbox-relative; "
             "entries prefixed with '$REFERENCE_DIR/' are read from the host filesystem relative to "
             "the task's reference directory (useful for shared rubrics outside the sandbox). "
-            "Missing files are rendered as '<file not found>' so the rubric can penalize them."
+            "Missing files are rendered as '<file not found>' so the rubric can penalize them. "
+            "A '$REFERENCE_DIR/' entry that exists but is not readable UTF-8 text is refused."
         ),
     )
     include_reference: bool = Field(
@@ -227,7 +228,8 @@ class AgentJudgeCriterion(JudgeCriterion):
             "filesystem relative to the task's reference directory (useful for shared rubrics "
             "outside the sandbox). Missing files are rendered as '<file not found>' so the "
             "rubric can penalize them. Empty by default — without entries, the judge inspects "
-            "the sandbox copy via its tools instead."
+            "the sandbox copy via its tools instead. A '$REFERENCE_DIR/' entry that exists but is "
+            "not readable UTF-8 text is refused."
         ),
     )
     include_reference: bool = Field(

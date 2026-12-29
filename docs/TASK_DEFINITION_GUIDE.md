@@ -1020,10 +1020,15 @@ trusted tool that does not pass on the exit code of the agent's code, because an
 the code could take a failed row out of the pass rate. For the same reason, the tool must not choose
 this code because of something that the agent can write: an agent that deletes a login file in HOME
 must not get "could not grade". Give the tool its credential in the environment, call it by an
-absolute path, and read nothing for this decision from HOME, `/tmp` or the workspace. The code is
+absolute path, and read nothing for this decision from HOME, `/tmp` or the workspace. Under docker, a
+variable that the task forwards is also in the agent's environment ([a task
+secret](DOCKER_ISOLATION.md#authentication)): use a separate, read-only credential that its holder
+cannot revoke, and expect the agent to read it. `coder-eval evaluate` under docker forwards no
+variable, so there the tool does not get the credential. The code is
 from 3 to 125: Python and most shells give 1 or 2 for an error of their own, so load refuses both.
-Load also refuses the field on a criterion with `weight: 0`. Before you compare agents, run `run
---resume` until no row is ungraded, and compare the ungraded counts. In the example, `-I` stops Python from
+Load also refuses the field on a criterion with `weight: 0`. Before you compare agents, compare
+their ungraded counts, then run `run --resume` until no row is ungraded. If rows stay ungraded, do not
+compare the pass rates. In the example, `-I` stops Python from
 loading code from the agent's `HOME`, and `-B` stops it from writing `__pycache__` in the reference;
 with `-I`, a script that imports a helper must add its own directory to `sys.path`. A dialog that a
 check between turns ended is a crash, so only `run --resume --retry-errors` runs it again. The
@@ -1455,7 +1460,8 @@ no tool call scores 0.0. The fields are in the [`llm_judge` reference](CRITERIA.
 Entries in `files` that start with `$REFERENCE_DIR/` are read on the host from the task's
 reference. `$REFERENCE_DIR/rubric.md` attaches one asset of the reference, whatever
 `include_reference` is, and `$REFERENCE_DIR/../../shared/rubric.md` reads a rubric shared across
-a task family. A missing file shows as `<file not found>`.
+a task family. A missing file shows as `<file not found>`. One that exists but is not
+readable UTF-8 text is refused by `plan`; if it becomes so after `plan`, the row stays ungraded.
 
 `include_reference: true` puts the **whole** reference directory in the judge prompt, one
 labelled block per file. Set it to `false` and use `$REFERENCE_DIR/<path>` entries in `files` to
@@ -1946,7 +1952,8 @@ simulation:
 
   # Termination.
   max_turns: 12                        # Hard cap on user↔agent exchanges (at most 500).
-  max_reply_tokens: 1024               # Output tokens for one message, beside the thinking (1 to 4096).
+  max_reply_tokens: 1024               # Output tokens for one message, beside the thinking (1 to 16384).
+  # effort: low                        # low | medium | high | xhigh | max; only for a model with adaptive thinking.
   stop_token: "<<<END>>>"              # Simulator emits this when it judges the task complete.
   stop_on_criteria_pass: true          # End early when all success criteria pass.
   max_total_tokens: 150000             # Budget across the whole dialog (default 2000000; null removes it).
@@ -1987,7 +1994,8 @@ simulation:
 ```
 
 The dialog ends after the last turn. `persona`, `goal`, `constraints`, `model`, `max_turns`,
-`max_reply_tokens`, `stop_token`, `stop_on_criteria_pass` and `check_criteria` must keep their defaults, and an
+`max_reply_tokens`, `effort`, `stop_token`, `stop_on_criteria_pass` and `check_criteria` must keep their
+defaults, and an
 `initial_prompt` or a `prompt_mutations` layer is refused. A variant changes the script by
 replacing `simulation.turns`. See [Dialog Mode → Scripted dialogs](DIALOG_MODE.md#scripted-dialogs).
 

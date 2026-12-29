@@ -39,7 +39,7 @@ class ScriptedUserSimulator:
         stop_token: str = "<<<DONE>>>",  # noqa: S107 — a sentinel, not a credential
         tokens: TokenPair = SCRIPTED_TOKENS,
         cache: TokenPair = NO_CACHE,
-        raises: bool = False,
+        raises: bool | Exception = False,
         model: str | None = SCRIPTED_MODEL,
         cut: str | None = None,
     ) -> None:
@@ -68,6 +68,8 @@ class ScriptedUserSimulator:
             RuntimeError: this simulator was built to fail, or the script ran out.
         """
         self.histories.append(list(history))
+        if isinstance(self._raises, Exception):
+            raise self._raises
         if self._raises:
             raise RuntimeError("this simulator always fails")
         if len(self.histories) > len(self._utterances):
@@ -118,13 +120,20 @@ class ScriptedCompletion:
     """A `Completion` that answers from a script and records every request it was given."""
 
     def __init__(
-        self, replies: Sequence[str], *, tokens: TokenPair = SCRIPTED_TOKENS, cache: TokenPair = NO_CACHE
+        self,
+        replies: Sequence[str],
+        *,
+        tokens: TokenPair = SCRIPTED_TOKENS,
+        cache: TokenPair = NO_CACHE,
+        cut: str | None = None,
     ) -> None:
         self._replies = list(replies)
+        self._cut = cut
         self._tokens = tokens
         self._cache = cache
         self.requests: list[tuple[str, list[ChatMessage], int]] = []
         self.thinking: list[int | None] = []
+        self.efforts: list[str | None] = []
 
     @property
     def systems(self) -> list[str]:
@@ -144,6 +153,7 @@ class ScriptedCompletion:
         messages: Sequence[ChatMessage],
         max_tokens: int,
         thinking_tokens: int | None = None,
+        effort: str | None = None,
     ) -> CompletionResult:
         """The next scripted reply.
 
@@ -152,6 +162,7 @@ class ScriptedCompletion:
         """
         self.requests.append((system, list(messages), max_tokens))
         self.thinking.append(thinking_tokens)
+        self.efforts.append(effort)
         if len(self.requests) > len(self._replies):
             raise RuntimeError(f"the script holds {len(self._replies)} reply(ies) and a {len(self.requests)}th ran")
         return CompletionResult(
@@ -163,4 +174,5 @@ class ScriptedCompletion:
                 cache_read=self._cache[1],
             ),
             model=model,
+            cut=self._cut,
         )

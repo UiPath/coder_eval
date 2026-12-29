@@ -80,9 +80,10 @@ class LiteLLMTransport:
         messages: Sequence[ChatMessage],
         max_tokens: int,
         thinking_tokens: int | None = None,  # noqa: ARG002 — the protocol's shape; see the docstring
+        effort: str | None = None,  # noqa: ARG002 — the protocol's shape; see the docstring
     ) -> CompletionResult:
-        """`kernel.ports.Completion.complete`, which sends no thinking: a gateway model's thinking
-        parameter is not known here, so ``max_tokens`` is the whole bound."""
+        """`kernel.ports.Completion.complete`, which sends no thinking and no effort: a gateway
+        model's parameters for them are not known here, so ``max_tokens`` is the whole bound."""
         chat = [{"role": "system", "content": system}, *({"role": m.role, "content": m.text} for m in messages)]
         response = await self._call(model, chat, max_tokens)
         return CompletionResult(
@@ -155,8 +156,7 @@ def last_function_call(response: Mapping[str, Any], name: str) -> tuple[Mapping[
     OpenAI delivers tool arguments as a JSON string; one that will not decode to an object is an
     invalid call, not a missing one.
     """
-    choices = response.get("choices") or []
-    message = choices[0].get("message") if choices and isinstance(choices[0], dict) else None
+    message = _first_choice(response).get("message")
     calls = message.get("tool_calls") if isinstance(message, dict) else None
     seen = False
     last: Mapping[str, Any] | None = None

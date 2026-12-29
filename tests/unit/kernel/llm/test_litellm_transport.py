@@ -176,10 +176,17 @@ class TestTheCall:
         assert fake.calls[0]["messages"] == [{"role": "system", "content": "s"}, {"role": "user", "content": "hi"}]
 
     @pytest.mark.parametrize(
-        ("finish_reason", "cut"), [("length", "length"), ("content_filter", "content_filter"), ("stop", None)]
+        ("finish_reason", "cut"),
+        [
+            ("length", "length"),
+            ("content_filter", "content_filter"),
+            ("refusal", "refusal"),
+            ("stop", None),
+            (None, None),
+        ],
     )
     async def test_a_cut_reply_names_its_finish_reason(
-        self, monkeypatch: pytest.MonkeyPatch, finish_reason: str, cut: str | None
+        self, monkeypatch: pytest.MonkeyPatch, finish_reason: str | None, cut: str | None
     ) -> None:
         fake = FakeLiteLLM({"choices": [{"message": {"content": "OK"}, "finish_reason": finish_reason}]})
         monkeypatch.setitem(sys.modules, "litellm", fake)  # type: ignore[arg-type]

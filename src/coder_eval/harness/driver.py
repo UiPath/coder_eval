@@ -18,6 +18,7 @@ from coder_eval.harness.attempt import AttemptResult
 from coder_eval.harness.launch import LaunchSpec
 from coder_eval.harness.runner import TurnRunner
 from coder_eval.harness.simulator import SimulatorResult, UserSimulator, evaluate_stop
+from coder_eval.kernel.errors import JudgeInfrastructureError, truncate_crash_message
 from coder_eval.kernel.pricing import UNPRICED, price_turn, total_cost
 from coder_eval.kernel.reducer import ClosedAttempt
 from coder_eval.kernel.timing import Clock, elapsed_ms
@@ -78,7 +79,7 @@ class DialogResult:
     grader_failed: bool = False
     """The between-turn grader raised and cut the dialog short, before its own stop rules fired."""
     simulator_failure: str | None = None
-    """Why a reply that the simulator gave could not be used; ``None`` when none was refused."""
+    """Why the simulator failed: its call raised, or its reply could not be used. ``None`` when it did not fail."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -266,8 +267,11 @@ class DialogDriver:
         started = self._clock.now()
         try:
             result = await self._simulator.next_user_message(history)
-        except Exception:
+        except Exception as error:
             logger.exception("the user simulator failed; the dialog ends")
+            reason = str(error) if isinstance(error, JudgeInfrastructureError) else f"{type(error).__name__}: {error}"
+            self._simulator_failure = truncate_crash_message(f"its call failed: {reason}")
+            self._totals.simulator_costs.append(self._simulator_cost(Usage()))
             return None
         completed = self._clock.now()
         usage = _simulator_usage(result.info)
@@ -299,8 +303,8 @@ class DialogDriver:
         )
 
     def _simulator_cost(self, usage: Usage) -> Cost:
-        """One simulator call's price. A model call that reported no billed token spent tokens that
-        nobody measured, so it is ``UNPRICED``, not "nothing billed"; a scripted user costs nothing."""
+        """One simulator call's price. A model call that reported no billed token, or that raised,
+        can have spent tokens that nobody measured, so it is ``UNPRICED``; a scripted user costs nothing."""
         if self._simulator.model is not None and not reports_tokens(usage):
             return UNPRICED
         return price_turn(usage, reported_usd=None, models=[self._simulator.model])

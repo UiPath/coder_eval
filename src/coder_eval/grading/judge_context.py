@@ -293,7 +293,7 @@ async def build_judge_context(
 
     Raises:
         CheckerMisuseError: as `iter_reference_files`, or a ``$REFERENCE_DIR`` entry of ``files``
-            cannot be read.
+            exists and cannot be read as UTF-8 text.
     """
     ctx = JudgeContext()
     for path in criterion.files:
@@ -308,19 +308,37 @@ async def build_judge_context(
     return ctx
 
 
+def check_host_files(files: Sequence[str], reference_dir: Path | None) -> None:
+    """Read each ``$REFERENCE_DIR`` entry of a judge's ``files`` as a grade does. A missing one passes.
+
+    Raises:
+        CheckerMisuseError: an entry exists and cannot be read as UTF-8 text.
+    """
+    for path in files:
+        host = resolve_host_path(path, reference_dir)
+        if host is not None:
+            _host_text(path, host)
+
+
+def _host_text(original: str, host: Path) -> str | None:
+    """The text of one host file, or ``None`` when nothing is there."""
+    try:
+        if not stat.S_ISREG(host.stat().st_mode):
+            raise OSError("not a regular file")
+        return host.read_text(encoding="utf-8")
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+    except (OSError, UnicodeDecodeError) as error:
+        raise CheckerMisuseError(
+            f"the judge file {original} cannot be read ({error}); make it readable UTF-8 text, or remove it from files"
+        ) from error
+
+
 def _collect_host_file(original: str, host: Path, ctx: JudgeContext, max_file_chars: int) -> None:
-    if not host.is_file():
+    content = _host_text(original, host)
+    if content is None:
         ctx.missing_files.append(original)
         ctx.files.append(FileBlock(path=original, content=None))
-        return
-    try:
-        content = host.read_text(encoding="utf-8")
-    except OSError as error:
-        raise CheckerMisuseError(
-            f"the judge file {original} cannot be read ({error}); make it readable, or remove it from files"
-        ) from error
-    except UnicodeDecodeError as error:
-        ctx.files.append(FileBlock(path=original, content=f"<error reading file: {error}>"))
         return
     ctx.reference_secrets.extend(reference_keys(content, max_file_chars))
     ctx.files.append(FileBlock(path=original, content=truncate(content, max_file_chars)))

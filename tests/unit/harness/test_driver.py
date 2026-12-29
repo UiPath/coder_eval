@@ -27,6 +27,7 @@ from coder_eval.harness.launch import LaunchSpec
 from coder_eval.harness.replay import ScriptedClock
 from coder_eval.harness.runner import TurnRunner
 from coder_eval.harness.simulator import DialogHistory, ScriptedUser, SimulatorResult
+from coder_eval.kernel.errors import JudgeInfrastructureError
 from coder_eval.kernel.monitor import TurnMonitor
 from coder_eval.kernel.pricing import UNPRICED, calculate_cost, is_estimate, is_priced
 from coder_eval.kernel.reducer import ReducerError, TurnReducer
@@ -131,7 +132,7 @@ async def dialog(
     *,
     scenario: str = "clean",
     utterances: Sequence[str] = (),
-    simulator_raises: bool = False,
+    simulator_raises: bool | Exception = False,
     grader: ScriptedGrader | None = None,
     harness: NoStallHarness | None = None,
     limits: RunLimits | None = None,
@@ -280,6 +281,24 @@ class TestEveryStopReason:
         assert outcome.dialog.stop_reason == "error"
         assert outcome.dialog.simulator_failures == 1
         assert outcome.dialog.total_turns == 1
+        assert outcome.simulator_failure == "its call failed: RuntimeError: this simulator always fails"
+
+    async def test_a_transport_failure_does_not_name_a_judge(self, env: LocalEnvironment, fake_dir: Path) -> None:
+        """The simulator shares the judges' transport, and the row's error must not blame a judge."""
+        failure = JudgeInfrastructureError("model request failed: 400 bad")
+        ready = await dialog(env, fake_dir, simulator_raises=failure)
+        outcome = await ready.run()
+        assert outcome.simulator_failure == "its call failed: model request failed: 400 bad"
+
+    @pytest.mark.parametrize(("model", "complete"), [(PRICED_MODEL, False), (None, True)])
+    async def test_a_raised_model_call_leaves_the_cost_a_floor(
+        self, env: LocalEnvironment, fake_dir: Path, model: str | None, complete: bool
+    ) -> None:
+        """A try that timed out can be billed, and no answer says how much."""
+        ready = await dialog(env, fake_dir, simulator_raises=True, simulator_model=model)
+        outcome = await ready.run()
+        assert outcome.dialog.cost.usd is None
+        assert outcome.dialog.cost.complete is complete
 
     async def test_an_empty_reply_is_a_simulator_failure(self, env: LocalEnvironment, fake_dir: Path) -> None:
         """Thinking can spend the whole cap: the agent gets no empty prompt, and the call is still paid for."""

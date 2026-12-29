@@ -87,6 +87,10 @@ simulated user get are part of the measurement.
   96 %. A model with adaptive thinking decides whether it thinks, and can spend the whole cap and
   leave no text. An empty message never reaches the agent: it ends the dialog as a simulator
   failure, as does a call that a model without extended thinking refuses.
+- <a id="simulator-effort-adaptive-only"></a>**`simulation.effort` is only for a model that takes only
+  adaptive thinking.** `plan` refuses it for another model
+  (`resolve/routes.py::validate_simulator_effort`): a fixed budget is its bound, and some of these
+  models refuse the parameter. The levels are the Messages API's, and no harness shares them.
 - <a id="cut-reply-ends-dialog"></a>**A simulated reply that the provider cut or refused ends the
   dialog as a simulator failure.** The agent would answer half of a request, and its grade would
   measure the simulator. The row is an infrastructure error, so it leaves the pass rate, and `run

@@ -117,10 +117,14 @@ The simulated user is one model call with the dialog in the request, not a Claud
 call asks it to think before it answers, as the 0.12 agent did: with a fixed thinking budget where the
 `simulation.model` takes one, else with adaptive thinking (Claude Opus 4.7 and later, Sonnet 5 and
 later, Haiku 5 and later, Fable, Mythos), where the model decides whether it thinks.
-`simulation.max_reply_tokens` (default 1024, at most 4096) is what one call has for its message,
-beside the thinking. A simulated message with no text, or one that the provider cut or refused, ends
+`simulation.max_reply_tokens` (default 1024, at most 16384) is what one call has for its message,
+beside the thinking. `simulation.effort` (`low` to `max`, not set by default) steers the thinking of a
+model that takes only adaptive thinking, and `plan` refuses it for another model. When a simulator
+call fails, the row's cost is a floor (`cost_complete: false`), because the call can have been billed.
+A simulated message with no text, or one that the provider cut or refused, ends
 the dialog as a simulator failure, and the row is `CRASHED`, an infrastructure error that the pass
-rate leaves out. `simulation.max_turns` and `simulation.turns` go up to 500 (0.12.7: 100).
+rate leaves out (the 0.12.7 files that the Evalboard reads count it as an error).
+`simulation.max_turns` and `simulation.turns` go up to 500 (0.12.7: 100).
 Each simulator call caches its prompt and the dialog so far. The cached tokens are priced, but
 `simulation.max_total_tokens` does not count them, as in 0.12.7. In `task.json`,
 `simulator_input_tokens` holds only the uncached input. That budget is 2,000,000 by default
@@ -189,7 +193,8 @@ text, or one with a part that cannot be read: `plan` refuses it (set `include_re
 judge that does not need the reference), and a reference that grew after `plan` leaves the row
 ungraded, or ends the dialog as a crash in a check between turns (0.12.7 graded with the part that
 fitted). A WARNING names each file of the reference that no judge gets (a symlink, or not UTF-8). A
-`$REFERENCE_DIR` entry of a judge's `files` that cannot be read also leaves the row ungraded. The limit
+`$REFERENCE_DIR` entry of a judge's `files` that exists but is not readable UTF-8 text is refused by
+`plan`, and leaves the row ungraded when it becomes so later (0.12.7 gave the judge an error text). The limit
 of 200,000 characters on an `llm_judge` prompt stays.
 A `run_command` criterion can set `ungraded_exit_code`, the code by which a trusted grader says that
 it could not grade (an expired login, a service that is down). The row then stays ungraded, and
@@ -215,7 +220,10 @@ Delegate turn that ends before its first model message names the model that the 
 Bedrock, the `us.` id). `requested.model` is the model that the launch pins: on Antigravity
 `ANTIGRAVITY_MODEL` or the built-in default, on Codex `CODEX_MODEL`, on Claude Code the route's
 model, and on Bedrock (Claude Code and Grok Build) the inference-profile id. The rate card and
-the Evalboard price Claude Opus 5.6 and Sonnet 5.6. An Antigravity run with no `agent.model` is now
+the Evalboard price Claude Opus 5.6 and Sonnet 5.6. The Evalboard also prices
+`grok-4-1-fast-reasoning`, and prices the cache writes of five hyphenated ids (`gpt-5-4`, `gpt-5-5`,
+`gemini-3-1-pro-preview`, `gemini-3-5-flash`, `gemini-3-6-flash`) as the rate card does.
+An Antigravity run with no `agent.model` is now
 priced. `max_usd` is priced with the model the run launches with, so a task
 with no `agent.model` is accepted on Antigravity (its default is priced), on Codex with a priced
 `CODEX_MODEL`, and on Claude Code and Grok Build with a priced gateway model. A turn whose

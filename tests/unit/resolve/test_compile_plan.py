@@ -67,6 +67,20 @@ def _plan(result: Plan | PlanErrors) -> Plan:
 
 
 class TestWhatItPlans:
+    def test_two_variants_name_the_skipped_reference_files_once(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        (tmp_path / "ref").mkdir()
+        (tmp_path / "ref" / "a.txt").write_text("a", encoding="utf-8")
+        (tmp_path / "ref" / "blob.bin").write_bytes(b"\xff\xfe\x00")
+        judge = {"type": "llm_judge", "description": "j", "prompt": "p"}
+        extras = {"reference": {"directory": "ref"}, "success_criteria": [judge]}
+        task_file = write_task_yaml(tmp_path, "t", agent={"type": "claude-code"}, **extras)
+        variants = [ExperimentVariant(variant_id=name) for name in ("v", "w")]
+        experiment = ExperimentDefinition(experiment_id="exp", variants=variants)
+        assert len(_plan(_compile([task_file], experiment=experiment)).tasks) == 2
+        assert len([record for record in caplog.records if "blob.bin" in record.getMessage()]) == 1
+
     def test_one_task_one_variant_is_one_replicate(self, tmp_path: Path) -> None:
         result = _plan(_compile([write_task_yaml(tmp_path, "t", agent={"type": "claude-code"})]))
         assert len(result.tasks) == 1
@@ -180,6 +194,7 @@ class TestWhatItPlans:
         [
             ("max_turns", 2),
             ("max_reply_tokens", 2048),
+            ("effort", "low"),
             ("persona", "a tester"),
             ("goal", "ship it"),
             ("constraints", ["be brief"]),

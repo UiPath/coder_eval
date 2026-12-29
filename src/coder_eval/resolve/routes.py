@@ -1,5 +1,5 @@
 """Where each of a task's three kinds of LLM call goes, whether its backend is complete, and
-whether the judge's route can send its temperature.
+whether the judge takes its temperature and the simulator its effort.
 
 A route is checked only for a call the task actually makes: the agent's, unless the kind is
 ``none``; the judge's, when a judge criterion exists; the simulator's, when a model plays the
@@ -13,7 +13,7 @@ import re
 
 from coder_eval.grading.judge import judge_model
 from coder_eval.kernel.base_url import url_shape_problem
-from coder_eval.kernel.llm.transport import takes_a_temperature
+from coder_eval.kernel.llm.transport import takes_a_temperature, takes_a_thinking_budget
 from coder_eval.resolve.contract import TaskResolutionError
 from coder_eval.schema.inputs.criteria.judges import LLMJudgeCriterion
 from coder_eval.schema.inputs.enums import ApiBackend
@@ -253,6 +253,24 @@ def route_for_task(task: TaskDefinition, settings: Settings, *, honours_route: b
     if simulating and evaluation_base is not None:
         simulator_route = resolve_evaluation_route(settings, evaluation_base)
     return Routes(agent=agent_route, judge=judge_route, simulator=simulator_route)
+
+
+def validate_simulator_effort(task: TaskDefinition) -> None:
+    """Refuse a ``simulation.effort`` whose model takes a fixed thinking budget
+    (ADR 0015#simulator-effort-adaptive-only). The provider refuses the call of some of these models.
+
+    Raises:
+        TaskResolutionError: the enabled simulation sets ``effort`` for such a model.
+    """
+    simulation = task.simulation
+    if simulation is None or not simulation.enabled or simulation.scripted or simulation.effort is None:
+        return
+    if takes_a_thinking_budget(simulation.model):
+        raise TaskResolutionError(
+            f"simulation.effort needs a model that takes only adaptive thinking, and {simulation.model!r} has a "
+            + "fixed thinking budget. Remove effort, or set simulation.model to a newer Claude model",
+            path="simulation.effort",
+        )
 
 
 def validate_judge_temperature(task: TaskDefinition, *, route: ApiRoute | None) -> None:

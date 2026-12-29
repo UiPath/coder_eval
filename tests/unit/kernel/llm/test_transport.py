@@ -65,9 +65,11 @@ class Scripted:
         self.answers = list(answers)
         self.calls: list[tuple[str, dict[str, str], dict[str, Any]]] = []
         self.slept: list[float] = []
+        self.timeouts: list[float] = []
 
     def post(self, url: str, headers: Mapping[str, str], body: Mapping[str, Any], timeout: float) -> tuple[int, bytes]:
         self.calls.append((url, dict(headers), dict(body)))
+        self.timeouts.append(timeout)
         status, payload = self.answers.pop(0)
         if isinstance(payload, Exception):
             raise payload
@@ -246,7 +248,7 @@ class TestRetries:
     async def test_a_transport_error_that_persists_escalates_naming_it(self, error: Exception) -> None:
         scripted = Scripted(*[(0, error)] * (MAX_RETRIES + 1))
         with pytest.raises(
-            JudgeInfrastructureError, match=rf"judge transport error: .*after {MAX_RETRIES + 1} attempts"
+            JudgeInfrastructureError, match=rf"^model transport error: .*after {MAX_RETRIES + 1} attempts"
         ):
             await ask(direct(scripted))
         assert len(scripted.calls) == MAX_RETRIES + 1
@@ -393,6 +395,21 @@ class TestTheThinkingBudget:
         assert body["max_tokens"] == 3072
         assert body["thinking"] == {"type": "enabled", "budget_tokens": 2048}
 
+    @pytest.mark.parametrize(
+        ("max_tokens", "seconds"), [(1024, 120.0), (3952, 120.0), (16384, 368.64)], ids=["default", "edge", "largest"]
+    )
+    async def test_a_large_reply_gets_the_time_to_finish(self, max_tokens: int, seconds: float) -> None:
+        """The answer arrives whole, so a try that is too short is billed and made again."""
+        scripted = Scripted((200, TEXT_ANSWER))
+        await direct(scripted).complete(
+            model="claude-sonnet-5-6",
+            system="s",
+            messages=[ChatMessage("user", "hi")],
+            max_tokens=max_tokens,
+            thinking_tokens=2048,
+        )
+        assert scripted.timeouts == [pytest.approx(seconds)]
+
     @pytest.mark.parametrize("model", ["claude-haiku-5-5", "anthropic.claude-sonnet-5-6"])
     async def test_a_model_that_refuses_a_budget_gets_adaptive_thinking_under_the_same_cap(self, model: str) -> None:
         scripted = Scripted((200, TEXT_ANSWER))
@@ -402,6 +419,21 @@ class TestTheThinkingBudget:
         body = scripted.calls[0][2]
         assert body["thinking"] == {"type": "adaptive"}
         assert body["max_tokens"] == 3072
+        assert "output_config" not in body
+
+    async def test_an_effort_is_sent_beside_adaptive_thinking(self) -> None:
+        scripted = Scripted((200, TEXT_ANSWER))
+        await bedrock(scripted).complete(
+            model="claude-haiku-5-5",
+            system="s",
+            messages=[ChatMessage("user", "hi")],
+            max_tokens=1024,
+            thinking_tokens=2048,
+            effort="low",
+        )
+        body = scripted.calls[0][2]
+        assert body["thinking"] == {"type": "adaptive"}
+        assert body["output_config"] == {"effort": "low"}
 
     async def test_a_call_without_a_budget_sends_no_thinking(self) -> None:
         scripted = Scripted((200, TEXT_ANSWER))

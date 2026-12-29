@@ -81,13 +81,13 @@ def test_a_script_of_501_turns_is_refused() -> None:
         scripted(turns=["go"] * 501)
 
 
-@pytest.mark.parametrize("cap", [0, 4097])
+@pytest.mark.parametrize("cap", [0, 16385])
 def test_max_reply_tokens_is_bounded(cap: int) -> None:
     with pytest.raises(ValidationError, match=r"max_reply_tokens\n.*(greater|less) than or equal"):
         simulation(max_reply_tokens=cap)
 
 
-@pytest.mark.parametrize("cap", [1, 4096])
+@pytest.mark.parametrize("cap", [1, 16384])
 def test_max_reply_tokens_takes_its_bounds(cap: int) -> None:
     assert simulation(max_reply_tokens=cap).max_reply_tokens == cap
 

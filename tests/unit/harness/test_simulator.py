@@ -180,7 +180,7 @@ class TestStopTokenHandling:
 class TestWhatTheCallCosts:
     """Both halves of the spend bound (arch#dialog)."""
 
-    @pytest.mark.parametrize(("simulation", "cap"), [({}, 1024), ({"max_reply_tokens": 4096}, 4096)])
+    @pytest.mark.parametrize(("simulation", "cap"), [({}, 1024), ({"max_reply_tokens": 16384}, 16384)])
     async def test_every_call_is_capped_at_the_configured_reply(self, simulation: dict[str, int], cap: int) -> None:
         """One call spends at most the reply cap and the thinking budget together."""
         completion = ScriptedCompletion(["ok"])
@@ -189,6 +189,12 @@ class TestWhatTheCallCosts:
         assert [max_tokens for _system, _messages, max_tokens in completion.requests] == [cap]
         assert completion.thinking == [2048]
         assert SIMULATOR_THINKING_TOKENS >= 1024, "the Messages API refuses a thinking budget below 1024"
+
+    @pytest.mark.parametrize("effort", [None, "low"])
+    async def test_every_call_carries_the_configured_effort(self, effort: str | None) -> None:
+        completion = ScriptedCompletion(["ok"])
+        await ModelUserSimulator(completion, sim_config(effort=effort), TASK, "start").next_user_message([])
+        assert completion.efforts == [effort]
 
     async def test_the_result_carries_the_counts_the_completion_reported(self) -> None:
         made, _completion = simulator(["ok"])
@@ -199,6 +205,11 @@ class TestWhatTheCallCosts:
         made = ModelUserSimulator(ScriptedCompletion(["ok"], cache=(30, 100)), sim_config(), TASK, "start")
         result = await made.next_user_message([("go", "reply")])
         assert (result.info.cache_creation, result.info.cache_read) == (30, 100)
+
+    @pytest.mark.parametrize("cut", ["max_tokens", None])
+    async def test_the_result_carries_why_the_completion_was_cut(self, cut: str | None) -> None:
+        made = ModelUserSimulator(ScriptedCompletion(["now delete the"], cut=cut), sim_config(), TASK, "start")
+        assert (await made.next_user_message([("go", "reply")])).cut == cut
 
     async def test_a_completion_that_reported_no_usage_leaves_every_count_unmeasured(self) -> None:
         class NoUsage(ScriptedCompletion):

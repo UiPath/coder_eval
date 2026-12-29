@@ -31,7 +31,7 @@ cap must agree, and a cost cap that nothing can price must not let the agent spe
 - <a id="row-complete-covers-every-part"></a>**A row's `cost_complete` covers every part of its
   total.** It is false when the agent's cost, a judge's cost or the simulator's cost is a floor. The
   simulator is priced with `price_turn` per call, over that call's usage and its pinned model, as a
-  judge prices each reply. A proxy record group that matches no turn makes the cost incomplete,
+  judge prices each reply; a call that raised is a floor, because a try that timed out can be billed. A proxy record group that matches no turn makes the cost incomplete,
   because its spend is not booked. A dialog whose criteria ran after each turn (`every_turn`,
   `both`) and whose task plans an enabled judge is a floor too, whatever its last grade holds,
   because the between-turn judge calls are not booked.

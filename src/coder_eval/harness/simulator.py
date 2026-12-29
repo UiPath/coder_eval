@@ -63,7 +63,7 @@ class SimulatorResult:
     text: str
     raw_text: str
     info: SimulatorInfo
-    cut: str | None = None
+    cut: str | None
 
 
 class UserSimulator(Protocol):
@@ -221,6 +221,7 @@ class ModelUserSimulator:
             messages=_messages(history),
             max_tokens=self._config.max_reply_tokens,
             thinking_tokens=SIMULATOR_THINKING_TOKENS,
+            effort=self._config.effort,
         )
         return self._result(answer)
 
@@ -266,7 +267,7 @@ class ScriptedUser:
             IndexError: the script has no turn left. The driver stops first, at ``turn_limit``.
         """
         text = self._turns[len(history)]
-        return SimulatorResult(text=text, raw_text=text, info=SimulatorInfo(model=None, stop_requested=False))
+        return SimulatorResult(text=text, raw_text=text, cut=None, info=SimulatorInfo(model=None, stop_requested=False))
 
 
 def _messages(history: DialogHistory) -> list[ChatMessage]:

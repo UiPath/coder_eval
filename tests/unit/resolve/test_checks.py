@@ -398,9 +398,9 @@ class TestReferenceFiles:
         validate_reference_files(task, task_dir=tmp_path)
 
     @staticmethod
-    def _judging(task_dir: Path, files: int, **judge: Any) -> TaskDefinition:
+    def _judging(task_dir: Path, count: int, **judge: Any) -> TaskDefinition:
         (task_dir / "ref").mkdir()
-        for number in range(files):
+        for number in range(count):
             (task_dir / "ref" / f"{number:03}.txt").write_text("x", encoding="utf-8")
         criterion = {"type": "llm_judge", "description": "j", "prompt": "p", **judge}
         return factories.task(reference=ReferenceSource(directory="ref"), success_criteria=[criterion])
@@ -429,6 +429,29 @@ class TestReferenceFiles:
     @pytest.mark.parametrize("judge", [{"enabled": False}, {"include_reference": False}], ids=["disabled", "excluded"])
     def test_a_judge_that_gets_no_reference_does_not_limit_it(self, tmp_path: Path, judge: dict[str, Any]) -> None:
         validate_reference_files(self._judging(tmp_path, 201, **judge), task_dir=tmp_path)
+
+    @pytest.mark.parametrize("kind", ["llm_judge", "agent_judge"])
+    def test_a_judge_file_that_is_not_text_is_refused_with_its_path(self, tmp_path: Path, kind: str) -> None:
+        """The entry can be outside the reference, where the walk of the reference does not go."""
+        (tmp_path / "shared.md").write_bytes(b"\xff\xfe\x00")
+        judge = {"type": kind, "include_reference": False, "files": ["$REFERENCE_DIR/../shared.md"]}
+        task = self._judging(tmp_path, 1, **judge)
+        with pytest.raises(TaskResolutionError, match=r"shared\.md cannot be read") as refused:
+            validate_reference_files(task, task_dir=tmp_path)
+        assert refused.value.path == "success_criteria[0].files"
+
+    @pytest.mark.parametrize(
+        "judge",
+        [
+            {"files": ["$REFERENCE_DIR/absent.md"]},
+            {"files": ["blob.bin"]},
+            {"files": ["$REFERENCE_DIR/../blob.bin"], "enabled": False},
+        ],
+        ids=["missing", "in the workspace", "disabled"],
+    )
+    def test_a_judge_file_that_no_grade_refuses_passes(self, tmp_path: Path, judge: dict[str, Any]) -> None:
+        (tmp_path / "blob.bin").write_bytes(b"\xff\xfe\x00")
+        validate_reference_files(self._judging(tmp_path, 1, **judge), task_dir=tmp_path)
 
     def test_one_compile_walks_a_judge_reference_once(self, tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
         task = self._judging(tmp_path, 1)

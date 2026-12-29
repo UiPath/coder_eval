@@ -27,16 +27,15 @@ export interface Pricing {
 // `NOT_ON_THE_BOARD` (that test) simply is not worth
 // pricing on this board — it is priced in Python for the max_usd pre-flight only.
 //
-// Re-exported so the rate table has one import path for the whole frontend
-// regardless of which file generates it. Not part of the consumer API; use
+// Re-exported so the rate table has one import path for the whole frontend. Not part of the consumer API; use
 // resolvePricing() instead.
 export { PRICING };
 
 // Strip the LiteLLM/Bedrock routing + region/vendor prefixes back to the bare
-// pricing key — mirror of src/coder_eval/pricing.py::_normalize_model, since the
+// pricing key — mirror of src/coder_eval/kernel/pricing.py::bare_model_id, since the
 // recorded model_used arrives qualified (e.g. "converse/zai.glm-5",
 // "eu.anthropic.claude-sonnet-4-6"). Idempotent on already-bare ids.
-// "openrouter/" is here for the same reason it is in _normalize_model: a harness
+// "openrouter/" is here because kernel/pricing.py::_candidate_keys drops it too: a harness
 // that addresses OpenRouter natively (OpenCode) records the model WITH its
 // provider prefix ("openrouter/deepseek/deepseek-v4-pro"), while the rate keys
 // are the bare vendor/model ids the LiteLLM route records. Without the strip the

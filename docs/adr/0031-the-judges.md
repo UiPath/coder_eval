@@ -84,9 +84,9 @@ environment and verdict path are a trust boundary. ADR 0013 holds the rules of e
   or not UTF-8 or a symlink, which a WARNING names). An `llm_judge` prompt still holds at most
   200,000 characters of it, because the prompt says how many files it leaves out.
 - <a id="unreadable-judge-file-no-grade"></a>**A `$REFERENCE_DIR` entry of a judge's `files` that
-  cannot be read gets no grade either.** The reason is the same: the judge would grade without
-  material that the author gave it. A missing entry stays a block that says so, because a rubric can
-  ask about it.
+  cannot be read as UTF-8 text gets no grade either.** The reason is the same: the judge would grade
+  without material that the author gave it. `plan` refuses it for an enabled judge. A
+  missing entry stays a block that says so, because a rubric can ask about it.
 
 ## Alternatives rejected
 

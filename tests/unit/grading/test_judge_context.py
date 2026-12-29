@@ -4,6 +4,7 @@ transcript, over the real `EnvWorkspace` and synthetic trajectories."""
 from __future__ import annotations
 
 import logging
+import os
 from pathlib import Path
 from typing import Any
 
@@ -202,17 +203,38 @@ class TestAHostFileThatCannotBeRead:
         with pytest.raises(CheckerMisuseError, match=r"rubric\.md cannot be read \(denied\)"):
             await build(workspace, files=["$REFERENCE_DIR/rubric.md"], reference_dir=directory)
 
-
-class TestAHostFileThatIsNotUtf8:
-    async def test_a_reference_file_is_an_error_block_with_no_scrub_key(
-        self, workspace: EnvWorkspace, tmp_path: Path
+    async def test_a_file_whose_state_cannot_be_read_is_not_a_missing_one(
+        self, workspace: EnvWorkspace, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        """A parent directory that denies the search fails the stat, before any read."""
+        directory = reference(tmp_path, **{"rubric.md": "the rules"})
+        real_stat = Path.stat
+
+        def refusing(self: Path, **kwargs: Any) -> os.stat_result:
+            if self.name == "rubric.md":
+                raise PermissionError("denied")
+            return real_stat(self, **kwargs)
+
+        monkeypatch.setattr(Path, "stat", refusing)
+        with pytest.raises(CheckerMisuseError, match=r"rubric\.md cannot be read \(denied\)"):
+            await build(workspace, files=["$REFERENCE_DIR/rubric.md"], reference_dir=directory)
+
+    async def test_a_file_that_is_not_utf8_gets_no_grade(self, workspace: EnvWorkspace, tmp_path: Path) -> None:
         directory = reference(tmp_path)
         (directory / "blob.bin").write_bytes(b"\xff\xfe\x00")
-        ctx = await build(workspace, files=["$REFERENCE_DIR/blob.bin"], reference_dir=directory)
-        assert ctx.files[0].content is not None
-        assert ctx.files[0].content.startswith("<error reading file: ")
-        assert ctx.reference_secrets == []
+        with pytest.raises(CheckerMisuseError, match=r"blob\.bin cannot be read .*utf-8"):
+            await build(workspace, files=["$REFERENCE_DIR/blob.bin"], reference_dir=directory)
+
+    async def test_a_directory_gets_no_grade(self, workspace: EnvWorkspace, tmp_path: Path) -> None:
+        directory = reference(tmp_path)
+        (directory / "sub").mkdir()
+        with pytest.raises(CheckerMisuseError, match=r"/sub cannot be read \(not a regular file\)"):
+            await build(workspace, files=["$REFERENCE_DIR/sub"], reference_dir=directory)
+
+    async def test_a_path_under_a_file_is_missing(self, workspace: EnvWorkspace, tmp_path: Path) -> None:
+        directory = reference(tmp_path, **{"rubric.md": "the rules"})
+        ctx = await build(workspace, files=["$REFERENCE_DIR/rubric.md/below"], reference_dir=directory)
+        assert ctx.missing_files == ["$REFERENCE_DIR/rubric.md/below"]
 
 
 class TestTheReference:

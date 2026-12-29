@@ -126,7 +126,7 @@ What is different from a simulated dialog:
   `simulation.turns` in a variant.
 - **The script is the turn cap.** The dialog ends after the last turn with `stop_reason:
   max_turns`. The fields that steer a simulated user (`persona`, `goal`, `constraints`, `model`,
-  `max_turns`, `max_reply_tokens`, `stop_token`, `stop_on_criteria_pass` and `check_criteria`)
+  `max_turns`, `max_reply_tokens`, `effort`, `stop_token`, `stop_on_criteria_pass` and `check_criteria`)
   must keep their defaults, or `plan` refuses the task. So the criteria run once, after the last turn.
 - **A turn that ends the dialog ends the script.** A turn that crashes after its retries, times
   out, breaches a `run_limits` cap or spends `simulation.max_total_tokens` (stop reason `budget`)
@@ -201,10 +201,12 @@ match wins:
 7. **A simulator error** (`error`): the simulator call raised, its reply had no text, or the
    provider cut or refused the reply. The agent never gets a cut reply. The failure is counted, and
    the tokens of the reply are too. The row ends `CRASHED` as an infrastructure error, so it is not in
-   the pass rate; `run --resume --retry-errors` runs it again. The error message gives the reason. For
-   `max_tokens` or `length`, raise `simulation.max_reply_tokens` first. For `refusal`,
-   `content_filter` or `model_context_window_exceeded`, the agent's own output can be the cause, so
-   compare the counts of these rows between agents.
+   the pass rate (the 0.12.7 files that the Evalboard reads count it as an error);
+   `run --resume --retry-errors` runs it again. The error message gives the reason. For
+   `max_tokens`, raise `simulation.max_reply_tokens` first, or lower `simulation.effort`. For
+   `refusal` or `model_context_window_exceeded`, the agent's own output can be the cause, so
+   compare the counts of these rows between agents. A cut reply that holds the stop token is not an
+   error: it ends the dialog as `stop_token`.
 8. **`stop_token`** (`stop_token`): only when nothing above fired is the simulator asked for
    another message. The stop token in *that new message* ends the dialog. In practice this is
    the usual end: the simulator decides, in character, that it got what it wanted.
@@ -302,10 +304,12 @@ worst case, because the dialog usually stops on the stop token first.
 exchange. In addition:
 
 - **Simulator tokens**, one generation per turn: up to `simulation.max_reply_tokens` (1024 by
-  default, 4096 at most) and 2048 more for the thinking, so 3072 output tokens by default. With a
+  default, 16384 at most) and 2048 more for the thinking, so 3072 output tokens by default. With a
   fixed budget, the thinking spends at most the 2048. Adaptive thinking can spend the whole sum,
-  and then the reply is cut or has no text. The whole history goes into each
-  request, so the input grows with each turn. The prompt and the history are cached: a call within
+  and then the reply is cut or has no text; a lower `simulation.effort` makes it think less. One try of a call
+  has 1 s for each 50 tokens of the sum, and at least 120 s. A try that takes longer is made again, up
+  to 3 times, and each try can be billed. When the last one fails, the dialog ends as a simulator
+  failure and the row's cost is a floor (`cost_complete: false`). The whole history goes into each request, so the input grows with each turn. The prompt and the history are cached: a call within
   5 minutes of the last one reads them at the cache price, and a later one writes them again. A
   prompt below the model's minimum length is not cached. The tokens are recorded separately, in
   `dialog.simulator_usage`, and the row has `simulator_cost_usd`.

@@ -1085,6 +1085,7 @@ class TestTheTurns:
         error = _error(executed)
         assert (error.boundary, error.component) == (FailureBoundary.FRAMEWORK, "simulator")
         assert "before the first agent turn (stop_reason=error)" in error.message, error.message
+        assert "its call failed: RuntimeError: this simulator always fails" in error.message
         dialog = executed.execution.dialog
         assert dialog is not None
         assert (dialog.stop_reason, dialog.total_turns, dialog.simulator_failures) == ("error", 0, 1)
@@ -1141,6 +1142,7 @@ class TestTheTurns:
         error = _error(executed)
         assert (error.boundary, error.component) == (FailureBoundary.FRAMEWORK, "simulator")
         assert error.message.startswith("the user simulator failed after 1 agent turn(s)"), error.message
+        assert "its call failed: RuntimeError: this simulator always fails" in error.message
         dialog = executed.execution.dialog
         assert dialog is not None
         assert (dialog.stop_reason, dialog.total_turns, dialog.simulator_failures) == ("error", 1, 1)
