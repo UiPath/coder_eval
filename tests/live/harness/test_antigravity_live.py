@@ -108,9 +108,6 @@ BINARY = "bin/localharness"
 SLEEPER = "time.sleep.240"
 """The deadline task's own tool child, as `pgrep -f` spells a match for it on the host."""
 
-CLOSE_SLACK_SECONDS = 5
-"""The adapter's start before the turn's budget, and the close of the SDK agent after the bound."""
-
 
 def _notifications(session: LiveSession, *, turn: int | None = None) -> list[dict[str, Any]]:
     """Every stored notification of the session, or of one turn, as `AntigravityHarness` wrote it."""
@@ -302,10 +299,12 @@ class TestTheBackgroundedJob:
         """A turn whose only open call is a backgrounded job is closed at the bound and completes.
 
         The task asks for a four-minute foreground sleep; the binary backgrounds it and the model
-        sends a finished reply, so the host closes the turn at :data:`CLOSE_FRACTION` of its budget
-        and the adapter marks it idle (arch#antigravity). ``Agent`` is denied, because a turn with
-        an active subagent is left to its deadline (ADR 0018#antigravity-runs-local-harness). The
-        close is not a kill: no interrupt, and the adapter is kept, so its one exit is the runner's
+        sends a finished reply, so the host closes the turn from :data:`CLOSE_FRACTION` of its budget
+        and the adapter marks it idle (arch#antigravity). A reply that finishes after the bound moves
+        the close, so the upper limit is the deadline, which writes ``deadline_expired``. ``Agent`` is
+        denied, because a turn with an active subagent is left to its deadline
+        (ADR 0018#antigravity-runs-local-harness). The close is not a kill: no interrupt, and the
+        adapter is kept, so its one exit is the runner's
         close at turn 0. Each "left over" claim is paired with the same pattern matching while the
         turn ran: a host `pgrep` locally, a `ps` in the container under docker, where the binary
         runs as the adapter's child. On docker the sweep reaches the sleep; locally a sleep that
@@ -345,7 +344,7 @@ class TestTheBackgroundedJob:
         assert attempted.line.outcome is Outcome.COMPLETED, attempted.line.error
         assert "deadline_expired" not in events
         assert events[-1] == "attempt_ended"
-        assert bound <= elapsed <= bound + CLOSE_SLACK_SECONDS, f"closed at {elapsed:.1f}s, bound {bound:.1f}s"
+        assert bound <= elapsed, f"closed at {elapsed:.1f}s, bound {bound:.1f}s"
         assert IDLE_NOTIFICATION in methods, "a turn closed at the bound is marked idle"
         assert "interrupt_sent" not in events, "the close at the bound is not a kill"
         assert [getattr(line, "owner", None) for line in runner_lines(session, "process_spawned")] == ["runner"]

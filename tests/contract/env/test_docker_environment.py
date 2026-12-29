@@ -9,14 +9,18 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
+import shlex
+import uuid
 from collections.abc import AsyncIterator
 from pathlib import Path
 
 import pytest
 
+from coder_eval.env import docker_image
 from coder_eval.env.docker import DockerEnvironment
 from coder_eval.env.docker_args import KEEPALIVE_MARGIN_SECONDS, keepalive_seconds
-from coder_eval.env.docker_image import GRADER_VOLUME
+from coder_eval.env.docker_image import GRADER_IMAGE, GRADER_VOLUME, ensure_grader_volume, populate_command
+from coder_eval.env.docker_proc import Docker
 from coder_eval.env.protocol import BuildError, EnvError, EnvSpec
 from coder_eval.harness.registry import harness_home_names
 from coder_eval.kernel.digests import digest_tree
@@ -79,7 +83,7 @@ class TestTheGraderLayer:
         assert "read-only" in planted.stderr.lower()
 
     async def test_its_applet_links_resolve(self, env: DockerEnvironment) -> None:
-        """`busybox --install -s` writes ABSOLUTE links, so a volume populated elsewhere dangles."""
+        """The links are ABSOLUTE, so a volume populated elsewhere dangles."""
         assert await env.realpath(f"{CONTAINER_GRADER_DIR}/cat") == f"{CONTAINER_GRADER_DIR}/busybox"
 
     async def test_the_framework_reads_through_it_even_when_the_image_tool_is_replaced(
@@ -119,6 +123,52 @@ class TestTheGraderLayer:
     def test_the_volume_is_named_for_its_busybox_version(self) -> None:
         """An upgrade is a new volume, never a mutation of the one a running grade reads."""
         assert GRADER_VOLUME.endswith("1.37.0")
+
+
+class TestTheGraderPopulate:
+    """Against a volume of its own, so no other case's grader is touched."""
+
+    @pytest.fixture
+    def docker(self, tmp_path: Path) -> Docker:
+        return DockerEnvironment(_spec(tmp_path))._docker
+
+    @pytest.fixture
+    async def volume(self, docker: Docker, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[str]:
+        name = f"coder-eval-grader-test-{uuid.uuid4().hex[:12]}"
+        monkeypatch.setattr(docker_image, "GRADER_VOLUME", name)
+        try:
+            yield name
+        finally:
+            await docker("volume", "rm", "-f", name, timeout_seconds=60)
+
+    @staticmethod
+    async def _in_volume(docker: Docker, volume: str, script: str) -> str:
+        mount = f"{volume}:{CONTAINER_GRADER_DIR}"
+        result = await docker("run", "--rm", "-v", mount, GRADER_IMAGE, "sh", "-c", script, timeout_seconds=60)
+        assert result.exit_code == 0, result.stderr
+        return result.stdout
+
+    async def _link_targets(self, docker: Docker, volume: str) -> set[str]:
+        script = f'for tool in $(busybox --list); do readlink "{CONTAINER_GRADER_DIR}/$tool" || echo absent; done'
+        return set((await self._in_volume(docker, volume, script)).splitlines())
+
+    async def test_concurrent_populates_leave_every_link_whole(self, docker: Docker, volume: str) -> None:
+        """In one container, because the start of a container each would keep the populates apart."""
+        populates = " ".join(f"{shlex.join(populate_command())} &" for _ in range(4))
+        check = f'for tool in $(busybox --list); do [ -x "{CONTAINER_GRADER_DIR}/$tool" ] || echo "$tool"; done'
+        empty = f"rm -rf {CONTAINER_GRADER_DIR}/* {CONTAINER_GRADER_DIR}/.busybox.*"
+        rounds = f"for round in 1 2 3 4 5 6 7 8; do {empty}; {populates} wait; {check}; done"
+        assert await self._in_volume(docker, volume, rounds) == ""
+        assert await self._link_targets(docker, volume) == {f"{CONTAINER_GRADER_DIR}/busybox"}
+
+    async def test_a_dangling_tool_beside_a_working_shell_is_repaired(self, docker: Docker, volume: str) -> None:
+        await ensure_grader_volume(docker)
+        broken = f"{CONTAINER_GRADER_DIR}/busybox (deleted)"
+        damage = f"cd {CONTAINER_GRADER_DIR} && ln -sf '{broken}' ps && rm rm"
+        await self._in_volume(docker, volume, damage)
+        assert await self._link_targets(docker, volume) == {f"{CONTAINER_GRADER_DIR}/busybox", broken, "absent"}
+        await ensure_grader_volume(docker)
+        assert await self._link_targets(docker, volume) == {f"{CONTAINER_GRADER_DIR}/busybox"}
 
 
 class TestTheProcessTable:

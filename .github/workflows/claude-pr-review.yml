@@ -10,11 +10,6 @@ on:
   pull_request_review:
     types: [submitted]
 
-# Cancel outdated runs when new commits are pushed
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.event.issue.number }}
-  cancel-in-progress: true
-
 # Workflow-default: zero permissions. Each job must opt in to what it needs.
 # The claude-review job below escalates as required.
 permissions: {}
@@ -24,6 +19,13 @@ jobs:
     name: Claude Code Review
     runs-on: uipath-ubuntu-latest
     timeout-minutes: 15
+
+    # A new review of the same pull request cancels the one in progress. This block is on the
+    # job, not on the workflow: there, each comment event cancels the review, also when the
+    # `if` below skips the job.
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.event.issue.number }}
+      cancel-in-progress: true
 
     # Trusted triggers only — this repo is public.
     # Comment & review events run privileged (repo secrets + write token, base-branch

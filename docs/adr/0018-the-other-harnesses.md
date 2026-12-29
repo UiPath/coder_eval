@@ -22,10 +22,10 @@ the model, the errors, the usage and the tools, and a vendor can hide a fact tha
   wakes the read.
 - <a id="antigravity-runs-local-harness"></a>**The host closes an Antigravity turn that waits on a
   backgrounded job.** The pinned SDK never reports a turn idle while a backgrounded job runs, so
-  `AntigravityHarness.during` reads the decoder once, late in the turn
-  (arch#values-other-harnesses), and sends `close` when the reply finished over a `run_command`
-  still `ACTIVE` and nothing asked for a stop. A subagent left `ACTIVE` is work that the root
-  resumes when it is notified, so its turn is left to the deadline.
+  `AntigravityHarness.during` reads the decoder from late in the turn
+  (arch#values-other-harnesses) until its end, and sends `close` when the reply finished over a
+  `run_command` still `ACTIVE` and nothing asked for a stop. A subagent left `ACTIVE` is work that
+  the root resumes when notified, so its turn is left to the deadline.
 - <a id="antigravity-usage-paired-at-queue"></a>**An Antigravity usage reading is paired with the
   step update that the SDK queues next.** The SDK sets its cumulative usage on its reader task and
   gives the step updates to the adapter through a queue, so a reading taken when the adapter reads a

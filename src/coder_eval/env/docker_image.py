@@ -284,24 +284,32 @@ async def _inspected_workdir(image: str, *, docker: Docker) -> str:
     return workdir if inspected.exit_code == 0 and workdir and workdir != "/" else DEFAULT_WORKDIR
 
 
-def _populate_script() -> str:
-    """Copy busybox to a name of its own, rename it over the live one, and install the applet links.
+_GRADER_IS_COMPLETE = f'for tool in busybox $(busybox --list); do [ -x "{CONTAINER_GRADER_DIR}/$tool" ] || exit 1; done'
+"""Exits 0 when the binary and the link of every applet resolve, with the volume at its runtime path."""
 
-    Run with the volume mounted at its runtime path, because each link names the absolute path
-    of the busybox that ran.
+
+def populate_command() -> tuple[str, ...]:
+    """Rename a copy of busybox over the live one, and replace each applet link that does not resolve.
+
+    Run under a lock on the volume, so it does nothing when another process filled the volume
+    meanwhile. `busybox --install` is not used: it links to the path the kernel gives for the
+    running binary, which is ``busybox (deleted)`` after a rename, and it keeps a dangling link.
     """
     staged = f"{CONTAINER_GRADER_DIR}/.busybox.{uuid.uuid4().hex}"
     installed = f"{CONTAINER_GRADER_DIR}/busybox"
-    return f"cp /bin/busybox {staged} && mv -f {staged} {installed} && {installed} --install -s {CONTAINER_GRADER_DIR}"
+    link = f'"{CONTAINER_GRADER_DIR}/$tool"'
+    links = f"for tool in $(busybox --list); do [ -x {link} ] || ln -sf {installed} {link} || exit 1; done"
+    script = f"({_GRADER_IS_COMPLETE}) || {{ cp /bin/busybox {staged} && mv -f {staged} {installed} && {links}; }}"
+    return ("flock", CONTAINER_GRADER_DIR, "sh", "-c", script)
 
 
 async def ensure_grader_volume(docker: Docker) -> str:
     """Make sure the grader volume exists and holds a working busybox, and name it.
 
     Idempotent, and safe against a concurrent run: two processes creating the same volume is not
-    an error, and a second populate replaces the binary by rename, so a container that runs the
-    grader meanwhile is not disturbed. A volume that exists but has lost its `sh` is repopulated
-    rather than trusted.
+    an error, one populates at a time, and the binary is replaced by rename, so a container that
+    runs the grader meanwhile is not disturbed. A volume that has lost a tool is repaired rather
+    than trusted.
 
     Raises:
         BuildError: the volume could not be created or populated.
@@ -314,19 +322,19 @@ async def ensure_grader_volume(docker: Docker) -> str:
             "-v",
             f"{GRADER_VOLUME}:{CONTAINER_GRADER_DIR}",
             GRADER_IMAGE,
-            "sh",
-            "-c",
-            _populate_script(),
+            *populate_command(),
             timeout_seconds=300,
         )
         require_ok(populated, f"populate the grader volume {GRADER_VOLUME}", error=BuildError)
         if not await _is_populated(docker):
-            raise BuildError(f"the grader volume {GRADER_VOLUME} has no {CONTAINER_GRADER_DIR}/sh after populating it")
+            raise BuildError(
+                f"the grader volume {GRADER_VOLUME} has no complete {CONTAINER_GRADER_DIR} after populating it"
+            )
     return GRADER_VOLUME
 
 
 async def _is_populated(docker: Docker) -> bool:
-    """Whether the volume exists and its `sh` is there — the tool everything else runs through."""
+    """Whether the volume exists and holds every tool the framework runs through it."""
     inspected = await docker("volume", "inspect", GRADER_VOLUME, timeout_seconds=30)
     if inspected.exit_code != 0:
         return False
@@ -336,9 +344,9 @@ async def _is_populated(docker: Docker) -> bool:
         "-v",
         f"{GRADER_VOLUME}:{CONTAINER_GRADER_DIR}",
         GRADER_IMAGE,
-        "test",
-        "-x",
-        f"{CONTAINER_GRADER_DIR}/sh",
+        "sh",
+        "-c",
+        _GRADER_IS_COMPLETE,
         timeout_seconds=DOCKER_START_TIMEOUT_SECONDS,
     )
     return probe.exit_code == 0
