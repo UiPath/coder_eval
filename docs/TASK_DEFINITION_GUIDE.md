@@ -120,6 +120,9 @@ dataset fan-out, no variant resolution, no sandbox, no API call. Use it to park 
 blocked by something outside your control (an upstream bug, a missing service), without a
 deletion of the YAML and its history.
 
+The task file must still load. A task whose criterion type or agent kind comes from a package that
+is not installed is refused when it loads, also with `skip: true`.
+
 <!-- lint-skip: doc-yaml -->
 ```yaml
 task_id: "flaky_upstream_service"
@@ -1408,8 +1411,8 @@ efficiency to *inform* the score without a pass/fail gate of its own.
 Evaluates a UiPath agent against a named evaluation set. **Fractional scoring:** metrics
 passed / total metrics. The fields are in the [`uipath_eval` reference](CRITERIA.md#uipath_eval).
 
-> The checker comes from the `[uipath]` extra (`pip install 'coder-eval[uipath]'`). Without
-> it, `plan` refuses a task with a `uipath_eval` criterion and names the install. The `uip`
+> The criterion comes from the `[uipath]` extra (`pip install 'coder-eval[uipath]'`). Without
+> it, `plan` refuses a task with a `uipath_eval` criterion and lists the extras. The `uip`
 > CLI must also be available **in the sandbox**.
 
 The evaluation command runs for at most the criterion's `timeout` seconds (default 300).
@@ -1691,9 +1694,9 @@ experiment (skill plugin on against off). See the
 The `system_one_judge` criterion is not available in this version. A task that uses it fails
 at `coder-eval plan`, and the message names `llm_judge` and `agent_judge`. To grade with a
 rubric, use [`llm_judge`](#llm_judge) or [`agent_judge`](#agent_judge). To grade with an outside
-service, a plugin package registers a checker for a criterion type that the base package models,
-as `uipath_eval` does, and the package, not the task, sets the service address and the key
-variable (see [Extending Coder Eval](EXTENDING.md#2-criterion-checkers)).
+service, a plugin package registers its own criterion type under another name, as `uipath_eval`
+does, and the package, not the task, sets the service address and the key
+variable (see [Extending Coder Eval](EXTENDING.md#2-criterion-types)).
 
 ## Checker Context
 

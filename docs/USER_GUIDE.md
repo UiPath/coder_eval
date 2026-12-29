@@ -362,7 +362,8 @@ and a retired key that no current field holds, such as `working_directory_prefix
 whatever its value.
 A migrated dataset row keeps its row id and its suite id, so its suite gets a verdict. A script that
 still reads the old `task.json` shape can use `coder_eval.pipeline.legacy.compat.task_json_view`,
-which projects it from the new records. A current run also writes this `task.json` beside the
+which projects it from the new records (see [the report schema](REPORT_SCHEMA.md) for the two calls
+that load the plugins first). A current run also writes this `task.json` beside the
 records of each executed replicate, for evalboard and older readers. A migrated run can hold a credential if the old run
 recorded one, so treat it as you treat the old run.
 
@@ -384,7 +385,8 @@ inside the verifier yourself. Trajectory criteria (`command_executed`, `commands
 `skill_triggered`) grade from `/logs/agent/trajectory.json`, which the agent phase writes. When
 that file is missing, such a criterion fails with `status: error`, and a gating one
 fails the row. The Harbor reward still reads `weighted_score`. The export refuses a task with a `cli_called`
-criterion. `coder-eval harbor reward` writes Harbor's reward file from a graded run.
+criterion, and a task with a criterion type of a package that no `coder-eval` extra installs.
+`coder-eval harbor reward` writes Harbor's reward file from a graded run.
 
 The verifier grades the agent's directory in place, and installs each declared `env_packages`
 tree that the agent phase lost. For example, a node task whose `post_run` deleted

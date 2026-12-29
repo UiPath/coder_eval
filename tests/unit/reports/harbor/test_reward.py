@@ -1,6 +1,6 @@
 """``reports.harbor.reward``: write Harbor's reward file for a measured verdict, and nothing else.
 
-Each case builds a one-replicate store through ``RunStore``. An unreadable ``grades.jsonl`` line
+Each case builds a one-replicate store through ``RunStore``. A torn ``grades.jsonl`` line
 is skipped, so the row reads as ungraded. An execution fact outranks a measured grade, the last
 grade is the verdict, and a multi-entry run and an unmeasured score are refused.
 """
@@ -83,6 +83,14 @@ class TestComputeReward:
         grades = _opened(run_dir).replicate_dir(KEY_A) / GRADES_JSONL
         grades.write_text("{not json\n", encoding="utf-8")
         with pytest.raises(RewardRefusedError):
+            compute_reward(_opened(run_dir))
+
+    def test_a_whole_grade_that_does_not_read_is_refused(self, tmp_path: Path) -> None:
+        """The earlier grade is no reward: the later one replaced it."""
+        run_dir = _run(tmp_path, (1.0, "PASS"))
+        with (_opened(run_dir).replicate_dir(KEY_A) / GRADES_JSONL).open("a", encoding="utf-8") as handle:
+            handle.write('{"schema_version": "1"}\n')
+        with pytest.raises(RunStoreError, match="holds a grade that does not read"):
             compute_reward(_opened(run_dir))
 
     def test_an_execution_fact_status_is_refused_even_with_a_measured_grade(self, tmp_path: Path) -> None:

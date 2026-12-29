@@ -7,9 +7,9 @@ agent phase ended — that is :class:`~coder_eval.schema.records.common.Outcome`
 
 from __future__ import annotations
 
-from typing import Annotated, Literal, Self
+from typing import Annotated, Any, Literal, Self
 
-from pydantic import Field, model_validator
+from pydantic import AfterValidator, ConfigDict, Field, JsonValue, model_validator
 
 from coder_eval.schema.inputs.criteria import SuccessCriterion
 from coder_eval.schema.inputs.routing import ApiRoute
@@ -35,6 +35,38 @@ GradedWorkspace = Literal["snapshot", "adopted", "path"]
 
 CriterionStatus = Literal["evaluated", "not_evaluated", "error"]
 """Whether the criterion ran. ``not_evaluated`` differs from an evaluated score of ``0.0``."""
+
+
+def _storable[T](value: T) -> T:
+    """``value`` with the escape (``\\udcff``) of each lone surrogate in its text, keys included: UTF-8 cannot
+    hold one, so the whole grade line would be lost."""
+    stored: Any = value
+    if isinstance(value, str):
+        stored = value.encode("utf-8", "backslashreplace").decode("utf-8")
+    elif isinstance(value, list):
+        stored = [_storable(item) for item in value]
+    elif isinstance(value, dict):
+        stored = {_storable(key): _storable(item) for key, item in value.items()}
+    return stored
+
+
+PLUGIN_DATA_MAX_LEVELS = 50
+"""How many levels `PluginDetail.data` may nest. Pydantic reads fewer than 100 on Windows, and a grade
+written on one platform is read on another."""
+
+
+def _readable_back(data: dict[str, JsonValue]) -> dict[str, JsonValue]:
+    level: list[dict[str, JsonValue] | list[JsonValue]] = [data]
+    for _ in range(PLUGIN_DATA_MAX_LEVELS):
+        children = [child for item in level for child in (item.values() if isinstance(item, dict) else item)]
+        level = [child for child in children if isinstance(child, dict | list)]
+        if not level:
+            return data
+    raise ValueError(f"data nests more than {PLUGIN_DATA_MAX_LEVELS} levels, so its grade could not be read back")
+
+
+StoredText = Annotated[str, AfterValidator(_storable)]
+"""Text that a check wrote, which can hold what the agent wrote."""
 
 
 class Grader(Part):
@@ -100,15 +132,13 @@ class JudgeDetail(Part):
     """What an ``llm_judge`` or ``agent_judge`` criterion reported beyond its score."""
 
     kind: Literal["judge"] = "judge"
-    findings: list[str] = Field(
+    findings: list[StoredText] = Field(
         default_factory=list,
         description=(
             "The judge's findings: one for each point that lowered the score, and empty when it found nothing "
             "that lowered it; a migrated 0.12.7 grade holds the findings as 0.12.7 stored them."
         ),
     )
-    usage: Usage | None = Field(default=None, description="Tokens the judge's calls burned.")
-    cost: Cost | None = Field(default=None, description="What the judge's calls cost.")
     transcript_file: str | None = Field(
         default=None, description="Name of the sibling transcript file, relative to the replicate directory."
     )
@@ -118,7 +148,7 @@ class ClassificationDetail(Part):
     """What a ``classification_match`` or ``skill_triggered`` criterion observed."""
 
     kind: Literal["classification"] = "classification"
-    observed_label: str = Field(description="The label the criterion observed.")
+    observed_label: StoredText = Field(description="The label the criterion observed.")
     expected_label: str = Field(description="The ground-truth label from the task or dataset row.")
 
 
@@ -127,11 +157,25 @@ class CommandDetail(Part):
 
     kind: Literal["command"] = "command"
     exit_code: int | None = Field(default=None, description="The command's exit code.")
-    stdout_tail: str | None = Field(default=None, description="The tail of its stdout.")
-    stderr_tail: str | None = Field(default=None, description="The tail of its stderr.")
+    stdout_tail: StoredText | None = Field(default=None, description="The tail of its stdout.")
+    stderr_tail: StoredText | None = Field(default=None, description="The tail of its stderr.")
 
 
-CriterionDetail = Annotated[JudgeDetail | ClassificationDetail | CommandDetail, Field(discriminator="kind")]
+class PluginDetail(Part):
+    """What a plugin's criterion reported beyond its score, in the plugin's own shape."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
+
+    kind: Literal["plugin"] = "plugin"
+    data: Annotated[dict[str, JsonValue], AfterValidator(_readable_back), AfterValidator(_storable)] = Field(
+        description=f"The plugin's own data, at most {PLUGIN_DATA_MAX_LEVELS} levels deep; coder-eval stores it and "
+        + "does not read it."
+    )
+
+
+CriterionDetail = Annotated[
+    JudgeDetail | ClassificationDetail | CommandDetail | PluginDetail, Field(discriminator="kind")
+]
 """The per-family payload a criterion result carries, or ``None`` for a criterion with none."""
 
 
@@ -146,9 +190,11 @@ class CriterionResult(Part):
     score: Score = Field(description="The measurement, or the explicit absence of one.")
     passed: bool | None = Field(default=None, description="None when the criterion did not produce a verdict.")
     status: CriterionStatus = Field(description="Whether the criterion ran.")
-    details: str | None = Field(default=None, description="The human text the checker wrote.")
-    error: str | None = Field(default=None, description="Why the check itself failed.")
+    details: StoredText | None = Field(default=None, description="The human text the checker wrote.")
+    error: StoredText | None = Field(default=None, description="Why the check itself failed.")
     detail: CriterionDetail | None = Field(default=None, description="The per-family payload, when there is one.")
+    usage: Usage | None = Field(default=None, description="Tokens the check's own model calls burned.")
+    cost: Cost | None = Field(default=None, description="What the check's own model calls cost.")
     duration_ms: Millis | None = Field(default=None, description="How long the check took.")
 
     @model_validator(mode="after")

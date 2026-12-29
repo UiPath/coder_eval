@@ -20,6 +20,7 @@ from coder_eval.cli.plan_command import plan
 from coder_eval.cli.report_command import report
 from coder_eval.cli.run_command import execute_tasks, run_tasks
 from coder_eval.cli.telemetry import flush_telemetry, init_telemetry, track_command
+from coder_eval.grading.registry import criteria
 from coder_eval.harness.registry import load_harnesses
 from coder_eval.kernel.entry_points import warn_legacy_plugin_group
 from coder_eval.pipeline.session import Session
@@ -77,6 +78,7 @@ def root(
     ctx.obj = session
     redact_output(session.redactor)
     configure_logging(session, verbose=0, log_file=None, floor=logging.WARNING)
+    criteria()
     warn_legacy_plugin_group()
     init_telemetry(session.settings, version=__version__)
     if ctx.invoked_subcommand is None:

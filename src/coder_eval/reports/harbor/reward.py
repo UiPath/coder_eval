@@ -30,7 +30,7 @@ def compute_reward(store: RunStore) -> dict[str, float]:
     Raises:
         RewardRefusedError: The run plans more than one replicate, or its replicate has no
             execution, a status outside SUCCESS and the failed bucket, or an unmeasured score.
-        RunStoreError: the run holds no ``plan.json``.
+        RunStoreError: the run holds no ``plan.json``, or a stored grade does not read.
         ValidationError: ``plan.json`` does not read as a plan.
     """
     plan = store.read_plan()

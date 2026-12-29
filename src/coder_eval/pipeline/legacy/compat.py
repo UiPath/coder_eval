@@ -127,7 +127,7 @@ def legacy_criterion(result: CriterionResult) -> dict[str, Any]:
     detail = result.detail
     if isinstance(detail, JudgeDetail):
         out["findings"] = list(detail.findings)
-        out["token_usage"] = _usage_view(detail.usage, detail.cost)
+        out["token_usage"] = _usage_view(result.usage, result.cost)
         out["transcript_path"] = detail.transcript_file
     elif out["result_kind"] == "judge":
         out |= {"findings": [], "token_usage": None, "transcript_path": None}

@@ -36,7 +36,7 @@ from coder_eval.reports.harbor.paths import (
     WHEELS_DIR,
     identity_experiment,
 )
-from coder_eval.reports.harbor.portability import PortabilityIssue, UnknownCriterionTypeError, audit_criteria
+from coder_eval.reports.harbor.portability import PortabilityIssue, audit_criteria
 from coder_eval.reports.templating import text_environment
 from coder_eval.resolve.plugins import PluginStagingError, resolve_plugin_path
 from coder_eval.schema.inputs.agent_config import kind_extra
@@ -73,9 +73,7 @@ class CriteriaNotExportableError(Exception):
 
     def __init__(self, issues: list[PortabilityIssue]) -> None:
         self.issues = issues
-        lines = "\n".join(
-            f"  - {i.criterion_description!r} ({i.criterion_type}): {i.portability.value}" for i in issues
-        )
+        lines = "\n".join(f"  - {i.criterion_description!r} ({i.criterion_type}): {i.reason}" for i in issues)
         super().__init__(f"{len(issues)} criterion/criteria cannot export to Harbor:\n{lines}\nRemove them.")
 
 
@@ -110,10 +108,7 @@ def render_export(task_plan: TaskPlan, *, version: str, environ: Mapping[str, st
     task = task_plan.task
     if task is None:
         raise TaskNotExportableError(f"{task_plan.key.task_id} did not load: {task_plan.load_error}")
-    try:
-        issues = audit_criteria(task.success_criteria)
-    except UnknownCriterionTypeError as exc:
-        raise TaskNotExportableError(str(exc)) from exc
+    issues = audit_criteria(task.success_criteria)
     if issues:
         raise CriteriaNotExportableError(issues)
     _refuse(task)

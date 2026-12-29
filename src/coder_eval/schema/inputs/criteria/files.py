@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
+from pathlib import Path
 from typing import Annotated, Any, ClassVar, Final, Literal
 
 import jmespath
@@ -15,7 +16,7 @@ import jmespath.exceptions
 from pydantic import Field, model_validator
 
 from coder_eval.schema.inputs.base import Input
-from coder_eval.schema.inputs.container_paths import path_uses_token, require_bare_tokens
+from coder_eval.schema.inputs.container_paths import host_paths, path_uses_token, require_bare_tokens
 from coder_eval.schema.inputs.criteria.base import ROW_PLACEHOLDER, BaseSuccessCriterion
 from coder_eval.schema.inputs.regex import require_regex
 
@@ -261,6 +262,9 @@ class JsonCheckCriterion(BaseSuccessCriterion):
 
     def token_fields(self, token: str) -> tuple[str, ...]:
         return ("json_schema",) if self.json_schema is not None and path_uses_token(self.json_schema, token) else ()
+
+    def host_files(self, reference_dir: Path | None) -> tuple[Path, ...]:
+        return host_paths([self.json_schema] if self.json_schema is not None else [], reference_dir)
 
 
 class FileCheckCriterion(BaseSuccessCriterion):

@@ -79,7 +79,7 @@ from coder_eval.schema.inputs.harness_contract import HarnessContract
 from coder_eval.schema.inputs.limits import RunLimits
 from coder_eval.schema.inputs.sandbox import SandboxConfig
 from coder_eval.schema.records.atif import Trajectory
-from coder_eval.schema.records.common import INFRA_BOUNDARIES, Outcome, seconds
+from coder_eval.schema.records.common import INFRA_BOUNDARIES, Cost, Outcome, seconds
 from coder_eval.schema.records.extension import TurnEntry
 from coder_eval.schema.records.grade import CriterionResult, JudgeDetail
 from coder_eval.schema.records.views import tool_calls, turn_entries
@@ -261,7 +261,7 @@ class AgentExecutor:
                 if reference_dir is not None:
                     await scratch.copy_reference(reference_dir)
             except FileExistsError as error:
-                return scored_zero(criterion, details="(judge scratch refused)", error=str(error))
+                return scored_zero(criterion, details="(judge scratch refused)", error=str(error), cost=Cost())
             attempt, judged, user_message = await self._run_turn(
                 harness_cls,
                 contract,
@@ -492,7 +492,7 @@ def prune_tree(root: Path, patterns: frozenset[str]) -> None:
             removed.append(path)
     left = [path for path in removed if path.exists() or path.is_symlink()]
     if left:
-        raise FileExistsError(f"could not prune {len(left)} path(s) from the judge scratch, e.g. {left[0]}")
+        raise FileExistsError(f"could not prune {len(left)} path(s) from the host copy, e.g. {left[0]}")
 
 
 def _opened_listing(root: Path) -> list[Path]:
@@ -506,7 +506,7 @@ def _opened_listing(root: Path) -> list[Path]:
 
 
 def _refuse_unlisted(error: OSError) -> None:
-    raise FileExistsError(f"could not list {error.filename} in the judge scratch") from error
+    raise FileExistsError(f"could not list {error.filename} in the host copy") from error
 
 
 def copy_reference_files(source: Path, target: Path) -> None:
@@ -527,11 +527,18 @@ def turn_reply(
 ) -> JudgeReply | CriterionResult:
     """What one judge turn answered, or the row of a turn that timed out or crashed.
 
+    Such a turn can lose an in-flight call, so its cost is a floor over what its entry measured. So is the cost
+    of a turn that reported neither its usage nor a price.
+
     Raises:
         JudgeInfrastructureError: the judge's turn crashed on an infrastructure fault (its provider's or its
             sandbox's).
     """
     outcome = attempt.line.outcome
+    entry = _latest_entry(judged)
+    usage = entry.usage if entry is not None and not entry.usage.is_unreported() else None
+    cost = (entry.cost if entry is not None else None) or Cost()
+    floor = cost.model_copy(update={"complete": False})
     if outcome in (Outcome.TIMEOUT, Outcome.CRASHED):
         word = outcome.value.lower()
         why = cut_head(scrub_reference(attempt.line.error or word, scrub_key), CRASH_TEXT_CHARS)
@@ -545,15 +552,21 @@ def turn_reply(
             else f"Judge agent crashed before producing a verdict: {why}"
         )
         logger.warning("agent_judge: %s", details)
-        return scored_zero(criterion, details=details, error=f"judge turn {word}: {why}", detail=JudgeDetail())
+        return scored_zero(
+            criterion,
+            details=details,
+            error=f"judge turn {word}: {why}",
+            detail=JudgeDetail(),
+            usage=usage,
+            cost=floor,
+        )
 
-    entry = _latest_entry(judged)
     return JudgeReply(
         capture.verdict,
         capture.error,
         fallback_text=(entry.final_reply if entry is not None else None) or "",
-        usage=entry.usage if entry is not None else None,
-        cost=entry.cost if entry is not None else None,
+        usage=usage,
+        cost=floor if usage is None and cost.usd is None else cost,
         calls=tuple(tool_calls(judged)),
         duration_seconds=seconds(entry.duration_ms) if entry is not None else None,
     )

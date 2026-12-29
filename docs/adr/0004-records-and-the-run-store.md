@@ -53,7 +53,8 @@ SDK owns the process and the wire. A dataset run can hold thousands of rows.
   one process only.
 - <a id="record-does-not-parse"></a>**A record that does not parse quarantines its row, not the run,
   and no reader repairs a record.** `RunStore` records the parse failure as the row's `quarantine`,
-  `rederive` skips the key, and the run still lists and reports from `rows.jsonl`.
+  `rederive` skips the key, and the run still lists and reports from `rows.jsonl`. A whole grade line
+  that does not read is the exception: it refuses the run (ADR 0032#unread-grade-refuses-run).
 - <a id="ids-are-portable-names"></a>**A variant id, and each `/`-separated segment of a task id, is
   a name that every host can hold as a directory.** `write_plan` refuses an id with a character, an
   ending or a device name that Windows cannot hold (`pipeline/run_layout.py::_refuse_unportable`).

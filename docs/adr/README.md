@@ -41,4 +41,5 @@ or an ADR over its size limit. A review finding that no check guards yet goes in
 | [0029](0029-the-conformance-kit.md) | The conformance kit |
 | [0030](0030-the-0-12-7-bridge-and-migrate.md) | The 0.12.7 bridge and `migrate` |
 | [0031](0031-the-judges.md) | The judges |
+| [0032](0032-criterion-packages.md) | Criterion packages |
 <!-- adr-index:end -->

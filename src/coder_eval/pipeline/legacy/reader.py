@@ -30,7 +30,7 @@ from typing import Any
 
 from coder_eval.grading.grade import reference_similarity
 from coder_eval.pipeline.legacy.compat_values import LEGACY_BACKENDS
-from coder_eval.pipeline.legacy.detail import criterion_detail, criterion_weight
+from coder_eval.pipeline.legacy.detail import criterion_detail, criterion_spend, criterion_weight
 from coder_eval.pipeline.legacy.execution import agent_cost, contract, execution_record, usage_of
 from coder_eval.pipeline.legacy.steps import steps_of_turn
 from coder_eval.schema.inputs.agent_config import BaseAgentConfig, kind_configs
@@ -335,6 +335,7 @@ def _grades(record: dict[str, Any], *, environment: dict[str, Any], routes: Rout
 
 
 def _criterion(item: dict[str, Any]) -> CriterionResult:
+    usage, cost = criterion_spend(item)
     return CriterionResult(
         type=item["criterion_type"],
         description=item["description"],
@@ -347,6 +348,8 @@ def _criterion(item: dict[str, Any]) -> CriterionResult:
         details=item.get("details"),
         error=item.get("error"),
         detail=criterion_detail(item),
+        usage=usage,
+        cost=cost,
     )
 
 

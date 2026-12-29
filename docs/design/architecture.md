@@ -180,14 +180,14 @@ depends on its SDK. The root distribution `coder-eval` ships `coder_eval` and `c
 and pins `coder-eval-none` and `coder-eval-claude` with `==`. Each other harness is the extra
 named after its kind; `[all]` installs every harness extra and `[uipath]`; the other extras are
 `[litellm]` and `[harbor]` (ADR 0002#harness-extra-named-kind,
-ADR 0002#extra-optional-task-needs). UiPath runtime code is one package, `coder_eval_uipath`. The
-core holds only the `UiPathEvalCriterion` model, so a task validates without the extra, and the
-UiPath names in the settings and the passthrough defaults (arch#uipath).
+ADR 0002#extra-optional-task-needs). UiPath runtime code is one package, `coder_eval_uipath`, the
+`uipath_eval` model included. The core holds only the UiPath names in the settings and the
+passthrough defaults (arch#uipath).
 
 Every command that reads the records of a run (`report`, `evaluate`, `aggregate`, a resumed `run`
-or `execute`, the Harbor reward) needs the extra of the run's kind, and its error names the extra.
-`migrate` quarantines a 0.12 replicate of such a kind and logs the extra: install the extra and
-migrate again.
+or `execute`, the Harbor reward) needs the extra of the run's kind and the package of each criterion
+type that the run uses, and its error names the missing one. `migrate` quarantines a 0.12 replicate
+that needs a missing one and logs it: install the package and migrate again.
 
 The size budget limits each module, class and function (ADR 0020#size-budget-module-limit;
 arch#values-lint).
@@ -210,7 +210,8 @@ is the verdict. Every JSON record carries `schema_version` (ADR 0004#every-json-
 <a id="records"></a>**The record models** live in `schema/records/`.
 Each is frozen, and an unmeasured value is `None` or
 `Unmeasured`, never `0`. A record that does not parse quarantines its row
-(ADR 0004#record-does-not-parse).
+(ADR 0004#record-does-not-parse), but a whole grade line that does not read refuses the run
+(ADR 0032#unread-grade-refuses-run).
 
 <a id="stream-jsonl"></a>**`stream.jsonl`** holds every raw item in order, with `t`, `turn`,
 `attempt` and a closed `src` set (ADR 0004#src-set-closed). `stream_opened` is the first line
@@ -382,7 +383,8 @@ detectors under docker, and two adversarial live tasks test the boundary.
 `env/workspace.py::build_workspace` applies a list of steps: the template, the Python and Node
 environments, mock paths, the recorder shim (ADR 0011#recorder-shim-carries-own), HOME
 (ADR 0011#login-files-ones-harness), the plugins, the registered vendor steps, then `pre_run`.
-Checkers get a `Workspace` (`kernel/ports.py`), never an environment; its implementation over
+Checkers get a `Workspace` (`kernel/ports.py`), not an environment, except a check that grades a host
+copy (ADR 0032#host-copy-uses-environment); its implementation over
 an `Environment` lives here, with path containment inside it. The final grade of a `record_cli`
 task writes the recorder log into the workspace (ADR 0011#final-grade-writes-recorder-log). Under
 `grade_isolation: fresh` that is the grade container's workspace: a bind-mounted workspace is the
@@ -519,13 +521,14 @@ model (ADR 0015#scripted-dialog-sends-turns). A dialog needs a kind whose contra
 ## Grading
 
 Grading owns the checkers, the judges, the suite verdict and the `LiveVerdict` implementations.
-It reads a `Workspace` from `kernel/ports.py`, never an `Environment`: path containment is in
-the workspace, and `run` takes an explicit environment, never `os.environ`.
+It reads a `Workspace` from `kernel/ports.py`: path containment is in the workspace, and `run` takes
+an explicit environment, never `os.environ`. Only an agent judge and a plugin's check that grades a
+host copy use the `Environment` (ADR 0032#host-copy-uses-environment).
 
 <a id="checkers"></a>**The checkers.** `grading/registry.py` holds one entry per criterion type:
-the model, the checker, the live verdict, its contract cases and `read_only`
-(ADR 0013). Plugins add entries through `coder_eval.criteria`, and
-`plan` refuses a type that no entry claims. A checker is
+the model, the checker, the live verdict, its contract cases, `read_only` and
+`export_refusal` (ADR 0032). A plugin adds an entry, its model included, through `coder_eval.criteria`,
+and an unknown type is refused at load (ADR 0032#criterion-union-is-open). A checker is
 `async def check(criterion, ev: Evidence) -> CriterionResult`; the frozen `Evidence` holds the
 workspace, the trajectory, the recorder lines and the task and reference directories. Criteria
 run one at a time, in declaration order. A result that is not an ordinary score is one of four
@@ -669,15 +672,16 @@ and one epilogue (`cli/summary.py::finish`) names why a run did not pass
 A plugin registers through three entry-point groups, one registry each:
 `coder_eval.harnesses` (harness classes, the built-ins included), `coder_eval.criteria` and
 `coder_eval.workspace` (builder steps) (ADR 0003#three-entry-point-groups). A broken plugin is
-a named error, never skipped, and `SPI_VERSION` is checked at registration.
+a named error, never skipped in silence, and `SPI_VERSION` is checked at registration. A broken
+criterion package refuses only what uses its type (ADR 0032#broken-package-refuses-its-type).
 A plugin imports only `coder_eval.spi`, and
 import-linter holds it (ADR 0003#entry-points-one-list). [EXTENDING.md](../EXTENDING.md) is
 the guide.
 
 <a id="spi-surface"></a>**The SPI surface.** `coder_eval.spi` exports exactly what the plugins
-import: the protocols, the config base, the contract types,
-the fact union, `price_turn`, the error kinds, the record models, and the shared stored-line
-readers and decoder helpers (ADR 0003#stored-line-readers-written; arch#values-spi).
+and the third-party example (`tests/third_party/`) import: the protocols, the config base, the
+contract types, the fact union, `price_turn`, the error kinds, the record models, and the shared
+stored-line readers and decoder helpers (ADR 0003#stored-line-readers-written; arch#values-spi).
 
 <a id="testing-kit"></a>**The testing kit.** `coder_eval.testing` gives `replay` and the
 identity checks (ADR 0029#kit-exports-pinned-lists). `conformance` runs a harness against a fake
@@ -690,8 +694,8 @@ fixture and refuses one that still names the host (arch#recording-scrub).
 <a id="uipath"></a>**`vendors/uipath`** is the `coder-eval-uipath` package behind the `[uipath]`
 extra. It registers the `uipath_eval` criterion, the plugin-tools workspace step (which sets
 `PLUGIN_TOOLS_DIR` and records the `uip` versions) and the Delegate harness
-(ADR 0023). Without the extra, `plan` refuses `uipath_eval` with
-the install hint.
+(ADR 0023). Without the extra, a task that uses `uipath_eval` is refused at load, and the message
+lists the extras.
 
 <a id="harbor"></a>**Harbor.** `reports/harbor/` packages a plan as Harbor tasks: the packager
 is pure, and `write.py::write_tree` is its one writer. The export refuses what Harbor cannot run
@@ -758,7 +762,7 @@ fails when it changes, and "none" means no test fixes it.
 
 | Value | Site | Test |
 |---|---|---|
-| The `uipath_eval` timeout is 300 s and always reaches the command | `src/coder_eval/schema/inputs/criteria/trajectory.py::UiPathEvalCriterion` | `vendors/uipath/tests/test_criterion.py` |
+| The `uipath_eval` timeout is 300 s and always reaches the command | `vendors/uipath/coder_eval_uipath/criterion.py::UiPathEvalCriterion` | `vendors/uipath/tests/test_criterion.py` |
 | `sandbox.limits.timeout` defaults to `None` and bounds nothing | `src/coder_eval/schema/inputs/sandbox.py::ResourceLimits` | `tests/unit/resolve/test_checks.py::TestLimitsWarnings` |
 | `max_memory_mb`, `max_cpus`, `max_pids` and `max_disk_mb` warn once under a non-docker driver, because only docker applies them | `src/coder_eval/resolve/checks.py::_DOCKER_ONLY_LIMITS` | `tests/unit/resolve/test_checks.py::TestLimitsWarnings` |
 

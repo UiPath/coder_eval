@@ -231,9 +231,17 @@ sub-agent ran a model that the rate card does not price is unpriced, and its row
 is false, unless the harness reports the turn's cost: only the main thread's share takes the
 requested model's rate. Under `max_usd`, such a turn is unenforceable, and the attempt ends
 CRASHED. A dialog that
-checks its criteria between turns (`every_turn` or `both`) and whose task has an enabled judge has
-`cost_complete: false` also when its last grade ran no judge (a crash or a budget stop), because
-the between-turn judge calls are not booked. A declined Codex call
+checks its criteria between turns (`every_turn` or `both`) and whose task has a criterion that makes
+paid calls (an enabled judge, or a plugin's type that says so) has `cost_complete: false` also when
+its last grade ran no such check (a crash or a budget stop), because the paid calls of the
+between-turn checks are not booked. These also make `cost_complete` false: a check that used tokens
+with no price (also in a migrated 0.12 run), a paid check that reported no usage and no cost, a judge
+with a call that reported no usage, a paid check that raised an exception that its grade records (a judge's infrastructure
+fault, a misuse of the checker and an environment failure leave no grade, so they do not), and a judge
+agent that timed out or crashed, whose result keeps the usage and the known cost of its turn as a floor. The `usage` and the `cost` of
+a check are on its criterion result, not in the `detail` of a judge, and `judge_cost_usd` sums the
+costs of all checks, so the `run.md` label `Eval Overhead (judge + simulator)` is
+`Eval Overhead (checks + simulator)`. A declined Codex call
 is recorded as `permission_denied`, not `error` (a file change) or `unknown` (a command). `plan`
 refuses a `CODEX_BASE_URL` that is not an http(s) URL with a host, that has a malformed host or port
 (port 0 included), or that carries a user name, a password, a query or a fragment.
@@ -261,6 +269,19 @@ run on `--backend direct` while the grading stays on Bedrock. The framework imag
 (`make docker-image`) carries `freehand` 0.1.5 in its own venv; the runtime kit does not. Each
 plugin skill is a copy in `$FREEHAND_HOME/skills`, not a link, so the main guard of a Node script
 in a skill runs its main.
+
+`uipath_eval` is a criterion of the `[uipath]` package, not of the core. Without the extra, a task or
+a stored run that uses it, in its plan or in a re-grade, is refused when it loads, and `migrate`
+quarantines a 0.12 replicate that uses it. A task whose criterion type or agent kind has no installed package is refused also when it
+has `skip: true`. `plan` refuses a template or a docker build context that holds the eval set file of
+a `uipath_eval` criterion. A template that is the reference directory, or is in it, passes when the
+reference is apart from the task directory, because a task can start from its reference
+(`docs/adr/0014-what-plan-refuses.md#build-context-template-material`).
+
+A plugin can register its own criterion type, with its own model, result data and cost
+(`docs/EXTENDING.md#2-criterion-types`). `coder-eval export` refuses a task that uses the type of a
+package that no `coder-eval` extra installs. A criterion package that does not load
+logs a WARNING, and only a task or a stored run that uses its type is refused, with the reason.
 
 A plugin registers in `coder_eval.harnesses`, `coder_eval.criteria` or `coder_eval.workspace`. The
 0.12 `coder_eval.plugins` group is not read: when a package installs an entry point in it, each

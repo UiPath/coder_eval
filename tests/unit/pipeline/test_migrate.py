@@ -147,6 +147,29 @@ def test_a_diagnostic_judge_is_relinked_too(tmp_path: Path) -> None:
     assert _judge_files(store, diagnostics=True) == ["judge/1-1.yaml"]
 
 
+@pytest.mark.parametrize("priced", [True, False])
+def test_a_migrated_judge_keeps_its_spend(tmp_path: Path, priced: bool) -> None:
+    """Tokens that 0.12 did not price leave the row's cost a floor."""
+    run = _copy_run(JUDGE_RUN, tmp_path / "run", JUDGE_TASK)
+
+    def spend(record: dict[str, Any]) -> None:
+        price = {"total_cost_usd": 0.25} if priced else {}
+        for item in record["success_criteria_results"]:
+            if item.get("transcript_path"):
+                item["token_usage"] = {"uncached_input_tokens": 10, "output_tokens": 20, **price}
+
+    _edit_judge_record(run, spend)
+    migrate_run(run, tmp_path / "out", redactor=Redactor())
+    store = RunStore(tmp_path / "out", redactor=Redactor())
+    (grade,) = store.load(JUDGE_KEY).grades
+    (judged,) = [item for item in grade.criteria if isinstance(item.detail, JudgeDetail)]
+    assert judged.usage is not None
+    assert (judged.usage.uncached_input, judged.usage.output) == (10, 20)
+    row = store.row(JUDGE_KEY)
+    assert row.judge_cost_usd == (0.25 if priced else None)
+    assert row.cost_complete is priced
+
+
 JUDGE_FILE = "judge/1-1.yaml"
 
 
@@ -375,6 +398,22 @@ def test_a_0_12_row_that_sets_a_new_key_is_quarantined_by_its_name(tmp_path: Pat
         "record_cli_responses": f"task.json: {UnheldLegacyValueError('agent.context_window')}",
     }
     assert (tmp_path / "out" / "default" / "agentless_smoke_test" / "00" / EXECUTION_JSON).is_file()
+
+
+def test_a_0_12_row_whose_criterion_type_is_not_installed_is_quarantined_and_logged(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    run = _copy_run(SMOKE_RUN, tmp_path / "run", "agentless_smoke_test", "record_cli_responses")
+    task_json = run / "default" / "record_cli_responses" / "00" / "task.json"
+    record = json.loads(task_json.read_text(encoding="utf-8"))
+    record["task_config"]["resolved"]["success_criteria"] = [{"type": "not_installed", "description": "d"}]
+    task_json.write_text(json.dumps(record), encoding="utf-8")
+
+    with caplog.at_level("WARNING"):
+        index = migrate_run(run, tmp_path / "out", redactor=Redactor()).index
+
+    assert {row.task_id for row in index.rows if row.quarantine is not None} == {"record_cli_responses"}
+    assert "unknown criterion type 'not_installed'" in caplog.text
 
 
 def test_a_0_12_17_scripted_dialog_that_ran_its_script_stops_at_max_turns(tmp_path: Path) -> None:

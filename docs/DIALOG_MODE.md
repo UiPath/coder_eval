@@ -234,8 +234,9 @@ task makes the simulator stop at once. A simulator that fails at the first messa
 
 > **A check between turns gets no grading material.** The agent runs again after the check, so
 > the reference is not copied into its environment: between turns, `$REFERENCE_DIR` names a
-> path that does not exist. So `plan` refuses a `run_command` whose command uses it, and a
-> `uipath_eval` whose eval set is a file of the reference, when `check_criteria` is `every_turn`
+> path that does not exist. So `plan` refuses a `run_command` whose command uses it, a
+> `uipath_eval` whose eval set is a file of the reference, and a plugin's criterion that says it can
+> run only at the end of the dialog, when `check_criteria` is `every_turn`
 > or `both`. Set `check_criteria: end_of_dialog`. The setting is for the whole dialog, so one such
 > criterion refuses the task. A `run_command` has a second way out: put every script that the
 > between-turn checks run in a directory outside the grading material, and name it by the path that

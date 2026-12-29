@@ -2,7 +2,7 @@
 
 An installed plugin is copied without this repository, so every reference a skill reads ships
 inside ``plugins/coder-eval/``. A hand-kept copy of the criterion vocabulary drifts, so
-this one is generated from the ``SuccessCriterion`` union. The fields every criterion inherits
+this one is generated from the criterion registry. The fields every criterion inherits
 are computed and documented once; every other field is listed with its model description,
 required and optional apart. Types and defaults are not rendered: ``coder-eval plan`` states them.
 """
@@ -15,9 +15,10 @@ from pathlib import Path
 
 from pydantic.fields import FieldInfo
 
-from coder_eval.schema.inputs.criteria import SuccessCriterion
-from coder_eval.schema.inputs.criteria.base import BaseSuccessCriterion, LiveSuccessCriterion
+from coder_eval.grading.registry import criteria
+from coder_eval.schema.inputs.criteria import BaseSuccessCriterion, LiveSuccessCriterion
 from coder_eval.schema.inputs.task import NORMALIZED_CRITERION_ALIASES, REMOVED_CRITERION_TYPES
+from tools.workspace import released_kinds
 
 
 CRITERIA_DOC = Path("plugins/coder-eval/reference/criteria.md")
@@ -28,21 +29,14 @@ class UndescribedFieldError(ValueError):
     """A criterion field has no description, so the reference would ship an empty cell."""
 
 
-def union_variants() -> tuple[type[BaseSuccessCriterion], ...]:
-    """The concrete criterion classes of the ``SuccessCriterion`` union."""
-    return typing.get_args(typing.get_args(SuccessCriterion)[0])
-
-
-def _discriminator() -> str:
-    name = typing.get_args(SuccessCriterion)[1].discriminator
-    if not isinstance(name, str):
-        raise TypeError(f"SuccessCriterion declares no discriminator field name (got {name!r})")
-    return name
+def documented_models() -> tuple[type[BaseSuccessCriterion], ...]:
+    """The model of each registered criterion type, a type of an unreleased package left out."""
+    return tuple(released_kinds({name: entry.model for name, entry in criteria().items()}).values())
 
 
 def tag(cls: type[BaseSuccessCriterion]) -> str:
     """The criterion's ``type:`` tag, the single value of its ``Literal``."""
-    (value,) = typing.get_args(cls.model_fields[_discriminator()].annotation)
+    (value,) = typing.get_args(cls.model_fields["type"].annotation)
     return str(value)
 
 
@@ -95,8 +89,8 @@ def _alias_sections() -> list[str]:
             "| --- | --- |",
         ]
         for alias, overlay in sorted(NORMALIZED_CRITERION_ALIASES.items()):
-            extras = ", ".join(f"`{key}: {value}`" for key, value in overlay.items() if key != _discriminator())
-            target = f"`{overlay.get(_discriminator(), '')}`" + (f" with {extras}" if extras else "")
+            extras = ", ".join(f"`{key}: {value}`" for key, value in overlay.items() if key != "type")
+            target = f"`{overlay.get('type', '')}`" + (f" with {extras}" if extras else "")
             lines.append(f"| `{alias}` | {target} |")
         lines.append("")
     if REMOVED_CRITERION_TYPES:
@@ -113,20 +107,19 @@ def _alias_sections() -> list[str]:
 
 
 def render_criteria(variants: Sequence[type[BaseSuccessCriterion]] | None = None) -> str:
-    """The whole criteria reference, from ``variants`` (the ``SuccessCriterion`` union by default)."""
-    variants = union_variants() if variants is None else variants
-    discriminator = _discriminator()
+    """The whole criteria reference, from ``variants`` (every documented type by default)."""
+    variants = documented_models() if variants is None else variants
     common_names = set(BaseSuccessCriterion.model_fields) | set(_live_only())
     live = sorted(tag(cls) for cls in variants if issubclass(cls, LiveSuccessCriterion))
-    common = [(name, info) for name, info in BaseSuccessCriterion.model_fields.items() if name != discriminator]
+    common = [(name, info) for name, info in BaseSuccessCriterion.model_fields.items() if name != "type"]
     lines = [
         GENERATED_HEADER,
         "",
         "# Success criteria reference",
         "",
         "Every entry under a task's `success_criteria:` is one of the types below, selected by its",
-        f"`{discriminator}:` tag (the headings in this file). Generated from coder-eval's own",
-        "`SuccessCriterion` model union, so it cannot drift from the schema the CLI validates against.",
+        "`type:` tag (the headings in this file). Generated from the models of the criterion registry,",
+        "so it cannot drift from the schema the CLI validates against.",
         "Run `coder-eval plan <task.yaml>` for the authoritative error on anything left ambiguous here.",
         "A judge's transcript is stored in the replicate directory as `judge/<grade>-<n>.yaml`.",
         "",
@@ -152,11 +145,13 @@ def render_criteria(variants: Sequence[type[BaseSuccessCriterion]] | None = None
         own = [
             (name, info)
             for name, info in cls.model_fields.items()
-            if name not in common_names or (name != discriminator and info.default != shared[name].default)
+            if name not in common_names or (name != "type" and info.default != shared[name].default)
         ]
         lines += ["", f"### `{tag(cls)}`", ""]
         if summary := _summary(cls):
             lines += [summary, ""]
+        if cls.extra is not None:
+            lines += [f"Needs the `[{cls.extra}]` extra of coder-eval.", ""]
         lines += _field_sections(own)
     lines += _alias_sections()
     return "\n".join(lines).rstrip("\n") + "\n"

@@ -1,4 +1,4 @@
-"""The fifteen criteria: the union, the shared gate fields, and each type's own validators."""
+"""The fourteen built-in criteria: the union, the shared gate fields, and each type's own validators."""
 
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ from coder_eval.schema.inputs.cli_match import FlagMatch
 from coder_eval.schema.inputs.criteria import (
     JUDGE_SECURITY_IGNORE_FLOOR,
     AgentJudgeCriterion,
+    BuiltinCriterion,
     ClassificationMatchCriterion,
     CliCalledCriterion,
     CommandExecutedCriterion,
@@ -32,7 +33,6 @@ from coder_eval.schema.inputs.criteria import (
     SkillTriggeredCriterion,
     StopEarlyPolicy,
     SuccessCriterion,
-    UiPathEvalCriterion,
 )
 from coder_eval.schema.inputs.criteria.base import (
     BaseSuccessCriterion,
@@ -70,18 +70,17 @@ EXPECTED_TYPES = {
     "reference_comparison",
     "run_command",
     "skill_triggered",
-    "uipath_eval",
 }
 
 
 def _members() -> tuple[type, ...]:
-    return typing.get_args(typing.get_args(SuccessCriterion)[0])
+    return typing.get_args(typing.get_args(BuiltinCriterion)[0])
 
 
-def test_the_union_names_fifteen_distinct_types() -> None:
+def test_the_union_names_fourteen_distinct_types() -> None:
     tags = {typing.get_args(member.model_fields["type"].annotation)[0] for member in _members()}
     assert tags == EXPECTED_TYPES
-    assert len(_members()) == 15
+    assert len(_members()) == 14
 
 
 def test_every_member_pins_its_tag_as_a_single_literal() -> None:
@@ -92,13 +91,18 @@ def test_every_member_pins_its_tag_as_a_single_literal() -> None:
 
 
 def test_an_unknown_type_is_rejected_by_the_discriminator() -> None:
-    with pytest.raises(ValidationError, match=r"union_tag_invalid|does not match any"):
+    with pytest.raises(ValidationError, match="unknown criterion type 'no_such_check'"):
         ADAPTER.validate_python({"type": "no_such_check", "description": "d"})
 
 
 def test_a_missing_type_is_rejected() -> None:
     with pytest.raises(ValidationError, match=r"union_tag_not_found|Unable to extract tag"):
         ADAPTER.validate_python({"description": "d", "path": "x"})
+
+
+def test_a_type_that_is_not_a_string_is_rejected() -> None:
+    with pytest.raises(ValidationError, match="union_tag_invalid"):
+        ADAPTER.validate_python({"type": ["file_exists"], "description": "d", "path": "x"})
 
 
 @pytest.mark.parametrize(
@@ -864,17 +868,6 @@ class TestEveryRejectionBranchOfAFileCriterion:
 def test_an_agent_judge_refuses_the_old_shapes_and_a_timeout_under_ten(block: dict[str, Any]) -> None:
     with pytest.raises(ValidationError):
         AgentJudgeCriterion(description="d", prompt="p", **block)
-
-
-class TestTheUiPathEvalTimeout:
-    def test_the_default_is_300(self) -> None:
-        """arch#values-limits: the criterion's own bound; ``sandbox.limits.timeout`` bounds nothing."""
-        criterion = UiPathEvalCriterion(description="d", agent_name="a", eval_set="e", thresholds={"m": 0.5})
-        assert criterion.timeout == 300
-
-    def test_zero_is_refused(self) -> None:
-        with pytest.raises(ValidationError):
-            UiPathEvalCriterion(description="d", agent_name="a", eval_set="e", thresholds={"m": 0.5}, timeout=0)
 
 
 _TASK = "$TASK_DIR"

@@ -14,15 +14,20 @@ import math
 import re
 import shlex
 import uuid
-from typing import Any
+from pathlib import Path
+from typing import Any, ClassVar, Literal
+
+from pydantic import Field
 
 from coder_eval.spi import (
     REFERENCE_DIR_VAR,
+    BaseSuccessCriterion,
     CriterionEntry,
     CriterionResult,
     Evidence,
-    UiPathEvalCriterion,
+    FiniteFloat,
     command_detail,
+    needs_staged_reference,
     result,
 )
 
@@ -42,6 +47,52 @@ CLI_MISSING_HINT = (
 )
 COMMAND_NOT_FOUND = 127
 TAIL_CHARS = 2000
+
+
+class UiPathEvalCriterion(BaseSuccessCriterion):
+    """Check evaluation results against UiPath agent performance.
+
+    Threshold semantics: all thresholds are *minimum acceptable values* — a metric
+    passes if ``metric_value >= threshold``. For metrics where lower is better
+    (e.g. latency), negate or invert the metric on the evaluation side rather than
+    here (e.g. use ``throughput = 1 / avg_time`` and threshold on that instead).
+    """
+
+    type: Literal["uipath_eval"] = "uipath_eval"  # pyright: ignore[reportIncompatibleVariableOverride] — the type narrows the open base type
+    extra: ClassVar[str | None] = "uipath"
+    agent_name: str = Field(description="Name of the UiPath agent to evaluate")
+    eval_set: str = Field(
+        description="Evaluation set: a file path relative to the task's reference, or a name passed as written"
+    )
+    thresholds: dict[str, FiniteFloat] = Field(
+        description=(
+            "Minimum acceptable value per metric (e.g., {'accuracy': 0.8, 'f1': 0.75}). "
+            "A metric passes if its value >= the threshold."
+        )
+    )
+    timeout: int = Field(
+        default=300,
+        ge=1,
+        description="Maximum seconds for the uip evaluation command (default 300). sandbox.limits.timeout does "
+        + "not bound it.",
+    )
+
+    def eval_set_file(self, reference_dir: Path | None) -> Path | None:
+        """The eval set as a file inside ``reference_dir``, resolved; ``None`` for a remote set, a
+        name that is not a file there, or a path that escapes the reference."""
+        if reference_dir is None:
+            return None
+        root = reference_dir.resolve()
+        candidate = (root / self.eval_set).resolve()
+        return candidate if candidate.is_relative_to(root) and candidate.is_file() else None
+
+    def end_of_dialog_only(self, reference_dir: Path | None) -> str | None:
+        """A reason when ``eval_set`` is a reference file: the command names it through ``$REFERENCE_DIR``."""
+        return needs_staged_reference("eval_set") if self.eval_set_file(reference_dir) is not None else None
+
+    def host_files(self, reference_dir: Path | None) -> tuple[Path, ...]:
+        found = self.eval_set_file(reference_dir)
+        return () if found is None else (found,)
 
 
 class UiPathEvalChecker:

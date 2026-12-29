@@ -224,8 +224,8 @@ def admit(
     Raises:
         RunRefusedError: the proxy is dead, an evaluation call needs a key this host lacks, or the
             options refuse this plan; nothing was written.
-        RunStoreError: the run directory holds a different plan, or a variant or task id names a
-            run file.
+        RunStoreError: the run directory holds a different plan, a variant or task id names a run file, or a
+            stored grade does not read (`RunStore.check_grades`); no row was retired.
     """
     if "execute" in options.phases:
         refuse_dead_proxy(plan, session)
@@ -235,6 +235,7 @@ def admit(
     grade_only = options.phases == GRADE_ONLY
     if not grade_only:
         store.write_plan(plan)
+        store.check_grades()
     decisions: dict[ReplicateKey, Decision | None] = {}
     for entry in plan.tasks:
         if grade_only and entry.key not in requests:
