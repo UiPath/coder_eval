@@ -501,7 +501,7 @@ class TestReferenceFiles:
         assert len(refused) == 1
         assert refused[0].startswith(f"success_criteria[{0 if shared else position}]: ")
         assert f"more than {limit} text files" in refused[0]
-        assert "raise max_reference_files or max_reference_bytes" in refused[0]
+        assert "raise max_reference_files (at most 1000) or max_reference_bytes (at most 16777216)" in refused[0]
 
     @pytest.mark.parametrize(
         ("files", "size", "raised", "other"),

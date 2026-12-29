@@ -11,6 +11,7 @@ import importlib.metadata
 import os
 import shutil
 import tempfile
+import threading
 from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
@@ -46,7 +47,7 @@ from coder_eval.grading.checkers import (
     check_all,
 )
 from coder_eval.grading.judge import AGENT_OUTPUT_HEADER, FINDINGS_RULE, SUBMIT_VERDICT_MCP_TOOL_NAME, JudgeReply
-from coder_eval.grading.judge_context import COMMAND_CUT, JudgeContext, build_judge_context
+from coder_eval.grading.judge_context import COMMAND_CUT, JudgeContext, ReferenceScrubber, build_judge_context
 from coder_eval.grading.live_cases import SYNTHETIC_EPOCH, ToolCallSpec, trajectory_of
 from coder_eval.harness.attempt import AttemptResult
 from coder_eval.harness.registry import HARNESS_GROUP, load_harnesses
@@ -124,7 +125,7 @@ def judged_crash(
         AttemptResult(ended, None, kind, boundary),
         trajectory_of([]),
         VerdictCapture(),
-        (),
+        ReferenceScrubber(),
     )
     assert isinstance(replied, CriterionResult)
     return replied
@@ -541,7 +542,7 @@ class TestTheExecutor:
             t=SYNTHETIC_EPOCH, turn=1, attempt=1, outcome=Outcome.TIMEOUT, error="turn_timeout after 30s"
         )
         attempted = AttemptResult(ended, None, None)
-        result = turn_reply(crit, attempted, trajectory_of([]), VerdictCapture(), ())
+        result = turn_reply(crit, attempted, trajectory_of([]), VerdictCapture(), ReferenceScrubber())
         assert isinstance(result, CriterionResult)
         assert score_of(result) == 0.0
         assert result.details == "Judge agent timed out after 30s"
@@ -564,7 +565,9 @@ class TestTheExecutor:
         usage = Usage(uncached_input=120, output=30)
         ended = AttemptEnded(t=SYNTHETIC_EPOCH, turn=1, attempt=1, outcome=outcome, error="it ended")
         judged = factories.trajectory(turns=[factories.turn_entry(outcome=outcome, usage=usage, cost=priced)])
-        result = turn_reply(criterion(), AttemptResult(ended, None, None), judged, VerdictCapture(), ())
+        result = turn_reply(
+            criterion(), AttemptResult(ended, None, None), judged, VerdictCapture(), ReferenceScrubber()
+        )
         assert isinstance(result, CriterionResult)
         assert (result.usage, result.cost) == (usage, floor)
 
@@ -582,7 +585,7 @@ class TestTheExecutor:
     ) -> None:
         ended = AttemptEnded(t=SYNTHETIC_EPOCH, turn=1, attempt=1, outcome=Outcome.COMPLETED)
         judged = factories.trajectory(turns=[factories.turn_entry(usage=usage, cost=priced)])
-        reply = turn_reply(criterion(), AttemptResult(ended, None, None), judged, VerdictCapture(), ())
+        reply = turn_reply(criterion(), AttemptResult(ended, None, None), judged, VerdictCapture(), ReferenceScrubber())
         assert isinstance(reply, JudgeReply)
         assert (reply.usage, reply.cost) == kept
 
@@ -1471,6 +1474,35 @@ class TestARaisedReferenceLimit:
         assert detail_of(result).findings == ["found <reference redacted>"]
         assert line not in result.model_dump_json()
         assert line not in sink.written[0][1].model_dump_json()
+
+    async def test_its_keys_and_its_redaction_leave_the_event_loop_free(
+        self,
+        workspace: EnvWorkspace,
+        env: LocalEnvironment,
+        judge_kind: JudgeScript,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        threads: dict[str, int] = {}
+        collect = agent_judge.collect_reference_secrets
+
+        def recording_collect(*args: Any) -> list[str]:
+            threads["keys"] = threading.get_ident()
+            return collect(*args)
+
+        class RecordingSink(Sink):
+            def __call__(self, index: int, transcript: JudgeTranscript) -> str:
+                threads["redaction"] = threading.get_ident()
+                return super().__call__(index, transcript)
+
+        monkeypatch.setattr(agent_judge, "collect_reference_secrets", recording_collect)
+        judge_kind.verdicts = [verdict(0.5, "r", [])]
+        ev = Evidence(
+            workspace=workspace, judge=services(env, sink=RecordingSink()), reference_dir=reference(tmp_path, a="text")
+        )
+        await judge(workspace, env, criterion(include_reference=True), ev=ev)
+        assert threads.keys() == {"keys", "redaction"}
+        assert threading.get_ident() not in threads.values()
 
     async def test_a_reference_over_it_escalates_and_spawns_nothing(
         self, workspace: EnvWorkspace, env: LocalEnvironment, judge_kind: JudgeScript, tmp_path: Path

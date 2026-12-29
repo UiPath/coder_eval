@@ -19,6 +19,7 @@ from coder_eval.grading.judge_context import (
     REDACTED,
     FileBlock,
     JudgeContext,
+    ReferenceScrubber,
     build_judge_context,
     build_judge_transcript,
     collect_reference_secrets,
@@ -26,7 +27,6 @@ from coder_eval.grading.judge_context import (
     iter_reference_files,
     reference_keys,
     render_reference_dir,
-    scrub_reference,
     summarize_commands,
     truncate,
 )
@@ -670,17 +670,15 @@ class TestTheTrajectoryBlocks:
 
 class TestScrub:
     def test_it_redacts_a_secret(self) -> None:
-        assert scrub_reference("a REF_SOLUTION_BLOCK_42 b", ["REF_SOLUTION_BLOCK_42"]) == f"a {REDACTED} b"
+        assert ReferenceScrubber(["REF_SOLUTION_BLOCK_42"]).scrub("a REF_SOLUTION_BLOCK_42 b") == f"a {REDACTED} b"
 
     def test_a_secret_under_eight_characters_is_left_alone(self) -> None:
-        assert scrub_reference("a REF b", ["REF"]) == "a REF b"
-        assert scrub_reference("hello1", ["hello1"]) == "hello1"
+        assert ReferenceScrubber(["REF"]).scrub("a REF b") == "a REF b"
+        assert ReferenceScrubber(["hello1"]).scrub("hello1") == "hello1"
 
     def test_every_secret_of_a_list_is_redacted(self) -> None:
-        out = scrub_reference(
-            "open FIRST_SECRET_LONG_AAAAA and SECOND_SECRET_LONG_BBBBB",
-            ["FIRST_SECRET_LONG_AAAAA", "SECOND_SECRET_LONG_BBBBB"],
-        )
+        scrubber = ReferenceScrubber(["FIRST_SECRET_LONG_AAAAA", "SECOND_SECRET_LONG_BBBBB"])
+        out = scrubber.scrub("open FIRST_SECRET_LONG_AAAAA and SECOND_SECRET_LONG_BBBBB")
         assert out.count(REDACTED) == 2
 
     def test_a_quoted_line_of_a_reference_is_redacted_and_a_short_one_is_kept(self, tmp_path: Path) -> None:
@@ -688,12 +686,12 @@ class TestScrub:
         directory = reference(tmp_path, **{"solution.py": f"import os\n    {line}\nreturn total_cost\n"})
         keys = collect_reference_secrets(directory, DEFAULT_REFERENCE_LIMITS, None)
         rationale = f"the agent wrote `{line}` and `import os`"
-        assert scrub_reference(rationale, keys) == f"the agent wrote `{REDACTED}` and `import os`"
+        assert ReferenceScrubber(keys).scrub(rationale) == f"the agent wrote `{REDACTED}` and `import os`"
 
     def test_a_whole_file_quote_is_one_redaction(self, tmp_path: Path) -> None:
         text = "def solve(numbers):\n    return sorted(numbers)[::-1]\n"
         keys = collect_reference_secrets(reference(tmp_path, **{"solution.py": text}), DEFAULT_REFERENCE_LIMITS, None)
-        assert scrub_reference(f"see {text} end", keys) == f"see {REDACTED} end"
+        assert ReferenceScrubber(keys).scrub(f"see {text} end") == f"see {REDACTED} end"
 
     async def test_a_reference_named_in_files_gets_its_line_keys_too(
         self, workspace: EnvWorkspace, tmp_path: Path
@@ -707,30 +705,28 @@ class TestScrub:
     def test_only_the_keys_that_occur_are_matched(self) -> None:
         """A large reference adds thousands of line keys; the alternation holds only the hits."""
         keys = [f"reference line number {index:05d}" for index in range(20_000)]
-        assert scrub_reference(f"quoted {keys[123]} here", keys) == f"quoted {REDACTED} here"
-        assert scrub_reference("nothing quoted", keys) == "nothing quoted"
+        assert ReferenceScrubber(keys).scrub(f"quoted {keys[123]} here") == f"quoted {REDACTED} here"
+        assert ReferenceScrubber(keys).scrub("nothing quoted") == "nothing quoted"
 
-    def test_a_long_text_is_not_scanned_for_each_line_key(self) -> None:
+    @pytest.mark.parametrize(("size", "scans"), [(19, 1), (20, 0), (1_000, 0), (1_001, 1)])
+    def test_only_a_key_that_is_too_short_or_too_long_to_look_up_is_searched_for(self, size: int, scans: int) -> None:
         class Scanned(str):
             __slots__ = ()
-            scans = 0
+            count = 0
 
             def __contains__(self, key: str, /) -> bool:
-                Scanned.scans += 1
+                Scanned.count += 1
                 return super().__contains__(key)
 
-        keys = [f"reference line number {n:05}" for n in range(2_000)]
-        text = Scanned("z" * judge_context.MIN_LOOKUP_TEXT_CHARS + keys[7])
-        assert scrub_reference(text, keys) == "z" * judge_context.MIN_LOOKUP_TEXT_CHARS + REDACTED
-        assert Scanned.scans == 0
+        key = "k" * size
+        assert ReferenceScrubber([key]).occurring(Scanned(f"a {key} b")) == {key}
+        assert Scanned.count == scans
 
-    @pytest.mark.parametrize("padding", [0, judge_context.MIN_LOOKUP_TEXT_CHARS], ids=["short", "long"])
     @pytest.mark.parametrize("size", [8, 19, 20, 21, 45])
     @pytest.mark.parametrize("frame", ["{}", "{} after", "before {}", "12\t    {}\n13"])
-    def test_a_key_of_any_length_is_redacted_anywhere(self, size: int, frame: str, padding: int) -> None:
+    def test_a_key_of_any_length_is_redacted_anywhere(self, size: int, frame: str) -> None:
         key = "".join(chr(ord("a") + index % 26) for index in range(size))
-        for text in ("." * padding + frame, frame + "." * padding):
-            assert scrub_reference(text.format(key), [key]) == text.format(REDACTED)
+        assert ReferenceScrubber([key]).scrub(frame.format(key)) == frame.format(REDACTED)
 
     @pytest.mark.parametrize(
         ("text", "keys"),
@@ -749,11 +745,10 @@ class TestScrub:
     )
     def test_the_keys_found_are_exactly_those_in_the_text(self, text: str, keys: list[str]) -> None:
         expected = {key for key in keys if len(key) >= judge_context.MIN_SECRET_CHARS and key in text}
-        assert judge_context._occurring_keys(text, keys) == expected
+        assert ReferenceScrubber(keys).occurring(text) == expected
 
     def test_no_secrets_is_a_no_op(self) -> None:
-        assert scrub_reference("text", None) == "text"
-        assert scrub_reference("text", []) == "text"
+        assert ReferenceScrubber().scrub("text") == "text"
 
     def test_scrub_runs_before_the_clip_so_no_fragment_survives(self) -> None:
         secret = "REFERENCE_SOLUTION_BLOCK_" + "A" * 5_000
@@ -762,7 +757,7 @@ class TestScrub:
             judge_prompt=f"REFERENCE SOLUTION:\n```\n{secret}\n```\n\nGRADING PROMPT: ...",
             judge_system_prompt="strict reviewer",
             max_chars=500,
-            scrub_key=[secret],
+            scrubber=ReferenceScrubber([secret]),
         )
         assert "REFERENCE_SOLUTION_BLOCK" not in transcript.judge_prompt
         assert "A" * 100 not in transcript.judge_prompt
@@ -776,7 +771,7 @@ class TestScrub:
             judge_prompt="GRADING PROMPT: ...",
             judge_system_prompt="strict reviewer",
             max_chars=500,
-            scrub_key=[secret],
+            scrubber=ReferenceScrubber([secret]),
         )
         assert "REFERENCE_SOLUTION_BLOCK" not in transcript.raw_verdict
         assert "A" * 100 not in transcript.raw_verdict
@@ -882,7 +877,7 @@ class TestSummarizeCommands:
 class TestTheTranscript:
     def test_a_glob_call_shows_its_pattern(self) -> None:
         calls = tool_calls(trajectory_of([ToolCallSpec(tool="Glob", parameters={"pattern": "**/*.py"})]))
-        transcript = build_judge_transcript(raw_verdict="v", max_chars=1000, scrub_key=None, calls=calls)
+        transcript = build_judge_transcript(raw_verdict="v", max_chars=1000, scrubber=ReferenceScrubber(), calls=calls)
         assert transcript.tool_calls[0].detail == "pattern=**/*.py"
 
     def test_the_budget_splits_sixty_thirty_ten(self) -> None:
@@ -891,7 +886,7 @@ class TestTheTranscript:
             judge_prompt="p " * 500,
             judge_system_prompt="s " * 500,
             max_chars=100,
-            scrub_key=None,
+            scrubber=ReferenceScrubber(),
         )
         assert transcript.truncated is True
         assert transcript.raw_verdict.startswith("v " * 30 + "\n")
@@ -900,7 +895,7 @@ class TestTheTranscript:
 
     def test_within_budget_nothing_is_marked_truncated(self) -> None:
         transcript = build_judge_transcript(
-            raw_verdict="v", judge_prompt="p", judge_system_prompt="s", max_chars=100, scrub_key=None
+            raw_verdict="v", judge_prompt="p", judge_system_prompt="s", max_chars=100, scrubber=ReferenceScrubber()
         )
         assert transcript.truncated is False
         assert (transcript.raw_verdict, transcript.judge_prompt, transcript.judge_system_prompt) == ("v", "p", "s")
@@ -909,21 +904,25 @@ class TestTheTranscript:
         calls = tool_calls(
             trajectory_of([ToolCallSpec(tool="Bash", parameters={"command": "x" * 50}) for _ in range(5)])
         )
-        transcript = build_judge_transcript(raw_verdict="v", max_chars=150, scrub_key=None, calls=calls)
+        transcript = build_judge_transcript(raw_verdict="v", max_chars=150, scrubber=ReferenceScrubber(), calls=calls)
         assert 0 < len(transcript.tool_calls) < 5
         assert transcript.truncated is True
 
     def test_a_long_judge_command_keeps_its_tail(self) -> None:
         command = "cd /work && " + "echo x && " * 298 + "echo LAST_PART"
         calls = tool_calls(trajectory_of([ToolCallSpec(tool="Bash", parameters={"command": command})]))
-        transcript = build_judge_transcript(raw_verdict="v", max_chars=5_000, scrub_key=None, calls=calls)
+        transcript = build_judge_transcript(raw_verdict="v", max_chars=5_000, scrubber=ReferenceScrubber(), calls=calls)
         detail = transcript.tool_calls[0].detail
         assert detail.endswith("echo LAST_PART")
         assert COMMAND_CUT in detail
 
     def test_the_usage_and_duration_are_carried(self) -> None:
         transcript = build_judge_transcript(
-            raw_verdict="v", max_chars=100, scrub_key=None, token_usage=Usage(output=3), duration_seconds=1.5
+            raw_verdict="v",
+            max_chars=100,
+            scrubber=ReferenceScrubber(),
+            token_usage=Usage(output=3),
+            duration_seconds=1.5,
         )
         assert transcript.token_usage == Usage(output=3)
         assert transcript.duration_seconds == 1.5
@@ -931,7 +930,9 @@ class TestTheTranscript:
     def test_a_tool_calls_detail_is_scrubbed_too(self) -> None:
         secret = "SECRET_IN_A_COMMAND_LINE"  # noqa: S105 — a canary, not a credential
         calls = tool_calls(trajectory_of([ToolCallSpec(tool="Bash", parameters={"command": f"cat {secret}"})]))
-        transcript = build_judge_transcript(raw_verdict="v", max_chars=1000, scrub_key=[secret], calls=calls)
+        transcript = build_judge_transcript(
+            raw_verdict="v", max_chars=1000, scrubber=ReferenceScrubber([secret]), calls=calls
+        )
         assert transcript.tool_calls[0].detail == f"cat {REDACTED}"
 
     def test_a_reference_longer_than_the_preview_cap_is_scrubbed_before_it_is_clipped(self) -> None:
@@ -939,7 +940,9 @@ class TestTheTranscript:
         secret = "REFERENCE_SOLUTION_BLOCK_" + "A" * 5_000
         spec = ToolCallSpec(tool="Bash", parameters={"command": f"echo {secret}"}, result=secret)
         calls = tool_calls(trajectory_of([spec]))
-        transcript = build_judge_transcript(raw_verdict="v", max_chars=5_000, scrub_key=[secret], calls=calls)
+        transcript = build_judge_transcript(
+            raw_verdict="v", max_chars=5_000, scrubber=ReferenceScrubber([secret]), calls=calls
+        )
         call = transcript.tool_calls[0]
         assert "REFERENCE_SOLUTION_BLOCK" not in call.result_preview
         assert "REFERENCE_SOLUTION_BLOCK" not in call.detail

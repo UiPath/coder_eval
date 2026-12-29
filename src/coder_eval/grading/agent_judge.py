@@ -57,10 +57,10 @@ from coder_eval.grading.judge import (
 )
 from coder_eval.grading.judge_context import (
     JudgeContext,
+    ReferenceScrubber,
     build_judge_context,
     collect_reference_secrets,
     iter_reference_files,
-    scrub_reference,
 )
 from coder_eval.harness.attempt import AttemptResult, RunnerBudgets
 from coder_eval.harness.base import Harness, adapter_files_of
@@ -250,11 +250,7 @@ class AgentExecutor:
             trajectory=ev.trajectory,
         )
         reference_dir = ev.reference_dir if criterion.include_reference else None
-        secrets = list(context.reference_secrets)
-        if reference_dir is not None:
-            secrets.extend(
-                collect_reference_secrets(reference_dir, criterion.reference_limits, criterion.max_file_chars)
-            )
+        scrubber = await asyncio.to_thread(_scrubber, criterion, context, reference_dir)
 
         scratch = JudgeScratch(Path(tempfile.mkdtemp(prefix=JUDGE_DIR_PREFIX)))
         try:
@@ -279,11 +275,13 @@ class AgentExecutor:
             )
         finally:
             await scratch.remove()
-        prompt = JudgePrompt(user_message, tuple(secrets))
-        reply = turn_reply(criterion, attempt, judged, capture, prompt.scrub_key)
+        prompt = JudgePrompt(user_message, scrubber)
+        reply = turn_reply(criterion, attempt, judged, capture, scrubber)
         if isinstance(reply, CriterionResult):
             return reply
-        return verdict_result(criterion, ev, services, context, reply, prompt, system_prompt=SYSTEM_PROMPT)
+        return await asyncio.to_thread(
+            verdict_result, criterion, ev, services, context, reply, prompt, system_prompt=SYSTEM_PROMPT
+        )
 
     async def _run_turn(
         self,
@@ -521,12 +519,19 @@ def copy_reference_files(source: Path, target: Path, limits: ReferenceLimits) ->
         destination.write_text(text, encoding="utf-8")  # noqa: R02 reason: the judge's host scratch is no run-directory record docs/design/architecture.md#judges
 
 
+def _scrubber(criterion: AgentJudgeCriterion, context: JudgeContext, reference_dir: Path | None) -> ReferenceScrubber:
+    keys = context.reference_secrets
+    if reference_dir is not None:
+        keys = keys + collect_reference_secrets(reference_dir, criterion.reference_limits, criterion.max_file_chars)
+    return ReferenceScrubber(keys)
+
+
 def turn_reply(
     criterion: AgentJudgeCriterion,
     attempt: AttemptResult,
     judged: Trajectory,
     capture: VerdictCapture,
-    scrub_key: Sequence[str],
+    scrubber: ReferenceScrubber,
 ) -> JudgeReply | CriterionResult:
     """What one judge turn answered, or the row of a turn that timed out or crashed.
 
@@ -544,7 +549,7 @@ def turn_reply(
     floor = cost.model_copy(update={"complete": False})
     if outcome in (Outcome.TIMEOUT, Outcome.CRASHED):
         word = outcome.value.lower()
-        why = cut_head(scrub_reference(attempt.line.error or word, scrub_key), CRASH_TEXT_CHARS)
+        why = cut_head(scrubber.scrub(attempt.line.error or word), CRASH_TEXT_CHARS)
         if outcome is Outcome.CRASHED and attempt.error_kind is not None:
             boundary = boundary_of(attempt.error_kind, attempt.error_boundary)
             if boundary in INFRA_BOUNDARIES:

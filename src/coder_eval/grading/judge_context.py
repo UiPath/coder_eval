@@ -13,7 +13,6 @@ import functools
 import logging
 import re
 import stat
-from collections import defaultdict
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -23,7 +22,7 @@ from coder_eval.grading.files import read_or_none
 from coder_eval.kernel.errors import TRUNCATION_MARK, cut_head, truncate_log
 from coder_eval.kernel.ports import Workspace
 from coder_eval.schema.inputs.container_paths import resolve_host_path
-from coder_eval.schema.inputs.criteria.judges import AnyJudgeCriterion, ReferenceLimits
+from coder_eval.schema.inputs.criteria.judges import MAX_REFERENCE_LIMITS, AnyJudgeCriterion, ReferenceLimits
 from coder_eval.schema.records.atif import Trajectory
 from coder_eval.schema.records.common import Usage
 from coder_eval.schema.records.grade import JudgeTranscript, JudgeTranscriptToolCall
@@ -56,9 +55,6 @@ MIN_SECRET_CHARS = 8
 MIN_LINE_KEY_CHARS = 20
 """A reference line this long or longer is a scrub key of its own; a shorter one (``import os``) is
 too common to redact."""
-
-MIN_LOOKUP_TEXT_CHARS = 1_000
-"""A shorter text is scanned for each key: the lookup first indexes every key, which takes longer."""
 
 MAX_LOOKUP_KEY_CHARS = 1_000
 """A longer key is searched for in the text: a lookup of it makes a copy as long as a whole file at each
@@ -100,52 +96,47 @@ def truncate_agent_text(text: str, limit: int) -> str:
     return truncate_log(text, limit=limit, separator=f"\n\n... (truncated, orig {len(text)} chars) ...\n\n")
 
 
-def scrub_reference(content: str, secrets: Sequence[str] | None) -> str:
-    """``content`` with every occurrence of every secret redacted, the longest secret first.
+class ReferenceScrubber:
+    """The scrub keys of one judge, indexed once: a large reference has hundreds of thousands of them.
 
-    ``secrets`` holds whole file contents and their lines; a bare string would be iterated
-    character by character, which is why the type is a sequence and never ``str``. Only the keys
-    that occur in ``content`` join the one alternation, so its size follows the hits, not the keys.
+    ``keys`` holds whole file contents and their lines; one shorter than `MIN_SECRET_CHARS` is ignored.
     """
-    if not secrets:
-        return content
-    occurring = _scanned_keys if len(content) < MIN_LOOKUP_TEXT_CHARS else _occurring_keys
-    present = tuple(sorted(occurring(content, secrets), key=len, reverse=True))
-    return _scrub_pattern(present).sub(REDACTED, content) if present else content
 
+    def __init__(self, keys: Iterable[str] = ()) -> None:
+        self._lines: set[str] = set()
+        self._searched: set[str] = set()
+        self._sizes: dict[str, tuple[int, ...]] = {}
+        for key in keys:
+            if MIN_LINE_KEY_CHARS <= len(key) <= MAX_LOOKUP_KEY_CHARS:
+                self._lines.add(key)
+            elif len(key) >= MIN_SECRET_CHARS:
+                self._searched.add(key)
+        for key in self._lines:
+            start = key[:MIN_LINE_KEY_CHARS]
+            sizes = self._sizes.get(start, ())
+            if len(key) not in sizes:
+                self._sizes[start] = (*sizes, len(key))
 
-def _scanned_keys(content: str, secrets: Iterable[str]) -> set[str]:
-    return {key for key in secrets if len(key) >= MIN_SECRET_CHARS and key in content}
+    def scrub(self, text: str) -> str:
+        """``text`` with every occurrence of every key redacted, the longest key first.
 
+        Only the keys that occur in ``text`` join the one alternation, so its size follows the hits, not the keys.
+        """
+        present = tuple(sorted(self.occurring(text), key=len, reverse=True))
+        return _scrub_pattern(present).sub(REDACTED, text) if present else text
 
-def _occurring_keys(content: str, secrets: Sequence[str]) -> set[str]:
-    """The keys of at least `MIN_SECRET_CHARS` that occur in ``content``.
+    def occurring(self, text: str) -> set[str]:
+        """The keys that occur in ``text``.
 
-    A large reference has hundreds of thousands of line keys, and a scan for each one takes minutes
-    over the texts of one judge transcript. So the text is walked once: where a line key starts, the
-    parts of the text that have the length of such a key are looked up. A shorter or a longer key is
-    searched for in the text.
-    """
-    lines = {key for key in secrets if MIN_LINE_KEY_CHARS <= len(key) <= MAX_LOOKUP_KEY_CHARS}
-    found = _scanned_keys(content, (key for key in secrets if key not in lines))
-    starts = {key[:MIN_LINE_KEY_CHARS] for key in lines}
-    offsets = [
-        offset
-        for offset in range(len(content) - MIN_LINE_KEY_CHARS + 1)
-        if content[offset : offset + MIN_LINE_KEY_CHARS] in starts
-    ]
-    if not offsets:
+        The text is walked once: where a line key starts, the parts of the text that have the length of
+        such a key are looked up. A shorter or a longer key is searched for in the text.
+        """
+        found = {key for key in self._searched if key in text}
+        for offset in range(len(text) - MIN_LINE_KEY_CHARS + 1):
+            for size in self._sizes.get(text[offset : offset + MIN_LINE_KEY_CHARS], ()):
+                if (part := text[offset : offset + size]) in self._lines:
+                    found.add(part)
         return found
-    sizes: defaultdict[str, set[int]] = defaultdict(set)
-    reached = {content[offset : offset + MIN_LINE_KEY_CHARS] for offset in offsets}
-    for key in lines:
-        if key[:MIN_LINE_KEY_CHARS] in reached:
-            sizes[key[:MIN_LINE_KEY_CHARS]].add(len(key))
-    for offset in offsets:
-        for size in sizes[content[offset : offset + MIN_LINE_KEY_CHARS]]:
-            if (part := content[offset : offset + size]) in lines:
-                found.add(part)
-    return found
 
 
 @functools.lru_cache(maxsize=32)
@@ -201,7 +192,8 @@ def iter_reference_files(
                 f"the reference {reference_dir} holds more than {limits.files} text files or "
                 + f"{limits.bytes} bytes of text (at {path}), so a judge cannot get all of it; keep only the "
                 + "files that the judge needs, set include_reference: false, or on an agent_judge raise "
-                + "max_reference_files or max_reference_bytes"
+                + f"max_reference_files (at most {MAX_REFERENCE_LIMITS.files}) or "
+                + f"max_reference_bytes (at most {MAX_REFERENCE_LIMITS.bytes})"
             )
         emitted += 1
         total += status.st_size
@@ -506,7 +498,7 @@ def format_details(score: float, rationale: str, missing_files: Sequence[str], d
     return "\n".join(lines)
 
 
-def transcript_tool_call(call: ToolCallView, scrub_key: Sequence[str] | None = None) -> JudgeTranscriptToolCall:
+def transcript_tool_call(call: ToolCallView, scrubber: ReferenceScrubber) -> JudgeTranscriptToolCall:
     """One of the agent judge's calls, reduced to what a reviewer needs to audit it.
 
     Scrubbed before it is clipped: a reference file the judge read back is longer than the
@@ -514,13 +506,13 @@ def transcript_tool_call(call: ToolCallView, scrub_key: Sequence[str] | None = N
     """
 
     def clean(text: str, cap: int) -> str:
-        return cut_head(scrub_reference(text, scrub_key) if scrub_key else text, cap)
+        return cut_head(scrubber.scrub(text), cap)
 
     match _call_subject(call):
         case ("pattern", text):
             detail = f"pattern={clean(text, TRANSCRIPT_DETAIL_CAP)}"
         case ("command", text):
-            detail = clip_command(scrub_reference(text, scrub_key) if scrub_key else text)
+            detail = clip_command(scrubber.scrub(text))
         case (_, text):
             detail = clean(text, TRANSCRIPT_DETAIL_CAP)
         case None:
@@ -537,7 +529,7 @@ def build_judge_transcript(
     *,
     raw_verdict: str,
     max_chars: int,
-    scrub_key: Sequence[str] | None,
+    scrubber: ReferenceScrubber,
     calls: Sequence[ToolCallView] = (),
     token_usage: Usage | None = None,
     duration_seconds: float | None = None,
@@ -553,7 +545,7 @@ def build_judge_transcript(
     used = 0
     kept: list[JudgeTranscriptToolCall] = []
     truncated = False
-    for call in (transcript_tool_call(call, scrub_key) for call in calls):
+    for call in (transcript_tool_call(call, scrubber) for call in calls):
         cost = len(call.detail) + len(call.result_preview) + len(call.tool_name) + len(call.status)
         if used + cost > max_chars:
             truncated = True
@@ -561,10 +553,9 @@ def build_judge_transcript(
         kept.append(call)
         used += cost
 
-    if scrub_key:
-        raw_verdict = scrub_reference(raw_verdict, scrub_key)
-        judge_prompt = scrub_reference(judge_prompt, scrub_key)
-        judge_system_prompt = scrub_reference(judge_system_prompt, scrub_key)
+    raw_verdict = scrubber.scrub(raw_verdict)
+    judge_prompt = scrubber.scrub(judge_prompt)
+    judge_system_prompt = scrubber.scrub(judge_system_prompt)
 
     remaining = max(0, max_chars - used)
     verdict_budget = int(remaining * 0.6)
