@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 
 from coder_eval.env import docker as docker_module
+from coder_eval.env.docker_image import GRADER_IMAGE
 from coder_eval.env.docker_owner import LIVE_CONTAINERS, UNREMOVED
 from coder_eval.env.docker_proc import DOCKER_START_TIMEOUT_SECONDS, MAX_CONCURRENT_STARTS, start_slot
 from coder_eval.env.protocol import BuildError
@@ -152,7 +153,7 @@ class TestTheStartBound:
             await environment.start()
         waits = {call[:2]: timeout for call, timeout in zip(docker.calls, docker.timeouts, strict=True)}
         assert waits[("run", "-d")] == waits[("rm", "-f")] == DOCKER_START_TIMEOUT_SECONDS
-        probes = [timeout for call, timeout in zip(docker.calls, docker.timeouts, strict=True) if "-x" in call]
+        probes = [timeout for call, timeout in zip(docker.calls, docker.timeouts, strict=True) if GRADER_IMAGE in call]
         assert probes == [DOCKER_START_TIMEOUT_SECONDS], "the grader volume's probe starts a container too"
 
     async def test_a_timed_out_start_runs_once_more_under_a_new_name(
