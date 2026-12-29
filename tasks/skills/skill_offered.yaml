@@ -12,7 +12,7 @@ agent:
     - type: local
       path: tasks/skills/probe_plugin
 
-initial_prompt: "Use the probe-skill skill and reply."
+initial_prompt: "Use the probe-skill skill and reply with the probe word that it gives."
 
 success_criteria:
   - type: skill_triggered
