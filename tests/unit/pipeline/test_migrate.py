@@ -367,6 +367,20 @@ def test_a_route_name_that_is_not_a_string_is_quarantined(tmp_path: Path) -> Non
     assert reasons == {"agentless_smoke_test": None, "record_cli_responses": "task.json: TypeError"}
 
 
+@pytest.mark.parametrize("weighted_score", [None, 1.0])
+def test_a_criterion_result_that_is_not_an_object_is_quarantined(tmp_path: Path, weighted_score: float | None) -> None:
+    run = _copy_run(SMOKE_RUN, tmp_path / "run", "agentless_smoke_test", "record_cli_responses")
+    task_json = run / "default" / "record_cli_responses" / "00" / "task.json"
+    record = json.loads(task_json.read_text(encoding="utf-8"))
+    record |= {"weighted_score": weighted_score, "success_criteria_results": ["not an object"]}
+    task_json.write_text(json.dumps(record), encoding="utf-8")
+
+    index = migrate_run(run, tmp_path / "out", redactor=Redactor()).index
+
+    reasons = {row.task_id: row.quarantine for row in index.rows}
+    assert reasons == {"agentless_smoke_test": None, "record_cli_responses": "task.json: AttributeError"}
+
+
 def _set_resolved(task_json: Path, **blocks: dict[str, Any]) -> None:
     """Add ``blocks``' keys to the record's resolved ``agent`` and ``sandbox.docker``."""
     record = json.loads(task_json.read_text(encoding="utf-8"))
