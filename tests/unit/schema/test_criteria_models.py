@@ -977,3 +977,27 @@ def test_only_the_base_reads_the_post_failure_class_flag() -> None:
         or (isinstance(node, ast.Constant) and node.value == "supports_post_failure_evaluation")
     }
     assert readers == {"src/coder_eval/schema/inputs/criteria/base.py"}
+
+
+def test_only_an_agent_judge_raises_its_reference_limits() -> None:
+    judge = {"description": "d", "prompt": "p"}
+    assert LLMJudgeCriterion(**judge).reference_limits == (200, 2 * 1024 * 1024)
+    assert AgentJudgeCriterion(**judge).reference_limits == (200, 2 * 1024 * 1024)
+    raised = AgentJudgeCriterion(**judge, max_reference_files=1_000, max_reference_bytes=16 * 1024 * 1024)
+    assert raised.reference_limits == (1_000, 16 * 1024 * 1024)
+    with pytest.raises(ValidationError, match="max_reference_files"):
+        LLMJudgeCriterion(**judge, max_reference_files=300)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("max_reference_files", 0),
+        ("max_reference_files", 1_001),
+        ("max_reference_bytes", 0),
+        ("max_reference_bytes", 16 * 1024 * 1024 + 1),
+    ],
+)
+def test_a_reference_limit_out_of_range_is_refused(field: str, value: int) -> None:
+    with pytest.raises(ValidationError, match=field):
+        AgentJudgeCriterion(description="d", prompt="p", **{field: value})

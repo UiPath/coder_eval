@@ -190,7 +190,8 @@ gave a finding for every point). A judge with `include_agent_output` reads every
 latest turn, as in 0.12.7, and also gets the turn's last message in an `AGENT FINAL REPLY` block.
 A judge with `include_reference` does not grade with a reference over 200 text files or 2 MiB of
 text, or one with a part that cannot be read: `plan` refuses it (set `include_reference: false` on a
-judge that does not need the reference), and a reference that grew after `plan` leaves the row
+judge that does not need the reference, or raise `max_reference_files` and `max_reference_bytes` on an
+`agent_judge`), and a reference that grew after `plan` leaves the row
 ungraded, or ends the dialog as a crash in a check between turns (0.12.7 graded with the part that
 fitted). A WARNING names each file of the reference that no judge gets (a symlink, or not UTF-8). A
 `$REFERENCE_DIR` entry of a judge's `files` that exists but is not readable UTF-8 text is refused by

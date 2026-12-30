@@ -1471,7 +1471,8 @@ labelled block per file. Set it to `false` and use `$REFERENCE_DIR/<path>` entri
 attach only some assets. The prompt cuts each file at `max_file_chars` and holds at most 200,000
 characters of the reference; it says how many files it leaves out.
 
-The reference can hold at most 200 text files and 2 MiB of text. A file that is not UTF-8, a symlink
+By default, the reference can hold at most 200 text files and 2 MiB of text. Only an
+[`agent_judge`](#agent_judge) can raise these limits. A file that is not UTF-8, a symlink
 and an empty file do not count, and no judge gets them; a WARNING names the first two. `plan`
 refuses a larger reference for an enabled `llm_judge` or `agent_judge` with `include_reference:
 true`, and one with a file or a directory that cannot be read. A judge that grades only the agent's
@@ -1595,6 +1596,15 @@ judge's CLI. Under `driver: tempdir` the judge runs on the host, as the agent do
 own scratch (root-owned under docker), which the prompt names, for the judge to browse. It is
 not put in the prompt as `llm_judge` does. Anything the judge echoes from the reference is
 scrubbed from the stored result.
+
+For a reference over 200 text files or 2 MiB of text, raise the limits of this judge. The
+[field reference](CRITERIA.md#agent_judge) gives the maximum of each. A larger reference uses more
+memory on the host for as long as the judge runs.
+
+```yaml
+  max_reference_files: 600
+  max_reference_bytes: 14000000
+```
 
 **Operational notes:**
 
