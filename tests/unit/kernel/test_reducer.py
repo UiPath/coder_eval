@@ -48,6 +48,7 @@ from coder_eval.schema.records.extension import (
     SimulatorInfo,
     SystemStepExtension,
     UserStepExtension,
+    agent_extension,
     extension_of,
 )
 from coder_eval.schema.records.steps import COMPACTION_MARKER, CONTEXT_MANAGEMENT_KEY
@@ -188,12 +189,23 @@ class TestToolBasis:
         [
             GenerationStarted(mark=BASE),
             GenerationEnded(completed_at=BASE, usage_delta=Usage(uncached_input=1, output=1)),
+            GenerationEnded(request_started_at=BASE, usage_delta=Usage(uncached_input=1, output=1)),
+            GenerationEnded(first_output_at=BASE, usage_delta=Usage(uncached_input=1, output=1)),
             ToolStarted("c1", "Bash", "Bash", started_at=BASE),
             ToolEnded("c1", "success", completed_at=BASE),
             ToolEnded("c1", "success", started_at=BASE),
             ToolEnded("c1", "success", reported_duration_ms=12.0),
         ],
-        ids=["mark", "completed-at", "tool-start", "tool-completed", "tool-late-start", "tool-reported-duration"],
+        ids=[
+            "mark",
+            "completed-at",
+            "request-started-at",
+            "first-output-at",
+            "tool-start",
+            "tool-completed",
+            "tool-late-start",
+            "tool-reported-duration",
+        ],
     )
     def test_a_main_thread_stamp_under_turn_clock_raises(self, fact: object) -> None:
         fold, _ = reducer(basis=TimingBasis.TURN_CLOCK)
@@ -284,6 +296,165 @@ class TestToolBasis:
         fold.apply(generation(text_block("child"), thread="t1", completed_at=_at(90)))
         fold.apply(ToolEnded("agent-1", "success"))
         assert fold.end_turn(Outcome.COMPLETED).entry.outcome is Outcome.COMPLETED
+
+
+class TestFirstOutputLatency:
+    """Per-generation request-to-first-output latency: measured, clipped, clamped, or None."""
+
+    def test_measures_latency_across_generations_under_cli_epoch_ms(self) -> None:
+        fold, clock = reducer(basis=TimingBasis.CLI_EPOCH_MS)
+        fold.begin_turn(1, 1, "go")
+        fold.apply(GenerationStarted(mark=_epoch(200)))
+        fold.apply(
+            generation(
+                text_block("one"),
+                request_started_at=_epoch(50),
+                first_output_at=_epoch(200),
+                completed_at=_epoch(500),
+            )
+        )
+        fold.apply(GenerationStarted(mark=_epoch(650)))
+        fold.apply(
+            generation(
+                text_block("two"),
+                first_output_at=_epoch(650),
+                completed_at=_epoch(900),
+            )
+        )
+        fold.apply(GenerationStarted(mark=_epoch(950)))
+        fold.apply(generation(text_block("three"), completed_at=_epoch(1000)))
+        clock.set_ms(1100)
+        closed = fold.end_turn(Outcome.COMPLETED)
+        assert check_identities(fold.snapshot()) == []
+        latencies = [ext.first_output_latency_ms for step in closed.steps if (ext := agent_extension(step)) is not None]
+        assert latencies == [pytest.approx(150.0), pytest.approx(150.0), None]
+
+    def test_unmeasured_without_request_start_or_under_turn_clock(self) -> None:
+        fold, clock = reducer(basis=TimingBasis.CLI_EPOCH_MS)
+        fold.begin_turn(1, 1, "go")
+        fold.apply(GenerationStarted(mark=_epoch(100)))
+        fold.apply(generation(text_block("one"), first_output_at=_epoch(100), completed_at=_epoch(200)))
+        clock.set_ms(300)
+        closed = fold.end_turn(Outcome.COMPLETED)
+        assert [ext.first_output_latency_ms for ext in _agent_exts(closed)] == [None]
+
+        turn_clock_fold, turn_clock = reducer(basis=TimingBasis.TURN_CLOCK)
+        turn_clock_fold.begin_turn(1, 1, "go")
+        turn_clock_fold.apply(GenerationStarted())
+        turn_clock.advance_ms(50)
+        turn_clock_fold.apply(generation(text_block("one")))
+        assert [ext.first_output_latency_ms for ext in _agent_exts(turn_clock_fold.end_turn(Outcome.COMPLETED))] == [
+            None
+        ]
+
+    def test_clips_to_attempt_bracket_and_clamps_inverted_stamps(self) -> None:
+        fold, clock = reducer(basis=TimingBasis.CLI_EPOCH_MS)
+        fold.begin_turn(1, 1, "go")
+        fold.apply(GenerationStarted(mark=_epoch(50)))
+        fold.apply(
+            generation(
+                text_block("skewed"),
+                request_started_at=_epoch(-500),
+                first_output_at=_epoch(2000),
+                completed_at=_epoch(300),
+            )
+        )
+        fold.apply(GenerationStarted(mark=_epoch(300)))
+        fold.apply(
+            generation(
+                text_block("inverted"),
+                request_started_at=_epoch(400),
+                first_output_at=_epoch(350),
+                completed_at=_epoch(450),
+            )
+        )
+        clock.set_ms(500)
+        closed = fold.end_turn(Outcome.COMPLETED)
+        assert [ext.first_output_latency_ms for ext in _agent_exts(closed)] == [
+            pytest.approx(500.0),
+            0.0,
+        ]
+
+    def test_refused_basis_leaves_attempt_unmutated(self) -> None:
+        fold, _ = reducer(basis=TimingBasis.TURN_CLOCK)
+        fold.begin_turn(1, 1, "go")
+        with pytest.raises(TypeError, match="request_started_at="):
+            fold.apply(generation(text_block("bad"), request_started_at=BASE))
+        assert len(fold.snapshot().steps) == 1
+
+    def test_unstamped_generation_clears_previous_close_for_next_generation(self) -> None:
+        fold, clock = reducer(basis=TimingBasis.CLI_EPOCH_MS)
+        fold.begin_turn(1, 1, "go")
+        fold.apply(GenerationStarted(mark=_epoch(100)))
+        fold.apply(generation(text_block("one"), completed_at=_epoch(200)))
+        fold.apply(GenerationStarted(mark=_epoch(300)))
+        fold.apply(generation(text_block("two"), completed_at=None))
+        fold.apply(GenerationStarted(mark=_epoch(400)))
+        fold.apply(
+            generation(
+                text_block("three"),
+                first_output_at=_epoch(400),
+                completed_at=_epoch(500),
+            )
+        )
+        clock.set_ms(600)
+        closed = fold.end_turn(Outcome.COMPLETED)
+        assert [ext.first_output_latency_ms for ext in _agent_exts(closed)] == [None, None, None]
+
+    def test_subagent_previous_close_and_latency_stay_isolated_from_main_thread(self) -> None:
+        fold, clock = reducer(basis=TimingBasis.CLI_EPOCH_MS)
+        fold.begin_turn(1, 1, "go")
+        fold.apply(GenerationStarted(mark=_epoch(200)))
+        fold.apply(
+            generation(
+                text_block("main-1"),
+                tool_block("a1", 1),
+                request_started_at=_epoch(50),
+                first_output_at=_epoch(200),
+                completed_at=_epoch(300),
+            )
+        )
+        fold.apply(ToolStarted("a1", "Agent", "Agent", started_at=_epoch(300)))
+        fold.apply(SubagentStarted(thread="t1", parent_call_id="a1"))
+        fold.apply(GenerationStarted(mark=_epoch(400), thread="t1"))
+        fold.apply(
+            generation(
+                text_block("child-1"),
+                first_output_at=_epoch(400),
+                completed_at=_epoch(500),
+                thread="t1",
+            )
+        )
+        fold.apply(GenerationStarted(mark=_epoch(550), thread="t1"))
+        fold.apply(
+            generation(
+                text_block("child-2"),
+                first_output_at=_epoch(550),
+                completed_at=_epoch(700),
+                thread="t1",
+            )
+        )
+        fold.apply(ToolEnded("a1", "success", completed_at=_epoch(720)))
+        fold.apply(GenerationStarted(mark=_epoch(750)))
+        fold.apply(
+            generation(
+                text_block("main-2"),
+                first_output_at=_epoch(750),
+                completed_at=_epoch(900),
+            )
+        )
+        clock.set_ms(1000)
+        closed = fold.end_turn(Outcome.COMPLETED)
+        assert [ext.first_output_latency_ms for ext in _agent_exts(closed)] == [
+            pytest.approx(150.0),
+            None,
+            pytest.approx(50.0),
+            pytest.approx(450.0),
+        ]
+
+
+def _agent_exts(closed: ClosedAttempt) -> list[Any]:
+    return [ext for step in closed.steps if (ext := agent_extension(step)) is not None]
 
 
 def _at(milliseconds: float):

@@ -79,6 +79,8 @@ class GenerationEnded:
     stop_reason: str | None = None
     model: str | None = None
     completed_at: datetime | None = None
+    request_started_at: datetime | None = None
+    first_output_at: datetime | None = None
     thread: str | None = None
 
 

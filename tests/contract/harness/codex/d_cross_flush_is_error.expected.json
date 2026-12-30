@@ -1,7 +1,7 @@
 {
  "facts": [
   {"line": 4, "facts": [{"fact": "ModelTurnStarted", "turn_id": "codex-1-msg-0"}, {"fact": "ToolStarted", "call_id": "cmd_d", "canonical": "Bash", "native": "commandExecution", "args": {"command": "echo hi"}, "started_at": "2027-01-15T08:00:00"}]},
-  {"line": 5, "facts": [{"fact": "GenerationStarted", "mark": "2027-01-15T08:00:00"}, {"fact": "GenerationEnded", "message_id": "codex-1-msg-0", "blocks": [{"block": {"kind": "tool_use", "sequence": 0, "tool_use_id": "cmd_d"}}], "usage_delta": {"uncached_input": 90, "output": 15, "cache_creation": 0, "cache_read": 0, "reasoning": 0}, "completed_at": "2027-01-15T08:00:00"}, {"fact": "UsageTotal", "usage": {"uncached_input": 90, "output": 15, "cache_creation": 0, "cache_read": 0}}]},
+  {"line": 5, "facts": [{"fact": "GenerationStarted", "mark": "2027-01-15T08:00:00"}, {"fact": "GenerationEnded", "message_id": "codex-1-msg-0", "blocks": [{"block": {"kind": "tool_use", "sequence": 0, "tool_use_id": "cmd_d"}}], "usage_delta": {"uncached_input": 90, "output": 15, "cache_creation": 0, "cache_read": 0, "reasoning": 0}, "completed_at": "2027-01-15T08:00:00", "first_output_at": "2027-01-15T08:00:00"}, {"fact": "UsageTotal", "usage": {"uncached_input": 90, "output": 15, "cache_creation": 0, "cache_read": 0}}]},
   {"line": 6, "facts": [{"fact": "ToolEnded", "call_id": "cmd_d", "status": "error", "output": "Exit code: 1 | Output: hi\n", "error": "hi\n", "completed_at": "2027-01-15T08:00:00.400000", "started_at": "2027-01-15T08:00:00", "reported_duration_ms": 12.0, "args": {"command": "echo hi"}}]},
   {"line": 7, "facts": [{"fact": "SessionId", "id": "th_1"}, {"fact": "TurnEnded", "result_subtype": "completed", "is_error": false}]},
   {"finish": "COMPLETED", "facts": []}

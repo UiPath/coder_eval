@@ -123,12 +123,19 @@ numbers:
 - **`usage_granularity`.** It tells how often usage arrives: once per model generation, once
   per agent-loop step, or once per turn. A token or USD budget can overshoot by one such report.
 
-### Time to first token is not measured
+### Time to first token
 
-No record field holds the time to the first token. `head_ms` is the nearest value: it measures
-the time until the harness first saw model output, for the first window of a turn only. The
-head can also hold a process start and the request dispatch. The stream carries no marker
-between them, so coder-eval does not split the head.
+No record field holds the time to the first token on every harness. `head_ms` is the nearest
+turn-level value: it measures the time until the harness first saw model output, for the first
+window of a turn only. The head can also hold a process start and the request dispatch. Most
+streams carry no marker between them, so coder-eval does not split the head.
+
+On Codex, each agent step can record `first_output_latency_ms` in
+[`AgentStepExtension`](../RECORD_FORMAT.md#agentstepextension): the wall-clock milliseconds from
+request dispatch (the `userMessage` item for the first step, or the previous generation close
+for later steps) to the first model output item of that step. It is `None` when either bound
+is missing, and it is not a fifth bucket of the four-bucket turn identity (it overlaps `head_ms`
+and `generation_ms`).
 
 ### Known divergences
 

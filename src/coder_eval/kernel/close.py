@@ -159,6 +159,10 @@ def apply_net_generation(current: OpenAttempt, spans: list[tuple[datetime, datet
     for position, window in current.windows.items():
         if thread_of(current.steps[position]) is not None:
             current.steps[position] = with_generation_ms(current.steps[position], window.duration_ms)
+    for position, latency in current.request_latencies.items():
+        current.steps[position] = _with_step_fields(
+            current.steps[position], first_output_latency_ms=latency.duration_ms
+        )
 
 
 def downgraded(outcome: AttemptOutcome, current: OpenAttempt, *, empty_turn_exempt: bool) -> AttemptOutcome:
@@ -199,12 +203,8 @@ def close_attempt(
         outcome, failure = Outcome.CRASHED, EMPTY_TURN_REASON
     attach_calls(current)
     lo, hi = current.started_at, ended_at
-    current.windows = {
-        position: Window(
-            started_at=clipped(window.started_at, lo=lo, hi=hi), completed_at=clipped(window.completed_at, lo=lo, hi=hi)
-        )
-        for position, window in current.windows.items()
-    }
+    current.windows = _clipped_windows(current.windows, lo=lo, hi=hi)
+    current.request_latencies = _clipped_windows(current.request_latencies, lo=lo, hi=hi)
     spans = bounded_spans(
         (
             None if closed.started_at is None else clipped(closed.started_at, lo=lo, hi=hi),
@@ -362,10 +362,26 @@ def owner_index(steps: Sequence[Step], call_id: str) -> int | None:
 
 def with_generation_ms(step: Step, value: float | None) -> Step:
     """Write the net generation time onto a step's extension, keeping everything else."""
+    return _with_step_fields(step, generation_ms=value)
+
+
+def _clipped_windows(windows: dict[int, Window], *, lo: datetime, hi: datetime) -> dict[int, Window]:
+    """Clip every window's bounds into the attempt's ``[lo, hi]`` bracket."""
+    return {
+        position: Window(
+            started_at=clipped(window.started_at, lo=lo, hi=hi),
+            completed_at=clipped(window.completed_at, lo=lo, hi=hi),
+        )
+        for position, window in windows.items()
+    }
+
+
+def _with_step_fields(step: Step, **fields: object) -> Step:
+    """Update fields on a step's ``AgentStepExtension``, keeping everything else."""
     extension = agent_extension(step)
     if extension is None:
         return step
-    updated = extension.model_copy(update={"generation_ms": value})
+    updated = extension.model_copy(update=fields)
     return step.model_copy(update={"extra": with_extension(step.extra, updated)})
 
 

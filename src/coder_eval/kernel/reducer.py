@@ -456,10 +456,21 @@ class TurnReducer:
             _require_thread(current, fact.thread)
         _check_granularity(fact, self._granularity, closing=current.closing)
         completed_at = self._stamp("completed_at", fact.completed_at, fact.thread)
+        request_started_at = (
+            self._stamp("request_started_at", fact.request_started_at, fact.thread)
+            if fact.request_started_at is not None
+            else None
+        )
+        first_output_at = (
+            self._stamp("first_output_at", fact.first_output_at, fact.thread)
+            if fact.first_output_at is not None
+            else None
+        )
         # Every refusal above this line, every mutation below it: a fact the basis rejects must
         # leave the attempt exactly as it found it, or a rejected generation stays priced forever.
         if current.usage_total is not None:
             current.usage_after_total = sum_usage(current.usage_after_total, fact.usage_delta)
+        previous = current.previous_closes.get(fact.thread)
         window = _window(current, fact.thread, current.marks.pop(fact.thread, None), completed_at)
         current.wrote = True
         if fact.thread is None:
@@ -468,6 +479,12 @@ class TurnReducer:
         if window is not None:
             current.windows[position] = window
             current.closes[fact.thread] = window.completed_at
+            current.previous_closes[fact.thread] = window.completed_at
+        else:
+            current.previous_closes.pop(fact.thread, None)
+        request_start = request_started_at if request_started_at is not None else previous
+        if request_start is not None and first_output_at is not None:
+            current.request_latencies[position] = close_window(mark=request_start, now=first_output_at)
         model = generation_model(fact.model, fact.thread, current.models, self._requested.model)
         self._append(
             build.agent_step(

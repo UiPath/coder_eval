@@ -173,6 +173,12 @@ new app-server process, with the same options as the first turn. `CODEX_HOME` is
 - **Generations.** A billed token-usage update closes one generation, unless it repeats the
   previous billed total of the thread: the app-server sends that copy again before a reconnect.
   Its blocks are the items in the order they arrived.
+- **First-output latency.** Each main-thread agent step records `first_output_latency_ms` in
+  [`AgentStepExtension`](../RECORD_FORMAT.md#agentstepextension): the milliseconds from request
+  dispatch (the `userMessage` item for the first step, or the previous generation close for
+  later steps) until the first output item of that step starts. It is `None` when either bound
+  is unmeasured, and it is separate from the four-bucket timing identity (`head_ms`,
+  `generation_ms`, `tool_ms`, `tail_ms`).
 - **Tokens.** `uncached_input` is the input minus the cached tokens and the cache-write tokens.
   It is unmeasured when one of the three counts is missing, or when the cache counts are larger
   than the input. On the main thread, the reducer then refuses the generation, so the turn

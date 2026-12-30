@@ -101,6 +101,8 @@ class CodexDecoder(JsonLineDecoder):
         self._start_ms: dict[str, int] = {}
         self._open_start_ms: int | None = None
         self._open_end_ms: int | None = None
+        self._request_start_ms: int | None = None
+        self._request_sealed = False
         self._opened_tools: set[str] = set()
         self._pending_idless: dict[str, list[str]] = {}
         self._minted = 0
@@ -246,6 +248,11 @@ class CodexDecoder(JsonLineDecoder):
             self._start_ms[str(item_id)] = started_ms
         if not isinstance(item_type, str):
             return []
+        if item_type == "userMessage":
+            if not self._request_sealed and started_ms is not None and self._request_start_ms is None:
+                self._request_start_ms = started_ms
+        elif item_type != "contextCompaction":
+            self._request_sealed = True
         facts = self._open_generation()
         if item_type in CONTENT_ITEM_TYPES or item_type == "webSearch":
             return facts
@@ -279,6 +286,12 @@ class CodexDecoder(JsonLineDecoder):
             return self._message_completed(item, completed_ms)
         if item_type == "contextCompaction":
             return [ContextCompacted()]
+        if item_type == "userMessage":
+            if not self._request_sealed:
+                if completed_ms is not None:
+                    self._request_start_ms = completed_ms
+                self._request_sealed = True
+            return []
         return []
 
     def _tool_completed(self, item: dict[str, Any], item_type: str, completed_ms: int | None) -> list[Fact]:
@@ -288,6 +301,7 @@ class CodexDecoder(JsonLineDecoder):
         item is opened here when its result is the only event that named it.
         """
         call_id = self._tool_id(item, item_type, starting=False)
+        self._request_sealed = True
         facts: list[Fact] = []
         if call_id not in self._opened_tools:
             facts += self._open_generation()
@@ -324,6 +338,7 @@ class CodexDecoder(JsonLineDecoder):
 
     def _reasoning_completed(self, item: dict[str, Any], completed_ms: int | None) -> list[Fact]:
         """A reasoning item, whose text is a placeholder until the cut says it was billed."""
+        self._request_sealed = True
         facts = self._open_generation()
         item_id = str(item.get("id") or f"reasoning_{len(self._blocks)}")
         text = joined_text(item)
@@ -341,6 +356,7 @@ class CodexDecoder(JsonLineDecoder):
         item's, so if the deltas of two messages interleaved, one text could come twice and the other
         be lost; the app-server streams one agent message at a time.
         """
+        self._request_sealed = True
         facts = self._open_generation()
         item_id = str(item.get("id") or f"msg_{len(self._blocks)}")
         text = item.get("text")
@@ -358,6 +374,7 @@ class CodexDecoder(JsonLineDecoder):
         if not isinstance(delta, str) or not delta:
             return []
         self._streamed = True
+        self._request_sealed = True
         return [*self._open_generation(), TextDelta(delta)]
 
     def _token_usage(self, params: dict[str, Any]) -> list[Fact]:
@@ -401,12 +418,16 @@ class CodexDecoder(JsonLineDecoder):
                 blocks=sequenced(self._blocks),
                 usage_delta=breakdown(last) if last else UNBILLED,
                 completed_at=epoch_stamp(window_end_ms),
+                request_started_at=epoch_stamp(self._request_start_ms),
+                first_output_at=epoch_stamp(self._open_start_ms),
             ),
         ]
         self._blocks = []
         self._placeholders = []
         self._open_start_ms = None
         self._open_end_ms = None
+        self._request_start_ms = None
+        self._request_sealed = False
         self._generation_open = False
         return facts
 
