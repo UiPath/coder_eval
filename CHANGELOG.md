@@ -290,8 +290,11 @@ each later transcript is `judge/<grade>-<n>-<k>.yaml`, from `-2`.
 An `agent_judge` with a staged reference has `$REFERENCE_DIR` in its environment, so a hook in its
 `claude_settings` can run a script of the reference (`docs/TASK_DEFINITION_GUIDE.md`). The 0.12 judge had
 the reference at `_reference/` in its working directory; that path does not exist, so use the variable.
-A task whose judge names `$REFERENCE_DIR` in its `agent:` block and stages no reference for it fails at
-load.
+`plan` refuses an enabled judge whose `agent:` block names `$REFERENCE_DIR` with no staged reference, names a
+file that the reference does not hold, or names `$TASK_DIR`. The prompt of a judge with a `$REFERENCE_DIR/`
+entry in `files` now says that its shell has the variable, so the score of such a judge can move.
+The consent line of `coder-eval evaluate` shows the prompt and the `agent:` block of an agent judge, with its
+tools and hooks.
 
 A plugin registers in `coder_eval.harnesses`, `coder_eval.criteria` or `coder_eval.workspace`. The
 0.12 `coder_eval.plugins` group is not read: when a package installs an entry point in it, each

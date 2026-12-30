@@ -44,8 +44,7 @@ means, and ADR 0003 holds the entry-point groups.
 - <a id="plugin-judge-derives-model"></a>**A plugin's check runs an agent judge through
   `run_agent_judge`, and its model derives from `AgentJudgeCriterion`.** The base type is how `plan`
   knows that the check runs a judge: it resolves the judge's route, checks its kind and tools, and
-  measures the reference against its limits. `run_agent_judge` refuses an enabled judge when the task
-  has no judge route. A check can run several sessions, one after the other.
+  measures the reference against its limits.
 
 ## Alternatives rejected
 

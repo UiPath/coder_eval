@@ -55,6 +55,7 @@ from coder_eval.harness.attempt import AttemptResult, RunnerBudgets
 from coder_eval.harness.registry import HARNESS_GROUP, load_harnesses
 from coder_eval.harness.registry import _reset_for_tests as reset_registry
 from coder_eval.kernel.errors import JudgeInfrastructureError
+from coder_eval.pipeline.legacy.compat import legacy_criterion
 from coder_eval.pipeline.redact import Redactor
 from coder_eval.pipeline.run_store import RunStore
 from coder_eval.schema.inputs.agent_config import _reset_kind_configs as reset_kind_configs
@@ -431,6 +432,7 @@ class TestTheExecutor:
         assert result.status == "not_evaluated"
         assert isinstance(result.score, Unmeasured)
         assert result.details == "(skipped: enabled=false)"
+        assert result.detail == JudgeDetail()
         assert judge_kind.received == []
 
     async def test_a_reference_over_the_limit_escalates_and_spawns_nothing(
@@ -1451,6 +1453,52 @@ class TestAPluginsJudge:
         judged = replace(services(env), route=None)
         result = await check_retried(retried(enabled=False), Evidence(workspace=workspace, judge=judged))
         assert result.status == "not_evaluated"
+        assert legacy_criterion(result)["result_kind"] == "judge"
+
+    async def test_a_verdict_after_a_crash_with_no_usage_has_an_incomplete_cost(
+        self, workspace: EnvWorkspace, env: LocalEnvironment, judge_kind: JudgeScript
+    ) -> None:
+        judge_kind.crash, judge_kind.crash_once = "boom", True
+        judge_kind.verdicts, judge_kind.cost_usd = [verdict(0.8)], 0.25
+        result = await check_retried(retried(), Evidence(workspace=workspace, judge=services(env)))
+        assert (len(judge_kind.received), score_of(result), result.error) == (2, 0.8, None)
+        assert result.usage == judge_kind.usage
+        assert result.cost is not None
+        assert (result.cost.usd, result.cost.complete) == (0.25, False)
+
+    async def test_a_later_session_that_raises_escalates_and_the_first_is_in_the_log(
+        self,
+        workspace: EnvWorkspace,
+        env: LocalEnvironment,
+        judge_kind: JudgeScript,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        judge_kind.crash = "boom"
+        reply = agent_judge.turn_reply
+
+        def unreachable_the_second_time(*args: Any) -> Any:
+            if len(judge_kind.received) == 2:
+                raise JudgeInfrastructureError("the provider is down")
+            return reply(*args)
+
+        monkeypatch.setattr(agent_judge, "turn_reply", unreachable_the_second_time)
+        with caplog.at_level("INFO"), pytest.raises(JudgeInfrastructureError, match="the provider is down"):
+            await check_retried(retried(), Evidence(workspace=workspace, judge=services(env)))
+        [ended] = [line for line in caplog.messages if "a judge session ended" in line]
+        assert ended.startswith("retried_judge: ")
+        assert "judge turn crashed: " in ended
+        assert '"complete":false' in ended
+
+    async def test_a_plugins_judge_whose_check_raises_is_still_a_judge(self, workspace: EnvWorkspace) -> None:
+        class Broken:
+            async def check(self, criterion: RetriedJudgeCriterion, ev: Evidence) -> CriterionResult:
+                raise ValueError("bug")
+
+        crit = retried()
+        result = await check_one(crit, Evidence(workspace=workspace), checkers={crit.type: Broken()})
+        assert (result.status, result.detail) == ("error", JudgeDetail())
+        assert legacy_criterion(result)["result_kind"] == "judge"
 
 
 class TestThePrompt:

@@ -83,6 +83,8 @@ class JudgeScript:
     calls: list[ScriptedCall] = field(default_factory=list)
     final_reply: str = "Verdict submitted."
     crash: str | None = None
+    crash_once: bool = False
+    """Whether only the first session crashes."""
     usage: Usage = field(default_factory=lambda: Usage(uncached_input=120, output=30))
     cost_usd: float | None = None
     """What the vendor says the turn cost; ``None`` when it says nothing."""
@@ -161,7 +163,10 @@ class FakeJudgeHarness(AdapterHarness[_JudgeDecoder]):
         for arguments in self.script.verdicts:
             self.script.handler_replies.append(await self._submit(arguments))
         if self.script.crash is not None:
-            raise RuntimeError(self.script.crash)
+            reason = self.script.crash
+            if self.script.crash_once:
+                self.script.crash = None
+            raise RuntimeError(reason)
         reply = {"text": self.script.final_reply, **self.script.usage.model_dump()}
         turn.notify({"method": "gen_end", "params": reply})
         if self.script.cost_usd is not None:

@@ -874,12 +874,6 @@ _TASK = "$TASK_DIR"
 _REFERENCE = "$REFERENCE_DIR"
 
 
-def _hooked(script: str) -> dict[str, Any]:
-    """A judge's ``agent:`` whose hook runs ``script`` before each tool call."""
-    hook = {"matcher": "*", "hooks": [{"type": "command", "command": f'python3 "{script}" || exit 2'}]}
-    return {"type": "claude-code", "claude_settings": {"hooks": {"PreToolUse": [hook]}}}
-
-
 _RULED = {"type": "claude-code", "allowed_tools": ["Bash(python3 $REFERENCE_DIR/check.py)"]}
 _UNUSED_PROMPT = {"type": "claude-code", "system_prompt": "see $REFERENCE_DIR"}
 
@@ -896,12 +890,6 @@ _UNUSED_PROMPT = {"type": "claude-code", "system_prompt": "see $REFERENCE_DIR"}
         ({"type": "llm_judge", "prompt": "p", "files": ["$TASK_DIRECTORY/a"]}, _TASK, ()),
         ({"type": "agent_judge", "prompt": "p", "files": ["$TASK_DIR/rubric.md"]}, _TASK, ("files",)),
         ({"type": "agent_judge", "prompt": "p"}, _TASK, ()),
-        ({"type": "agent_judge", "prompt": "p", "agent": _hooked("$REFERENCE_DIR/g.py")}, _REFERENCE, ("agent",)),
-        ({"type": "agent_judge", "prompt": "p", "agent": _hooked("${REFERENCE_DIR}/g.py")}, _REFERENCE, ("agent",)),
-        ({"type": "agent_judge", "prompt": "p", "agent": _hooked("$REFERENCE_DIRS/g.py")}, _REFERENCE, ()),
-        ({"type": "agent_judge", "prompt": "p", "agent": _RULED}, _REFERENCE, ("agent",)),
-        ({"type": "agent_judge", "prompt": "see $REFERENCE_DIR"}, _REFERENCE, ()),
-        ({"type": "agent_judge", "prompt": "p", "agent": _UNUSED_PROMPT}, _REFERENCE, ()),
         ({"type": "json_check", "path": "o.json", "json_schema": "$TASK_DIR/s.json"}, _TASK, ("json_schema",)),
         (
             {"type": "json_check", "path": "o.json", "json_schema": "$REFERENCE_DIR/s.json"},
@@ -922,12 +910,6 @@ _UNUSED_PROMPT = {"type": "claude-code", "system_prompt": "see $REFERENCE_DIR"}
         "llm-judge-longer-name",
         "agent-judge",
         "agent-judge-no-files",
-        "agent-judge-hook",
-        "agent-judge-hook-braced",
-        "agent-judge-hook-longer-name",
-        "agent-judge-tool-rule",
-        "agent-judge-prompt-is-prose",
-        "agent-judge-system-prompt-is-replaced",
         "json-schema-task-dir",
         "json-schema-reference",
         "json-schema-sandbox-path",
@@ -941,34 +923,47 @@ def test_a_criterion_names_its_fields_that_use_a_token(
     assert ADAPTER.validate_python({"description": "d", **payload}).token_fields(token) == expected
 
 
-class TestAJudgeWhoseAgentNeedsTheReference:
-    """The judge has ``$REFERENCE_DIR`` only with a staged reference, so a hook that needs it refuses the task."""
+@pytest.mark.parametrize(
+    ("judge", "token", "expected"),
+    [
+        ({"agent": factories.hooked_judge_agent("$REFERENCE_DIR/g.py")}, _REFERENCE, True),
+        ({"agent": factories.hooked_judge_agent("${REFERENCE_DIR}/g.py")}, _REFERENCE, True),
+        ({"agent": factories.hooked_judge_agent("$TASK_DIR/g.py")}, _TASK, True),
+        ({"agent": factories.hooked_judge_agent("$TASK_DIR/g.py")}, _REFERENCE, False),
+        ({"agent": factories.hooked_judge_agent("$REFERENCE_DIRS/g.py")}, _REFERENCE, False),
+        ({"agent": _RULED}, _REFERENCE, True),
+        ({"prompt": "see $REFERENCE_DIR"}, _REFERENCE, False),
+        ({"agent": _UNUSED_PROMPT}, _REFERENCE, False),
+    ],
+    ids=["hook", "braced", "task-dir", "other-token", "longer-name", "tool-rule", "prompt", "system-prompt"],
+)
+def test_an_agent_judge_says_whether_its_agent_block_uses_a_token(
+    judge: dict[str, Any], token: str, expected: bool
+) -> None:
+    criterion = ADAPTER.validate_python({"type": "agent_judge", "description": "d", "prompt": "p", **judge})
+    assert isinstance(criterion, AgentJudgeCriterion)
+    assert criterion.agent_uses(token) is expected
+    assert criterion.token_fields(token) == ()
 
-    @staticmethod
-    def _task(**overrides: Any) -> TaskDefinition:
-        judge = {"type": "agent_judge", "description": "j", "prompt": "p", "agent": _hooked("$REFERENCE_DIR/g.py")}
-        reference = {"reference": {"directory": "reference"}} if overrides.pop("referenced", True) else {}
-        return TaskDefinition.model_validate(
-            {
-                "task_id": "t",
-                "description": "d",
-                "agent": {"type": "none"},
-                "success_criteria": [judge | overrides],
-                **reference,
-            }
-        )
 
-    def test_it_loads_with_a_staged_reference_and_again_from_its_own_dump(self) -> None:
-        task = self._task()
-        assert TaskDefinition.model_validate_json(task.model_dump_json()) == task
-
-    def test_a_task_with_no_reference_is_refused(self) -> None:
-        with pytest.raises(ValidationError, match=r"agent_judge \(agent: uses \$REFERENCE_DIR\)"):
-            self._task(referenced=False)
-
-    def test_a_judge_that_declines_the_reference_is_refused(self) -> None:
-        with pytest.raises(ValidationError, match=r"`agent` uses \$REFERENCE_DIR.*include_reference: true"):
-            self._task(include_reference=False)
+@pytest.mark.parametrize("reference", [None, {"directory": "reference"}], ids=["no-reference", "declined"])
+def test_a_stored_task_whose_judge_needs_an_absent_reference_still_loads(reference: dict[str, str] | None) -> None:
+    judge = {
+        "type": "agent_judge",
+        "description": "j",
+        "prompt": "p",
+        "agent": factories.hooked_judge_agent("$REFERENCE_DIR/g.py"),
+    }
+    task = TaskDefinition.model_validate(
+        {
+            "task_id": "t",
+            "description": "d",
+            "agent": {"type": "none"},
+            "success_criteria": [judge | {"include_reference": False}],
+            "reference": reference,
+        }
+    )
+    assert TaskDefinition.model_validate_json(task.model_dump_json()) == task
 
 
 class TestABracedTokenInAPathFieldIsRefused:

@@ -1,7 +1,9 @@
 """What the runner hands a harness, and what the harness hands back (arch#harness-what-plugin-implements).
 
-A `LaunchSpec` carries everything one attempt needs and nothing the grade needs: no criterion,
-no reference and no task directory ever reaches the agent's environment (arch#rule-grading-material-never). A `Launch`
+A `LaunchSpec` carries everything one attempt needs. The spec of an agent under test holds nothing the
+grade needs: no criterion, no reference and no task directory ever reaches the agent's environment
+(arch#rule-grading-material-never). An agent judge's spec names the reference staged in the judge's own
+environment. A `Launch`
 is pure data the runner spawns; `None` is the agentless kind, which starts no process.
 """
 

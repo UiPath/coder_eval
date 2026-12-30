@@ -181,7 +181,7 @@ def judge_agent_config(criterion: AgentJudgeCriterion, *, system_prompt: str) ->
         disallowed_tools=_without(merged.get("disallowed_tools"), SUBMIT_VERDICT_MCP_TOOL_NAME),
         sdk_options={**sdk_options, "max_turns": criterion.max_turns},
     )
-    return _harness_for(str(criterion.agent.type)).config_model.model_validate(merged)
+    return _harness_for(criterion).config_model.model_validate(merged)
 
 
 def _with_appended(values: Sequence[str], required: Sequence[str]) -> list[str]:
@@ -195,14 +195,19 @@ def _without(values: Sequence[str] | None, name: str) -> list[str] | None:
     return None if values is None else [entry for entry in values if entry != name]
 
 
-def _harness_for(kind: str) -> type[Harness]:
+def _harness_for(criterion: AgentJudgeCriterion) -> type[Harness]:
+    kind = str(criterion.agent.type)
     try:
         return registry()[kind]
     except KeyError as error:
-        raise CheckerMisuseError(f"agent_judge names agent.type {kind!r}, which no installed harness serves") from error
+        raise CheckerMisuseError(
+            f"{criterion.type} names agent.type {kind!r}, which no installed harness serves"
+        ) from error
 
 
-def _judge_contract(harness_cls: type[Harness], config: BaseAgentConfig, services: JudgeServices) -> HarnessContract:
+def _judge_contract(
+    harness_cls: type[Harness], config: BaseAgentConfig, services: JudgeServices, criterion_type: str
+) -> HarnessContract:
     """The contract the judge's turn runs under (`resolved_contract`), from the session's settings.
 
     Raises:
@@ -215,7 +220,7 @@ def _judge_contract(harness_cls: type[Harness], config: BaseAgentConfig, service
         )
     except Exception as error:
         raise CheckerMisuseError(
-            f"agent_judge on agent.type {harness_cls.kind!r}: its contract does not resolve: {error}"
+            f"{criterion_type} on agent.type {harness_cls.kind!r}: its contract does not resolve: {error}"
         ) from error
 
 
@@ -236,15 +241,17 @@ class AgentExecutor:
             return result(criterion, score=None, status="not_evaluated", details=SKIPPED_DETAILS)
         services = require_services(ev)
         if services.env is None:
-            raise CheckerMisuseError("agent_judge needs JudgeServices.env: the environment the graded workspace is in")
-        harness_cls = _harness_for(str(criterion.agent.type))
+            raise CheckerMisuseError(
+                f"{criterion.type} needs JudgeServices.env: the environment the graded workspace is in"
+            )
+        harness_cls = _harness_for(criterion)
         if not harness_cls.hosts_in_process_tools:
             raise CheckerMisuseError(
-                f"agent_judge on agent.type {harness_cls.kind!r}: this harness cannot host the submit_verdict tool"
+                f"{criterion.type} on agent.type {harness_cls.kind!r}: this harness cannot host the submit_verdict tool"
             )
         capture = VerdictCapture()
         config = judge_agent_config(criterion, system_prompt=SYSTEM_PROMPT)
-        contract = _judge_contract(harness_cls, config, services)
+        contract = _judge_contract(harness_cls, config, services, criterion.type)
         context = await build_judge_context(
             criterion,
             ev.workspace,
@@ -370,7 +377,8 @@ async def run_agent_judge(criterion: AgentJudgeCriterion, ev: Evidence) -> Crite
 
     Vary a session with ``criterion.model_copy(update=...)``, and await one session before the next. The
     result has the type of ``criterion``. Its detail is a `JudgeDetail`, whose ``transcript_file`` is this
-    session's own, or ``None`` when none was written. A disabled criterion has no detail.
+    session's own, or ``None`` when none was written. The end of each session is logged with its spend,
+    because a later session that raises leaves no grade to book it.
 
     Raises:
         CheckerMisuseError: as `AgentExecutor.check`, or the plan has no judge route.
@@ -381,7 +389,16 @@ async def run_agent_judge(criterion: AgentJudgeCriterion, ev: Evidence) -> Crite
         raise CheckerMisuseError(
             f"{criterion.type}: the plan has no judge route; a model that derives from AgentJudgeCriterion gets one"
         )
-    return await AgentExecutor().check(criterion, ev)
+    ended = await AgentExecutor().check(criterion, ev)
+    if criterion.enabled:
+        logger.info(
+            "%s: a judge session ended (error: %s, usage: %s, cost: %s)",
+            criterion.type,
+            ended.error,
+            ended.usage.model_dump_json(exclude_none=True) if ended.usage is not None else None,
+            ended.cost.model_dump_json(exclude_none=True) if ended.cost is not None else None,
+        )
+    return ended
 
 
 def _judge_environment(
@@ -420,7 +437,7 @@ def _judge_environment(
             )
         )
     if services.judge_image is None:
-        raise CheckerMisuseError("agent_judge in a container needs JudgeServices.judge_image: the executed image")
+        raise CheckerMisuseError(f"{criterion.type} in a container needs JudgeServices.judge_image: the executed image")
     sandbox = graded.spec.sandbox
     docker = sandbox.docker.model_copy(
         update={
@@ -587,7 +604,7 @@ def turn_reply(
             if outcome is Outcome.TIMEOUT
             else f"Judge agent crashed before producing a verdict: {why}"
         )
-        logger.warning("agent_judge: %s", details)
+        logger.warning("%s: %s", criterion.type, details)
         return scored_zero(
             criterion,
             details=details,

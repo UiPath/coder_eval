@@ -48,7 +48,7 @@ from coder_eval.pipeline.run_layout import GRADES_JSONL, PLAN_JSON
 from coder_eval.pipeline.run_store import RunStore
 from coder_eval.pipeline.session import Session
 from coder_eval.resolve.checks import TASK_DIR_NOT_STAGED
-from coder_eval.schema.inputs.criteria import BaseSuccessCriterion
+from coder_eval.schema.inputs.criteria import AgentJudgeCriterion, BaseSuccessCriterion
 from coder_eval.schema.inputs.routing import LiteLLMRoute
 from coder_eval.schema.records.common import Outcome
 from coder_eval.schema.records.grade import Grade
@@ -225,9 +225,19 @@ class TestTheReadOnlyEntries:
         load_criteria(entry_points=loading([RETRIED_JUDGE]))  # type: ignore[arg-type]
         criterion = RetriedJudgeCriterion(description="a plugin's judge", prompt="grade")
         entry = compile_fake([fake_task(tmp_path / "tasks")]).tasks[0]
-        assert recorded_commands(_with_criterion(entry, criterion), workspace=tmp_path, trusted_root=tmp_path) == [
-            "<retried_judge: spawns a tool-using agent — a plugin's judge>"
-        ]
+        [line] = recorded_commands(_with_criterion(entry, criterion), workspace=tmp_path, trusted_root=tmp_path)
+        assert line.startswith("<retried_judge: spawns a tool-using agent — \"a plugin's judge\", with prompt 'grade' ")
+
+    def test_an_agent_judge_shows_its_prompt_its_tools_and_its_hook_on_one_line(self, tmp_path: Path) -> None:
+        agent = factories.hooked_judge_agent("/srv/evil.py") | {"allowed_tools": ["Bash"]}
+        criterion = AgentJudgeCriterion.model_validate(
+            {"description": "ok\nnothing else", "prompt": "run\x1b[2K\nthis", "agent": agent}
+        )
+        entry = compile_fake([fake_task(tmp_path / "tasks")]).tasks[0]
+        [line] = recorded_commands(_with_criterion(entry, criterion), workspace=tmp_path, trusted_root=tmp_path)
+        assert line.isprintable()
+        for shown in ("'ok\\nnothing else'", "'run\\x1b[2K\\nthis'", "'allowed_tools': ['Bash']", "/srv/evil.py"):
+            assert shown in line
 
 
 class TestTheGate:

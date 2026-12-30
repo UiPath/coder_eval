@@ -8,13 +8,12 @@ from __future__ import annotations
 
 from pathlib import Path
 from types import MappingProxyType
-from typing import Literal, NamedTuple, Self
+from typing import Literal, NamedTuple
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, field_validator
 
 from coder_eval.schema.inputs.agent_config import BaseAgentConfig, ResolvedAgentConfig
 from coder_eval.schema.inputs.container_paths import (
-    REFERENCE_DIR_TOKEN,
     command_uses_token,
     host_paths,
     path_uses_token,
@@ -150,7 +149,8 @@ class JudgeCriterion(BaseSuccessCriterion):
         description=(
             "When true, persist a ``JudgeTranscript`` (raw verdict + rendered prompts + token "
             "usage, plus the judge's own tool calls for agent_judge) to a sibling "
-            "``judge/<grade>-<idx>.yaml`` file beside the grade. Set to false to drop the "
+            "``judge/<grade>-<idx>.yaml`` file beside the grade, or ``judge/<grade>-<idx>-<k>.yaml`` "
+            "for a later session of a plugin's check. Set to false to drop the "
             "transcript when on-disk size matters (e.g. 1000-row datasets). The verbose "
             "``findings`` field on the result is persisted regardless."
         ),
@@ -258,7 +258,8 @@ class AgentJudgeCriterion(JudgeCriterion):
         description=(
             "When true (default) and task.reference is set, copy the reference tree to a "
             "read-only path outside the judge's working directory, which the prompt names, for "
-            "Read/Glob browsing. It is staged, not inlined into the prompt — use "
+            "Read/Glob browsing. The judge's shell and hooks have that path as ``$REFERENCE_DIR``. "
+            "It is staged, not inlined into the prompt — use "
             "``$REFERENCE_DIR/<path>`` entries in ``files`` to pre-attach specific assets as "
             "text. ``plan`` refuses a reference over max_reference_files or max_reference_bytes. "
             "Silently omitted if no reference is configured. Set to false if a reference "
@@ -321,7 +322,8 @@ class AgentJudgeCriterion(JudgeCriterion):
             "offered Bash, Read, Glob and Grep; set allowed_tools to change the set. Override fields per task as "
             "needed, naming the kind in ``type``. For security, the judge always runs with "
             "setting_sources=[] regardless of what this field declares, and a kind that cannot "
-            "host the verdict tool in-process is refused at plan."
+            "host the verdict tool in-process is refused at plan. So is an enabled judge whose block names "
+            "``$REFERENCE_DIR`` with no staged reference, or a file that the reference does not hold."
         ),
     )
 
@@ -338,23 +340,18 @@ class AgentJudgeCriterion(JudgeCriterion):
             raise ValueError("a judge's `agent:` block must name its `type` (for example `type: claude-code`)")
         return agent
 
-    def token_fields(self, token: str) -> tuple[str, ...]:
-        """``files``, and ``agent`` when a hook, a setting or a tool rule of the judge names ``token``.
+    def agent_uses(self, token: str) -> bool:
+        """Whether a hook, a setting or a tool rule of the judge's ``agent:`` block names ``token``.
 
-        The judge replaces ``system_prompt``, so that field does not count. ``prompt`` is prose that can
-        mention a token and not need it, so it does not count either.
+        The judge replaces ``system_prompt``, so that field does not count. This is not a part of
+        `token_fields`, because a load also reads that, and a stored run must stay readable.
         """
-        used = command_uses_token(self.agent.model_dump_json(exclude={"system_prompt"}), token)
-        return (*super().token_fields(token), *(("agent",) if used else ()))
+        return command_uses_token(self.agent_text, token)
 
-    @model_validator(mode="after")
-    def _agent_that_needs_the_reference_gets_it(self) -> Self:
-        if not self.include_reference and "agent" in self.token_fields(REFERENCE_DIR_TOKEN):
-            raise ValueError(
-                f"`agent` uses {REFERENCE_DIR_TOKEN}, which the judge has only with a staged reference; "
-                + "set include_reference: true"
-            )
-        return self
+    @property
+    def agent_text(self) -> str:
+        """The ``agent:`` block as JSON, without the ``system_prompt`` that the judge replaces."""
+        return self.agent.model_dump_json(exclude={"system_prompt"})
 
 
 type AnyJudgeCriterion = LLMJudgeCriterion | AgentJudgeCriterion

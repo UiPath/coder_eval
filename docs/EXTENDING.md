@@ -743,7 +743,8 @@ class MyJudgeChecker:
   session that fails can have none.
 - **A session that failed has an `error`.** It starts with `JUDGE_TIMED_OUT` when the session ran out of
   time. Do not catch what `run_agent_judge` raises, also after an earlier session that cost money:
-  coder-eval sorts it, as it does for `agent_judge`. The spend of the earlier session is then not booked.
+  coder-eval sorts it, as it does for `agent_judge`. The spend of the earlier session is then not booked, and
+  the cost of the row still reads as complete. `grade.log` holds the spend of each session that ended.
 - **Do not carry exact data in the findings.** A reference line of 20 or more characters is removed from
   them, also inside a longer line. Let the judge submit an id or a checksum, and read the data from a file.
 

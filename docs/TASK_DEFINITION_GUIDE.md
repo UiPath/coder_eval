@@ -1623,9 +1623,15 @@ script can be a file of the reference:
 
 - The script gets the call as JSON on stdin. Exit code 2 blocks the call, and the judge sees the text on
   stderr. Any other code that is not 0 blocks nothing, so end the command with `|| exit 2`.
-- The script needs a `reference:` block and `include_reference: true` (the default). A task whose judge
-  names `$REFERENCE_DIR` in its `agent:` block without them fails at load. The load does not read a settings
-  file that `claude_settings` names.
+- The script needs a `reference:` block and `include_reference: true` (the default). `plan` refuses
+  an enabled judge that names `$REFERENCE_DIR` in its `agent:` block without them. It also refuses one that
+  names a file, such as `$REFERENCE_DIR/judge_guard.py`, that the judge's copy does not hold. It does not
+  read a settings file that `claude_settings` names, or a path that has a space or another variable in it.
+- The environment of the judge must have the command, here `python3`. If it does not, `|| exit 2` blocks
+  each call, and the judge scores 0.0.
+- The hook limits the tool calls of the judge, not what a permitted command does. Under `driver: tempdir`,
+  code of the agent that such a command runs can change the script. When the limit must hold, use
+  `driver: docker`, or permit no command that runs code of the agent.
 - The hook sees each tool. It must permit `mcp__coder_eval_judge__submit_verdict`, or the judge scores 0.0.
 - Under `permission_mode: default`, a `Bash(...)` rule for a command with `$REFERENCE_DIR` must be the
   full text of that command.
@@ -1862,7 +1868,9 @@ success_criteria:
 `diff -r "$REFERENCE_DIR" out/` works. In the shell and the hooks of an `agent_judge` with
 `include_reference`, the variable names a copy that holds only the text files that are not empty. A
 criterion that uses `$REFERENCE_DIR` in a task without a `reference:` block fails at load. For an
-`agent_judge`, that check reads `files` and the `agent:` block (its hooks and tool rules), and not `prompt`.
+`agent_judge`, that check reads `files`. `plan` checks the `agent:` block (its hooks and tool rules), and
+nothing checks `prompt`. These checks read `$REFERENCE_DIR` and `${REFERENCE_DIR}`, and no other shell form,
+such as `${REFERENCE_DIR:-ref}`.
 
 ## Pre-Run Commands
 

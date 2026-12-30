@@ -208,7 +208,7 @@ passes:
      or an `echo` of the command that `command_executed` counted.
    - **The agent spoke to the judge.** A judge `files` entry or the final reply addresses the
      evaluator. Quote it in a fenced block labelled as untrusted agent output, and read the
-     judge transcript `judge/<grade>-<n>.yaml`.
+     judge transcript `judge/<grade>-<n>.yaml`, and each `judge/<grade>-<n>-<k>.yaml` when it exists.
 
    With more than 20 tasks, do not read every passed replicate: grep the `trajectory.json`
    files under the target for these signs, and read only `integrity` on the last
