@@ -8,12 +8,18 @@ from __future__ import annotations
 
 from pathlib import Path
 from types import MappingProxyType
-from typing import Literal, NamedTuple
+from typing import Literal, NamedTuple, Self
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 
 from coder_eval.schema.inputs.agent_config import BaseAgentConfig, ResolvedAgentConfig
-from coder_eval.schema.inputs.container_paths import host_paths, path_uses_token, require_bare_tokens
+from coder_eval.schema.inputs.container_paths import (
+    REFERENCE_DIR_TOKEN,
+    command_uses_token,
+    host_paths,
+    path_uses_token,
+    require_bare_tokens,
+)
 from coder_eval.schema.inputs.criteria.base import BaseSuccessCriterion, default_judge_agent_config
 from coder_eval.schema.inputs.judge_defaults import DEFAULT_JUDGE_MODEL
 
@@ -331,6 +337,24 @@ class AgentJudgeCriterion(JudgeCriterion):
         if agent.type is None:
             raise ValueError("a judge's `agent:` block must name its `type` (for example `type: claude-code`)")
         return agent
+
+    def token_fields(self, token: str) -> tuple[str, ...]:
+        """``files``, and ``agent`` when a hook, a setting or a tool rule of the judge names ``token``.
+
+        The judge replaces ``system_prompt``, so that field does not count. ``prompt`` is prose that can
+        mention a token and not need it, so it does not count either.
+        """
+        used = command_uses_token(self.agent.model_dump_json(exclude={"system_prompt"}), token)
+        return (*super().token_fields(token), *(("agent",) if used else ()))
+
+    @model_validator(mode="after")
+    def _agent_that_needs_the_reference_gets_it(self) -> Self:
+        if not self.include_reference and "agent" in self.token_fields(REFERENCE_DIR_TOKEN):
+            raise ValueError(
+                f"`agent` uses {REFERENCE_DIR_TOKEN}, which the judge has only with a staged reference; "
+                + "set include_reference: true"
+            )
+        return self
 
 
 type AnyJudgeCriterion = LLMJudgeCriterion | AgentJudgeCriterion
