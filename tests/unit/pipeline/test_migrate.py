@@ -14,7 +14,10 @@ from typing import Any
 import pytest
 import yaml
 
+from coder_eval.pipeline.legacy.bridge import bridge_fields
+from coder_eval.pipeline.legacy.compat import task_json_view
 from coder_eval.pipeline.legacy.reader import UNSET_LEGACY_KEYS, UnheldLegacyValueError
+from coder_eval.pipeline.legacy.rollups import legacy_rollups
 from coder_eval.pipeline.legacy.run import migrate_run
 from coder_eval.pipeline.redact import REDACTED, Redactor
 from coder_eval.pipeline.run_layout import (
@@ -870,3 +873,55 @@ def test_working_directory_prefix_is_retired_at_either_value(tmp_path: Path, val
     index = migrate_run(run, tmp_path / "out", redactor=Redactor()).index
 
     assert [row.quarantine for row in index.rows] == [None, None]
+
+
+NOT_EVALUATED = {
+    "criterion_type": "file_exists",
+    "description": "the file exists",
+    "score": 0.0,
+    "details": "Not evaluated after terminal agent failure: the task_timeout budget was exhausted.",
+    "evaluation_status": "not_evaluated",
+    "pass_threshold": 1.0,
+    "gating": True,
+}
+"""What 0.12 wrote for each criterion of a task timeout, also under ``execute``."""
+
+
+@pytest.mark.parametrize(
+    ("status", "diagnostics", "migrated_status"),
+    [
+        ("ERROR", [], "ERROR"),
+        ("TIMEOUT", [NOT_EVALUATED], "TIMEOUT"),
+        ("TOKEN_BUDGET_EXCEEDED", [], "TOKEN_BUDGET_EXCEEDED"),
+        ("FAILURE", [], "NOT_GRADED"),
+    ],
+    ids=["crash", "task timeout", "budget stop", "interrupted before a verdict"],
+)
+def test_a_0_12_execute_run_migrates_with_no_grade_and_no_pass_rate(
+    tmp_path: Path, status: str, diagnostics: list[dict[str, Any]], migrated_status: str
+) -> None:
+    """0.12 ``execute`` graded nothing, so each score is ``null``, and every view says that nothing was measured."""
+    run = _copy_run(SMOKE_RUN, tmp_path / "run", "agentless_smoke_test", "record_cli_responses")
+    ended = {"agentless_smoke_test": (status, diagnostics), "record_cli_responses": ("NOT_GRADED", [])}
+    for task, (final_status, results) in ended.items():
+        path = run / "default" / task / "00" / "task.json"
+        old = json.loads(path.read_text(encoding="utf-8"))
+        old |= {"final_status": final_status, "weighted_score": None, "grading_ms": None}
+        old |= {"success_criteria_results": [], "post_failure_criteria_results": results}
+        path.write_text(json.dumps(old), encoding="utf-8")
+
+    migrated = migrate_run(run, tmp_path / "out", redactor=Redactor())
+
+    rows, tally = migrated.index.rows, migrated.index.tallies.run
+    assert {row.task_id: (row.status, row.has_grade) for row in rows} == {
+        "agentless_smoke_test": (migrated_status, False),
+        "record_cli_responses": ("NOT_GRADED", False),
+    }
+    assert (tally.measured, score_value(tally.pass_rate)) == (0, None)
+    plan = migrated.store.read_plan()
+    bridge = bridge_fields(migrated.index, plan, [None, None], None)
+    experiment = legacy_rollups(migrated.index, plan, [None, None], lambda key: key.label).experiment
+    for view in (bridge, experiment["variant_aggregates"]["default"]):
+        assert (view["tasks_measured"], view["pass_rate"]) == (0, None)
+    assert [row["weighted_score"] for row in bridge["task_results"]] == [None, None]
+    assert [task_json_view(migrated.store.load(row.key))["weighted_score"] for row in rows] == [None, None]

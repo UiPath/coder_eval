@@ -132,7 +132,7 @@ def _legacy_measured_scores(rows: Sequence[RowSummary]) -> list[float]:
 
 def _tally(members: Sequence[_Pair]) -> Tally:
     """`legacy_tally` of ``members``: the counts and rates that the bridge ``run.json`` keys give them."""
-    return legacy_tally([row for row, _ in members], [grade for _, grade in members])
+    return legacy_tally([row for row, _ in members])
 
 
 def _mean(values: Sequence[float]) -> float | None:
@@ -251,7 +251,7 @@ def _suite(members: Sequence[_Pair], tally: Tally, task_json_relpath: Callable[[
     numeric = [
         score
         for row, grade in members
-        if (score := legacy_weighted_score(row.weighted_score, row.status, grade)) is not None
+        if (score := legacy_weighted_score(row.weighted_score, row.status, grade, row.error_boundary)) is not None
     ]
     verdict = tally.suite
     return {
@@ -297,7 +297,7 @@ def _failed_samples(members: Sequence[_Pair], task_json_relpath: Callable[[Repli
             "row_id": row.row_id,
             "task_id": row.task_id,
             "final_status": legacy_status(row.status),
-            "weighted_score": legacy_weighted_score(row.weighted_score, row.status, grade),
+            "weighted_score": legacy_weighted_score(row.weighted_score, row.status, grade, row.error_boundary),
             "failure_reasons": _failure_reasons(grade),
             "error_message": row.error_message,
             "task_json_relpath": task_json_relpath(row.key),

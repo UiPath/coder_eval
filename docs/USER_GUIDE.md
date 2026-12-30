@@ -354,7 +354,7 @@ coder-eval migrate runs/<run-id>            # writes runs/<run-id>-vnext
 
 Older releases, such as coder-eval 0.12, wrote one `task.json` per replicate as its only
 per-replicate record, beside the run-level files. `migrate` converts such a run directory into the current records: each `task.json` becomes an `execution.json`, a `trajectory.json`
-and a `grades.jsonl` line, and the run gets one `plan.json` and one `run.json`. A replicate
+and, when the old run graded it, a `grades.jsonl` line, and the run gets one `plan.json` and one `run.json`. A replicate
 that cannot be read is kept as a quarantined row, and the command exits 1. A replicate whose
 task holds a setting that the current task model cannot hold is quarantined too; the reason names the key when
 `migrate` knows it. A 0.12 key that the current task model does not have is dropped when it holds its default value,

@@ -269,8 +269,7 @@ agent's first turn (outcome `ENDED_BEFORE_FIRST_TURN`): only the diagnostic crit
   `run.json`. When a variant or a suite has ungraded rows and no other row with a grade, its rate and
   its mean are `null`, also when `tasks_graded` or `rows_graded` is above 0 (a crash with no grade),
   and the `variant_results` of that variant have a `null` `weighted_score`. `tasks_measured` counts
-  only the tasks with a grade on a row that is not ungraded, so it can be lower than 0.12.7's. A
-  migrated grade with a `null` score does not count as a grade here.
+  only the tasks with a grade on a row that is not ungraded, so it can be lower than 0.12.7's.
 - The status is derived, not stored: read it from `run.json`, not from one record.
 - `grades.jsonl` keeps every grading pass; the last line is the current one.
 - `early_stop` presence is itself the "stopped early" signal.

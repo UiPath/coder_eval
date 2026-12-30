@@ -38,6 +38,7 @@ from coder_eval.schema.records.common import (
     FailureBoundary,
     Outcome,
 )
+from coder_eval.schema.status import EXECUTION_FACT_OUTCOMES
 
 
 class TestThePinnedTaxonomy:
@@ -183,6 +184,11 @@ class TestExecutionErrorBuilder:
 
     def test_a_completed_outcome_carries_no_boundary(self) -> None:
         assert execution_error(outcome=Outcome.COMPLETED, message="ok").boundary is None
+
+    @pytest.mark.parametrize("outcome", sorted(EXECUTION_FACT_OUTCOMES - {Outcome.ENDED_BEFORE_FIRST_TURN}))
+    def test_every_failure_that_needs_no_verdict_has_a_boundary(self, outcome: Outcome) -> None:
+        """`legacy_weighted_score` reads a failure with no grade and no boundary as a migrated one."""
+        assert execution_error(outcome=outcome, message="boom").boundary is not None
 
     def test_a_crash_with_a_rate_limit_kind_is_the_provider(self) -> None:
         error = execution_error(outcome=Outcome.CRASHED, message="boom", kind=ErrorCategory.AGENT_RATE_LIMIT)

@@ -163,8 +163,7 @@ rows and no other row with a grade has no pass rate and no mean, as in the bridg
 a task that it shares. `tasks_measured` counts the tasks with a grade on a row that is not
 ungraded; 0.12.7 also counted a task whose only such rows had no grade, for example a crash or a
 build failure, so the count can be lower in a graded run too. A task that two or more variants ran,
-with no such grade in any, is a tie. A migrated row with a `null` score is not measured in these
-files and in the bridge keys, as in the `run.json` of 0.12. In `error_details`, `is_retryable`
+with no such grade in any, is a tie. In `error_details`, `is_retryable`
 (`ExecutionError.retryable`) is true when the error's kind has a retry in the retry table, also when
 the retry option or the tool-call guard stopped the retry. For an error of the same kind on the
 first dialog iteration, this is the value that 0.12 wrote; 0.12 read the kind's retries at the
@@ -175,10 +174,14 @@ also after the retries of the turn ran, and 0.0 when `is_retryable` was false. `
 migrate <old run dir>` converts a run that 0.11.5 to
 0.12.20 wrote (`docs/USER_GUIDE.md`): it drops a 0.12 key that holds its default, so a Delegate
 run migrates when its `session_id` is unset and its `sdk_options` (0.12.12 and later) is empty, and it
-keeps a dataset row's suite. A header value of the old `run.json` or `experiment.json` that the plan
-refuses (a `max_parallel` that is not a JSON integer of 1 or more, `true` included, a
-`start_time` that is not a time, a `run_id` that is not a string) takes its fallback with a
-warning, and the migration goes on. `reference_comparison` scores without difflib's autojunk up to
+keeps a dataset row's suite. A replicate with a `null` score that no criterion checked (a crash, a
+timeout or a budget stop of a 0.12 `execute` run, or a replicate that 0.12 could not start) migrates
+with no grade, so it is not measured, as in the `run.json` of 0.12; an interrupted `execute`
+replicate, which 0.12 wrote as `FAILURE`, migrates as `NOT_GRADED`. A header value of the old
+`run.json` or `experiment.json` that the plan refuses (a `max_parallel` that is not a JSON integer
+of 1 or more, `true` included, a `start_time` that is not a time, a `run_id` that is not a string)
+takes its fallback with a warning, and the migration goes on. `reference_comparison` scores without
+difflib's autojunk up to
 5000 AST nodes or tokens (0.12.7 applied it from 200), so a file of more than a few dozen lines
 scores differently from 0.12.7; and a replicate that ends in an execution fact (crash, timeout,
 token or cost budget) has no reference similarity (0.12.7 also had none for a crash or a timeout,

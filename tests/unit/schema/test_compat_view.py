@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 
 from coder_eval.grading.grade import build_grade, not_evaluated
+from coder_eval.kernel.errors import execution_error
 from coder_eval.pipeline.legacy import execution as legacy_execution
 from coder_eval.pipeline.legacy.compat import LOG_TAIL_STATUSES, legacy_versions, task_json_view
 from coder_eval.pipeline.legacy.compat_values import PACKAGE_KEYS, VERSION_KEYS, usage_view
@@ -125,15 +126,25 @@ def test_a_timed_out_row_with_a_measured_score_keeps_it() -> None:
 
 @pytest.mark.parametrize(
     "replicate",
-    [graded_after(Outcome.TIMEOUT, trigger="migrate"), graded_after(Outcome.ENDED_BEFORE_FIRST_TURN)],
-    ids=["a migrated grade keeps its old null", "an ungraded row"],
+    [
+        graded_after(Outcome.TIMEOUT, trigger="migrate"),
+        Replicate(task_plan(), execution(outcome=Outcome.CRASHED, error=ExecutionError(message="x")), None, ()),
+        Replicate(task_plan(), execution(outcome=Outcome.TIMEOUT), None, ()),
+        graded_after(Outcome.ENDED_BEFORE_FIRST_TURN),
+    ],
+    ids=[
+        "a migrated grade keeps its old null",
+        "a migrated crash with no grade",
+        "a migrated timeout with no error and no grade",
+        "an ungraded row",
+    ],
 )
 def test_a_row_the_baseline_did_not_score_keeps_no_weighted_score(replicate: Replicate) -> None:
     assert task_json_view(replicate)["weighted_score"] is None
 
 
 def test_a_crash_with_no_grade_reads_as_the_baseline_s_zero() -> None:
-    crashed = execution(outcome=Outcome.CRASHED, error=ExecutionError(category=ErrorCategory.AGENT_CRASH, message="x"))
+    crashed = execution(outcome=Outcome.CRASHED, error=execution_error(outcome=Outcome.CRASHED, message="x"))
     assert task_json_view(Replicate(task_plan(), crashed, None, ()))["weighted_score"] == 0.0
 
 
