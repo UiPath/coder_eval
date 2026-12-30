@@ -29,6 +29,7 @@ from coder_eval.env.workspace import EnvWorkspace
 from coder_eval.grading import agent_judge
 from coder_eval.grading.agent_judge import (
     JUDGE_DIR_PREFIX,
+    JUDGE_TIMED_OUT,
     SYSTEM_PROMPT,
     AgentExecutor,
     JudgeScratch,
@@ -45,14 +46,17 @@ from coder_eval.grading.checkers import (
     Evidence,
     JudgeServices,
     check_all,
+    check_one,
 )
 from coder_eval.grading.judge import AGENT_OUTPUT_HEADER, FINDINGS_RULE, SUBMIT_VERDICT_MCP_TOOL_NAME, JudgeReply
 from coder_eval.grading.judge_context import COMMAND_CUT, JudgeContext, ReferenceScrubber, build_judge_context
 from coder_eval.grading.live_cases import SYNTHETIC_EPOCH, ToolCallSpec, trajectory_of
-from coder_eval.harness.attempt import AttemptResult
+from coder_eval.harness.attempt import AttemptResult, RunnerBudgets
 from coder_eval.harness.registry import HARNESS_GROUP, load_harnesses
 from coder_eval.harness.registry import _reset_for_tests as reset_registry
 from coder_eval.kernel.errors import JudgeInfrastructureError
+from coder_eval.pipeline.redact import Redactor
+from coder_eval.pipeline.run_store import RunStore
 from coder_eval.schema.inputs.agent_config import _reset_kind_configs as reset_kind_configs
 from coder_eval.schema.inputs.agent_config import parse_agent_config
 from coder_eval.schema.inputs.criteria import JUDGE_SECURITY_IGNORE_FLOOR, AgentJudgeCriterion
@@ -69,8 +73,10 @@ from coder_eval.schema.records.common import (
     ErrorCategory,
     FailureBoundary,
     Outcome,
+    ReplicateKey,
     Unmeasured,
     Usage,
+    sum_usage,
 )
 from coder_eval.schema.records.extension import Requested
 from coder_eval.schema.records.grade import CriterionResult, JudgeDetail, JudgeTranscript
@@ -82,6 +88,7 @@ from coder_eval_claude.contract import CONTRACT
 from coder_eval_claude.launch import options_data
 from tests import factories
 from tests.factories import score_of
+from tests.third_party.retried_judge import AGAIN, RetriedJudgeChecker, RetriedJudgeCriterion
 from tests.unit.grading.conftest import COMPOUND_END, COMPOUND_HEAD, LONG_COMPOUND_COMMAND, Plant
 from tests.unit.grading.fake_judge_harness import (
     JUDGE_ADAPTER,
@@ -1125,6 +1132,7 @@ class TestTheCopy:
         named = REFERENCE_AT.search(spec.prompt)
         assert named is not None
         assert not Path(named["path"]).is_relative_to(spec.workspace_cwd)
+        assert spec.env_overlay == {"REFERENCE_DIR": named["path"]}
         assert judge_kind.seen_reference == ["Main.xaml"]
         assert not any(path.endswith("Main.xaml") for path in judge_kind.seen_files)
 
@@ -1159,6 +1167,7 @@ class TestTheCopy:
         ev = Evidence(workspace=workspace, judge=services(env), reference_dir=directory)
         await judge(workspace, env, criterion(include_reference=False), ev=ev)
         assert (judge_kind.reference_is_dir, judge_kind.seen_reference) == (None, [])
+        assert judge_kind.received[0].env_overlay == {}
         assert not any(path.endswith("Main.xaml") for path in judge_kind.seen_files)
         assert "REFERENCE SOLUTION" not in judge_kind.received[0].prompt
 
@@ -1169,6 +1178,7 @@ class TestTheCopy:
         result = await judge(workspace, env, criterion(include_reference=True))
         assert result.status == "evaluated"
         assert (judge_kind.reference_is_dir, judge_kind.seen_reference) == (None, [])
+        assert judge_kind.received[0].env_overlay == {}
         assert "REFERENCE SOLUTION" not in judge_kind.received[0].prompt
 
     async def test_an_agent_planted_reference_is_pruned_and_the_real_one_is_staged(
@@ -1356,11 +1366,91 @@ class TestCleanup:
         monkeypatch.setattr(agent_judge, "prune_tree", survive)
         result = await judge(workspace, env)
         assert score_of(result) == 0.0
-        assert result.details == "(judge scratch refused)"
+        assert (result.details, result.detail) == ("(judge scratch refused)", JudgeDetail())
         assert result.cost == Cost()
         assert ".env" in (result.error or "")
         assert judge_kind.received == []
         assert judge_dirs() == before
+
+
+def retried(**overrides: Any) -> RetriedJudgeCriterion:
+    return RetriedJudgeCriterion(
+        **({"description": "judged", "prompt": "grade"} | overrides), agent=parse_agent_config(type=JUDGE_KIND)
+    )
+
+
+async def check_retried(crit: RetriedJudgeCriterion, ev: Evidence) -> CriterionResult:
+    return await check_one(crit, ev, checkers={crit.type: RetriedJudgeChecker()})
+
+
+class TestAPluginsJudge:
+    """`run_agent_judge`, as `tests/third_party/retried_judge.py` calls it."""
+
+    async def test_a_second_session_gives_the_verdict_and_both_are_booked(
+        self, workspace: EnvWorkspace, env: LocalEnvironment, judge_kind: JudgeScript, tmp_path: Path
+    ) -> None:
+        store = RunStore(tmp_path / "run", redactor=Redactor())
+        key = ReplicateKey(task_id="judged", variant_id="default", replicate=0)
+        write = store.transcript_sink(key, 1)
+
+        def answer_the_next(index: int, transcript: JudgeTranscript) -> str:
+            judge_kind.verdicts = [verdict(0.8)]
+            return write(index, transcript)
+
+        directory = reference(tmp_path, **{"Main.xaml": "<reference/>"})
+        judged = replace(services(env), transcript_sink=answer_the_next)
+        judge_kind.cost_usd = 0.25
+        result = await check_retried(retried(), Evidence(workspace=workspace, judge=judged, reference_dir=directory))
+        first, second = judge_kind.received
+        assert (AGAIN in first.prompt, AGAIN in second.prompt) == (False, True)
+        assert first.config == second.config
+        assert [set(spec.env_overlay) for spec in (first, second)] == [{"REFERENCE_DIR"}] * 2
+        assert (result.type, score_of(result), result.error) == ("retried_judge", 0.8, None)
+        assert result.usage == sum_usage(judge_kind.usage, judge_kind.usage)
+        assert result.cost is not None
+        assert (result.cost.usd, result.cost.complete) == (0.5, True)
+        assert detail_of(result).transcript_file == "judge/1-0-2.yaml"
+        assert "transcript: judge/1-0.yaml" in (result.details or "")
+        kept = [store.read_judge_transcript(key, name) for name in ("judge/1-0.yaml", "judge/1-0-2.yaml")]
+        assert [AGAIN in transcript.judge_prompt for transcript in kept if transcript] == [False, True]
+
+    async def test_a_session_that_ran_out_of_time_starts_no_second_one(
+        self,
+        workspace: EnvWorkspace,
+        env: LocalEnvironment,
+        judge_kind: JudgeScript,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        monkeypatch.setattr(agent_judge, "RunnerBudgets", lambda **_: RunnerBudgets(turn_timeout_s=0.5))
+        judge_kind.hold = asyncio.Event()
+        result = await check_retried(retried(), Evidence(workspace=workspace, judge=services(env)))
+        assert (len(judge_kind.received), score_of(result)) == (1, 0.0)
+        assert (result.error or "").startswith(JUDGE_TIMED_OUT)
+
+    async def test_two_crashed_sessions_fail_and_name_no_transcript(
+        self, workspace: EnvWorkspace, env: LocalEnvironment, judge_kind: JudgeScript
+    ) -> None:
+        judge_kind.crash = "boom"
+        result = await check_retried(retried(pass_threshold=0.0), Evidence(workspace=workspace, judge=services(env)))
+        assert (len(judge_kind.received), score_of(result), result.passed) == (2, 0.0, False)
+        assert "transcript: None" in (result.details or "")
+        assert result.cost is not None
+        assert not result.cost.complete
+
+    async def test_a_judge_with_no_route_is_a_misuse(
+        self, workspace: EnvWorkspace, env: LocalEnvironment, judge_kind: JudgeScript
+    ) -> None:
+        judged = replace(services(env), route=None)
+        with pytest.raises(CheckerMisuseError, match="the plan has no judge route"):
+            await check_retried(retried(), Evidence(workspace=workspace, judge=judged))
+        assert judge_kind.received == []
+
+    async def test_a_disabled_judge_with_no_route_is_not_evaluated(
+        self, workspace: EnvWorkspace, env: LocalEnvironment
+    ) -> None:
+        judged = replace(services(env), route=None)
+        result = await check_retried(retried(enabled=False), Evidence(workspace=workspace, judge=judged))
+        assert result.status == "not_evaluated"
 
 
 class TestThePrompt:
@@ -1453,7 +1543,7 @@ class TestThePrompt:
 
         context = JudgeContext(files=[FileBlock("$REFERENCE_DIR/rubric.md", "R")])
         message = render_user_message("p", context, reference_path="/ref")
-        assert "`$REFERENCE_DIR` is a label, not a shell variable" in message
+        assert "`$REFERENCE_DIR` holds that path in your shell; Read, Glob and Grep do not expand it" in message
         assert "use `/ref/<path>`" in message
         assert "a complete reference is at `/ref/`" in message
 

@@ -550,7 +550,8 @@ the executed image, never on a commit of the agent's container, and under tempdi
 (ADR 0031#agent-judge-runs-in-container). It runs under its security floor (ADR 0031#judge-floor-wins), with the verdict tool in-process and its
 calls relayed by its adapter; `plan` refuses a kind that cannot host it. Agent text reaches a
 judge only inside a fence (`kernel/fence.py`, ADR 0031#agent-text-reaches-judge). No judge runs
-after a terminal agent failure. A transcript goes to `judge/<grade>-<n>.yaml`.
+after a terminal agent failure. A transcript goes to `judge/<grade>-<n>.yaml`. A plugin's
+check runs the agent judge through `run_agent_judge` (ADR 0032#plugin-judge-derives-model).
 
 A judge container gets the harness contract's `home_files`, its `login_files` only when the login is
 the judge's credential, and neither under `CODER_EVAL_NO_CLAUDE_MOUNT`. It has these limits, beside

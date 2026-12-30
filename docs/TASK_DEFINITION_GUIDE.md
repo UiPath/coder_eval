@@ -1606,6 +1606,29 @@ memory on the host for as long as the judge runs.
   max_reference_bytes: 14000000
 ```
 
+**Limit the judge with a hook.** A `PreToolUse` hook decides on each tool call of the judge, and its
+script can be a file of the reference:
+
+```yaml
+  agent:
+    type: claude-code
+    claude_settings:
+      hooks:
+        PreToolUse:
+          - matcher: "*"
+            hooks:
+              - type: command
+                command: 'python3 "$REFERENCE_DIR/judge_guard.py" || exit 2'
+```
+
+- The script gets the call as JSON on stdin. Exit code 2 blocks the call, and the judge sees the text on
+  stderr. Any other code that is not 0 blocks nothing, so end the command with `|| exit 2`.
+- The script needs a `reference:` block and `include_reference: true`. Without them the variable is not
+  set, so this hook blocks each call and the judge scores 0.0. The load does not check a hook.
+- The hook sees each tool. It must permit `mcp__coder_eval_judge__submit_verdict`, or the judge scores 0.0.
+- Under `permission_mode: default`, a `Bash(...)` rule for a command with `$REFERENCE_DIR` must be the
+  full text of that command.
+
 **Operational notes:**
 
 - The copy is removed when the check completes.
@@ -1835,8 +1858,10 @@ success_criteria:
 ```
 
 `run_command` criteria get the same directory as the `REFERENCE_DIR` environment variable, so
-`diff -r "$REFERENCE_DIR" out/` works. A criterion that uses
-`$REFERENCE_DIR` in a task without a `reference:` block fails at load.
+`diff -r "$REFERENCE_DIR" out/` works. In the shell and the hooks of an `agent_judge` with
+`include_reference`, the variable names a copy that holds only the text files that are not empty. A
+criterion that uses `$REFERENCE_DIR` in a task without a `reference:` block fails at load, except in a
+hook of an `agent_judge`.
 
 ## Pre-Run Commands
 

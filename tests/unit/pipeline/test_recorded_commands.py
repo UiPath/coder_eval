@@ -56,6 +56,8 @@ from coder_eval.schema.records.plan import ImageRef, Plan, TaskPlan, plan_digest
 from coder_eval.schema.settings import Settings
 from coder_eval.testing.conformance import write_program
 from tests import factories
+from tests.third_party.retried_judge import ENTRY as RETRIED_JUDGE
+from tests.third_party.retried_judge import RetriedJudgeCriterion
 from tests.unit.grading.fake_plugin_criterion import DemoChecker, DemoCriterion
 from tests.unit.grading.test_registry import READ_ONLY_TYPES, loading
 from tests.unit.harness.conftest import install_fake
@@ -216,6 +218,15 @@ class TestTheReadOnlyEntries:
         entry = compile_fake([fake_task(tmp_path / "tasks")]).tasks[0]
         assert recorded_commands(_with_criterion(entry, criterion), workspace=tmp_path, trusted_root=tmp_path) == [
             "<demo_check: runs beyond the read-only checks — an uninstalled extra>"
+        ]
+
+    @pytest.mark.usefixtures("plugin_registry")
+    def test_a_plugins_judge_is_listed_as_an_agent_under_its_own_type(self, tmp_path: Path) -> None:
+        load_criteria(entry_points=loading([RETRIED_JUDGE]))  # type: ignore[arg-type]
+        criterion = RetriedJudgeCriterion(description="a plugin's judge", prompt="grade")
+        entry = compile_fake([fake_task(tmp_path / "tasks")]).tasks[0]
+        assert recorded_commands(_with_criterion(entry, criterion), workspace=tmp_path, trusted_root=tmp_path) == [
+            "<retried_judge: spawns a tool-using agent — a plugin's judge>"
         ]
 
 

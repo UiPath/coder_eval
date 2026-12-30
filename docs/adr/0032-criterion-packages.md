@@ -41,6 +41,11 @@ means, and ADR 0003 holds the entry-point groups.
 - <a id="host-copy-uses-environment"></a>**A checker that grades a host copy gets the `Environment`,
   as `Evidence.host_env`.** It has no path containment. A plugin is installed code that runs on the
   host, so a narrower port would protect nothing from it. Each other checker reads the `Workspace`.
+- <a id="plugin-judge-derives-model"></a>**A plugin's check runs an agent judge through
+  `run_agent_judge`, and its model derives from `AgentJudgeCriterion`.** The base type is how `plan`
+  knows that the check runs a judge: it resolves the judge's route, checks its kind and tools, and
+  measures the reference against its limits. `run_agent_judge` refuses an enabled judge when the task
+  has no judge route. A check can run several sessions, one after the other.
 
 ## Alternatives rejected
 
@@ -48,6 +53,8 @@ means, and ADR 0003 holds the entry-point groups.
 - **A union rebuilt at load.** Each model that holds the union must be rebuilt too.
 - **A `type: plugin` wrapper.** A type that moves out of the core changes its YAML.
 - **One registry for all types.** The built-in types lose their JSON Schema.
+- **A judge function that takes a prompt, tools and hooks, for any criterion.** `plan` would not know
+  that the check runs a judge, so it would give no route and check no reference.
 - **An enum of what a type needs in the Harbor verifier.** Only one value refuses an export, so the
   enum says no more than a reason does.
 

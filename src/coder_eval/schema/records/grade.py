@@ -129,7 +129,7 @@ class Gate(Part):
 
 
 class JudgeDetail(Part):
-    """What an ``llm_judge`` or ``agent_judge`` criterion reported beyond its score."""
+    """What a judge reported beyond its score."""
 
     kind: Literal["judge"] = "judge"
     findings: list[StoredText] = Field(

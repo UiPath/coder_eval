@@ -53,6 +53,9 @@ index. A dataset row is part of the task id (`<task_id>/<row_id>`), so a row add
   resolves outside `artifacts/` is dropped, an absolute docker `/work/…` link too, except inside
   a dependency tree; one WARNING in the log counts the dropped links.
 - `judge/<grade>-<n>.yaml` — a judge's full transcript for criterion `n` of grade line `grade`.
+  When a plugin's criterion runs several judge sessions, transcript `k` is `judge/<grade>-<n>-<k>.yaml`,
+  from `-2`. The `transcript_file` of the result names the one that gave the verdict. A later attempt at an
+  unfinished grade can leave a `-<k>` file that no record names.
 - `task.html` — the replicate's report page.
 - `<NN>.aborted-<n>/` — an execution that never finished, set aside by a resume; not a replicate.
 - `<NN>.retried-<n>/` — a finished execution in an error bucket, kept when `--resume --retry-errors` ran the row again; not a replicate.

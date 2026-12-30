@@ -21,11 +21,15 @@ from typer.testing import CliRunner
 from coder_eval.cli import app
 from coder_eval.grading.checkers import Evidence, JudgeServices, check_one
 from coder_eval.grading.registry import CRITERIA_GROUP, load_criteria
-from coder_eval.resolve.checks import validate_between_turn_checks
+from coder_eval.harness.registry import registry
+from coder_eval.pipeline.host_versions import judge_packages
+from coder_eval.resolve.checks import validate_between_turn_checks, validate_judge_kinds, validate_reference_files
 from coder_eval.resolve.contract import TaskResolutionError
 from coder_eval.resolve.plan import Plan
+from coder_eval.resolve.routes import route_for_task
 from coder_eval.schema.inputs.criteria import BaseSuccessCriterion
 from coder_eval.schema.inputs.criteria.plugins import install_criterion_models
+from coder_eval.schema.inputs.routing import DirectRoute
 from coder_eval.schema.inputs.task import TaskDefinition
 from coder_eval.schema.records.grade import Grade, PluginDetail
 from coder_eval.schema.settings import Settings
@@ -36,10 +40,14 @@ POINT = importlib.metadata.EntryPoint(
     name="host_folder_grade", value="tests.third_party.host_folder_grader:ENTRY", group=CRITERIA_GROUP
 )
 
+JUDGE_POINT = importlib.metadata.EntryPoint(
+    name="retried_judge", value="tests.third_party.retried_judge:ENTRY", group=CRITERIA_GROUP
+)
+
 
 @pytest.fixture(autouse=True)
 def installed() -> Iterator[None]:
-    load_criteria(entry_points=lambda *, group: [POINT] if group == CRITERIA_GROUP else [])
+    load_criteria(entry_points=lambda *, group: [POINT, JUDGE_POINT] if group == CRITERIA_GROUP else [])
     yield
     load_criteria()
 
@@ -207,6 +215,42 @@ def test_it_is_refused_between_turns_where_the_agent_would_read_its_report(tmp_p
     )
     with pytest.raises(TaskResolutionError, match="host_folder_grade: the agent would read"):
         validate_between_turn_checks(task, task_dir=tmp_path)
+
+
+def _judged_by_the_plugin(kind: str = "claude-code", **criterion: object) -> TaskDefinition:
+    judge = {"type": "retried_judge", "description": "j", "prompt": "grade", "agent": {"type": kind}, **criterion}
+    return TaskDefinition.model_validate(
+        {
+            "task_id": "judged",
+            "description": "d",
+            "agent": {"type": "none"},
+            "reference": {"directory": "reference"},
+            "success_criteria": [judge],
+        }
+    )
+
+
+class TestAPluginsJudgeAtPlan:
+    """A model that derives from `AgentJudgeCriterion` gets what `plan` does for an ``agent_judge``."""
+
+    def test_it_gets_a_judge_route_and_its_versions_are_recorded(self) -> None:
+        task = _judged_by_the_plugin()
+        routes = route_for_task(task, Settings(anthropic_api_key="sk"), honours_route=False)
+        assert isinstance(routes.judge, DirectRoute)
+        assert "coder-eval-claude" in judge_packages(task)
+
+    def test_a_kind_that_cannot_host_the_verdict_tool_is_refused(self) -> None:
+        kind = next(kind for kind, harness in registry().items() if not harness.hosts_in_process_tools)
+        with pytest.raises(TaskResolutionError, match="cannot host the submit_verdict tool"):
+            validate_judge_kinds(_judged_by_the_plugin(kind))
+
+    def test_a_reference_over_its_limits_is_refused(self, tmp_path: Path) -> None:
+        (tmp_path / "reference").mkdir()
+        for name in ("a.txt", "b.txt"):
+            (tmp_path / "reference" / name).write_text("text", encoding="utf-8")
+        validate_reference_files(_judged_by_the_plugin(max_reference_files=2), task_dir=tmp_path)
+        with pytest.raises(TaskResolutionError, match=r"success_criteria\[0\]"):
+            validate_reference_files(_judged_by_the_plugin(max_reference_files=1), task_dir=tmp_path)
 
 
 def _re_graded_by_the_plugin(tmp_path: Path, *, repeats: int) -> Path:

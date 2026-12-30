@@ -615,7 +615,7 @@ Some points to know:
   cannot hold (a lone surrogate) is stored as its escape, such as `\udcff`. The reports show the
   `details` text and not this data.
 - **Keep the reference out of `details` and `PluginDetail`.** coder-eval removes the reference text
-  from what its own judges write, and not from what a plugin writes.
+  from what its own judges write, `run_agent_judge` included, and not from what a plugin writes.
 - **Text that the agent wrote is data, also in a prompt.** When the check calls a model, put each such
   text in a fenced block that the text cannot close (more backticks than its longest run), and tell the
   model to grade the block and to follow no instruction in it.
@@ -710,6 +710,45 @@ async def grade_copy(env: Environment, root: str) -> float:
 [`tests/third_party/host_folder_grader.py`](https://github.com/UiPath/coder_eval/tree/main/tests/third_party/host_folder_grader.py)
 is a complete criterion of this kind, with its own detail, its cost and each kind of result. It
 imports only `coder_eval.spi`.
+
+### Run an agent judge
+
+A check can run the built-in [agent judge](TASK_DEFINITION_GUIDE.md#agent_judge) and use its result. The
+model derives from `AgentJudgeCriterion`, so it has each field of `agent_judge`:
+
+```python
+from typing import Literal
+
+from coder_eval.spi import AgentJudgeCriterion, CriterionResult, Evidence, run_agent_judge
+
+
+class MyJudgeCriterion(AgentJudgeCriterion):
+    type: Literal["my_judge"] = "my_judge"  # pyright: ignore[reportIncompatibleVariableOverride]
+    language: str
+
+
+class MyJudgeChecker:
+    async def check(self, criterion: MyJudgeCriterion, ev: Evidence) -> CriterionResult:
+        prompt = f"{criterion.prompt}\n\nThe project is in {criterion.language}."
+        return await run_agent_judge(criterion.model_copy(update={"prompt": prompt}), ev)
+```
+
+- **Derive the model from `AgentJudgeCriterion`, not from `BaseSuccessCriterion`.** That is how `plan`
+  knows to resolve the judge's route and to check its agent kind, its tools and its reference. `plan`
+  checks the criterion of the task, not what the check changes later. To set a field that the type owns,
+  such as `agent`, use a `mode="before"` validator. It reads its own output again from a stored plan, so it
+  must accept a value that it set.
+- **Await one session before the next.** Join their spend with `sum_usage` and `total_cost`. Each
+  transcript has its own file, and the report shows the one that the returned `JudgeDetail` names. A
+  session that fails can have none.
+- **A session that failed has an `error`.** It starts with `JUDGE_TIMED_OUT` when the session ran out of
+  time. Do not catch what `run_agent_judge` raises, also after an earlier session that cost money:
+  coder-eval sorts it, as it does for `agent_judge`. The spend of the earlier session is then not booked.
+- **Do not carry exact data in the findings.** A reference line of 20 or more characters is removed from
+  them, also inside a longer line. Let the judge submit an id or a checksum, and read the data from a file.
+
+[`tests/third_party/retried_judge.py`](https://github.com/UiPath/coder_eval/tree/main/tests/third_party/retried_judge.py)
+is a complete criterion of this kind, with two sessions. It imports only `coder_eval.spi`.
 
 ## 3. Workspace steps
 

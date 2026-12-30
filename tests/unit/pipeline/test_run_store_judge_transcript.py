@@ -97,6 +97,19 @@ def test_the_sink_is_the_writer_bound_to_one_grade(store: RunStore) -> None:
     assert (store.replicate_dir(KEY_A) / JUDGE_DIR / "3-1.yaml").is_file()
 
 
+def test_a_later_transcript_of_one_criterion_is_written_beside_the_first(store: RunStore) -> None:
+    sink = store.transcript_sink(KEY_A, 3)
+    names = [sink(n, transcript(raw_verdict=text)) for n, text in ((1, "first"), (1, "second"), (2, "other"))]
+    assert names == [f"{JUDGE_DIR}/3-1.yaml", f"{JUDGE_DIR}/3-1-2.yaml", f"{JUDGE_DIR}/3-2.yaml"]
+    kept = [store.read_judge_transcript(KEY_A, name) for name in names]
+    assert [found.raw_verdict for found in kept if found] == ["first", "second", "other"]
+
+
+def test_a_repeated_grade_starts_again_at_the_first_name(store: RunStore) -> None:
+    names = [store.transcript_sink(KEY_A, 3)(1, transcript()) for _ in range(2)]
+    assert names == [f"{JUDGE_DIR}/3-1.yaml"] * 2
+
+
 def test_unicode_survives(store: RunStore) -> None:
     name = store.write_judge_transcript(KEY_A, 1, 0, transcript(raw_verdict="verdict — with a dash — ✓"))
     loaded = yaml.safe_load((store.replicate_dir(KEY_A) / name).read_text(encoding="utf-8"))

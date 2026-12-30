@@ -1934,7 +1934,7 @@
     "JsonValue": {},
     "JudgeDetail": {
       "additionalProperties": false,
-      "description": "What an ``llm_judge`` or ``agent_judge`` criterion reported beyond its score.",
+      "description": "What a judge reported beyond its score.",
       "properties": {
         "findings": {
           "description": "The judge's findings: one for each point that lowered the score, and empty when it found nothing that lowered it; a migrated 0.12.7 grade holds the findings as 0.12.7 stored them.",

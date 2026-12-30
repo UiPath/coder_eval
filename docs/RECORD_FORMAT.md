@@ -1929,7 +1929,7 @@ Through the LiteLLM gateway, which serves the Anthropic and the OpenAI formats, 
 
 ### `JudgeDetail`
 
-What an ``llm_judge`` or ``agent_judge`` criterion reported beyond its score.
+What a judge reported beyond its score.
 
 | field | type | description |
 |---|---|---|

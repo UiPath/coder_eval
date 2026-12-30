@@ -110,7 +110,7 @@ def _criterion_line(criterion: BaseSuccessCriterion, route: ApiRoute | None) -> 
     if isinstance(criterion, RunCommandCriterion):
         return criterion.command
     if isinstance(criterion, AgentJudgeCriterion):
-        return f"<agent_judge: spawns a tool-using agent — {criterion.description}>"
+        return f"<{criterion.type}: spawns a tool-using agent — {criterion.description}>"
     if isinstance(criterion, LLMJudgeCriterion):
         return f"<llm_judge: sends artifacts to {judge_model(criterion, route)} on your credentials{_overrides(route)}>"
     return f"<{criterion.type}: runs beyond the read-only checks — {criterion.description}>"

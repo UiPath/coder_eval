@@ -56,6 +56,8 @@ environment and verdict path are a trust boundary. ADR 0013 holds the rules of e
   (`SECURITY.md` names the root exception). A container grade with no `judge_image` is a
   `CheckerMisuseError`, never a host judge. Under tempdir the agent already runs on the host as the
   user, so a host judge adds no exposure. arch#judges holds more limits.
+- <a id="judge-has-reference-variable"></a>**`$REFERENCE_DIR` names the staged reference in the agent
+  judge's environment.** A hook does not read the prompt.
 - <a id="one-rule-picks-judge"></a>**One rule picks the judge model.** The judge and the
   recorded-commands line of `evaluate` both call `judge_model`, so the model that a user consents to
   is the model that the judge calls.
