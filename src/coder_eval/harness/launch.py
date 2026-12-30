@@ -66,7 +66,8 @@ class LaunchSpec:
     """The tools an adapter relays to this process, where their handlers run (the judge's verdict
     tool). Runtime-only, never recorded."""
     env_overlay: Mapping[str, str] = field(default_factory=dict)
-    """`WorkspaceBuild.env_overlay`, carried here because a harness sees the spec and no build."""
+    """What the launch adds to the process environment: `WorkspaceBuild.env_overlay` for the agent, because
+    a harness sees the spec and no build, and the staged reference for an agent judge."""
     withheld: tuple[str, ...] = ()
     """The credential variables `overlay` blanks last."""
     credentials: Mapping[str, str] = field(default_factory=dict, repr=False)
@@ -318,7 +319,7 @@ def agent_settings(settings: Settings, driver: str, network: str) -> Settings:
 
 
 def overlay(spec: LaunchSpec, launch_env: Mapping[str, str]) -> Mapping[str, str]:
-    """The environment overlay one child is spawned with: the HOME, the build's, the launch's, then
+    """The environment overlay one child is spawned with: the HOME, the spec's, the launch's, then
     a blank for each withheld credential.
 
     Never ``os.environ`` and never ``PATH``, which travels as `LaunchSpec.path_prepend` (R06).

@@ -1624,7 +1624,7 @@ script can be a file of the reference:
 - The script gets the call as JSON on stdin. Exit code 2 blocks the call, and the judge sees the text on
   stderr. Any other code that is not 0 blocks nothing, so end the command with `|| exit 2`.
 - The script needs a `reference:` block and `include_reference: true`. Without them the variable is not
-  set, so this hook blocks each call and the judge scores 0.0. The load does not check a hook.
+  set, so this hook blocks each call and the judge scores 0.0. The load does not refuse such a task.
 - The hook sees each tool. It must permit `mcp__coder_eval_judge__submit_verdict`, or the judge scores 0.0.
 - Under `permission_mode: default`, a `Bash(...)` rule for a command with `$REFERENCE_DIR` must be the
   full text of that command.
@@ -1860,8 +1860,8 @@ success_criteria:
 `run_command` criteria get the same directory as the `REFERENCE_DIR` environment variable, so
 `diff -r "$REFERENCE_DIR" out/` works. In the shell and the hooks of an `agent_judge` with
 `include_reference`, the variable names a copy that holds only the text files that are not empty. A
-criterion that uses `$REFERENCE_DIR` in a task without a `reference:` block fails at load, except in a
-hook of an `agent_judge`.
+criterion that uses `$REFERENCE_DIR` in a task without a `reference:` block fails at load. For an
+`agent_judge`, that check reads only `files`, and not the prompt, the tool rules or a hook.
 
 ## Pre-Run Commands
 

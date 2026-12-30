@@ -284,10 +284,12 @@ A plugin can register its own criterion type, with its own model, result data an
 package that no `coder-eval` extra installs. A criterion package that does not load
 logs a WARNING, and only a task or a stored run that uses its type is refused, with the reason.
 Its check can run the built-in agent judge with `coder_eval.spi.run_agent_judge` when its model derives
-from `AgentJudgeCriterion` (`docs/EXTENDING.md`, "Run an agent judge").
+from `AgentJudgeCriterion` (`docs/EXTENDING.md`, "Run an agent judge"). When a check runs several sessions,
+each later transcript is `judge/<grade>-<n>-<k>.yaml`, from `-2`.
 
 An `agent_judge` with a staged reference has `$REFERENCE_DIR` in its environment, so a hook in its
-`claude_settings` can run a script of the reference (`docs/TASK_DEFINITION_GUIDE.md`).
+`claude_settings` can run a script of the reference (`docs/TASK_DEFINITION_GUIDE.md`). The 0.12 judge had
+the reference at `_reference/` in its working directory; that path does not exist, so use the variable.
 
 A plugin registers in `coder_eval.harnesses`, `coder_eval.criteria` or `coder_eval.workspace`. The
 0.12 `coder_eval.plugins` group is not read: when a package installs an entry point in it, each

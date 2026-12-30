@@ -375,6 +375,7 @@ async def run_agent_judge(criterion: AgentJudgeCriterion, ev: Evidence) -> Crite
     Raises:
         CheckerMisuseError: as `AgentExecutor.check`, or the plan has no judge route.
         JudgeInfrastructureError: as `AgentExecutor.check`.
+        EnvError: the judge's environment did not start or did not answer.
     """
     if criterion.enabled and require_services(ev).route is None:
         raise CheckerMisuseError(
