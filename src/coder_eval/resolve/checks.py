@@ -52,6 +52,7 @@ from coder_eval.schema.inputs.criteria import (
     ReferenceComparisonCriterion,
 )
 from coder_eval.schema.inputs.criteria.base import LiveSuccessCriterion
+from coder_eval.schema.inputs.criteria.judges import AnyJudgeCriterion, ReferenceLimits
 from coder_eval.schema.inputs.dataset import Dataset
 from coder_eval.schema.inputs.enums import ApiBackend
 from coder_eval.schema.inputs.harness_contract import HarnessContract
@@ -92,7 +93,7 @@ def validate_resolved_task(
     harness_settings: Mapping[str, HarnessSettings] = MappingProxyType({}),
     dataset: Dataset | None = None,
     plugin_reads: PluginReads | None = None,
-    checked_references: set[Path] | None = None,
+    checked_references: set[tuple[Path, ReferenceLimits]] | None = None,
     for_this_host: bool = True,
 ) -> tuple[type[Harness], Routes]:
     """Every plan-time refusal, each check run once in this order, and what the last ones resolve.
@@ -596,15 +597,17 @@ def validate_host_json_schemas(task: TaskDefinition, *, task_dir: Path) -> None:
             raise TaskResolutionError(str(exc), path=f"success_criteria[{index}].json_schema") from exc
 
 
-def validate_reference_files(task: TaskDefinition, *, task_dir: Path, checked: set[Path] | None = None) -> None:
+def validate_reference_files(
+    task: TaskDefinition, *, task_dir: Path, checked: set[tuple[Path, ReferenceLimits]] | None = None
+) -> None:
     """Refuse a declared ``reference:`` whose directory is missing or holds no file or more than its
     judge can get (ADR 0031#judge-gets-whole-reference), and a ``reference_comparison.reference_file``
     or a ``$REFERENCE_DIR`` entry of an enabled judge's ``files`` that grade would refuse.
 
     A file is read with grade's own ``read_reference_file``; grade still checks it, for a plan
     graded later from a changed checkout. Load already refused a criterion with no ``reference``
-    block. ``checked`` is a compile's memo of the directories that a judge can get: one in it is not
-    walked again, so its skipped files are named once.
+    block. ``checked`` is a compile's memo of each directory with the limits that it passed: such a
+    pair is not walked again, and the skipped files are named once for each directory.
 
     Raises:
         TaskResolutionError: the reference directory is missing, holds no file, or is over a judge's
@@ -621,15 +624,9 @@ def validate_reference_files(task: TaskDefinition, *, task_dir: Path, checked: s
             path="reference.directory",
         )
     checked = set() if checked is None else checked
-    if reference_dir not in checked and _a_judge_gets_the_reference(task):
-        try:
-            for _ in iter_reference_files(reference_dir):
-                pass
-        except CheckerMisuseError as exc:
-            raise TaskResolutionError(str(exc), path="reference.directory") from exc
-        checked.add(reference_dir)
     for index, criterion in enumerate(task.success_criteria):
         if isinstance(criterion, LLMJudgeCriterion | AgentJudgeCriterion) and criterion.enabled:
+            _check_judge_reference(criterion, index, reference_dir, checked)
             try:
                 check_host_files(criterion.files, reference_dir)
             except CheckerMisuseError as exc:
@@ -642,11 +639,19 @@ def validate_reference_files(task: TaskDefinition, *, task_dir: Path, checked: s
             raise TaskResolutionError(str(exc), path=f"success_criteria[{index}].reference_file") from exc
 
 
-def _a_judge_gets_the_reference(task: TaskDefinition) -> bool:
-    return any(
-        isinstance(c, LLMJudgeCriterion | AgentJudgeCriterion) and c.enabled and c.include_reference
-        for c in task.success_criteria
-    )
+def _check_judge_reference(
+    criterion: AnyJudgeCriterion, index: int, reference_dir: Path, checked: set[tuple[Path, ReferenceLimits]]
+) -> None:
+    check = (reference_dir, criterion.reference_limits)
+    if not criterion.include_reference or check in checked:
+        return
+    unnamed = all(directory != reference_dir for directory, _ in checked)
+    try:
+        for _ in iter_reference_files(reference_dir, criterion.reference_limits, name_skipped=unnamed):
+            pass
+    except CheckerMisuseError as exc:
+        raise TaskResolutionError(f"success_criteria[{index}]: {exc}", path="reference.directory") from exc
+    checked.add(check)
 
 
 def _has_enabled_agent_judge(task: TaskDefinition) -> bool:
