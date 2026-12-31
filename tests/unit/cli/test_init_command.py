@@ -673,6 +673,8 @@ def test_init_refuses_existing_default_experiment_output(tmp_path: Path, monkeyp
         ("nt", PureWindowsPath, r"tasks\sample_task.yaml", r"tasks\sample_task.yaml"),
         ("nt", PureWindowsPath, r"my tasks\sample task.yaml", r'"my tasks\sample task.yaml"'),
         ("nt", PureWindowsPath, r"tasks\a&b.yaml", r'"tasks\a&b.yaml"'),
+        ("nt", PureWindowsPath, "\\\\server\\a&b\\", '"\\\\server\\a&b\\\\"'),
+        ("nt", PureWindowsPath, r"tasks\a;b.yaml", r'"tasks\a;b.yaml"'),
         ("posix", PurePosixPath, "tasks/sample_task.yaml", "tasks/sample_task.yaml"),
         ("posix", PurePosixPath, "my tasks/sample task.yaml", "'my tasks/sample task.yaml'"),
     ],

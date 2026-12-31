@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shlex
 import subprocess
 from collections.abc import Callable
@@ -299,12 +300,16 @@ def _validate_or_fail(model: type[TaskDefinition | ExperimentDefinition], data: 
         fail(first_message(exc))
 
 
+_WINDOWS_SHELL_CHARS = frozenset("&|<>^()%!;,{}'`#@\r\n")
+
+
 def _quote_cli_path(path: PurePath) -> str:
     text = str(path)
     if os.name == "nt":
         quoted = subprocess.list2cmdline([text])
-        if not quoted.startswith('"') and any(ch in text for ch in "&|<>^()%!"):
-            return f'"{text}"'
+        if not quoted.startswith('"') and any(ch in _WINDOWS_SHELL_CHARS for ch in text):
+            escaped = re.sub(r"(\\+)$", r"\1\1", quoted)
+            return f'"{escaped}"'
         return quoted
     return shlex.quote(text)
 
