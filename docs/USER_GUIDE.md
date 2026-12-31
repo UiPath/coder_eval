@@ -360,6 +360,9 @@ task holds a setting that the current task model cannot hold is quarantined too;
 `migrate` knows it. A 0.12 key that the current task model does not have is dropped when it holds its default value,
 and a retired key that no current field holds, such as `working_directory_prefix`, is dropped
 whatever its value.
+A run that an earlier 0.20 build migrated can hold a grade for a replicate that the old run did not grade, and then
+its pass rate can read 0.0: migrate the old run again, with `--out` and a new directory, because `migrate` refuses a
+destination that is not empty.
 A migrated dataset row keeps its row id and its suite id, so its suite gets a verdict. A script that
 still reads the old `task.json` shape can use `coder_eval.pipeline.legacy.compat.task_json_view`,
 which projects it from the new records (see [the report schema](REPORT_SCHEMA.md) for the two calls

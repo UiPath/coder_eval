@@ -246,8 +246,9 @@ from a replicate that has not run yet, or from a grade that could not be made (a
 `run_command` that exited with its `ungraded_exit_code`; `grade.log` has the reason): the weighted
 score is unmeasured, not `0.0`. It also comes from a dialog whose user simulator ended it before the
 agent's first turn (outcome `ENDED_BEFORE_FIRST_TURN`): only the diagnostic criteria ran, and
-`coder-eval evaluate` cannot give it a verdict. A crash, a timeout or a budget stop under `execute` still reports
-`ERROR`, `TIMEOUT` or the budget status.
+`coder-eval evaluate` cannot give it a verdict. In a migrated run it also comes from a replicate that 0.12 wrote as
+`FAILURE` with a `null` score, and for which no criterion ran: an interrupted `execute` of 0.12 left that status. A
+crash, a timeout or a budget stop under `execute` still reports `ERROR`, `TIMEOUT` or the budget status.
 
 `TOKEN_BUDGET_EXCEEDED` and `COST_BUDGET_EXCEEDED` come from the budget caps under
 `run_limits:` (`max_input_tokens`, `max_output_tokens`, `max_total_tokens` and `max_usd`). See

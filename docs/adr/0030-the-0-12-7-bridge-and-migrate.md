@@ -42,14 +42,12 @@ The Evalboard, `coder_eval_uipath` and user scripts read the 0.12.7 run layout
   nothing written, a directory that holds `plan.json` (a bridged run has `task.json` files too), and
   a destination that is inside the old run or not empty.
 - <a id="migrate-invents-no-grade"></a>**`migrate` gives no grade to a replicate that 0.12 did not
-  grade** (`pipeline/legacy/reader.py::_was_graded`). A grade is evidence in each rate, so a grade
-  there shows a 0.0 pass rate for a run that nobody graded. Such a replicate is `NOT_GRADED`, or its
-  old score is `null` and no criterion ran: a crash, a timeout or a budget stop of an `execute` run,
-  or a replicate that 0.12 could not start. The `not_evaluated` results of such a timeout are not
-  migrated. An interrupted `execute` replicate, which 0.12 wrote as `FAILURE`, migrates as
-  `NOT_GRADED`. The bridge still writes the old `null` score
-  (`pipeline/legacy/compat_values.py::legacy_weighted_score`), which it knows by the absent error
-  boundary (ADR 0006#boundary-none-only-migrated).
+  grade** (`pipeline/legacy/reader.py::_was_graded`). A grade is evidence in each rate, so beside an
+  ungraded row a grade that nobody gave shows a measured 0.0 pass rate. 0.12 gave a score to each
+  replicate that it graded, so a `null` score with no criterion that ran means that it did not, also
+  in a run that has graded rows. An interrupted `execute` replicate, which 0.12 counted as a failure,
+  is then `NOT_GRADED`, and the pass rate of such a run can go up. The bridge still writes the old
+  `null` score (`pipeline/legacy/compat_values.py::legacy_weighted_score`).
 - <a id="migrate-drops-retired-key"></a>**`migrate` drops a 0.12 key that no current field holds,
   and renames nothing.** `normalise_legacy` drops `pipeline/legacy/reader.py::RETIRED_KEYS`, because
   a current model forbids the extra key. The cap names are facts: `MAX_TURNS_EXHAUSTED` and
