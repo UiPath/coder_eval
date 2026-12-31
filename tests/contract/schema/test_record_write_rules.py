@@ -238,6 +238,7 @@ def test_every_duration_is_rounded() -> None:
         "RowSummary.teardown_ms",
         "TurnEntry.duration_ms",
         "AgentStepExtension.generation_ms",
+        "AgentStepExtension.first_output_latency_ms",
         "UserStepExtension.generation_ms",
         "ObservationExtension.duration_ms",
         "Timing.head_ms",

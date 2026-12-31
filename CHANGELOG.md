@@ -111,7 +111,8 @@ nothing. A Delegate task on tempdir with two or more plugin sources, or with one
 skill, offers the skills of each source: the host copies them into one folder for each replicate
 (0.12.7 offered only the `skills` folder of the first plugin and warned about the others). A run
 starts its tasks in an order that its run id seeds, and `--resume` keeps it; the tasks of one skill
-or one dataset file no longer start together.
+or one dataset file no longer start together. A Codex main-thread agent step records
+`first_output_latency_ms` in `trajectory.json`, and it is null on the other harnesses.
 
 The simulated user is one model call with the dialog in the request, not a Claude Code agent. Each
 call asks it to think before it answers, as the 0.12 agent did: with a fixed thinking budget where the

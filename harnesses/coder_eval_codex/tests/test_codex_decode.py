@@ -31,7 +31,7 @@ from coder_eval.spi import (
     UsageTotal,
     at_epoch_ms,
 )
-from coder_eval.testing import assert_identities, harness_line, replay
+from coder_eval.testing import agent_extension, assert_identities, harness_line, replay
 from coder_eval.testing.goldens import DecodeCase, assert_decode_case, decode_cases
 from coder_eval_codex.contract import ROLLOUT_NOTIFICATION
 from coder_eval_codex.decode import CodexDecoder
@@ -415,6 +415,503 @@ class TestTheReset:
         message: Note = ("item/completed", {"item": {"type": "agentMessage", "id": "m1", "text": "turn two"}})
         second = _decoded(decoder, [message], turn=2)
         assert [fact.text for fact in second if isinstance(fact, TextDelta)] == ["turn two"]
+
+
+class TestFirstOutputLatency:
+    """Per-generation request-to-first-output latency on Codex streams."""
+
+    def test_an_eighteen_minute_wait_and_retries_record_per_step_latency(self) -> None:
+        wait_ms = 1_113_000
+        req_done_ms = T0_MS + 10
+        first_out_ms = req_done_ms + wait_ms
+        notes: list[Note] = [
+            (
+                "item/started",
+                {"item": {"type": "userMessage", "id": "u1"}, "started_at_ms": T0_MS},
+            ),
+            (
+                "item/completed",
+                {"item": {"type": "userMessage", "id": "u1"}, "completed_at_ms": req_done_ms},
+            ),
+            (
+                "error",
+                {"error": {"message": "overloaded", "codex_error_info": "serverOverloaded"}, "will_retry": True},
+            ),
+            (
+                "item/started",
+                {"item": {"type": "reasoning", "id": "r1"}, "started_at_ms": first_out_ms},
+            ),
+            (
+                "item/completed",
+                {"item": {"type": "reasoning", "id": "r1", "content": []}, "completed_at_ms": first_out_ms + 100},
+            ),
+            (
+                "item/started",
+                {"item": _command("cmd_1"), "started_at_ms": first_out_ms + 100},
+            ),
+            (
+                "item/completed",
+                {"item": _command("cmd_1"), "completed_at_ms": first_out_ms + 300},
+            ),
+            _cut(100, 0, 20, reasoning=5),
+            (
+                "item/started",
+                {"item": {"type": "agentMessage", "id": "m1"}, "started_at_ms": first_out_ms + 700},
+            ),
+            (
+                "item/completed",
+                {
+                    "item": {"type": "agentMessage", "id": "m1", "text": "done"},
+                    "completed_at_ms": first_out_ms + 800,
+                },
+            ),
+            _cut(50, 40, 10, total=_usage(150, 40, 30, 5)),
+            _end(),
+        ]
+        trajectory = _replayed(notes)
+        assert_identities(trajectory)
+        extensions = [ext for step in trajectory.steps if (ext := agent_extension(step)) is not None]
+        assert [ext.first_output_latency_ms for ext in extensions] == [pytest.approx(1_113_000.0), pytest.approx(400.0)]
+
+    def test_missing_timestamps_leave_first_output_latency_none(self) -> None:
+        notes: list[Note] = [
+            ("item/started", {"item": {"type": "userMessage", "id": "u1"}}),
+            ("item/completed", {"item": {"type": "agentMessage", "id": "m1", "text": "hi"}}),
+            _cut(10, 0, 5),
+            _end(),
+        ]
+        trajectory = _replayed(notes)
+        assert_identities(trajectory)
+        extensions = [ext for step in trajectory.steps if (ext := agent_extension(step)) is not None]
+        assert [ext.first_output_latency_ms for ext in extensions] == [None]
+
+    def test_started_or_completed_only_user_message_and_steered_user_message(self) -> None:
+        started_only: list[Note] = [
+            ("item/started", {"item": {"type": "userMessage", "id": "u1"}, "started_at_ms": T0_MS}),
+            ("item/completed", {"item": {"type": "userMessage", "id": "u1"}}),
+            ("item/started", {"item": {"type": "reasoning", "id": "r1"}, "started_at_ms": T0_MS + 120}),
+            (
+                "item/completed",
+                {"item": {"type": "reasoning", "id": "r1", "content": []}, "completed_at_ms": T0_MS + 200},
+            ),
+            _cut(20, 0, 5, reasoning=2),
+            _end(),
+        ]
+        completed_only: list[Note] = [
+            ("item/started", {"item": {"type": "userMessage", "id": "u1"}}),
+            ("item/completed", {"item": {"type": "userMessage", "id": "u1"}, "completed_at_ms": T0_MS + 30}),
+            ("item/started", {"item": {"type": "reasoning", "id": "r1"}, "started_at_ms": T0_MS + 150}),
+            (
+                "item/completed",
+                {"item": {"type": "reasoning", "id": "r1", "content": []}, "completed_at_ms": T0_MS + 220},
+            ),
+            ("item/started", {"item": {"type": "userMessage", "id": "u2"}, "started_at_ms": T0_MS + 250}),
+            ("item/completed", {"item": {"type": "userMessage", "id": "u2"}, "completed_at_ms": T0_MS + 260}),
+            _cut(20, 0, 5, reasoning=2),
+            ("item/started", {"item": {"type": "agentMessage", "id": "m1"}, "started_at_ms": T0_MS + 400}),
+            ("item/started", {"item": {"type": "userMessage", "id": "u3"}, "started_at_ms": T0_MS + 450}),
+            ("item/completed", {"item": {"type": "userMessage", "id": "u3"}, "completed_at_ms": T0_MS + 460}),
+            (
+                "item/completed",
+                {"item": {"type": "agentMessage", "id": "m1", "text": "ok"}, "completed_at_ms": T0_MS + 500},
+            ),
+            _cut(10, 0, 5, total=_usage(30, 0, 10, reasoning=2)),
+            _end(),
+        ]
+        ext_started = [ext for step in _replayed(started_only).steps if (ext := agent_extension(step)) is not None]
+        ext_completed = [ext for step in _replayed(completed_only).steps if (ext := agent_extension(step)) is not None]
+        assert [ext.first_output_latency_ms for ext in ext_started] == [pytest.approx(120.0)]
+        assert [ext.first_output_latency_ms for ext in ext_completed] == [pytest.approx(120.0), pytest.approx(180.0)]
+
+    def test_empty_unbilled_cut_and_reemitted_usage_preserve_request_start(self) -> None:
+        first_total = _usage(100, 0, 20)
+        notes: list[Note] = [
+            ("item/started", {"item": {"type": "userMessage", "id": "u1"}, "started_at_ms": T0_MS}),
+            ("item/completed", {"item": {"type": "userMessage", "id": "u1"}, "completed_at_ms": T0_MS + 10}),
+            ("thread/tokenUsage/updated", {"token_usage": {"last": _usage(0, 0, 0), "total": _usage(0, 0, 0)}}),
+            ("item/started", {"item": {"type": "agentMessage", "id": "m1"}, "started_at_ms": T0_MS + 210}),
+            (
+                "item/completed",
+                {"item": {"type": "agentMessage", "id": "m1", "text": "one"}, "completed_at_ms": T0_MS + 300},
+            ),
+            _cut(100, 0, 20, total=first_total),
+            ("thread/tokenUsage/updated", {"token_usage": {"last": first_total, "total": first_total}}),
+            (
+                "error",
+                {"error": {"message": "reconnecting", "codex_error_info": "serverOverloaded"}, "will_retry": True},
+            ),
+            ("item/started", {"item": {"type": "agentMessage", "id": "m2"}, "started_at_ms": T0_MS + 500}),
+            (
+                "item/completed",
+                {"item": {"type": "agentMessage", "id": "m2", "text": "two"}, "completed_at_ms": T0_MS + 600},
+            ),
+            _cut(20, 0, 5, total=_usage(120, 0, 25)),
+            _end(),
+        ]
+        extensions = [ext for step in _replayed(notes).steps if (ext := agent_extension(step)) is not None]
+        assert [ext.first_output_latency_ms for ext in extensions] == [pytest.approx(200.0), pytest.approx(200.0)]
+
+    def test_multi_turn_reset_and_delta_without_started_at_ms(self) -> None:
+        decoder = CodexDecoder()
+        turn1 = _decoded(
+            decoder,
+            [
+                ("item/started", {"item": {"type": "userMessage", "id": "u1"}, "started_at_ms": T0_MS}),
+                ("item/completed", {"item": {"type": "userMessage", "id": "u1"}, "completed_at_ms": T0_MS + 10}),
+                ("item/started", {"item": {"type": "agentMessage", "id": "m1"}, "started_at_ms": T0_MS + 110}),
+                (
+                    "item/completed",
+                    {"item": {"type": "agentMessage", "id": "m1", "text": "t1"}, "completed_at_ms": T0_MS + 200},
+                ),
+                _cut(10, 0, 5),
+            ],
+            turn=1,
+        )
+        decoder.finish(Outcome.COMPLETED)
+        turn2 = _decoded(
+            decoder,
+            [
+                ("item/agentMessage/delta", {"delta": "t2"}),
+                (
+                    "item/completed",
+                    {"item": {"type": "agentMessage", "id": "m2", "text": "t2"}, "completed_at_ms": T0_MS + 500},
+                ),
+                _cut(10, 0, 5, total=_usage(20, 0, 10)),
+            ],
+            turn=2,
+        )
+        [gen1] = [fact for fact in turn1 if isinstance(fact, GenerationEnded)]
+        [gen2] = [fact for fact in turn2 if isinstance(fact, GenerationEnded)]
+        assert (gen1.request_started_at, gen1.first_output_at) == (_at(T0_MS + 10), _at(T0_MS + 110))
+        assert (gen2.request_started_at, gen2.first_output_at) == (None, None)
+
+    def test_unstamped_first_item_does_not_inherit_later_item_timestamp(self) -> None:
+        notes: list[Note] = [
+            ("item/started", {"item": {"type": "userMessage", "id": "u1"}, "started_at_ms": T0_MS}),
+            ("item/completed", {"item": {"type": "userMessage", "id": "u1"}, "completed_at_ms": T0_MS + 10}),
+            ("item/started", {"item": {"type": "agentMessage", "id": "m1"}}),
+            ("item/completed", {"item": {"type": "agentMessage", "id": "m1", "text": "first"}}),
+            ("item/started", {"item": {"type": "agentMessage", "id": "m2"}, "started_at_ms": T0_MS + 500}),
+            (
+                "item/completed",
+                {"item": {"type": "agentMessage", "id": "m2", "text": "second"}, "completed_at_ms": T0_MS + 600},
+            ),
+            _cut(20, 0, 5),
+            _end(),
+        ]
+        [gen] = [fact for fact in _decoded(CodexDecoder(), notes) if isinstance(fact, GenerationEnded)]
+        assert (gen.request_started_at, gen.first_output_at) == (_at(T0_MS + 10), None)
+        extensions = [ext for step in _replayed(notes).steps if (ext := agent_extension(step)) is not None]
+        assert [ext.first_output_latency_ms for ext in extensions] == [None]
+
+    def test_unbilled_cut_dropping_empty_output_clears_first_output(self) -> None:
+        with_user: list[Note] = [
+            ("item/started", {"item": {"type": "userMessage", "id": "u1"}, "started_at_ms": T0_MS}),
+            ("item/completed", {"item": {"type": "userMessage", "id": "u1"}, "completed_at_ms": T0_MS + 10}),
+            ("item/started", {"item": {"type": "agentMessage", "id": "m1"}, "started_at_ms": T0_MS + 100}),
+            (
+                "item/completed",
+                {"item": {"type": "agentMessage", "id": "m1", "text": ""}, "completed_at_ms": T0_MS + 150},
+            ),
+            ("thread/tokenUsage/updated", {"token_usage": {"last": _usage(0, 0, 0), "total": _usage(0, 0, 0)}}),
+            ("item/started", {"item": {"type": "agentMessage", "id": "m2"}, "started_at_ms": T0_MS + 310}),
+            (
+                "item/completed",
+                {"item": {"type": "agentMessage", "id": "m2", "text": "ok"}, "completed_at_ms": T0_MS + 400},
+            ),
+            _cut(20, 0, 5),
+            _end(),
+        ]
+        without_user_first: list[Note] = [
+            ("item/started", {"item": {"type": "agentMessage", "id": "m1"}, "started_at_ms": T0_MS + 100}),
+            (
+                "item/completed",
+                {"item": {"type": "agentMessage", "id": "m1", "text": ""}, "completed_at_ms": T0_MS + 150},
+            ),
+            ("thread/tokenUsage/updated", {"token_usage": {"last": _usage(0, 0, 0), "total": _usage(0, 0, 0)}}),
+            ("item/started", {"item": {"type": "userMessage", "id": "u1"}, "started_at_ms": T0_MS + 190}),
+            ("item/completed", {"item": {"type": "userMessage", "id": "u1"}, "completed_at_ms": T0_MS + 200}),
+            ("item/started", {"item": {"type": "agentMessage", "id": "m2"}, "started_at_ms": T0_MS + 310}),
+            (
+                "item/completed",
+                {"item": {"type": "agentMessage", "id": "m2", "text": "ok"}, "completed_at_ms": T0_MS + 400},
+            ),
+            _cut(20, 0, 5),
+            _end(),
+        ]
+        ext_with = [ext for step in _replayed(with_user).steps if (ext := agent_extension(step)) is not None]
+        ext_without = [
+            ext for step in _replayed(without_user_first).steps if (ext := agent_extension(step)) is not None
+        ]
+        assert [ext.first_output_latency_ms for ext in ext_with] == [pytest.approx(300.0)]
+        assert [ext.first_output_latency_ms for ext in ext_without] == [pytest.approx(110.0)]
+
+    def test_user_message_between_cut_and_next_output_overrides_previous_close(self) -> None:
+        notes: list[Note] = [
+            ("item/started", {"item": {"type": "userMessage", "id": "u1"}, "started_at_ms": T0_MS}),
+            ("item/completed", {"item": {"type": "userMessage", "id": "u1"}, "completed_at_ms": T0_MS + 10}),
+            ("item/started", {"item": {"type": "agentMessage", "id": "m1"}, "started_at_ms": T0_MS + 110}),
+            (
+                "item/completed",
+                {"item": {"type": "agentMessage", "id": "m1", "text": "one"}, "completed_at_ms": T0_MS + 200},
+            ),
+            _cut(20, 0, 5),
+            ("item/started", {"item": {"type": "userMessage", "id": "u2"}, "started_at_ms": T0_MS + 300}),
+            ("item/completed", {"item": {"type": "userMessage", "id": "u2"}, "completed_at_ms": T0_MS + 320}),
+            ("item/started", {"item": {"type": "agentMessage", "id": "m2"}, "started_at_ms": T0_MS + 520}),
+            (
+                "item/completed",
+                {"item": {"type": "agentMessage", "id": "m2", "text": "two"}, "completed_at_ms": T0_MS + 600},
+            ),
+            _cut(20, 0, 5, total=_usage(40, 0, 10)),
+            _end(),
+        ]
+        extensions = [ext for step in _replayed(notes).steps if (ext := agent_extension(step)) is not None]
+        assert [ext.first_output_latency_ms for ext in extensions] == [pytest.approx(100.0), pytest.approx(200.0)]
+
+    def test_context_compaction_unbilled_preserves_and_billed_clears_request_start(self) -> None:
+        unbilled: list[Note] = [
+            ("item/started", {"item": {"type": "userMessage", "id": "u1"}, "started_at_ms": T0_MS}),
+            ("item/completed", {"item": {"type": "userMessage", "id": "u1"}, "completed_at_ms": T0_MS + 10}),
+            ("item/started", {"item": {"type": "contextCompaction", "id": "c1"}}),
+            ("item/completed", {"item": {"type": "contextCompaction", "id": "c1"}}),
+            ("item/started", {"item": {"type": "agentMessage", "id": "m1"}, "started_at_ms": T0_MS + 210}),
+            (
+                "item/completed",
+                {"item": {"type": "agentMessage", "id": "m1", "text": "ok"}, "completed_at_ms": T0_MS + 300},
+            ),
+            _cut(20, 0, 5),
+            _end(),
+        ]
+        billed: list[Note] = [
+            ("item/started", {"item": {"type": "userMessage", "id": "u1"}, "started_at_ms": T0_MS}),
+            ("item/completed", {"item": {"type": "userMessage", "id": "u1"}, "completed_at_ms": T0_MS + 10}),
+            ("item/started", {"item": {"type": "contextCompaction", "id": "c1"}}),
+            _cut(10, 0, 5),
+            ("item/completed", {"item": {"type": "contextCompaction", "id": "c1"}}),
+            ("item/started", {"item": {"type": "agentMessage", "id": "m1"}, "started_at_ms": T0_MS + 210}),
+            (
+                "item/completed",
+                {"item": {"type": "agentMessage", "id": "m1", "text": "ok"}, "completed_at_ms": T0_MS + 300},
+            ),
+            _cut(20, 0, 5, total=_usage(30, 0, 10)),
+            _end(),
+        ]
+        ext_unbilled = [ext for step in _replayed(unbilled).steps if (ext := agent_extension(step)) is not None]
+        ext_billed = [ext for step in _replayed(billed).steps if (ext := agent_extension(step)) is not None]
+        assert [ext.first_output_latency_ms for ext in ext_unbilled] == [pytest.approx(200.0)]
+        assert [ext.first_output_latency_ms for ext in ext_billed] == [None, None]
+
+    def test_open_tool_at_cut_leaves_next_step_latency_none(self) -> None:
+        notes: list[Note] = [
+            ("item/started", {"item": {"type": "userMessage", "id": "u1"}, "started_at_ms": T0_MS}),
+            ("item/completed", {"item": {"type": "userMessage", "id": "u1"}, "completed_at_ms": T0_MS + 10}),
+            ("item/started", {"item": _command("cmd_1"), "started_at_ms": T0_MS + 110}),
+            _cut(20, 0, 5),
+            ("item/completed", {"item": _command("cmd_1"), "completed_at_ms": T0_MS + 400}),
+            ("item/started", {"item": {"type": "agentMessage", "id": "m1"}, "started_at_ms": T0_MS + 500}),
+            (
+                "item/completed",
+                {"item": {"type": "agentMessage", "id": "m1", "text": "done"}, "completed_at_ms": T0_MS + 600},
+            ),
+            _cut(20, 0, 5, total=_usage(40, 0, 10)),
+            _end(),
+        ]
+        _, gen2 = [fact for fact in _decoded(CodexDecoder(), notes) if isinstance(fact, GenerationEnded)]
+        assert (gen2.request_started_at, gen2.first_output_at) == (None, _at(T0_MS + 500))
+        extensions = [ext for step in _replayed(notes).steps if (ext := agent_extension(step)) is not None]
+        assert [ext.first_output_latency_ms for ext in extensions] == [pytest.approx(100.0), None]
+
+    def test_steered_user_message_with_open_tool_across_cut(self) -> None:
+        before_complete: list[Note] = [
+            ("item/started", {"item": _command("cmd_1"), "started_at_ms": T0_MS + 110}),
+            _cut(20, 0, 5),
+            ("item/started", {"item": {"type": "userMessage", "id": "u2"}, "started_at_ms": T0_MS + 200}),
+            ("item/completed", {"item": {"type": "userMessage", "id": "u2"}, "completed_at_ms": T0_MS + 210}),
+            ("item/completed", {"item": _command("cmd_1"), "completed_at_ms": T0_MS + 400}),
+            ("item/started", {"item": {"type": "agentMessage", "id": "m2"}, "started_at_ms": T0_MS + 500}),
+            (
+                "item/completed",
+                {"item": {"type": "agentMessage", "id": "m2", "text": "ok"}, "completed_at_ms": T0_MS + 600},
+            ),
+            _cut(20, 0, 5, total=_usage(40, 0, 10)),
+            _end(),
+        ]
+        after_complete: list[Note] = [
+            ("item/started", {"item": _command("cmd_1"), "started_at_ms": T0_MS + 110}),
+            _cut(20, 0, 5),
+            ("item/completed", {"item": _command("cmd_1"), "completed_at_ms": T0_MS + 400}),
+            ("item/started", {"item": {"type": "userMessage", "id": "u2"}, "started_at_ms": T0_MS + 420}),
+            ("item/completed", {"item": {"type": "userMessage", "id": "u2"}, "completed_at_ms": T0_MS + 430}),
+            ("item/started", {"item": {"type": "agentMessage", "id": "m2"}, "started_at_ms": T0_MS + 500}),
+            (
+                "item/completed",
+                {"item": {"type": "agentMessage", "id": "m2", "text": "ok"}, "completed_at_ms": T0_MS + 600},
+            ),
+            _cut(20, 0, 5, total=_usage(40, 0, 10)),
+            _end(),
+        ]
+        _, gen_before = [
+            fact for fact in _decoded(CodexDecoder(), before_complete) if isinstance(fact, GenerationEnded)
+        ]
+        _, gen_after = [fact for fact in _decoded(CodexDecoder(), after_complete) if isinstance(fact, GenerationEnded)]
+        assert (gen_before.request_started_at, gen_before.first_output_at) == (_at(T0_MS + 210), _at(T0_MS + 500))
+        assert (gen_after.request_started_at, gen_after.first_output_at) == (_at(T0_MS + 430), _at(T0_MS + 500))
+
+    def test_open_web_search_at_cut_does_not_leak_into_next_generation(self) -> None:
+        ws_item = {"type": "webSearch", "id": "ws1", "action": {"type": "search", "query": "codex"}}
+        notes: list[Note] = [
+            ("item/started", {"item": {"type": "reasoning", "id": "r1"}, "started_at_ms": T0_MS + 10}),
+            (
+                "item/completed",
+                {"item": {"type": "reasoning", "id": "r1", "content": []}, "completed_at_ms": T0_MS + 50},
+            ),
+            ("item/started", {"item": ws_item, "started_at_ms": T0_MS + 60}),
+            _cut(20, 0, 5, reasoning=2),
+            ("item/completed", {"item": ws_item, "completed_at_ms": T0_MS + 400}),
+            ("item/started", {"item": {"type": "agentMessage", "id": "m2"}, "started_at_ms": T0_MS + 500}),
+            (
+                "item/completed",
+                {"item": {"type": "agentMessage", "id": "m2", "text": "found"}, "completed_at_ms": T0_MS + 600},
+            ),
+            _cut(20, 0, 5, total=_usage(40, 0, 10, reasoning=2)),
+            _end(),
+        ]
+        _, gen2 = [fact for fact in _decoded(CodexDecoder(), notes) if isinstance(fact, GenerationEnded)]
+        assert (gen2.request_started_at, gen2.first_output_at) == (None, _at(T0_MS + 500))
+
+    def test_metadata_item_does_not_hijack_first_output_at(self) -> None:
+        notes: list[Note] = [
+            ("item/started", {"item": {"type": "userMessage", "id": "u1"}, "started_at_ms": T0_MS}),
+            ("item/completed", {"item": {"type": "userMessage", "id": "u1"}, "completed_at_ms": T0_MS + 10}),
+            ("item/started", {"item": {"type": "hookPrompt", "id": "h1"}, "started_at_ms": T0_MS + 20}),
+            ("item/completed", {"item": {"type": "hookPrompt", "id": "h1"}, "completed_at_ms": T0_MS + 25}),
+            ("item/started", {"item": {"type": "agentMessage", "id": "m1"}, "started_at_ms": T0_MS + 300}),
+            (
+                "item/completed",
+                {"item": {"type": "agentMessage", "id": "m1", "text": "ok"}, "completed_at_ms": T0_MS + 400},
+            ),
+            _cut(20, 0, 5),
+            _end(),
+        ]
+        [gen] = [fact for fact in _decoded(CodexDecoder(), notes) if isinstance(fact, GenerationEnded)]
+        assert (gen.request_started_at, gen.first_output_at) == (_at(T0_MS + 10), _at(T0_MS + 300))
+
+    def test_user_message_edge_cases_clear_prior_close_and_ignore_second_message(self) -> None:
+        unstamped_after_cut: list[Note] = [
+            ("item/started", {"item": {"type": "agentMessage", "id": "m1"}, "started_at_ms": T0_MS + 100}),
+            (
+                "item/completed",
+                {"item": {"type": "agentMessage", "id": "m1", "text": "one"}, "completed_at_ms": T0_MS + 200},
+            ),
+            _cut(20, 0, 5),
+            ("item/started", {"item": {"type": "userMessage", "id": "u2"}}),
+            ("item/started", {"item": {"type": "agentMessage", "id": "m2"}, "started_at_ms": T0_MS + 500}),
+            (
+                "item/completed",
+                {"item": {"type": "agentMessage", "id": "m2", "text": "two"}, "completed_at_ms": T0_MS + 600},
+            ),
+            _cut(20, 0, 5, total=_usage(40, 0, 10)),
+            _end(),
+        ]
+        two_messages: list[Note] = [
+            ("item/started", {"item": {"type": "userMessage", "id": "u1"}, "started_at_ms": T0_MS + 10}),
+            ("item/started", {"item": {"type": "userMessage", "id": "u2"}, "started_at_ms": T0_MS + 20}),
+            ("item/completed", {"item": {"type": "userMessage", "id": "u2"}, "completed_at_ms": T0_MS + 25}),
+            ("item/started", {"item": {"type": "agentMessage", "id": "m1"}, "started_at_ms": T0_MS + 110}),
+            (
+                "item/completed",
+                {"item": {"type": "agentMessage", "id": "m1", "text": "one"}, "completed_at_ms": T0_MS + 200},
+            ),
+            _cut(20, 0, 5),
+            _end(),
+        ]
+        _, gen2 = [fact for fact in _decoded(CodexDecoder(), unstamped_after_cut) if isinstance(fact, GenerationEnded)]
+        [gen_two] = [fact for fact in _decoded(CodexDecoder(), two_messages) if isinstance(fact, GenerationEnded)]
+        assert (gen2.request_started_at, gen2.first_output_at) == (None, _at(T0_MS + 500))
+        assert (gen_two.request_started_at, gen_two.first_output_at) == (_at(T0_MS + 10), _at(T0_MS + 110))
+
+    def test_delta_before_started_captures_item_start_without_stealing_later_tool(self) -> None:
+        with_started: list[Note] = [
+            ("item/agentMessage/delta", {"delta": "partial"}),
+            ("item/started", {"item": {"type": "agentMessage", "id": "m1"}, "started_at_ms": T0_MS + 50}),
+            (
+                "item/completed",
+                {"item": {"type": "agentMessage", "id": "m1", "text": "partial"}, "completed_at_ms": T0_MS + 200},
+            ),
+            _cut(20, 0, 5),
+            _end(),
+        ]
+        with_tool_instead: list[Note] = [
+            ("item/agentMessage/delta", {"delta": "partial"}),
+            ("item/started", {"item": _command("cmd_1"), "started_at_ms": T0_MS + 500}),
+            ("item/completed", {"item": _command("cmd_1"), "completed_at_ms": T0_MS + 600}),
+            _cut(20, 0, 5),
+            _end(),
+        ]
+        [gen_started] = [fact for fact in _decoded(CodexDecoder(), with_started) if isinstance(fact, GenerationEnded)]
+        [gen_tool] = [fact for fact in _decoded(CodexDecoder(), with_tool_instead) if isinstance(fact, GenerationEnded)]
+        assert gen_started.first_output_at == _at(T0_MS + 50)
+        assert gen_tool.first_output_at is None
+
+    def test_dangling_delta_before_cut_does_not_poison_next_generation(self) -> None:
+        billed_cut: list[Note] = [
+            ("item/agentMessage/delta", {"delta": "dangling"}),
+            _cut(10, 0, 2),
+            ("item/started", {"item": _command("cmd_1"), "started_at_ms": T0_MS + 300}),
+            ("item/completed", {"item": _command("cmd_1"), "completed_at_ms": T0_MS + 400}),
+            _cut(20, 0, 5, total=_usage(30, 0, 7)),
+            _end(),
+        ]
+        unbilled_cut: list[Note] = [
+            ("item/agentMessage/delta", {"delta": "dangling"}),
+            ("thread/tokenUsage/updated", {"token_usage": {"last": _usage(0, 0, 0), "total": _usage(0, 0, 0)}}),
+            ("item/started", {"item": _command("cmd_1"), "started_at_ms": T0_MS + 300}),
+            ("item/completed", {"item": _command("cmd_1"), "completed_at_ms": T0_MS + 400}),
+            _cut(20, 0, 5),
+            _end(),
+        ]
+        _, gen_after_billed = [
+            fact for fact in _decoded(CodexDecoder(), billed_cut) if isinstance(fact, GenerationEnded)
+        ]
+        [gen_after_unbilled] = [
+            fact for fact in _decoded(CodexDecoder(), unbilled_cut) if isinstance(fact, GenerationEnded)
+        ]
+        assert gen_after_billed.first_output_at == _at(T0_MS + 300)
+        assert gen_after_unbilled.first_output_at == _at(T0_MS + 300)
+
+    def test_two_idless_user_messages_keep_first_start(self) -> None:
+        notes: list[Note] = [
+            ("item/started", {"item": {"type": "userMessage"}, "started_at_ms": T0_MS + 10}),
+            ("item/started", {"item": {"type": "userMessage"}, "started_at_ms": T0_MS + 20}),
+            ("item/completed", {"item": {"type": "userMessage"}, "completed_at_ms": T0_MS + 25}),
+            ("item/started", {"item": {"type": "agentMessage", "id": "m1"}, "started_at_ms": T0_MS + 110}),
+            (
+                "item/completed",
+                {"item": {"type": "agentMessage", "id": "m1", "text": "ok"}, "completed_at_ms": T0_MS + 200},
+            ),
+            _cut(20, 0, 5),
+            _end(),
+        ]
+        [gen] = [fact for fact in _decoded(CodexDecoder(), notes) if isinstance(fact, GenerationEnded)]
+        assert (gen.request_started_at, gen.first_output_at) == (_at(T0_MS + 10), _at(T0_MS + 110))
+
+    def test_duplicate_tool_completed_in_next_generation_does_not_leak_start(self) -> None:
+        notes: list[Note] = [
+            ("item/started", {"item": _command("cmd_1"), "started_at_ms": T0_MS + 100}),
+            ("item/completed", {"item": _command("cmd_1"), "completed_at_ms": T0_MS + 200}),
+            _cut(20, 0, 5),
+            ("item/completed", {"item": _command("cmd_1"), "completed_at_ms": T0_MS + 250}),
+            ("item/started", {"item": {"type": "agentMessage", "id": "m2"}, "started_at_ms": T0_MS + 500}),
+            (
+                "item/completed",
+                {"item": {"type": "agentMessage", "id": "m2", "text": "done"}, "completed_at_ms": T0_MS + 600},
+            ),
+            _cut(20, 0, 5, total=_usage(40, 0, 10)),
+            _end(),
+        ]
+        _, gen2 = [fact for fact in _decoded(CodexDecoder(), notes) if isinstance(fact, GenerationEnded)]
+        assert (gen2.request_started_at, gen2.first_output_at) == (_at(T0_MS + 200), _at(T0_MS + 500))
 
 
 def _spawn() -> dict[str, Any]:
