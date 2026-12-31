@@ -6,7 +6,7 @@
       "properties": {
         "agent": {
           "$ref": "#/$defs/ResolvedAgentConfig",
-          "description": "Judge agent configuration. Defaults to a sonnet, bypass-permissions judge that is offered Bash, Read, Glob and Grep; set allowed_tools to change the set. Override fields per task as needed, naming the kind in ``type``. For security, the judge always runs with setting_sources=[] regardless of what this field declares, and a kind that cannot host the verdict tool in-process is refused at plan. So is an enabled judge whose block names ``$REFERENCE_DIR`` with no staged reference, or a file that the reference does not hold."
+          "description": "Judge agent configuration. Defaults to a sonnet, bypass-permissions judge that is offered Bash, Read, Glob and Grep; set allowed_tools to change the set. Override fields per task as needed, naming the kind in ``type``. For security, the judge always runs with setting_sources=[] and strict_mcp_config, regardless of what this field declares, and a kind that cannot host the verdict tool in-process is refused at plan. So is an enabled judge whose block names ``$REFERENCE_DIR`` with no staged reference, or a file that the reference does not hold."
         },
         "capture_transcript": {
           "default": true,

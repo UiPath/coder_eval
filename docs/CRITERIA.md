@@ -65,7 +65,7 @@ Optional:
 | `max_file_chars` | Per-message truncation budget for the pre-attached files and the trajectory blocks (agent_output, dialog turns, the tool-call list). |
 | `max_turns` | Inner-loop turn limit for the judge agent. Generous default — typical judge runs use 5-15 turns; the cap mostly matters when grading complex multi-file solutions where the judge needs to read across many files. ``turn_timeout`` (default 300s) bounds wall-clock per turn, so the practical cost cap is tokens, not time. |
 | `turn_timeout` | Wall-clock timeout for the judge turn (seconds). Minimum 10. |
-| `agent` | Judge agent configuration. Defaults to a sonnet, bypass-permissions judge that is offered Bash, Read, Glob and Grep; set allowed_tools to change the set. Override fields per task as needed, naming the kind in ``type``. For security, the judge always runs with setting_sources=[] regardless of what this field declares, and a kind that cannot host the verdict tool in-process is refused at plan. So is an enabled judge whose block names ``$REFERENCE_DIR`` with no staged reference, or a file that the reference does not hold. |
+| `agent` | Judge agent configuration. Defaults to a sonnet, bypass-permissions judge that is offered Bash, Read, Glob and Grep; set allowed_tools to change the set. Override fields per task as needed, naming the kind in ``type``. For security, the judge always runs with setting_sources=[] and strict_mcp_config, regardless of what this field declares, and a kind that cannot host the verdict tool in-process is refused at plan. So is an enabled judge whose block names ``$REFERENCE_DIR`` with no staged reference, or a file that the reference does not hold. |
 
 ### `classification_match`
 

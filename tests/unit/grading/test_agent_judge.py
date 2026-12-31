@@ -80,7 +80,7 @@ from coder_eval.schema.records.common import (
     sum_usage,
 )
 from coder_eval.schema.records.extension import Requested
-from coder_eval.schema.records.grade import CriterionResult, JudgeDetail, JudgeTranscript
+from coder_eval.schema.records.grade import CriterionResult, JudgeDetail, JudgeTranscript, PluginDetail
 from coder_eval.schema.records.stream import AttemptEnded
 from coder_eval.schema.settings import HarnessSettings, Settings
 from coder_eval.spi import BaseAgentConfig
@@ -89,6 +89,7 @@ from coder_eval_claude.contract import CONTRACT
 from coder_eval_claude.launch import options_data
 from tests import factories
 from tests.factories import score_of
+from tests.third_party.checksummed_judge import ChecksummedJudgeChecker, ChecksummedJudgeCriterion, checksummed
 from tests.third_party.retried_judge import AGAIN, RetriedJudgeChecker, RetriedJudgeCriterion
 from tests.unit.grading.conftest import COMPOUND_END, COMPOUND_HEAD, LONG_COMPOUND_COMMAND, Plant
 from tests.unit.grading.fake_judge_harness import (
@@ -304,7 +305,7 @@ class TestTheConfig:
         assert config.system_prompt == "sys"
         assert set(JUDGE_SECURITY_IGNORE_FLOOR) <= set(config.ignore_patterns)
         assert SUBMIT_VERDICT_MCP_TOOL_NAME in (config.allowed_tools or [])
-        assert config.sdk_options == {"max_turns": 50}
+        assert config.sdk_options == {"max_turns": 50, "strict_mcp_config": True}
 
     def test_the_verdict_tool_cannot_be_disallowed_by_the_yaml(self) -> None:
         crit = criterion(
@@ -317,6 +318,10 @@ class TestTheConfig:
     def test_setting_sources_are_forced_empty_over_the_yaml(self) -> None:
         crit = criterion(agent=parse_agent_config(type=JUDGE_KIND, setting_sources=["project"]))
         assert judge_agent_config(crit, system_prompt="sys").setting_sources == []
+
+    def test_the_judge_loads_no_mcp_server_but_its_own_whatever_the_yaml_says(self) -> None:
+        options = _judge_options(parse_agent_config(type="claude-code", sdk_options={"strict_mcp_config": False}))
+        assert options["strict_mcp_config"] is True
 
     def test_replace_mode_wins_over_hostile_yaml(self) -> None:
         crit = criterion(
@@ -348,7 +353,7 @@ class TestTheConfig:
         assert config.permission_mode is PermissionMode.PLAN
         assert config.allowed_tools == ["Read", "Grep", SUBMIT_VERDICT_MCP_TOOL_NAME]
         assert config.disallowed_tools == ["Bash"]
-        assert config.sdk_options == {"effort": "low", "max_turns": 3}
+        assert config.sdk_options == {"effort": "low", "max_turns": 3, "strict_mcp_config": True}
 
     def test_grown_default_sdk_options_survive_a_partial_user_block(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """A default that one day carries `effort` is not wiped by a user block naming another key."""
@@ -360,7 +365,12 @@ class TestTheConfig:
         monkeypatch.setattr(agent_judge, "default_judge_agent_config", grown)
         agent = parse_agent_config(type=JUDGE_KIND, sdk_options={"max_thinking_tokens": 1024})
         sdk_options = judge_agent_config(criterion(max_turns=5, agent=agent), system_prompt="sys").sdk_options
-        assert sdk_options == {"effort": "medium", "max_thinking_tokens": 1024, "max_turns": 5}
+        assert sdk_options == {
+            "effort": "medium",
+            "max_thinking_tokens": 1024,
+            "max_turns": 5,
+            "strict_mcp_config": True,
+        }
 
     def test_the_criterions_max_turns_beats_sdk_options(self) -> None:
         crit = criterion(max_turns=7, agent=parse_agent_config(type=JUDGE_KIND, sdk_options={"max_turns": 99}))
@@ -1499,6 +1509,44 @@ class TestAPluginsJudge:
         result = await check_one(crit, Evidence(workspace=workspace), checkers={crit.type: Broken()})
         assert (result.status, result.detail) == ("error", JudgeDetail())
         assert legacy_criterion(result)["result_kind"] == "judge"
+
+
+class TestAPluginReadsTheVerdict:
+    """`run_agent_judge(on_verdict=...)`, as `tests/third_party/checksummed_judge.py` calls it."""
+
+    HEADING = "## Section 4: Integrations"
+
+    async def _check(self, ev: Evidence) -> CriterionResult:
+        crit = ChecksummedJudgeCriterion(
+            description="judged", prompt="grade", agent=parse_agent_config(type=JUDGE_KIND)
+        )
+        return await check_one(crit, ev, checkers={crit.type: ChecksummedJudgeChecker()})
+
+    async def test_a_finding_that_quotes_a_reference_line_reaches_the_plugin_intact(
+        self, workspace: EnvWorkspace, env: LocalEnvironment, judge_kind: JudgeScript, tmp_path: Path
+    ) -> None:
+        kept: list[JudgeTranscript] = []
+
+        def keep(index: int, transcript: JudgeTranscript) -> str:
+            kept.append(transcript)
+            return "judge/0-0.yaml"
+
+        judge_kind.verdicts = [verdict(0.8, f"see {self.HEADING}", [checksummed(f"no owner in {self.HEADING}")])]
+        directory = reference(tmp_path, **{"sdd.md": f"{self.HEADING}\nThe reference text."})
+        judged = replace(services(env), transcript_sink=keep)
+        result = await self._check(Evidence(workspace=workspace, judge=judged, reference_dir=directory))
+        assert score_of(result) == 0.8
+        assert result.detail == PluginDetail(data={"intact": [True]})
+        assert self.HEADING not in (result.details or "")
+        [transcript] = kept
+        assert self.HEADING not in transcript.raw_verdict
+
+    async def test_a_session_with_no_verdict_does_not_call_back(
+        self, workspace: EnvWorkspace, env: LocalEnvironment, judge_kind: JudgeScript
+    ) -> None:
+        result = await self._check(Evidence(workspace=workspace, judge=services(env)))
+        assert (score_of(result), result.detail) == (0.0, JudgeDetail())
+        assert result.error is not None
 
 
 class TestThePrompt:

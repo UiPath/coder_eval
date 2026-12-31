@@ -218,6 +218,9 @@ cost.
 isolated from the host's `CLAUDE.md`, settings and hooks. Judge sub-agents and the user
 simulator always use `[]`.
 
+`[]` does not stop the connectors of a claude.ai login. `sdk_options: {strict_mcp_config: true}`
+does, and it also stops `.mcp.json` and the MCP servers of a plugin. A judge always has it.
+
 <a id="skills--plugins"></a>
 
 ## Skills and plugins

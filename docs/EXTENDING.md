@@ -745,11 +745,16 @@ class MyJudgeChecker:
   time. Do not catch what `run_agent_judge` raises, also after an earlier session that cost money:
   coder-eval sorts it, as it does for `agent_judge`. The spend of the earlier session is then not booked, and
   the cost of the row still reads as complete. `grade.log` holds the spend of each session that ended.
-- **Do not carry exact data in the findings.** A reference line of 20 or more characters is removed from
-  them, also inside a longer line. Let the judge submit an id or a checksum, and read the data from a file.
+- **Read exact data through `on_verdict`, not from the returned findings.** A reference line of 20 or more
+  characters is removed from the result and the transcript, also inside a longer line, and a common heading
+  can be such a line. `run_agent_judge(criterion, ev, on_verdict=verdicts.append)` gives you the
+  `JudgeVerdict` before that removal. It is not called when the session gave no valid verdict. Its text can
+  hold the reference, so do not copy it into `details` or `PluginDetail`.
 
 [`tests/third_party/retried_judge.py`](https://github.com/UiPath/coder_eval/tree/main/tests/third_party/retried_judge.py)
-is a complete criterion of this kind, with two sessions. It imports only `coder_eval.spi`.
+is a complete criterion of this kind, with two sessions, and
+[`checksummed_judge.py`](https://github.com/UiPath/coder_eval/tree/main/tests/third_party/checksummed_judge.py)
+is one that reads the verdict. They import only `coder_eval.spi`.
 
 ## 3. Workspace steps
 

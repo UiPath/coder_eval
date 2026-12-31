@@ -11,6 +11,7 @@ from coder_eval.env.protocol import Environment
 from coder_eval.grading.agent_judge import JUDGE_TIMED_OUT, prune_tree, run_agent_judge
 from coder_eval.grading.checkers import Evidence, result, scored_zero, unrunnable
 from coder_eval.grading.commands import command_detail
+from coder_eval.grading.judge import JudgeVerdict
 from coder_eval.grading.registry import CriterionEntry
 from coder_eval.harness.base import AdapterHarness, CliHarness
 from coder_eval.harness.launch import AdapterLaunch, CliLaunch, FollowedFile, LaunchSpec
@@ -178,6 +179,7 @@ __all__ = [
     "JsonLineDecoder",
     "JudgeDetail",
     "JudgeInfrastructureError",
+    "JudgeVerdict",
     "LaunchSpec",
     "LiteLLMRoute",
     "Measured",

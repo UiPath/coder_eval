@@ -285,7 +285,11 @@ package that no `coder-eval` extra installs. A criterion package that does not l
 logs a WARNING, and only a task or a stored run that uses its type is refused, with the reason.
 Its check can run the built-in agent judge with `coder_eval.spi.run_agent_judge` when its model derives
 from `AgentJudgeCriterion` (`docs/EXTENDING.md`, "Run an agent judge"). When a check runs several sessions,
-each later transcript is `judge/<grade>-<n>-<k>.yaml`, from `-2`.
+each later transcript is `judge/<grade>-<n>-<k>.yaml`, from `-2`. The result has the reference text
+removed; `on_verdict` gives the check the verdict before that removal.
+
+An `agent_judge` runs with `strict_mcp_config`, so it no longer loads the connectors of a claude.ai login
+or the MCP servers of a plugin.
 
 An `agent_judge` with a staged reference has `$REFERENCE_DIR` in its environment, so a hook in its
 `claude_settings` can run a script of the reference (`docs/TASK_DEFINITION_GUIDE.md`). The 0.12 judge had

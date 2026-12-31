@@ -1583,6 +1583,9 @@ command. Know these attack surfaces:
 4. **Hooks or MCP servers planted by the agent.** The judge always runs with
    `setting_sources=[]`, whatever its `agent` block says, and the copy excludes `.claude` and
    `.mcp.json`. So neither is loaded.
+5. **MCP servers of your account.** On a claude.ai login, Claude Code loads the connectors of the
+   account. The judge always runs with `strict_mcp_config`, so it gets no connector and no MCP
+   server of a plugin: its only MCP tool is the verdict tool.
 
 **Where it runs.** The judge's copy is a scratch directory on the host. The copy removes every
 symlink and every path in the ignore set and the security floor. Under `driver: docker` the

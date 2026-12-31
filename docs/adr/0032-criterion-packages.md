@@ -45,6 +45,10 @@ means, and ADR 0003 holds the entry-point groups.
   `run_agent_judge`, and its model derives from `AgentJudgeCriterion`.** The base type is how `plan`
   knows that the check runs a judge: it resolves the judge's route, checks its kind and tools, and
   measures the reference against its limits.
+- <a id="plugin-reads-raw-verdict"></a>**A plugin reads the judge's verdict with the reference text in
+  it through `on_verdict`; the result and the transcript never hold that text.** The removal matches
+  whole reference lines, so it can change a finding that a check must parse. The plugin is
+  installed code that can read the reference itself, so the callback shows it nothing new.
 
 ## Alternatives rejected
 
@@ -54,6 +58,8 @@ means, and ADR 0003 holds the entry-point groups.
 - **One registry for all types.** The built-in types lose their JSON Schema.
 - **A judge function that takes a prompt, tools and hooks, for any criterion.** `plan` would not know
   that the check runs a judge, so it would give no route and check no reference.
+- **A criterion field that stops the removal.** The task would then store the reference in the grade
+  and the transcript.
 - **An enum of what a type needs in the Harbor verifier.** Only one value refuses an export, so the
   enum says no more than a reason does.
 

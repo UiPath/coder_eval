@@ -161,7 +161,8 @@ def judge_agent_config(criterion: AgentJudgeCriterion, *, system_prompt: str) ->
     """The judge's config: the judge defaults, the task's ``agent:`` overlay, then the floor.
 
     The floor wins over the overlay: ``setting_sources=[]`` so the copy's own settings and MCP
-    files never load, ``system_prompt_mode="replace"`` so the prompt is the judge's whole
+    files never load, ``strict_mcp_config`` so the login's account connectors and a plugin's MCP
+    servers never load, ``system_prompt_mode="replace"`` so the prompt is the judge's whole
     identity, the ignore floor, the verdict tool in ``allowed_tools`` and never in
     ``disallowed_tools``, and ``max_turns`` from the criterion. Validated as the kind's own config
     class, so a kind without those fields refuses. The built-in tools of ``allowed_tools`` are the
@@ -179,7 +180,7 @@ def judge_agent_config(criterion: AgentJudgeCriterion, *, system_prompt: str) ->
         ignore_patterns=_with_appended(merged.get("ignore_patterns", []), JUDGE_SECURITY_IGNORE_FLOOR),
         allowed_tools=_with_appended(merged.get("allowed_tools") or [], (SUBMIT_VERDICT_MCP_TOOL_NAME,)),
         disallowed_tools=_without(merged.get("disallowed_tools"), SUBMIT_VERDICT_MCP_TOOL_NAME),
-        sdk_options={**sdk_options, "max_turns": criterion.max_turns},
+        sdk_options={**sdk_options, "max_turns": criterion.max_turns, "strict_mcp_config": True},
     )
     return _harness_for(criterion).config_model.model_validate(merged)
 
@@ -225,7 +226,13 @@ def _judge_contract(
 
 
 class AgentExecutor:
-    """``agent_judge``: one harness turn over a scratch copy, the verdict captured in-process."""
+    """``agent_judge``: one harness turn over a scratch copy, the verdict captured in-process.
+
+    ``on_verdict`` gets the verdict with the reference text still in it, after the row is built.
+    """
+
+    def __init__(self, on_verdict: Callable[[JudgeVerdict], None] | None = None) -> None:
+        self._on_verdict = on_verdict
 
     async def check(self, criterion: AgentJudgeCriterion, ev: Evidence) -> CriterionResult:
         """One judge turn's verdict on the graded workspace, or why there is none.
@@ -291,11 +298,14 @@ class AgentExecutor:
         reply = turn_reply(criterion, attempt, judged, capture, scrubber)
         if isinstance(reply, CriterionResult):
             return reply
-        return await finished(
+        row = await finished(
             asyncio.to_thread(
                 verdict_result, criterion, ev, services, context, reply, prompt, system_prompt=SYSTEM_PROMPT
             )
         )
+        if self._on_verdict is not None and reply.verdict is not None:
+            self._on_verdict(reply.verdict)
+        return row
 
     async def _run_turn(
         self,
@@ -371,7 +381,9 @@ class AgentExecutor:
                 await env.stop()
 
 
-async def run_agent_judge(criterion: AgentJudgeCriterion, ev: Evidence) -> CriterionResult:
+async def run_agent_judge(
+    criterion: AgentJudgeCriterion, ev: Evidence, *, on_verdict: Callable[[JudgeVerdict], None] | None = None
+) -> CriterionResult:
     """One session of the built-in agent judge, for the check of a plugin whose model derives from
     `AgentJudgeCriterion`.
 
@@ -379,6 +391,10 @@ async def run_agent_judge(criterion: AgentJudgeCriterion, ev: Evidence) -> Crite
     result has the type of ``criterion``. Its detail is a `JudgeDetail`, whose ``transcript_file`` is this
     session's own, or ``None`` when none was written. The end of each session is logged with its spend,
     because a later session that raises leaves no grade to book it.
+
+    The reference text is removed from the result and the transcript. ``on_verdict`` gets the judge's
+    verdict before that removal, once, and only when the session gave a valid one: the caller keeps the
+    reference out of what it stores.
 
     Raises:
         CheckerMisuseError: as `AgentExecutor.check`, or the plan has no judge route.
@@ -389,7 +405,7 @@ async def run_agent_judge(criterion: AgentJudgeCriterion, ev: Evidence) -> Crite
         raise CheckerMisuseError(
             f"{criterion.type}: the plan has no judge route; a model that derives from AgentJudgeCriterion gets one"
         )
-    ended = await AgentExecutor().check(criterion, ev)
+    ended = await AgentExecutor(on_verdict).check(criterion, ev)
     if criterion.enabled:
         logger.info(
             "%s: a judge session ended (error: %s, usage: %s, cost: %s)",
