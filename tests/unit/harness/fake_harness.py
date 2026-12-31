@@ -328,6 +328,12 @@ class FollowingHarness(FakeHarness):
         return dataclasses.replace(launch, follow=(followed,))
 
 
+class PatientFollowingHarness(FollowingHarness):
+    """A following fake whose stall budget leaves a loaded host seconds, not tenths, between two followed lines."""
+
+    contract: ClassVar[HarnessContract] = fake_contract(stall_seconds=3)
+
+
 class ExemptHarness(FakeHarness):
     """A fake whose contract calls an empty turn normal, the way the agentless kind does."""
 
@@ -622,7 +628,7 @@ _FOLLOW_BODIES: Mapping[str, str] = {
     "follow_quiet": """
         write(json.dumps({"ev": "turn_started", "id": "t1"}))
         write(json.dumps({"ev": "gen_start"}))
-        for index in range(10):
+        for index in range(20):
             append(path, json.dumps({"ev": "noise", "n": index}))
             time.sleep(0.2)
         write(json.dumps({"ev": "gen_end", "id": "m1"}))

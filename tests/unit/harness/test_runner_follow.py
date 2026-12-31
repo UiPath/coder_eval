@@ -31,7 +31,7 @@ from coder_eval.schema.records.stream import (
 )
 from coder_eval.testing import assert_followed
 from tests.unit.harness.conftest import CountingFollower, install_fake, runner_events, runner_for, spec_for
-from tests.unit.harness.fake_harness import FOLLOWED_STREAM, FOLLOWED_USAGE, FollowingHarness
+from tests.unit.harness.fake_harness import FOLLOWED_STREAM, FOLLOWED_USAGE, FollowingHarness, PatientFollowingHarness
 
 
 BUDGETS = RunnerBudgets(turn_timeout_s=10.0, interrupt_seconds=0.5, reap_seconds=0.5)
@@ -120,9 +120,9 @@ async def test_a_second_turn_stores_only_its_own_lines(env: LocalEnvironment, fa
 
 
 async def test_followed_lines_keep_the_stall_watchdog_quiet(env: LocalEnvironment, fake_dir: Path) -> None:
-    """Stdout says nothing for 2 s while a generation is open, under a 1 s stall budget."""
-    assert FollowingHarness.contract.stall_seconds == 1
-    _, lines, [ended] = await _drive(env, fake_dir, "follow_quiet")
+    """Stdout says nothing for 4 s while a generation is open, under a 3 s stall budget."""
+    assert PatientFollowingHarness.contract.stall_seconds == 3
+    _, lines, [ended] = await _drive(env, fake_dir, "follow_quiet", harness=PatientFollowingHarness())
     assert ended.outcome is Outcome.COMPLETED
     assert not [line for line in lines if isinstance(line, StallDetected)]
 
