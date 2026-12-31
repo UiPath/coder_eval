@@ -64,3 +64,22 @@ def test_the_commit_hook_runs_the_ruff_of_the_lock() -> None:
         repo, hook = hooks[name]
         assert repo == "local", name
         assert hook["entry"].startswith("uv run --frozen ruff "), name
+
+
+def _proxy_models() -> dict[str, dict[str, object]]:
+    config = yaml.safe_load((PROXY / "litellm-config.yaml").read_text(encoding="utf-8"))
+    return {entry["model_name"]: entry["litellm_params"] for entry in config["model_list"]}
+
+
+def test_the_atlascloud_model_routes_to_the_openai_compatible_gateway() -> None:
+    params = _proxy_models()["atlascloud/qwen/qwen3.5-flash"]
+    assert params["model"] == "openai/qwen/qwen3.5-flash"
+    assert params["api_base"] == "https://api.atlascloud.ai/v1"
+    assert params["api_key"] == "os.environ/ATLASCLOUD_API_KEY"
+    # The gateway returns no usage.cost, and it has no OpenRouter provider routing.
+    assert "extra_body" not in params
+
+
+def test_the_start_script_exports_the_atlascloud_key() -> None:
+    script = (PROXY / "start-litellm.sh").read_text(encoding="utf-8")
+    assert 'export ATLASCLOUD_API_KEY="${ATLASCLOUD_API_KEY:-$(read_env ATLASCLOUD_API_KEY)}"' in script

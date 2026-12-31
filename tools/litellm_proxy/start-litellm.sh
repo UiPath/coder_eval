@@ -50,6 +50,8 @@ export AWS_REGION="${AWS_REGION:-$(read_env AWS_REGION)}"
 export AWS_REGION="${AWS_REGION:-eu-north-1}"
 # OpenRouter key for the openrouter/* models in the config (cost-optimization path).
 export OPENROUTER_API_KEY="${OPENROUTER_API_KEY:-$(read_env OPENROUTER_API_KEY)}"
+# Atlas Cloud key for the atlascloud/* model in the config.
+export ATLASCLOUD_API_KEY="${ATLASCLOUD_API_KEY:-$(read_env ATLASCLOUD_API_KEY)}"
 # Master key = the key clients present. Default to .env's LITELLM_AUTH_TOKEN so the
 # client and proxy match; with neither, a new random key that the hint below prints.
 export LITELLM_MASTER_KEY="${LITELLM_MASTER_KEY:-$(read_env LITELLM_AUTH_TOKEN)}"
@@ -100,7 +102,7 @@ Set these in coder_eval's .env (or shell) to use it:
   LITELLM_BASE_URL=http://localhost:$PORT
   LITELLM_AUTH_TOKEN=$client_token
   LITELLM_COST_LOG=$LITELLM_COST_LOG   # SAME path as above, so the run joins ACTUAL per-call cost (else static pricing)
-  # then run:  coder-eval run <task> --model zai.glm-5   (or deepseek.v3.2 / moonshotai.kimi-k2.5)
+  # then run:  coder-eval run <task> --model zai.glm-5   (or deepseek.v3.2 / moonshotai.kimi-k2.5 / atlascloud/qwen/qwen3.5-flash)
 
 EOF
 

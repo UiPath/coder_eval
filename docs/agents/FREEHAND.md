@@ -125,6 +125,11 @@ it goes to the proxy as written. `plan` refuses a `LITELLM_BASE_URL` that is not
 with a host, that has a malformed host or port, or that carries a user name, a password, a query
 or a fragment.
 
+To serve an Atlas Cloud model instead, put `ATLASCLOUD_API_KEY` in the proxy's environment
+(a key from [the Atlas Cloud console](https://console.atlascloud.ai/api-keys?utm_source=github&utm_medium=link&utm_campaign=coder_eval))
+and set `LITELLM_MODEL=atlascloud/qwen/qwen3.5-flash`. That route returns no per-call cost, so
+the run prices it from the rate card, and a model that the card does not know stays unpriced.
+
 ## Usage
 
 ### Command line
