@@ -70,6 +70,9 @@ RATE_LIMIT_ERRORS = frozenset({"usageLimitExceeded", "sessionBudgetExceeded", "s
 CONTEXT_LIMIT_ERRORS = frozenset({"contextWindowExceeded"})
 """The `codexErrorInfo` values for a prompt that the model's context window cannot hold."""
 
+MODEL_OUTPUT_ITEM_TYPES = frozenset({"reasoning", "agentMessage"})
+"""The `CONTENT_ITEM_TYPES` that represent model output rather than prompts or metadata."""
+
 FAILED_TURN_STATUS = "failed"
 """The ``turn/completed`` status that is the SDK saying the turn did not run."""
 
@@ -101,7 +104,14 @@ class CodexDecoder(JsonLineDecoder):
         self._start_ms: dict[str, int] = {}
         self._open_start_ms: int | None = None
         self._open_end_ms: int | None = None
+        self._request_start_ms: int | None = None
+        self._request_from_user = False
+        self._request_user_id: str | None = None
+        self._request_sealed = False
+        self._first_output_ms: int | None = None
+        self._output_seen = False
         self._opened_tools: set[str] = set()
+        self._open_tools: set[str] = set()
         self._pending_idless: dict[str, list[str]] = {}
         self._minted = 0
         self._children = Subagents()
@@ -215,6 +225,13 @@ class CodexDecoder(JsonLineDecoder):
             self._open_start_ms = started
         self._widen(completed_ms)
 
+    def _note_output(self, started_ms: int | None) -> None:
+        """Seal the request start at the first output item and record its start stamp (or None)."""
+        self._request_sealed = True
+        if not self._output_seen:
+            self._output_seen = True
+            self._first_output_ms = started_ms
+
     def _widen(self, completed_ms: int | None) -> None:
         if completed_ms is not None and (self._open_end_ms is None or completed_ms > self._open_end_ms):
             self._open_end_ms = completed_ms
@@ -246,13 +263,25 @@ class CodexDecoder(JsonLineDecoder):
             self._start_ms[str(item_id)] = started_ms
         if not isinstance(item_type, str):
             return []
+        if item_type == "userMessage":
+            # First userMessage before any output sets the request start (overriding a prior cut's close).
+            if not self._request_sealed and not self._request_from_user:
+                self._request_start_ms = started_ms
+                self._request_from_user = True
+                self._request_user_id = str(item_id) if item_id else None
+        elif item_type in MODEL_OUTPUT_ITEM_TYPES or item_type not in CONTENT_ITEM_TYPES:
+            self._note_output(None if self._streamed and item_type != "agentMessage" else started_ms)
         facts = self._open_generation()
-        if item_type in CONTENT_ITEM_TYPES or item_type == "webSearch":
+        if item_type in CONTENT_ITEM_TYPES:
+            return facts
+        if item_type == "webSearch":
+            self._open_tools.add(self._tool_id(item, item_type, starting=True))
             return facts
         call_id = self._tool_id(item, item_type, starting=True)
         if started_ms is not None:
             self._start_ms[call_id] = started_ms
         self._opened_tools.add(call_id)
+        self._open_tools.add(call_id)
         facts.append(
             ToolStarted(
                 call_id,
@@ -279,6 +308,18 @@ class CodexDecoder(JsonLineDecoder):
             return self._message_completed(item, completed_ms)
         if item_type == "contextCompaction":
             return [ContextCompacted()]
+        if item_type == "userMessage" and not self._request_sealed:
+            raw_id = item.get("id")
+            completed_id = str(raw_id) if raw_id else None
+            if not self._request_from_user:
+                self._request_start_ms = completed_ms
+                self._request_from_user = True
+                self._request_user_id = completed_id
+                self._request_sealed = True
+            elif self._request_user_id is not None and completed_id == self._request_user_id:
+                if completed_ms is not None:
+                    self._request_start_ms = completed_ms
+                self._request_sealed = True
         return []
 
     def _tool_completed(self, item: dict[str, Any], item_type: str, completed_ms: int | None) -> list[Fact]:
@@ -288,6 +329,10 @@ class CodexDecoder(JsonLineDecoder):
         item is opened here when its result is the only event that named it.
         """
         call_id = self._tool_id(item, item_type, starting=False)
+        was_open = call_id in self._open_tools
+        self._open_tools.discard(call_id)
+        if not was_open and call_id not in self._opened_tools:
+            self._note_output(self._start_ms.get(call_id))
         facts: list[Fact] = []
         if call_id not in self._opened_tools:
             facts += self._open_generation()
@@ -324,8 +369,9 @@ class CodexDecoder(JsonLineDecoder):
 
     def _reasoning_completed(self, item: dict[str, Any], completed_ms: int | None) -> list[Fact]:
         """A reasoning item, whose text is a placeholder until the cut says it was billed."""
-        facts = self._open_generation()
         item_id = str(item.get("id") or f"reasoning_{len(self._blocks)}")
+        self._note_output(self._start_ms.get(item_id))
+        facts = self._open_generation()
         text = joined_text(item)
         if not text:
             self._placeholders.append(len(self._blocks))
@@ -341,8 +387,9 @@ class CodexDecoder(JsonLineDecoder):
         item's, so if the deltas of two messages interleaved, one text could come twice and the other
         be lost; the app-server streams one agent message at a time.
         """
-        facts = self._open_generation()
         item_id = str(item.get("id") or f"msg_{len(self._blocks)}")
+        self._note_output(self._start_ms.get(item_id))
+        facts = self._open_generation()
         text = item.get("text")
         if isinstance(text, str) and text:
             if not self._streamed:
@@ -358,6 +405,7 @@ class CodexDecoder(JsonLineDecoder):
         if not isinstance(delta, str) or not delta:
             return []
         self._streamed = True
+        self._request_sealed = True
         return [*self._open_generation(), TextDelta(delta)]
 
     def _token_usage(self, params: dict[str, Any]) -> list[Fact]:
@@ -391,6 +439,10 @@ class CodexDecoder(JsonLineDecoder):
         self._resolve_placeholders(token_count(last.get("reasoning_output_tokens"), absent=None) if last else 0)
         if not self._blocks and not (last is not None and names_traffic(last)):
             self._open_start_ms = self._open_end_ms = None
+            self._first_output_ms = None
+            self._output_seen = False
+            self._request_sealed = self._request_from_user
+            self._streamed = False
             self._generation_open = False
             return []
         window_end_ms = self._open_end_ms if self._open_end_ms is not None else self._open_start_ms
@@ -401,12 +453,21 @@ class CodexDecoder(JsonLineDecoder):
                 blocks=sequenced(self._blocks),
                 usage_delta=breakdown(last) if last else UNBILLED,
                 completed_at=epoch_stamp(window_end_ms),
+                request_started_at=epoch_stamp(self._request_start_ms),
+                first_output_at=epoch_stamp(self._first_output_ms),
             ),
         ]
         self._blocks = []
         self._placeholders = []
         self._open_start_ms = None
         self._open_end_ms = None
+        self._request_start_ms = None if self._open_tools else window_end_ms
+        self._request_from_user = False
+        self._request_user_id = None
+        self._request_sealed = False
+        self._first_output_ms = None
+        self._output_seen = False
+        self._streamed = False
         self._generation_open = False
         return facts
 

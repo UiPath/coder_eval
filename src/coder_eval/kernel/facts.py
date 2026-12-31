@@ -71,6 +71,12 @@ class GenerationEnded:
 
     A generation with no open window on its thread is unmeasured: equal bounds at the stamp and
     no duration, never a zero.
+
+    ``request_started_at`` is the harness's own stamp for when the request that produced this
+    generation was dispatched, and ``first_output_at`` is when the generation's first output item
+    started. The kernel applies no fallback when either stamp is absent (the step's
+    ``first_output_latency_ms`` stays ``None``). Under ``TURN_CLOCK`` both stamps are refused on
+    the main thread.
     """
 
     message_id: str | None = None
@@ -79,6 +85,8 @@ class GenerationEnded:
     stop_reason: str | None = None
     model: str | None = None
     completed_at: datetime | None = None
+    request_started_at: datetime | None = None
+    first_output_at: datetime | None = None
     thread: str | None = None
 
 

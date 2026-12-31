@@ -161,6 +161,19 @@ def apply_net_generation(current: OpenAttempt, spans: list[tuple[datetime, datet
             current.steps[position] = with_generation_ms(current.steps[position], window.duration_ms)
 
 
+def apply_first_output_latency(current: OpenAttempt, *, attempt_duration_ms: float) -> None:
+    """Write each step's raw same-clock request-to-first-output latency, dropping impossible values.
+
+    Not clipped to the host attempt bracket: a skewed container clock shifts both stamps together,
+    so clipping would collapse a valid latency to ``0.0`` or shorten it. An inverted interval or
+    one longer than the attempt itself is recorded as ``None`` instead of clamped.
+    """
+    for position, latency in current.request_latencies.items():
+        raw_ms = elapsed_ms(latency.started_at, latency.completed_at)
+        value = raw_ms if 0.0 <= raw_ms <= attempt_duration_ms else None
+        current.steps[position] = _with_step_fields(current.steps[position], first_output_latency_ms=value)
+
+
 def downgraded(outcome: AttemptOutcome, current: OpenAttempt, *, empty_turn_exempt: bool) -> AttemptOutcome:
     """The outcome this attempt really ends with: a completed attempt that wrote nothing is crashed.
 
@@ -199,12 +212,7 @@ def close_attempt(
         outcome, failure = Outcome.CRASHED, EMPTY_TURN_REASON
     attach_calls(current)
     lo, hi = current.started_at, ended_at
-    current.windows = {
-        position: Window(
-            started_at=clipped(window.started_at, lo=lo, hi=hi), completed_at=clipped(window.completed_at, lo=lo, hi=hi)
-        )
-        for position, window in current.windows.items()
-    }
+    current.windows = _clipped_windows(current.windows, lo=lo, hi=hi)
     spans = bounded_spans(
         (
             None if closed.started_at is None else clipped(closed.started_at, lo=lo, hi=hi),
@@ -214,6 +222,7 @@ def close_attempt(
         if closed.opened.thread is None
     )
     apply_net_generation(current, spans)
+    apply_first_output_latency(current, attempt_duration_ms=max(0.0, elapsed_ms(current.started_at, ended_at)))
     entry = build_entry(
         current,
         outcome=outcome,
@@ -362,10 +371,26 @@ def owner_index(steps: Sequence[Step], call_id: str) -> int | None:
 
 def with_generation_ms(step: Step, value: float | None) -> Step:
     """Write the net generation time onto a step's extension, keeping everything else."""
+    return _with_step_fields(step, generation_ms=value)
+
+
+def _clipped_windows(windows: dict[int, Window], *, lo: datetime, hi: datetime) -> dict[int, Window]:
+    """Clip every window's bounds into the attempt's ``[lo, hi]`` bracket."""
+    return {
+        position: Window(
+            started_at=clipped(window.started_at, lo=lo, hi=hi),
+            completed_at=clipped(window.completed_at, lo=lo, hi=hi),
+        )
+        for position, window in windows.items()
+    }
+
+
+def _with_step_fields(step: Step, **fields: object) -> Step:
+    """Update fields on a step's ``AgentStepExtension``, keeping everything else."""
     extension = agent_extension(step)
     if extension is None:
         return step
-    updated = extension.model_copy(update={"generation_ms": value})
+    updated = extension.model_copy(update=fields)
     return step.model_copy(update={"extra": with_extension(step.extra, updated)})
 
 

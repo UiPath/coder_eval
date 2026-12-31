@@ -173,6 +173,22 @@ new app-server process, with the same options as the first turn. `CODEX_HOME` is
 - **Generations.** A billed token-usage update closes one generation, unless it repeats the
   previous billed total of the thread: the app-server sends that copy again before a reconnect.
   Its blocks are the items in the order they arrived.
+- **First-output latency.** Each main-thread agent step records `first_output_latency_ms` in
+  [`AgentStepExtension`](../RECORD_FORMAT.md#agentstepextension): the milliseconds from request
+  dispatch (the first `userMessage` item before any output, or for later steps the previous
+  generation's close when no tool call remained open at that close) until the first output item
+  of that step started. Sub-agent steps leave it `None`. The two stamps come from the same
+  container clock and are not clipped to the host bracket; an unmeasured, inverted, or
+  longer-than-attempt interval is recorded as `None`. A `contextCompaction` preserves the request
+  start when no billed cut closes it; a billed cut sets the next step's start to that cut's
+  window end (`None` when nothing stamped the window, such as a bare `contextCompaction`, or
+  when a tool call remained open). Because retries (`will_retry: true`) do not reset the start, the
+  latency includes app-server retries and backoff — read it alongside `provider_retries`. A
+  request that ends before any recorded block (for example, a timeout while waiting for the first
+  output) emits no generation and therefore records no latency, so a mean over recorded steps
+  omits the longest waits. The field is written only to `trajectory.json` (not reports,
+  `index.jsonl`, or the Evalboard bridge) and is separate from the four-bucket timing identity
+  (`head_ms`, `generation_ms`, `tool_ms`, `tail_ms`).
 - **Tokens.** `uncached_input` is the input minus the cached tokens and the cache-write tokens.
   It is unmeasured when one of the three counts is missing, or when the cache counts are larger
   than the input. On the main thread, the reducer then refuses the generation, so the turn

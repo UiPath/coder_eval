@@ -15,6 +15,7 @@ copied records: ``task_config.source_file`` is ``null``, so no host task directo
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 from typing import Any
 
@@ -93,7 +94,10 @@ def judge(monkeypatch: pytest.MonkeyPatch) -> RecordingJudge:
     return recording
 
 
-async def _regrade(store: RunStore, key: ReplicateKey, tmp_path: Path) -> dict[str, Any]:
+async def _regrade(
+    store: RunStore, key: ReplicateKey, tmp_path: Path, *, before: tuple[str, ...] = ("migrate",)
+) -> dict[str, Any]:
+    """The projection of ``key`` after an ``evaluate``. ``before`` is the triggers of its grades until then."""
     await grade_stored(
         Session.from_environ({}, settings=Settings(runs_dir=tmp_path / "runs"), host_home=tmp_path / "home"),
         store,
@@ -104,7 +108,7 @@ async def _regrade(store: RunStore, key: ReplicateKey, tmp_path: Path) -> dict[s
         trust=RecordedTrust(True),
     )
     replicate = store.load(key)
-    assert [grade.grader.trigger for grade in replicate.grades] == ["migrate", "evaluate"]
+    assert [grade.grader.trigger for grade in replicate.grades] == [*before, "evaluate"]
     return task_json_view(replicate)
 
 
@@ -152,6 +156,28 @@ async def test_a_regrade_reproduces_the_deterministic_criteria(
     ]
     assert pairs
     assert [(index, after) for index, _, after in pairs] == [(index, before) for index, before, _ in pairs]
+
+
+@pytest.mark.parametrize(
+    ("old_status", "status", "score"),
+    [("ERROR", "ERROR", 0.0), ("FAILURE", "SUCCESS", 1.0)],
+    ids=["a crash", "an interrupted replicate"],
+)
+async def test_a_replicate_that_migrated_with_no_grade_gets_its_first_one(
+    tmp_path: Path, old_status: str, status: str, score: float
+) -> None:
+    run = tmp_path / "old"
+    shutil.copytree(FIXTURE / "default" / A.task_id, run / "default" / A.task_id)
+    ungraded = {"final_status": old_status, "weighted_score": None, "success_criteria_results": []}
+    task_json = run / "default" / A.task_id / "00" / "task.json"
+    task_json.write_text(json.dumps(_old(A) | ungraded), encoding="utf-8")
+    store = migrate_run(run, tmp_path / "migrated", redactor=Redactor()).store
+
+    view = await _regrade(store, A, tmp_path, before=())
+
+    assert (view["final_status"], view["weighted_score"]) == (status, score)
+    (row,) = store.reindex().rows
+    assert (row.status, row.has_grade) == (status, True)
 
 
 def test_the_gate_names_the_model_the_judge_calls_and_its_recorded_route(migrated: RunStore, tmp_path: Path) -> None:

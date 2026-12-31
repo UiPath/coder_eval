@@ -246,8 +246,9 @@ from a replicate that has not run yet, or from a grade that could not be made (a
 `run_command` that exited with its `ungraded_exit_code`; `grade.log` has the reason): the weighted
 score is unmeasured, not `0.0`. It also comes from a dialog whose user simulator ended it before the
 agent's first turn (outcome `ENDED_BEFORE_FIRST_TURN`): only the diagnostic criteria ran, and
-`coder-eval evaluate` cannot give it a verdict. A crash, a timeout or a budget stop under `execute` still reports
-`ERROR`, `TIMEOUT` or the budget status.
+`coder-eval evaluate` cannot give it a verdict. In a migrated run it also comes from a replicate that 0.12 wrote as
+`FAILURE` with a `null` score, and for which no criterion ran: an interrupted `execute` of 0.12 left that status. A
+crash, a timeout or a budget stop under `execute` still reports `ERROR`, `TIMEOUT` or the budget status.
 
 `TOKEN_BUDGET_EXCEEDED` and `COST_BUDGET_EXCEEDED` come from the budget caps under
 `run_limits:` (`max_input_tokens`, `max_output_tokens`, `max_total_tokens` and `max_usd`). See
@@ -269,8 +270,7 @@ agent's first turn (outcome `ENDED_BEFORE_FIRST_TURN`): only the diagnostic crit
   `run.json`. When a variant or a suite has ungraded rows and no other row with a grade, its rate and
   its mean are `null`, also when `tasks_graded` or `rows_graded` is above 0 (a crash with no grade),
   and the `variant_results` of that variant have a `null` `weighted_score`. `tasks_measured` counts
-  only the tasks with a grade on a row that is not ungraded, so it can be lower than 0.12.7's. A
-  migrated grade with a `null` score does not count as a grade here.
+  only the tasks with a grade on a row that is not ungraded, so it can be lower than 0.12.7's.
 - The status is derived, not stored: read it from `run.json`, not from one record.
 - `grades.jsonl` keeps every grading pass; the last line is the current one.
 - `early_stop` presence is itself the "stopped early" signal.
