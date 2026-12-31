@@ -318,7 +318,12 @@ FOLLOWED_STREAM = "events"
 
 
 class FollowingHarness(FakeHarness):
-    """A fake whose launch follows every ``*.jsonl`` file under the workspace's `FOLLOWED_DIR`."""
+    """A fake whose launch follows every ``*.jsonl`` file under the workspace's `FOLLOWED_DIR`.
+
+    Its stall budget is 3 s: a followed line can wait 0.5 s for the poll, and a loaded host adds to that.
+    """
+
+    contract: ClassVar[HarnessContract] = fake_contract(stall_seconds=3)
 
     def launch(self, spec: LaunchSpec) -> CliLaunch | None:
         launch = super().launch(spec)
@@ -326,12 +331,6 @@ class FollowingHarness(FakeHarness):
             return None
         followed = FollowedFile(FOLLOWED_STREAM, f"{spec.workspace_cwd}/{FOLLOWED_DIR}/*.jsonl")
         return dataclasses.replace(launch, follow=(followed,))
-
-
-class PatientFollowingHarness(FollowingHarness):
-    """A following fake whose stall budget leaves a loaded host seconds, not tenths, between two followed lines."""
-
-    contract: ClassVar[HarnessContract] = fake_contract(stall_seconds=3)
 
 
 class ExemptHarness(FakeHarness):
@@ -670,7 +669,7 @@ _FOLLOW_BODIES: Mapping[str, str] = {
 """The `FollowingHarness` scenarios. Each writes ``path``, but the three ``follow_silent`` ones write nothing
 there; only `follow_second_file` writes a second file.
 
-No generation is open during a ``pause``, so the 1 s stall watchdog cannot fire there; only
+No generation is open during a ``pause``, so the 3 s stall watchdog cannot fire there; only
 `follow_quiet` and `follow_silent_hang` keep a generation open while stdout is quiet, which is their case:
 the followed lines keep the watchdog quiet in the first, and it kills the second."""
 

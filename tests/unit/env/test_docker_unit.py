@@ -89,7 +89,7 @@ from coder_eval.schema.inputs.sandbox import DockerDriverConfig, ResourceLimits,
 from coder_eval.schema.records.common import FailureBoundary
 from tests.factories import env_spec
 from tests.fakes import OK, FakeDocker
-from tests.process import gone
+from tests.process import wait_gone
 
 
 pytestmark = pytest.mark.skipif(os.name == "nt", reason="docker needs a POSIX host (ADR 0010#docker-needs-a-posix)")
@@ -769,12 +769,7 @@ class TestTheCaptureClient:
         with pytest.raises(EnvError, match=re.escape(f"timed out after {CLIENT_START_SECONDS}s")):
             await asyncio.wait_for(self._capture(tmp_path, timeout_seconds=CLIENT_START_SECONDS), 10)
         assert ended.is_set()
-        child = int(child_file.read_text(encoding="utf-8"))
-        for _ in range(50):
-            if gone(child):
-                break
-            await asyncio.sleep(0.1)
-        assert gone(child)
+        assert await wait_gone(int(child_file.read_text(encoding="utf-8")))
 
     async def test_a_cancelled_capture_kills_its_client(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         pid_file = self._client(tmp_path, monkeypatch, "time.sleep(30)")

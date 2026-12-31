@@ -26,7 +26,7 @@ from coder_eval.env.protocol import DEVNULL, EnvError, EnvSpec, Process
 from coder_eval.schema.inputs.enums import PreservationMode
 from coder_eval_adapter.spawn import taskkill_argv
 from tests.factories import env_spec
-from tests.process import gone
+from tests.process import gone, wait_gone
 
 
 def _spec(
@@ -750,12 +750,7 @@ async def test_a_timeout_kills_the_group_after_its_leader_exited(tmp_path: Path)
     try:
         result = await environment.exec(["sh", "-c", f"sleep 60 & echo $! > {pid_file}"], timeout_seconds=1)
         assert result.error == "timed out after 1s"
-        child = int(pid_file.read_text(encoding="utf-8"))
-        for _ in range(50):
-            if gone(child):
-                break
-            await asyncio.sleep(0.1)
-        assert gone(child)
+        assert await wait_gone(int(pid_file.read_text(encoding="utf-8")))
     finally:
         if pid_file.exists():
             with contextlib.suppress(ProcessLookupError):
@@ -782,11 +777,7 @@ class TestAnAgentExec:
     async def test_an_agent_exec_kills_the_child_it_backgrounded(self, tmp_path: Path) -> None:
         child = await self._backgrounded(tmp_path, as_agent=True)
         try:
-            for _ in range(50):
-                if gone(child):
-                    break
-                await asyncio.sleep(0.1)
-            assert gone(child)
+            assert await wait_gone(child)
         finally:
             with contextlib.suppress(ProcessLookupError):
                 os.kill(child, signal.SIGKILL)
