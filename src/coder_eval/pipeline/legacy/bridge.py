@@ -50,10 +50,15 @@ SCORE_FIELDS = ("weighted_score", "reference_similarity", "commands_efficiency")
 """The ``RowSummary`` scores an old row carries as a number or ``null``."""
 
 
+def legacy_row_score(row: RowSummary, grade: Grade | None) -> float | None:
+    """The 0.12.7 ``weighted_score`` of ``row``, whose last grade is ``grade`` (`legacy_weighted_score`)."""
+    return legacy_weighted_score(row.weighted_score, row.status, grade, row.error_boundary)
+
+
 def legacy_row(row: RowSummary, grade: Grade | None) -> dict[str, Any]:
     """``row`` as an old ``task_results`` entry.
 
-    The entry has plain scores, with the ``weighted_score`` of 0.12.7 (`legacy_weighted_score`), the
+    The entry has plain scores, with the ``weighted_score`` of 0.12.7 (`legacy_row_score`), the
     old status, a duration that holds the last grading, as the old row's did, and the old
     expected-turns pair, which counted visible turns: the tool-call target and its overage when the
     row has one, else the row's own ``expected_turns`` pair unchanged. A ``task_path`` uses ``/``,
@@ -61,13 +66,8 @@ def legacy_row(row: RowSummary, grade: Grade | None) -> dict[str, Any]:
     out = row.model_dump(mode="json")
     if row.task_path is not None:
         out["task_path"] = row.task_path.replace("\\", "/")
-    for name in SCORE_FIELDS:
-        score = getattr(row, name)
-        out[name] = (
-            legacy_weighted_score(score, row.status, grade, row.error_boundary)
-            if name == "weighted_score"
-            else score_value(score)
-        )
+    out |= {name: score_value(getattr(row, name)) for name in SCORE_FIELDS}
+    out["weighted_score"] = legacy_row_score(row, grade)
     if row.expected_tool_calls is not None:
         out["expected_turns"] = row.expected_tool_calls
         out["expected_turns_overage"] = row.expected_tool_calls_overage

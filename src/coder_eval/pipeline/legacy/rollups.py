@@ -14,9 +14,14 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from coder_eval.pipeline.legacy.bridge import legacy_duration, legacy_tally, old_category, run_elapsed_seconds
+from coder_eval.pipeline.legacy.bridge import (
+    legacy_duration,
+    legacy_row_score,
+    legacy_tally,
+    old_category,
+    run_elapsed_seconds,
+)
 from coder_eval.pipeline.legacy.compat import legacy_criterion, legacy_status
-from coder_eval.pipeline.legacy.compat_values import legacy_weighted_score
 from coder_eval.schema.records.common import Measured, ReplicateKey, score_value
 from coder_eval.schema.records.grade import Grade
 from coder_eval.schema.records.index import RowSummary, RunIndex, Tally, assistant_turns
@@ -79,7 +84,7 @@ def legacy_rollups(
     blind = {
         variant
         for variant in variants
-        if unmeasured_set(_tally([pair for pair in pairs if pair[0].key.variant_id == variant]))
+        if unmeasured_set(legacy_tally([row for row in index.rows if row.key.variant_id == variant]))
     }
     folded = {
         (task_id, variant): _fold(members, blind=variant in blind) for (task_id, variant), members in groups.items()
@@ -130,11 +135,6 @@ def _legacy_measured_scores(rows: Sequence[RowSummary]) -> list[float]:
     ]
 
 
-def _tally(members: Sequence[_Pair]) -> Tally:
-    """`legacy_tally` of ``members``: the counts and rates that the bridge ``run.json`` keys give them."""
-    return legacy_tally([row for row, _ in members])
-
-
 def _mean(values: Sequence[float]) -> float | None:
     return sum(values) / len(values) if values else None
 
@@ -179,7 +179,7 @@ def _fold(members: Sequence[_Pair], *, blind: bool) -> _Folded:
         view=view,
         status=worst.status,
         category=old_category(worst),
-        measured=_tally(members).measured > 0,
+        measured=legacy_tally(rows).measured > 0,
     )
 
 
@@ -247,12 +247,8 @@ def _variant_aggregate(variant_id: str, entries: Sequence[_Folded], *, blind: bo
 def _suite(members: Sequence[_Pair], tally: Tally, task_json_relpath: Callable[[ReplicateKey], str]) -> dict[str, Any]:
     """0.12.7's ``SuiteRollup`` of one (variant, suite), with the stored verdict's aggregates."""
     rows = [row for row, _ in members]
-    counts = _tally(members)
-    numeric = [
-        score
-        for row, grade in members
-        if (score := legacy_weighted_score(row.weighted_score, row.status, grade, row.error_boundary)) is not None
-    ]
+    counts = legacy_tally(rows)
+    numeric = [score for row, grade in members if (score := legacy_row_score(row, grade)) is not None]
     verdict = tally.suite
     return {
         "suite_id": rows[0].suite_id,
@@ -297,7 +293,7 @@ def _failed_samples(members: Sequence[_Pair], task_json_relpath: Callable[[Repli
             "row_id": row.row_id,
             "task_id": row.task_id,
             "final_status": legacy_status(row.status),
-            "weighted_score": legacy_weighted_score(row.weighted_score, row.status, grade, row.error_boundary),
+            "weighted_score": legacy_row_score(row, grade),
             "failure_reasons": _failure_reasons(grade),
             "error_message": row.error_message,
             "task_json_relpath": task_json_relpath(row.key),

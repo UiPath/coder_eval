@@ -337,10 +337,11 @@ def _grades(record: dict[str, Any], *, environment: dict[str, Any], routes: Rout
 def _was_graded(record: dict[str, Any]) -> bool:
     """Whether 0.12 graded the replicate: it is not ``NOT_GRADED``, and it has a score or an evaluated result.
 
-    A replicate that failed under ``execute``, or that 0.12 could not start, has a ``null`` score. A task
-    timeout under ``execute`` also has a ``not_evaluated`` result for each criterion: no criterion ran.
-    An interrupted ``execute`` left the ``FAILURE`` that 0.12 writes before the agent runs. With no grade
-    that replicate is ``NOT_GRADED``.
+    0.12 gave a score to each replicate that it graded, a ``0.0`` when no criterion ran. A replicate that
+    failed under ``execute``, that 0.12 could not start, or whose container left no record, has a ``null``
+    score. A task timeout under ``execute`` also has a ``not_evaluated`` result for each criterion: no
+    criterion ran. An interrupted ``execute`` left the ``FAILURE`` that 0.12 writes before the agent runs.
+    With no grade, a ``FAILURE`` or a turn cap is ``NOT_GRADED``, also beside graded rows.
 
     Raises:
         KeyError: the record has no ``final_status``, so it is torn, and `migrate` quarantines it.
