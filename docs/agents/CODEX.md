@@ -180,8 +180,9 @@ new app-server process, with the same options as the first turn. `CODEX_HOME` is
   of that step started. Sub-agent steps leave it `None`. The two stamps come from the same
   container clock and are not clipped to the host bracket; an unmeasured, inverted, or
   longer-than-attempt interval is recorded as `None`. A `contextCompaction` preserves the request
-  start when no billed cut closes it; a billed cut with no output items clears the start so the
-  following step is `None`. Because retries (`will_retry: true`) do not reset the start, the
+  start when no billed cut closes it; a billed cut sets the next step's start to that cut's
+  window end (`None` when nothing stamped the window, such as a bare `contextCompaction`, or
+  when a tool call remained open). Because retries (`will_retry: true`) do not reset the start, the
   latency includes app-server retries and backoff — read it alongside `provider_retries`. A
   request that ends before any recorded block (for example, a timeout while waiting for the first
   output) emits no generation and therefore records no latency, so a mean over recorded steps

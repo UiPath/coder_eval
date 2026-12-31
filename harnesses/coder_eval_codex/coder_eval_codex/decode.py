@@ -70,6 +70,9 @@ RATE_LIMIT_ERRORS = frozenset({"usageLimitExceeded", "sessionBudgetExceeded", "s
 CONTEXT_LIMIT_ERRORS = frozenset({"contextWindowExceeded"})
 """The `codexErrorInfo` values for a prompt that the model's context window cannot hold."""
 
+MODEL_OUTPUT_ITEM_TYPES = frozenset({"reasoning", "agentMessage"})
+"""The `CONTENT_ITEM_TYPES` that represent model output rather than prompts or metadata."""
+
 FAILED_TURN_STATUS = "failed"
 """The ``turn/completed`` status that is the SDK saying the turn did not run."""
 
@@ -103,6 +106,7 @@ class CodexDecoder(JsonLineDecoder):
         self._open_end_ms: int | None = None
         self._request_start_ms: int | None = None
         self._request_from_user = False
+        self._request_user_id: str | None = None
         self._request_sealed = False
         self._first_output_ms: int | None = None
         self._output_seen = False
@@ -261,13 +265,17 @@ class CodexDecoder(JsonLineDecoder):
             return []
         if item_type == "userMessage":
             # First userMessage before any output sets the request start (overriding a prior cut's close).
-            if not self._request_sealed and not self._request_from_user and started_ms is not None:
+            if not self._request_sealed and not self._request_from_user:
                 self._request_start_ms = started_ms
                 self._request_from_user = True
-        elif item_type != "contextCompaction":
-            self._note_output(started_ms)
+                self._request_user_id = str(item_id) if item_id else None
+        elif item_type in MODEL_OUTPUT_ITEM_TYPES or item_type not in CONTENT_ITEM_TYPES:
+            self._note_output(None if self._streamed and item_type != "agentMessage" else started_ms)
         facts = self._open_generation()
-        if item_type in CONTENT_ITEM_TYPES or item_type == "webSearch":
+        if item_type in CONTENT_ITEM_TYPES:
+            return facts
+        if item_type == "webSearch":
+            self._open_tools.add(self._tool_id(item, item_type, starting=True))
             return facts
         call_id = self._tool_id(item, item_type, starting=True)
         if started_ms is not None:
@@ -301,12 +309,17 @@ class CodexDecoder(JsonLineDecoder):
         if item_type == "contextCompaction":
             return [ContextCompacted()]
         if item_type == "userMessage" and not self._request_sealed:
-            if completed_ms is not None:
+            raw_id = item.get("id")
+            completed_id = str(raw_id) if raw_id else None
+            if not self._request_from_user:
                 self._request_start_ms = completed_ms
                 self._request_from_user = True
-            elif not self._request_from_user:
-                self._request_start_ms = None
-            self._request_sealed = True
+                self._request_user_id = completed_id
+                self._request_sealed = True
+            elif completed_id == self._request_user_id:
+                if completed_ms is not None:
+                    self._request_start_ms = completed_ms
+                self._request_sealed = True
         return []
 
     def _tool_completed(self, item: dict[str, Any], item_type: str, completed_ms: int | None) -> list[Fact]:
@@ -316,8 +329,10 @@ class CodexDecoder(JsonLineDecoder):
         item is opened here when its result is the only event that named it.
         """
         call_id = self._tool_id(item, item_type, starting=False)
-        self._note_output(self._start_ms.get(call_id))
+        was_open = call_id in self._open_tools
         self._open_tools.discard(call_id)
+        if not was_open:
+            self._note_output(self._start_ms.get(call_id))
         facts: list[Fact] = []
         if call_id not in self._opened_tools:
             facts += self._open_generation()
@@ -390,7 +405,7 @@ class CodexDecoder(JsonLineDecoder):
         if not isinstance(delta, str) or not delta:
             return []
         self._streamed = True
-        self._note_output(None)
+        self._request_sealed = True
         return [*self._open_generation(), TextDelta(delta)]
 
     def _token_usage(self, params: dict[str, Any]) -> list[Fact]:
@@ -447,6 +462,7 @@ class CodexDecoder(JsonLineDecoder):
         self._open_end_ms = None
         self._request_start_ms = None if self._open_tools else window_end_ms
         self._request_from_user = False
+        self._request_user_id = None
         self._request_sealed = False
         self._first_output_ms = None
         self._output_seen = False

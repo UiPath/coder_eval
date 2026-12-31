@@ -717,8 +717,142 @@ class TestFirstOutputLatency:
             _cut(20, 0, 5, total=_usage(40, 0, 10)),
             _end(),
         ]
+        _, gen2 = [fact for fact in _decoded(CodexDecoder(), notes) if isinstance(fact, GenerationEnded)]
+        assert (gen2.request_started_at, gen2.first_output_at) == (None, _at(T0_MS + 500))
         extensions = [ext for step in _replayed(notes).steps if (ext := agent_extension(step)) is not None]
         assert [ext.first_output_latency_ms for ext in extensions] == [pytest.approx(100.0), None]
+
+    def test_steered_user_message_with_open_tool_across_cut(self) -> None:
+        before_complete: list[Note] = [
+            ("item/started", {"item": _command("cmd_1"), "started_at_ms": T0_MS + 110}),
+            _cut(20, 0, 5),
+            ("item/started", {"item": {"type": "userMessage", "id": "u2"}, "started_at_ms": T0_MS + 200}),
+            ("item/completed", {"item": {"type": "userMessage", "id": "u2"}, "completed_at_ms": T0_MS + 210}),
+            ("item/completed", {"item": _command("cmd_1"), "completed_at_ms": T0_MS + 400}),
+            ("item/started", {"item": {"type": "agentMessage", "id": "m2"}, "started_at_ms": T0_MS + 500}),
+            (
+                "item/completed",
+                {"item": {"type": "agentMessage", "id": "m2", "text": "ok"}, "completed_at_ms": T0_MS + 600},
+            ),
+            _cut(20, 0, 5, total=_usage(40, 0, 10)),
+            _end(),
+        ]
+        after_complete: list[Note] = [
+            ("item/started", {"item": _command("cmd_1"), "started_at_ms": T0_MS + 110}),
+            _cut(20, 0, 5),
+            ("item/completed", {"item": _command("cmd_1"), "completed_at_ms": T0_MS + 400}),
+            ("item/started", {"item": {"type": "userMessage", "id": "u2"}, "started_at_ms": T0_MS + 420}),
+            ("item/completed", {"item": {"type": "userMessage", "id": "u2"}, "completed_at_ms": T0_MS + 430}),
+            ("item/started", {"item": {"type": "agentMessage", "id": "m2"}, "started_at_ms": T0_MS + 500}),
+            (
+                "item/completed",
+                {"item": {"type": "agentMessage", "id": "m2", "text": "ok"}, "completed_at_ms": T0_MS + 600},
+            ),
+            _cut(20, 0, 5, total=_usage(40, 0, 10)),
+            _end(),
+        ]
+        _, gen_before = [
+            fact for fact in _decoded(CodexDecoder(), before_complete) if isinstance(fact, GenerationEnded)
+        ]
+        _, gen_after = [fact for fact in _decoded(CodexDecoder(), after_complete) if isinstance(fact, GenerationEnded)]
+        assert (gen_before.request_started_at, gen_before.first_output_at) == (_at(T0_MS + 210), _at(T0_MS + 500))
+        assert (gen_after.request_started_at, gen_after.first_output_at) == (_at(T0_MS + 430), _at(T0_MS + 500))
+
+    def test_open_web_search_at_cut_does_not_leak_into_next_generation(self) -> None:
+        ws_item = {"type": "webSearch", "id": "ws1", "action": {"type": "search", "query": "codex"}}
+        notes: list[Note] = [
+            ("item/started", {"item": {"type": "reasoning", "id": "r1"}, "started_at_ms": T0_MS + 10}),
+            (
+                "item/completed",
+                {"item": {"type": "reasoning", "id": "r1", "content": []}, "completed_at_ms": T0_MS + 50},
+            ),
+            ("item/started", {"item": ws_item, "started_at_ms": T0_MS + 60}),
+            _cut(20, 0, 5, reasoning=2),
+            ("item/completed", {"item": ws_item, "completed_at_ms": T0_MS + 400}),
+            ("item/started", {"item": {"type": "agentMessage", "id": "m2"}, "started_at_ms": T0_MS + 500}),
+            (
+                "item/completed",
+                {"item": {"type": "agentMessage", "id": "m2", "text": "found"}, "completed_at_ms": T0_MS + 600},
+            ),
+            _cut(20, 0, 5, total=_usage(40, 0, 10, reasoning=2)),
+            _end(),
+        ]
+        _, gen2 = [fact for fact in _decoded(CodexDecoder(), notes) if isinstance(fact, GenerationEnded)]
+        assert (gen2.request_started_at, gen2.first_output_at) == (None, _at(T0_MS + 500))
+
+    def test_metadata_item_does_not_hijack_first_output_at(self) -> None:
+        notes: list[Note] = [
+            ("item/started", {"item": {"type": "userMessage", "id": "u1"}, "started_at_ms": T0_MS}),
+            ("item/completed", {"item": {"type": "userMessage", "id": "u1"}, "completed_at_ms": T0_MS + 10}),
+            ("item/started", {"item": {"type": "hookPrompt", "id": "h1"}, "started_at_ms": T0_MS + 20}),
+            ("item/completed", {"item": {"type": "hookPrompt", "id": "h1"}, "completed_at_ms": T0_MS + 25}),
+            ("item/started", {"item": {"type": "agentMessage", "id": "m1"}, "started_at_ms": T0_MS + 300}),
+            (
+                "item/completed",
+                {"item": {"type": "agentMessage", "id": "m1", "text": "ok"}, "completed_at_ms": T0_MS + 400},
+            ),
+            _cut(20, 0, 5),
+            _end(),
+        ]
+        [gen] = [fact for fact in _decoded(CodexDecoder(), notes) if isinstance(fact, GenerationEnded)]
+        assert (gen.request_started_at, gen.first_output_at) == (_at(T0_MS + 10), _at(T0_MS + 300))
+
+    def test_user_message_edge_cases_clear_prior_close_and_ignore_second_message(self) -> None:
+        unstamped_after_cut: list[Note] = [
+            ("item/started", {"item": {"type": "agentMessage", "id": "m1"}, "started_at_ms": T0_MS + 100}),
+            (
+                "item/completed",
+                {"item": {"type": "agentMessage", "id": "m1", "text": "one"}, "completed_at_ms": T0_MS + 200},
+            ),
+            _cut(20, 0, 5),
+            ("item/started", {"item": {"type": "userMessage", "id": "u2"}}),
+            ("item/started", {"item": {"type": "agentMessage", "id": "m2"}, "started_at_ms": T0_MS + 500}),
+            (
+                "item/completed",
+                {"item": {"type": "agentMessage", "id": "m2", "text": "two"}, "completed_at_ms": T0_MS + 600},
+            ),
+            _cut(20, 0, 5, total=_usage(40, 0, 10)),
+            _end(),
+        ]
+        two_messages: list[Note] = [
+            ("item/started", {"item": {"type": "userMessage", "id": "u1"}, "started_at_ms": T0_MS + 10}),
+            ("item/started", {"item": {"type": "userMessage", "id": "u2"}, "started_at_ms": T0_MS + 20}),
+            ("item/completed", {"item": {"type": "userMessage", "id": "u2"}, "completed_at_ms": T0_MS + 25}),
+            ("item/started", {"item": {"type": "agentMessage", "id": "m1"}, "started_at_ms": T0_MS + 110}),
+            (
+                "item/completed",
+                {"item": {"type": "agentMessage", "id": "m1", "text": "one"}, "completed_at_ms": T0_MS + 200},
+            ),
+            _cut(20, 0, 5),
+            _end(),
+        ]
+        _, gen2 = [fact for fact in _decoded(CodexDecoder(), unstamped_after_cut) if isinstance(fact, GenerationEnded)]
+        [gen_two] = [fact for fact in _decoded(CodexDecoder(), two_messages) if isinstance(fact, GenerationEnded)]
+        assert (gen2.request_started_at, gen2.first_output_at) == (None, _at(T0_MS + 500))
+        assert (gen_two.request_started_at, gen_two.first_output_at) == (_at(T0_MS + 10), _at(T0_MS + 110))
+
+    def test_delta_before_started_captures_item_start_without_stealing_later_tool(self) -> None:
+        with_started: list[Note] = [
+            ("item/agentMessage/delta", {"delta": "partial"}),
+            ("item/started", {"item": {"type": "agentMessage", "id": "m1"}, "started_at_ms": T0_MS + 50}),
+            (
+                "item/completed",
+                {"item": {"type": "agentMessage", "id": "m1", "text": "partial"}, "completed_at_ms": T0_MS + 200},
+            ),
+            _cut(20, 0, 5),
+            _end(),
+        ]
+        with_tool_instead: list[Note] = [
+            ("item/agentMessage/delta", {"delta": "partial"}),
+            ("item/started", {"item": _command("cmd_1"), "started_at_ms": T0_MS + 500}),
+            ("item/completed", {"item": _command("cmd_1"), "completed_at_ms": T0_MS + 600}),
+            _cut(20, 0, 5),
+            _end(),
+        ]
+        [gen_started] = [fact for fact in _decoded(CodexDecoder(), with_started) if isinstance(fact, GenerationEnded)]
+        [gen_tool] = [fact for fact in _decoded(CodexDecoder(), with_tool_instead) if isinstance(fact, GenerationEnded)]
+        assert gen_started.first_output_at == _at(T0_MS + 50)
+        assert gen_tool.first_output_at is None
 
 
 def _spawn() -> dict[str, Any]:
