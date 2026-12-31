@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shlex
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +14,7 @@ from typer.testing import CliRunner
 import coder_eval.cli.telemetry as telemetry
 from coder_eval.cli import app
 from coder_eval.cli.init_command import _write_new_file
+from coder_eval.env import host
 from coder_eval.harness.registry import registry
 from coder_eval.pipeline.compile import compile_tasks
 from coder_eval.resolve.layers import MAX_REPEATS
@@ -78,7 +80,7 @@ def test_init_task_with_all_starter_criteria(tmp_path: Path, monkeypatch: pytest
     assert result.exit_code == 0, result.output
     out_path = tmp_path / "tasks" / "sample_task.yaml"
     assert out_path.exists()
-    assert f"coder-eval plan {Path('tasks') / 'sample_task.yaml'}" in result.output
+    assert f"coder-eval plan {shlex.quote(str(Path('tasks') / 'sample_task.yaml'))}" in result.output
 
     loaded = yaml.safe_load(out_path.read_text(encoding="utf-8"))
     assert loaded == {
@@ -104,7 +106,7 @@ def test_init_task_with_all_starter_criteria(tmp_path: Path, monkeypatch: pytest
     assert planned.exit_code == 0, planned.output
 
 
-def test_init_task_blank_driver_inherits_experiment_driver(tmp_path: Path) -> None:
+def test_init_task_blank_driver_inherits_experiment_driver(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     out_path = tmp_path / "inherit_task.yaml"
     exp_path = tmp_path / "docker_exp.yaml"
     exp_path.write_text(
@@ -143,6 +145,7 @@ def test_init_task_blank_driver_inherits_experiment_driver(tmp_path: Path) -> No
     }
     TaskDefinition.model_validate(loaded)
 
+    monkeypatch.setattr(host, "POSIX", True)
     plan = compile_tasks([out_path], experiment=exp_path, options=PlanOptions(cwd=tmp_path), settings=Settings())
     assert len(plan.tasks) == 1
     assert plan.tasks[0].task.sandbox.driver == "docker"
@@ -300,7 +303,8 @@ def test_init_experiment_with_two_variants(tmp_path: Path, monkeypatch: pytest.M
     assert result.exit_code == 0, result.output
     out_path = tmp_path / "experiments" / "model-check.yaml"
     assert out_path.exists()
-    assert f"coder-eval plan <task.yaml> -e {Path('experiments') / 'model-check.yaml'}" in result.output
+    expected = shlex.quote(str(Path("experiments") / "model-check.yaml"))
+    assert f"coder-eval plan <task.yaml> -e {expected}" in result.output
 
     loaded = yaml.safe_load(out_path.read_text(encoding="utf-8"))
     assert loaded == {
@@ -577,7 +581,7 @@ def test_write_new_file_refuses_existing_file_and_dangling_symlink(
     with pytest.raises(typer.Exit) as exc_mkdir:
         _write_new_file(blocker / "sub" / "out.yaml", "x: 1\n")
     assert exc_mkdir.value.exit_code == 1
-    assert str(blocker) in capsys.readouterr().err
+    assert repr(str(blocker))[1:-1] in capsys.readouterr().err  # OSError formats paths with repr()
 
 
 def test_init_invalid_choice_reprompts_and_accepts_uppercase(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
