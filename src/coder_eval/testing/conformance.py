@@ -717,9 +717,10 @@ _stdin = []
 
 
 def write(line):
-    """One line on stdout, flushed, so the runner sees it before the process ends."""
-    sys.stdout.write(line + "\\n")
-    sys.stdout.flush()
+    """One line on stdout, unbuffered: a signal handler can call this while the body is inside it."""
+    data = (line + "\\n").encode()
+    while data:
+        data = data[os.write(1, data):]
 
 
 def read_line():
