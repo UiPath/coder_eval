@@ -854,6 +854,65 @@ class TestFirstOutputLatency:
         assert gen_started.first_output_at == _at(T0_MS + 50)
         assert gen_tool.first_output_at is None
 
+    def test_dangling_delta_before_cut_does_not_poison_next_generation(self) -> None:
+        billed_cut: list[Note] = [
+            ("item/agentMessage/delta", {"delta": "dangling"}),
+            _cut(10, 0, 2),
+            ("item/started", {"item": _command("cmd_1"), "started_at_ms": T0_MS + 300}),
+            ("item/completed", {"item": _command("cmd_1"), "completed_at_ms": T0_MS + 400}),
+            _cut(20, 0, 5, total=_usage(30, 0, 7)),
+            _end(),
+        ]
+        unbilled_cut: list[Note] = [
+            ("item/agentMessage/delta", {"delta": "dangling"}),
+            ("thread/tokenUsage/updated", {"token_usage": {"last": _usage(0, 0, 0), "total": _usage(0, 0, 0)}}),
+            ("item/started", {"item": _command("cmd_1"), "started_at_ms": T0_MS + 300}),
+            ("item/completed", {"item": _command("cmd_1"), "completed_at_ms": T0_MS + 400}),
+            _cut(20, 0, 5),
+            _end(),
+        ]
+        _, gen_after_billed = [
+            fact for fact in _decoded(CodexDecoder(), billed_cut) if isinstance(fact, GenerationEnded)
+        ]
+        [gen_after_unbilled] = [
+            fact for fact in _decoded(CodexDecoder(), unbilled_cut) if isinstance(fact, GenerationEnded)
+        ]
+        assert gen_after_billed.first_output_at == _at(T0_MS + 300)
+        assert gen_after_unbilled.first_output_at == _at(T0_MS + 300)
+
+    def test_two_idless_user_messages_keep_first_start(self) -> None:
+        notes: list[Note] = [
+            ("item/started", {"item": {"type": "userMessage"}, "started_at_ms": T0_MS + 10}),
+            ("item/started", {"item": {"type": "userMessage"}, "started_at_ms": T0_MS + 20}),
+            ("item/completed", {"item": {"type": "userMessage"}, "completed_at_ms": T0_MS + 25}),
+            ("item/started", {"item": {"type": "agentMessage", "id": "m1"}, "started_at_ms": T0_MS + 110}),
+            (
+                "item/completed",
+                {"item": {"type": "agentMessage", "id": "m1", "text": "ok"}, "completed_at_ms": T0_MS + 200},
+            ),
+            _cut(20, 0, 5),
+            _end(),
+        ]
+        [gen] = [fact for fact in _decoded(CodexDecoder(), notes) if isinstance(fact, GenerationEnded)]
+        assert (gen.request_started_at, gen.first_output_at) == (_at(T0_MS + 10), _at(T0_MS + 110))
+
+    def test_duplicate_tool_completed_in_next_generation_does_not_leak_start(self) -> None:
+        notes: list[Note] = [
+            ("item/started", {"item": _command("cmd_1"), "started_at_ms": T0_MS + 100}),
+            ("item/completed", {"item": _command("cmd_1"), "completed_at_ms": T0_MS + 200}),
+            _cut(20, 0, 5),
+            ("item/completed", {"item": _command("cmd_1"), "completed_at_ms": T0_MS + 250}),
+            ("item/started", {"item": {"type": "agentMessage", "id": "m2"}, "started_at_ms": T0_MS + 500}),
+            (
+                "item/completed",
+                {"item": {"type": "agentMessage", "id": "m2", "text": "done"}, "completed_at_ms": T0_MS + 600},
+            ),
+            _cut(20, 0, 5, total=_usage(40, 0, 10)),
+            _end(),
+        ]
+        _, gen2 = [fact for fact in _decoded(CodexDecoder(), notes) if isinstance(fact, GenerationEnded)]
+        assert (gen2.request_started_at, gen2.first_output_at) == (_at(T0_MS + 200), _at(T0_MS + 500))
+
 
 def _spawn() -> dict[str, Any]:
     return {

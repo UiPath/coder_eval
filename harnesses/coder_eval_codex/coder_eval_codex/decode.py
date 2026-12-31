@@ -316,7 +316,7 @@ class CodexDecoder(JsonLineDecoder):
                 self._request_from_user = True
                 self._request_user_id = completed_id
                 self._request_sealed = True
-            elif completed_id == self._request_user_id:
+            elif self._request_user_id is not None and completed_id == self._request_user_id:
                 if completed_ms is not None:
                     self._request_start_ms = completed_ms
                 self._request_sealed = True
@@ -331,7 +331,7 @@ class CodexDecoder(JsonLineDecoder):
         call_id = self._tool_id(item, item_type, starting=False)
         was_open = call_id in self._open_tools
         self._open_tools.discard(call_id)
-        if not was_open:
+        if not was_open and call_id not in self._opened_tools:
             self._note_output(self._start_ms.get(call_id))
         facts: list[Fact] = []
         if call_id not in self._opened_tools:
@@ -442,6 +442,7 @@ class CodexDecoder(JsonLineDecoder):
             self._first_output_ms = None
             self._output_seen = False
             self._request_sealed = self._request_from_user
+            self._streamed = False
             self._generation_open = False
             return []
         window_end_ms = self._open_end_ms if self._open_end_ms is not None else self._open_start_ms
@@ -466,6 +467,7 @@ class CodexDecoder(JsonLineDecoder):
         self._request_sealed = False
         self._first_output_ms = None
         self._output_seen = False
+        self._streamed = False
         self._generation_open = False
         return facts
 
