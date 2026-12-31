@@ -1,11 +1,11 @@
-// Per-million-token prices and cost math. The rate table itself is GENERATED
-// from src/coder_eval/pricing.py by `make pricing-mirror` — see ./pricing.generated.
+// Per-million-token prices and cost math. The rate table itself is a
+// checked copy of src/coder_eval/kernel/pricing.py — see ./pricing.generated.
 // Source: Anthropic / OpenAI / Google public pricing.
 //
 // This is the frontend's single entry point for rates: the cascade-aware
 // thinking-cost simulator (lib/thinkingSim.ts) and the per-message cost column
-// (lib/runs.ts) both price through resolvePricing, so a model added or repriced
-// in pricing.py reaches both at once once the mirror is regenerated.
+// (lib/runs.ts) both price through resolvePricing, so one row in the table
+// reaches both.
 
 import { PRICING } from "./pricing.generated";
 
@@ -16,28 +16,26 @@ export interface Pricing {
     cacheReadPerMTok: number;
 }
 
-// The rate table itself is GENERATED from the authoritative Python table
-// (src/coder_eval/pricing.py) by `make pricing-mirror`, and CE065 fails the
-// build if the generated file drifts from it. Never hand-edit a rate here or in
-// pricing.generated.ts — change pricing.py and regenerate.
+// The rate table is a copy of the authoritative Python table
+// (src/coder_eval/kernel/pricing.py), and tests/unit/kernel/test_evalboard_rates.py
+// fails when a rate differs. Change a rate in both files.
 //
-// Two sets of models are deliberately absent from the generated table, for
+// Two sets of models are deliberately absent from the table, for
 // different reasons. A model flagged `per_request_billing` in pricing.py MUST NOT
 // be priced here: the provider routes per request, so resolvePricing returns null
 // and runs.ts apportions the captured ACTUAL per-call cost instead. A model in
-// `DELIBERATELY_UNMIRRORED` (tests/lint/pricing_mirror.py) simply is not worth
+// `NOT_ON_THE_BOARD` (that test) simply is not worth
 // pricing on this board — it is priced in Python for the max_usd pre-flight only.
 //
-// Re-exported so the rate table has one import path for the whole frontend
-// regardless of which file generates it. Not part of the consumer API; use
+// Re-exported so the rate table has one import path for the whole frontend. Not part of the consumer API; use
 // resolvePricing() instead.
 export { PRICING };
 
 // Strip the LiteLLM/Bedrock routing + region/vendor prefixes back to the bare
-// pricing key — mirror of src/coder_eval/pricing.py::_normalize_model, since the
+// pricing key — mirror of src/coder_eval/kernel/pricing.py::bare_model_id, since the
 // recorded model_used arrives qualified (e.g. "converse/zai.glm-5",
 // "eu.anthropic.claude-sonnet-4-6"). Idempotent on already-bare ids.
-// "openrouter/" is here for the same reason it is in _normalize_model: a harness
+// "openrouter/" is here because kernel/pricing.py::_candidate_keys drops it too: a harness
 // that addresses OpenRouter natively (OpenCode) records the model WITH its
 // provider prefix ("openrouter/deepseek/deepseek-v4-pro"), while the rate keys
 // are the bare vendor/model ids the LiteLLM route records. Without the strip the

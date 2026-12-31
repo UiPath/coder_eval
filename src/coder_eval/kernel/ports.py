@@ -113,11 +113,13 @@ class CompletionResult:
     """What one completion produced.
 
     ``usage`` is ``None`` when the provider reported none; a bucket it did not report is ``None`` (R04).
+    ``cut`` is the provider's stop reason when that reason can end a reply before its last word, else ``None``.
     """
 
     text: str
     usage: Usage | None = None
     model: str | None = None
+    cut: str | None = None
 
 
 class Completion(Protocol):
@@ -131,12 +133,15 @@ class Completion(Protocol):
         messages: Sequence[ChatMessage],
         max_tokens: int,
         thinking_tokens: int | None = None,
+        effort: str | None = None,
     ) -> CompletionResult:
         """Answer ``messages`` under ``system``, spending at most ``max_tokens`` without thinking.
 
         ``thinking_tokens`` asks for extended thinking, where the transport supports it: then one call
-        spends at most ``max_tokens + thinking_tokens`` over the thinking and the text together, and
-        the thinking spends at most ``thinking_tokens``.
+        spends at most ``max_tokens + thinking_tokens`` over the thinking and the text together. The
+        thinking spends at most ``thinking_tokens`` only on a model that takes a fixed budget; on another
+        it can spend the whole sum and leave the text empty. ``effort`` is sent as given, where the
+        transport supports it: the caller checks that ``model`` takes it.
 
         Raises:
             Exception: whatever the transport raises. A caller that must not fail for a failed

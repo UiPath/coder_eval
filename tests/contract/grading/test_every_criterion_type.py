@@ -29,7 +29,7 @@ from coder_eval.env.protocol import EnvSpec
 from coder_eval.env.workspace import build_workspace
 from coder_eval.grading.checkers import Evidence, JudgeServices, check_all
 from coder_eval.grading.judge import LLMExecutor
-from coder_eval.grading.registry import checkers, extra_types, servable_types
+from coder_eval.grading.registry import BUILTIN_ENTRIES, checkers
 from coder_eval.harness.attempt import RunnerBudgets
 from coder_eval.harness.launch import launch_spec, requested_of
 from coder_eval.harness.registry import HARNESS_GROUP, load_harnesses
@@ -142,12 +142,12 @@ def test_every_criterion_type_the_corpus_declares_is_servable() -> None:
     """The cheap half: no task may name a type nothing can grade."""
     declared = set(declared_types())
     assert declared, "the corpus must declare some criteria, or this gate measures nothing"
-    assert declared <= servable_types(), f"unservable: {sorted(declared - servable_types())}"
+    assert declared <= set(checkers()), f"unservable: {sorted(declared - set(checkers()))}"
 
 
-def test_the_extras_set_names_exactly_the_vendor_fixtures() -> None:
+def test_every_registered_plugin_type_has_a_fixture() -> None:
     """Every type an extra registers has a fixture here, so the gate grades it when the extra is in."""
-    assert extra_types() == VENDOR_TYPES
+    assert set(checkers()) - {entry.type_name for entry in BUILTIN_ENTRIES} <= VENDOR_TYPES
     fixtures = {fixture.name for fixture in FIXTURES.iterdir() if fixture.is_dir()}
     assert fixtures >= VENDOR_TYPES
 

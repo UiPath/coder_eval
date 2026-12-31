@@ -21,11 +21,10 @@ SDK owns the process and the wire. A dataset run can hold thousands of rows.
 - <a id="every-json-record-carries"></a>**Every JSON record carries `schema_version`, and the models
   generate the schemas.** `make generate` writes the JSON Schemas and the record-format docs from
   `schema/records/`. A reader refuses a version it does not know. An optional field with a `None`
-  default is added under the same `schema_version`; a removed, renamed or retyped field bumps it
-  once that version is released; before its first release a field is removed or renamed under the
-  same version. A field whose type is widened, so that every stored record still validates, keeps
-  the version. A new reader reads every old record; an old reader that refuses a newer record (a
-  wider type gives a validation error, not a version refusal) is the accepted cost.
+  default, or an authored setting whose default is the earlier behaviour, is added under the same
+  `schema_version`; a removed, renamed or retyped field bumps it once that version is released, and
+  not before. A type widened so that every stored record still validates keeps the version. A new reader reads every old record; an old reader that refuses a
+  newer record (a wider type gives a validation error, not a version refusal) is the accepted cost.
 - <a id="src-set-closed"></a>**A stream line is closed: its `src` set and its runner events.**
   `parse_stream_line` refuses an unknown `src`, an unknown `event` and an unknown key. A new runner
   event is a new model in `RunnerLine`.
@@ -53,7 +52,8 @@ SDK owns the process and the wire. A dataset run can hold thousands of rows.
   one process only.
 - <a id="record-does-not-parse"></a>**A record that does not parse quarantines its row, not the run,
   and no reader repairs a record.** `RunStore` records the parse failure as the row's `quarantine`,
-  `rederive` skips the key, and the run still lists and reports from `rows.jsonl`.
+  `rederive` skips the key, and the run still lists and reports from `rows.jsonl`. A whole grade line
+  that does not read is the exception: it refuses the run (ADR 0032#unread-grade-refuses-run).
 - <a id="ids-are-portable-names"></a>**A variant id, and each `/`-separated segment of a task id, is
   a name that every host can hold as a directory.** `write_plan` refuses an id with a character, an
   ending or a device name that Windows cannot hold (`pipeline/run_layout.py::_refuse_unportable`).

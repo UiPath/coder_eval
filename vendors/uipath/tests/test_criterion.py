@@ -14,6 +14,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 import pytest
+from pydantic import ValidationError
 
 from coder_eval.spi import (
     REFERENCE_DIR_VAR,
@@ -22,9 +23,16 @@ from coder_eval.spi import (
     CriterionResult,
     Evidence,
     Measured,
-    UiPathEvalCriterion,
+    needs_staged_reference,
 )
-from coder_eval_uipath.criterion import CLI_MISSING_HINT, ENTRY, TAIL_CHARS, UiPathEvalChecker, calculate_metrics
+from coder_eval_uipath.criterion import (
+    CLI_MISSING_HINT,
+    ENTRY,
+    TAIL_CHARS,
+    UiPathEvalChecker,
+    UiPathEvalCriterion,
+    calculate_metrics,
+)
 
 
 class ScriptedWorkspace:
@@ -384,7 +392,8 @@ class TestReadsStagedMaterial:
 
     def test_a_reference_eval_set_reads_the_staged_material(self, tmp_path: Path) -> None:
         (tmp_path / "evals.json").write_text("{}", encoding="utf-8")
-        assert criterion(eval_set="evals.json").staged_material_field(tmp_path) == "eval_set"
+        assert criterion(eval_set="evals.json").end_of_dialog_only(tmp_path) == needs_staged_reference("eval_set")
+        assert criterion(eval_set="evals.json").host_files(tmp_path) == ((tmp_path / "evals.json").resolve(),)
 
     @pytest.mark.parametrize(
         "eval_set", ["remote-set", "../outside.json", "link.json"], ids=["remote", "escapes", "a-symlink-out"]
@@ -394,7 +403,18 @@ class TestReadsStagedMaterial:
         reference.mkdir()
         (tmp_path / "outside.json").write_text("{}", encoding="utf-8")
         (reference / "link.json").symlink_to(tmp_path / "outside.json")
-        assert criterion(eval_set=eval_set).staged_material_field(reference) is None
+        assert criterion(eval_set=eval_set).end_of_dialog_only(reference) is None
+        assert criterion(eval_set=eval_set).host_files(reference) == ()
 
     def test_a_task_with_no_reference_does_not(self) -> None:
-        assert criterion(eval_set="evals.json").staged_material_field(None) is None
+        assert criterion(eval_set="evals.json").end_of_dialog_only(None) is None
+
+
+@pytest.mark.parametrize(
+    ("fields", "message"),
+    [({"timeout": 0}, "greater than or equal to 1"), ({"thresholds": {"m": float("nan")}}, "finite number")],
+    ids=["zero-timeout", "nan-threshold"],
+)
+def test_a_bad_field_is_refused(fields: dict[str, Any], message: str) -> None:
+    with pytest.raises(ValidationError, match=message):
+        criterion(**fields)

@@ -175,6 +175,26 @@ class TestTheCall:
         assert "tools" not in fake.calls[0]
         assert fake.calls[0]["messages"] == [{"role": "system", "content": "s"}, {"role": "user", "content": "hi"}]
 
+    @pytest.mark.parametrize(
+        ("finish_reason", "cut"),
+        [
+            ("length", "length"),
+            ("content_filter", "content_filter"),
+            ("refusal", "refusal"),
+            ("stop", None),
+            (None, None),
+        ],
+    )
+    async def test_a_cut_reply_names_its_finish_reason(
+        self, monkeypatch: pytest.MonkeyPatch, finish_reason: str | None, cut: str | None
+    ) -> None:
+        fake = FakeLiteLLM({"choices": [{"message": {"content": "OK"}, "finish_reason": finish_reason}]})
+        monkeypatch.setitem(sys.modules, "litellm", fake)  # type: ignore[arg-type]
+        result = await LiteLLMTransport(route()).complete(
+            model="azure/gpt", system="s", messages=[ChatMessage("user", "hi")], max_tokens=8
+        )
+        assert (result.text, result.cut) == ("OK", cut)
+
     async def test_complete_keeps_the_cache_buckets(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """The prompt holds both cache buckets, so the fresh slice is the prompt less both."""
         details = {"cached_tokens": 100, "cache_write_tokens": 30}

@@ -63,7 +63,24 @@ def test_the_simulation_shows_the_trial_the_simulator_tokens_and_cost() -> None:
     assert stats["Stop reason"] == "turn cap reached (max_turns)"
     assert stats["Trial"] == "2 of 3"
     assert stats["Simulator tokens"] == "in 1,200 · out 30"
+    assert "Simulator cache tokens" not in stats
     assert stats["Simulator cost"] == "$0.0123"
+
+
+@pytest.mark.parametrize(
+    ("written", "read", "shown"),
+    [
+        (1500, 9000, "write 1,500 · read 9,000"),
+        (1500, 0, "write 1,500 · read 0"),
+        (0, 9000, "write 0 · read 9,000"),
+    ],
+)
+def test_the_cached_simulator_tokens_have_their_own_line(written: int, read: int, shown: str) -> None:
+    usage = Usage(uncached_input=12, output=30, cache_creation=written, cache_read=read)
+    dialog = DialogInfo(n_trials=1, trial_index=0, total_turns=4, stop_reason="max_turns", simulator_usage=usage)
+    stats = page(execution=factories.execution(dialog=dialog)).stats("Simulation")
+    assert stats["Simulator tokens"] == "in 12 · out 30"
+    assert stats["Simulator cache tokens"] == shown
 
 
 def test_a_crashed_dialog_is_labelled_agent_crashed() -> None:

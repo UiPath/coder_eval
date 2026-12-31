@@ -13,7 +13,6 @@ import pytest
 
 from coder_eval.env import host
 from coder_eval.env.docker_args import validate_extra_mount
-from coder_eval.grading import registry as criteria_registry
 from coder_eval.harness.base import Harness
 from coder_eval.harness.protocol import PreflightProblem
 from coder_eval.harness.registry import registry
@@ -37,7 +36,7 @@ from coder_eval.resolve.checks import (
     stop_gate_warnings,
     task_warnings,
     unbounded_zero_warnings,
-    validate_between_turn_material,
+    validate_between_turn_checks,
     validate_host_json_schemas,
     validate_no_task_dir,
     validate_reference_files,
@@ -50,7 +49,8 @@ from coder_eval.resolve.plan import PlanErrors, compile_plan, harness_class_of
 from coder_eval.resolve.plugins import PluginStagingError
 from coder_eval.resolve.routes import RouteError
 from coder_eval.schema.inputs.agent_config import parse_agent_config
-from coder_eval.schema.inputs.criteria import JsonCheckCriterion, LLMJudgeCriterion, UiPathEvalCriterion
+from coder_eval.schema.inputs.criteria import JsonCheckCriterion, LLMJudgeCriterion
+from coder_eval.schema.inputs.criteria.judges import ReferenceLimits
 from coder_eval.schema.inputs.dataset import Dataset
 from coder_eval.schema.inputs.limits import RunLimits
 from coder_eval.schema.inputs.sandbox import SandboxConfig
@@ -397,6 +397,148 @@ class TestReferenceFiles:
         task = _mounting(driver="tempdir").model_copy(update={"reference": ReferenceSource(directory="ref")})
         validate_reference_files(task, task_dir=tmp_path)
 
+    @staticmethod
+    def _judging(task_dir: Path, count: int, **judge: Any) -> TaskDefinition:
+        (task_dir / "ref").mkdir()
+        for number in range(count):
+            (task_dir / "ref" / f"{number:03}.txt").write_text("x", encoding="utf-8")
+        criterion = {"type": "llm_judge", "description": "j", "prompt": "p", **judge}
+        return factories.task(reference=ReferenceSource(directory="ref"), success_criteria=[criterion])
+
+    @pytest.mark.parametrize("kind", ["llm_judge", "agent_judge"])
+    def test_a_judge_takes_200_reference_files_and_not_201(self, tmp_path: Path, kind: str) -> None:
+        validate_reference_files(self._judging(tmp_path, 200, type=kind), task_dir=tmp_path)
+        (tmp_path / "ref" / "one_more.txt").write_text("x", encoding="utf-8")
+        over = factories.task(
+            reference=ReferenceSource(directory="ref"),
+            success_criteria=[{"type": kind, "description": "j", "prompt": "p"}],
+        )
+        with pytest.raises(TaskResolutionError, match=r"more than 200 text files .*one_more\.txt") as refused:
+            validate_reference_files(over, task_dir=tmp_path)
+        assert refused.value.path == "reference.directory"
+
+    def test_a_judge_takes_2_mib_of_reference_and_not_one_byte_more(self, tmp_path: Path) -> None:
+        task = self._judging(tmp_path, 0)
+        big = tmp_path / "ref" / "big.txt"
+        big.write_text("x" * 2 * 1024 * 1024, encoding="utf-8")
+        validate_reference_files(task, task_dir=tmp_path)
+        big.write_text("x" * (2 * 1024 * 1024 + 1), encoding="utf-8")
+        with pytest.raises(TaskResolutionError, match=r"2097152 bytes of text .*big\.txt"):
+            validate_reference_files(task, task_dir=tmp_path)
+
+    @pytest.mark.parametrize("judge", [{"enabled": False}, {"include_reference": False}], ids=["disabled", "excluded"])
+    def test_a_judge_that_gets_no_reference_does_not_limit_it(self, tmp_path: Path, judge: dict[str, Any]) -> None:
+        validate_reference_files(self._judging(tmp_path, 201, **judge), task_dir=tmp_path)
+
+    @pytest.mark.parametrize("kind", ["llm_judge", "agent_judge"])
+    def test_a_judge_file_that_is_not_text_is_refused_with_its_path(self, tmp_path: Path, kind: str) -> None:
+        """The entry can be outside the reference, where the walk of the reference does not go."""
+        (tmp_path / "shared.md").write_bytes(b"\xff\xfe\x00")
+        judge = {"type": kind, "include_reference": False, "files": ["$REFERENCE_DIR/../shared.md"]}
+        task = self._judging(tmp_path, 1, **judge)
+        with pytest.raises(TaskResolutionError, match=r"shared\.md cannot be read") as refused:
+            validate_reference_files(task, task_dir=tmp_path)
+        assert refused.value.path == "success_criteria[0].files"
+
+    @pytest.mark.parametrize(
+        "judge",
+        [
+            {"files": ["$REFERENCE_DIR/absent.md"]},
+            {"files": ["blob.bin"]},
+            {"files": ["$REFERENCE_DIR/../blob.bin"], "enabled": False},
+        ],
+        ids=["missing", "in the workspace", "disabled"],
+    )
+    def test_a_judge_file_that_no_grade_refuses_passes(self, tmp_path: Path, judge: dict[str, Any]) -> None:
+        (tmp_path / "blob.bin").write_bytes(b"\xff\xfe\x00")
+        validate_reference_files(self._judging(tmp_path, 1, **judge), task_dir=tmp_path)
+
+    def test_one_compile_walks_a_judge_reference_once(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        task = self._judging(tmp_path, 1)
+        walked: list[Path] = []
+        walk = checks.iter_reference_files
+
+        def recording_walk(reference_dir: Path, *args: Any, **kwargs: Any) -> Any:
+            walked.append(reference_dir)
+            return walk(reference_dir, *args, **kwargs)
+
+        monkeypatch.setattr(checks, "iter_reference_files", recording_walk)
+        checked: set[tuple[Path, ReferenceLimits]] = set()
+        for _ in range(2):
+            validate_reference_files(task, task_dir=tmp_path, checked=checked)
+        assert walked == [tmp_path / "ref"]
+
+    def test_a_refused_reference_is_refused_for_each_task(self, tmp_path: Path) -> None:
+        task = self._judging(tmp_path, 201)
+        checked: set[tuple[Path, ReferenceLimits]] = set()
+        for _ in range(2):
+            with pytest.raises(TaskResolutionError, match="more than 200 text files"):
+                validate_reference_files(task, task_dir=tmp_path, checked=checked)
+
+    @staticmethod
+    def _judges(*judges: dict[str, Any]) -> TaskDefinition:
+        criteria = [{"type": "agent_judge", "description": "j", "prompt": "p", **judge} for judge in judges]
+        return factories.task(reference=ReferenceSource(directory="ref"), success_criteria=criteria)
+
+    @pytest.mark.parametrize(
+        ("low", "limit"), [({"max_reference_files": 150}, 150), ({"type": "llm_judge"}, 200)], ids=["agent", "llm"]
+    )
+    @pytest.mark.parametrize("position", [0, 1])
+    @pytest.mark.parametrize("shared", [False, True], ids=["one task", "two tasks"])
+    def test_a_raised_limit_does_not_hide_a_lower_one(
+        self, tmp_path: Path, low: dict[str, Any], limit: int, position: int, shared: bool
+    ) -> None:
+        self._judging(tmp_path, 201)
+        judges = [{"max_reference_files": 300}]
+        judges.insert(position, low)
+        checked: set[tuple[Path, ReferenceLimits]] = set()
+        refused = []
+        for task in [self._judges(judge) for judge in judges] if shared else [self._judges(*judges)]:
+            try:
+                validate_reference_files(task, task_dir=tmp_path, checked=checked)
+            except TaskResolutionError as error:
+                refused.append(str(error))
+        assert len(refused) == 1
+        assert refused[0].startswith(f"success_criteria[{0 if shared else position}]: ")
+        assert f"more than {limit} text files" in refused[0]
+        assert "raise max_reference_files (at most 1000) or max_reference_bytes (at most 16777216)" in refused[0]
+
+    @pytest.mark.parametrize(
+        ("files", "size", "raised", "other"),
+        [
+            (201, 1, {"max_reference_files": 201}, {"max_reference_bytes": 3_000_000}),
+            (1, 2_097_153, {"max_reference_bytes": 2_097_153}, {"max_reference_files": 300}),
+        ],
+        ids=["files", "bytes"],
+    )
+    def test_each_field_raises_its_own_limit(
+        self, tmp_path: Path, files: int, size: int, raised: dict[str, Any], other: dict[str, Any]
+    ) -> None:
+        (tmp_path / "ref").mkdir()
+        for number in range(files):
+            (tmp_path / "ref" / f"{number:03}.txt").write_text("x" * size, encoding="utf-8")
+        validate_reference_files(self._judges(raised), task_dir=tmp_path)
+        with pytest.raises(TaskResolutionError, match="so a judge cannot get all of it"):
+            validate_reference_files(self._judges(other), task_dir=tmp_path)
+
+    def test_two_limits_name_a_skipped_file_once(self, tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+        self._judging(tmp_path, 1)
+        (tmp_path / "ref" / "blob.bin").write_bytes(b"\xff\xfe\x00")
+        validate_reference_files(self._judges({}, {"max_reference_files": 300}), task_dir=tmp_path)
+        assert len([record for record in caplog.records if "blob.bin" in record.getMessage()]) == 1
+
+    def test_each_reference_names_its_own_skipped_files(self, tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+        checked: set[tuple[Path, ReferenceLimits]] = set()
+        for name in ("one", "two"):
+            (tmp_path / name).mkdir()
+            task = self._judging(tmp_path / name, 1)
+            (tmp_path / name / "ref" / f"{name}.bin").write_bytes(b"\xff\xfe\x00")
+            validate_reference_files(task, task_dir=tmp_path / name, checked=checked)
+        assert [("one.bin" in r.getMessage(), "two.bin" in r.getMessage()) for r in caplog.records] == [
+            (True, False),
+            (False, True),
+        ]
+
     def test_a_symlink_out_of_the_reference_is_refused(self, task_dir: Path) -> None:
         (task_dir / "secret.py").write_text("x = 1\n", encoding="utf-8")
         (task_dir / "ref" / "link.py").symlink_to(task_dir / "secret.py")
@@ -495,43 +637,6 @@ class TestRunLimitWarnings:
     def test_a_warning_is_never_a_refusal(self) -> None:
         """It returns strings; nothing here raises."""
         assert isinstance(run_limit_warnings(self._task(RunLimits(task_timeout=600, turn_timeout=300))), tuple)
-
-
-class TestEveryCriterionTypeNeedsACheckerAtPlan:
-    """A type nothing can grade is refused before a run is paid for (arch#checkers)."""
-
-    @staticmethod
-    def _task() -> TaskDefinition:
-        return TaskDefinition(
-            task_id="uip",
-            description="d",
-            initial_prompt="do it",
-            agent=parse_agent_config(type="claude-code"),
-            sandbox=SandboxConfig(driver="tempdir"),
-            success_criteria=[
-                {"type": "file_exists", "path": "x", "description": "x"},  # type: ignore[list-item]
-                {  # type: ignore[list-item]
-                    "type": "uipath_eval",
-                    "description": "eval set",
-                    "agent_name": "a",
-                    "eval_set": "s",
-                    "thresholds": {"accuracy": 0.8},
-                },
-            ],
-        )
-
-    def test_an_unregistered_type_is_refused_with_the_install_hint(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        without_the_extra = frozenset(criteria_registry.checkers()) - {"uipath_eval"}
-        monkeypatch.setattr(checks, "servable_types", lambda: without_the_extra)
-        with pytest.raises(TaskResolutionError) as caught:
-            _validate(self._task(), environ={})
-        assert "criterion type 'uipath_eval' has no registered checker" in str(caught.value)
-        assert "coder-eval[uipath]" in str(caught.value)
-        assert caught.value.path == "success_criteria[1].type"
-
-    def test_the_installed_extra_makes_the_type_resolve(self) -> None:
-        pytest.importorskip("coder_eval_uipath")
-        _validate(self._task(), environ={})
 
 
 class TestTaskLevelAgentIgnorePatterns:
@@ -1032,6 +1137,17 @@ class TestBuildContextAndTemplates:
         assert f"({held.resolve()})" in str(refused.value)
 
     @pytest.mark.parametrize("staged", ["template", "build-context"])
+    def test_a_registered_type_s_own_reference_file_is_grading_material(self, task_dir: Path, staged: str) -> None:
+        """`BaseSuccessCriterion.host_files` names it, so a type outside the core is guarded too."""
+        pytest.importorskip("coder_eval_uipath")
+        held = _file(task_dir / "solution" / "evals.json", "{}")
+        uipath = {"type": "uipath_eval", "agent_name": "a", "eval_set": "solution/evals.json", "thresholds": {}}
+        task = _reference_dot_staging(task_dir, staged, {**uipath, "description": "d"})
+        with pytest.raises(TaskResolutionError) as refused:
+            material.validate_build_and_template_sources(task, task_dir=task_dir)
+        assert f"({held.resolve()})" in str(refused.value)
+
+    @pytest.mark.parametrize("staged", ["template", "build-context"])
     def test_a_script_a_command_runs_from_the_reference_is_not_grading_material(
         self, task_dir: Path, staged: str
     ) -> None:
@@ -1284,27 +1400,28 @@ class TestBetweenTurnMaterial:
     @pytest.mark.parametrize("command", ['diff out.txt "$REFERENCE_DIR/out.txt"', 'python "${REFERENCE_DIR}/check.py"'])
     def test_a_run_command_that_reads_the_reference_is_refused_every_turn(self, tmp_path: Path, command: str) -> None:
         with pytest.raises(TaskResolutionError, match="between turns") as refused:
-            validate_between_turn_material(_dialog(command, "every_turn"), task_dir=tmp_path)
-        assert refused.value.path == "success_criteria[1].command"
+            validate_between_turn_checks(_dialog(command, "every_turn"), task_dir=tmp_path)
+        assert refused.value.path == "success_criteria[1]"
+        assert "`command` needs the grading material" in str(refused.value)
         assert "end_of_dialog" in str(refused.value)
         assert "docs/DIALOG_MODE.md" in str(refused.value)
 
     def test_a_run_command_that_reads_the_reference_is_refused_both(self, tmp_path: Path) -> None:
         with pytest.raises(TaskResolutionError, match="between turns"):
-            validate_between_turn_material(_dialog('cat "$REFERENCE_DIR/x"', "both"), task_dir=tmp_path)
+            validate_between_turn_checks(_dialog('cat "$REFERENCE_DIR/x"', "both"), task_dir=tmp_path)
 
     def test_the_same_criterion_is_accepted_at_the_end_of_the_dialog(self, tmp_path: Path) -> None:
-        validate_between_turn_material(_dialog('cat "$REFERENCE_DIR/x"', "end_of_dialog"), task_dir=tmp_path)
+        validate_between_turn_checks(_dialog('cat "$REFERENCE_DIR/x"', "end_of_dialog"), task_dir=tmp_path)
 
     def test_a_run_command_without_the_material_is_accepted_every_turn(self, tmp_path: Path) -> None:
-        validate_between_turn_material(_dialog("pytest -q", "every_turn"), task_dir=tmp_path)
+        validate_between_turn_checks(_dialog("pytest -q", "every_turn"), task_dir=tmp_path)
 
     def test_a_longer_variable_name_is_not_the_material(self, tmp_path: Path) -> None:
-        validate_between_turn_material(_dialog('cat "$REFERENCE_DIR_X/x"', "every_turn"), task_dir=tmp_path)
+        validate_between_turn_checks(_dialog('cat "$REFERENCE_DIR_X/x"', "every_turn"), task_dir=tmp_path)
 
     def test_a_task_without_a_dialog_is_accepted(self, tmp_path: Path) -> None:
         task = _dialog('cat "$REFERENCE_DIR/x"', "every_turn").model_copy(update={"simulation": None})
-        validate_between_turn_material(task, task_dir=tmp_path)
+        validate_between_turn_checks(task, task_dir=tmp_path)
 
     def test_plan_refuses_the_task(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """The check runs in `compile_plan`, where the task directory is known."""
@@ -1327,23 +1444,26 @@ class TestBetweenTurnMaterial:
         )
         assert isinstance(result, PlanErrors)
         assert [error.path for error in result.errors if "between turns" in str(error.message)] == [
-            "success_criteria[1].command"
+            "success_criteria[1]"
         ]
 
     def test_a_disabled_simulation_is_accepted(self, tmp_path: Path) -> None:
         task = _dialog('cat "$REFERENCE_DIR/x"', "every_turn")
         disabled = task.model_copy(update={"simulation": task.simulation.model_copy(update={"enabled": False})})  # type: ignore[union-attr]
-        validate_between_turn_material(disabled, task_dir=tmp_path)
+        validate_between_turn_checks(disabled, task_dir=tmp_path)
 
     def test_a_reference_uipath_eval_set_is_refused_every_turn(self, tmp_path: Path) -> None:
+        """`BaseSuccessCriterion.end_of_dialog_only` answers, so a type outside the core is refused too."""
+        pytest.importorskip("coder_eval_uipath")
         (tmp_path / "ref").mkdir()
         (tmp_path / "ref" / "evals.json").write_text("{}", encoding="utf-8")
-        task = _dialog("true", "every_turn")
-        uipath = UiPathEvalCriterion(description="u", agent_name="a", eval_set="evals.json", thresholds={"m": 0.9})
-        task = task.model_copy(update={"success_criteria": [*task.success_criteria, uipath]})
-        with pytest.raises(TaskResolutionError, match=r"uipath_eval\.eval_set needs the grading material") as refused:
-            validate_between_turn_material(task, task_dir=tmp_path)
-        assert refused.value.path == "success_criteria[2].eval_set"
+        uipath = {"type": "uipath_eval", "agent_name": "a", "eval_set": "evals.json", "thresholds": {"m": 0.9}}
+        fields = _dialog("true", "every_turn").model_dump(exclude_unset=True)
+        fields["success_criteria"].append({**uipath, "description": "u"})
+        task = TaskDefinition.model_validate(fields)
+        with pytest.raises(TaskResolutionError, match="uipath_eval: `eval_set` needs the grading material") as refused:
+            validate_between_turn_checks(task, task_dir=tmp_path)
+        assert refused.value.path == "success_criteria[2]"
 
 
 def _reading_the_task_directory(**fields: Any) -> TaskDefinition:

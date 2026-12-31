@@ -525,7 +525,7 @@ export interface RawTaskResult {
     agent_wall_ms?: number | null;
     setup_ms?: number | null;
     grading_ms?: number | null;
-    // The whole bill: agent + judge + simulator.
+    // The whole bill: agent + checks + simulator.
     total_cost_usd?: number | null;
     // The subject agent's spend alone. Absent on run.json written before the
     // split; null = unpriced.
@@ -1148,7 +1148,7 @@ export interface RunOverviewTask {
     tags: string[];
     skill: string | null;
     totalCostUsd: number | null;
-    // The agent's spend alone: `totalCostUsd` minus judge and simulator.
+    // The agent's spend alone: `totalCostUsd` minus checks and simulator.
     // Optional so test factories that predate it stay valid.
     agentCostUsd?: number | null;
     // False when the recorded cost is a lower bound. Undefined === complete.
@@ -1287,7 +1287,7 @@ export function agentSecondsFromRaw(t: RawTaskResult): number | null {
     return seconds.length ? seconds.reduce((a, d) => a + d, 0) : null;
 }
 
-// The figure that compares harnesses: judge spend belongs to the suite's
+// The figure that compares harnesses: check spend belongs to the suite's
 // criteria. A run.json written before the split has only the whole bill, so that
 // is its fallback. A stored null stays null: unpriced, not free.
 export function agentCostFromRaw(t: RawTaskResult): number | null {

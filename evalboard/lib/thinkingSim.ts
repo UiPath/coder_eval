@@ -52,8 +52,8 @@
 // recorded token mix exactly.
 
 import type { MessageEvent, TokenTotals } from "@/lib/runs";
-// Rates and resolution live in lib/pricing.ts, whose table is GENERATED from
-// src/coder_eval/pricing.py by `make pricing-mirror`. Import directly from
+// Rates and resolution live in lib/pricing.ts, whose table is a checked copy of
+// src/coder_eval/kernel/pricing.py. Import directly from
 // there; this module no longer re-exports them.
 import { type Pricing, resolvePricing } from "@/lib/pricing";
 

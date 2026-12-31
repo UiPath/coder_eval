@@ -27,6 +27,7 @@ from coder_eval.harness.launch import LaunchSpec
 from coder_eval.harness.replay import ScriptedClock
 from coder_eval.harness.runner import TurnRunner
 from coder_eval.harness.simulator import DialogHistory, ScriptedUser, SimulatorResult
+from coder_eval.kernel.errors import JudgeInfrastructureError
 from coder_eval.kernel.monitor import TurnMonitor
 from coder_eval.kernel.pricing import UNPRICED, calculate_cost, is_estimate, is_priced
 from coder_eval.kernel.reducer import ReducerError, TurnReducer
@@ -131,7 +132,7 @@ async def dialog(
     *,
     scenario: str = "clean",
     utterances: Sequence[str] = (),
-    simulator_raises: bool = False,
+    simulator_raises: bool | Exception = False,
     grader: ScriptedGrader | None = None,
     harness: NoStallHarness | None = None,
     limits: RunLimits | None = None,
@@ -144,6 +145,7 @@ async def dialog(
     simulator_model: str | None = SCRIPTED_MODEL,
     simulator_tokens: TokenPair = SCRIPTED_TOKENS,
     simulator_cache: TokenPair = NO_CACHE,
+    simulator_cut: str | None = None,
     **simulation: Any,
 ) -> Dialog:
     """A driver wired to the fake CLI, a scripted user and a scripted grader, ready to run."""
@@ -168,6 +170,7 @@ async def dialog(
         cache=simulator_cache,
         raises=simulator_raises,
         model=simulator_model,
+        cut=simulator_cut,
     )
     graded = grader if grader is not None else ScriptedGrader()
     return Dialog(
@@ -278,6 +281,66 @@ class TestEveryStopReason:
         assert outcome.dialog.stop_reason == "error"
         assert outcome.dialog.simulator_failures == 1
         assert outcome.dialog.total_turns == 1
+        assert outcome.simulator_failure == "its call failed: RuntimeError: this simulator always fails"
+
+    async def test_a_transport_failure_does_not_name_a_judge(self, env: LocalEnvironment, fake_dir: Path) -> None:
+        """The simulator shares the judges' transport, and the row's error must not blame a judge."""
+        failure = JudgeInfrastructureError("model request failed: 400 bad")
+        ready = await dialog(env, fake_dir, simulator_raises=failure)
+        outcome = await ready.run()
+        assert outcome.simulator_failure == "its call failed: model request failed: 400 bad"
+
+    @pytest.mark.parametrize(("model", "complete"), [(PRICED_MODEL, False), (None, True)])
+    async def test_a_raised_model_call_leaves_the_cost_a_floor(
+        self, env: LocalEnvironment, fake_dir: Path, model: str | None, complete: bool
+    ) -> None:
+        """A try that timed out can be billed, and no answer says how much."""
+        ready = await dialog(env, fake_dir, simulator_raises=True, simulator_model=model)
+        outcome = await ready.run()
+        assert outcome.dialog.cost.usd is None
+        assert outcome.dialog.cost.complete is complete
+
+    async def test_an_empty_reply_is_a_simulator_failure(self, env: LocalEnvironment, fake_dir: Path) -> None:
+        """Thinking can spend the whole cap: the agent gets no empty prompt, and the call is still paid for."""
+        ready = await dialog(env, fake_dir, utterances=[""], simulator_model=PRICED_MODEL)
+        outcome = await ready.run()
+        assert [prompt for prompt, _session in ready.launched] == [PINNED]
+        assert (outcome.dialog.stop_reason, outcome.dialog.simulator_failures) == ("error", 1)
+        assert outcome.dialog.simulator_usage == SIMULATOR_USAGE
+        assert outcome.dialog.cost.usd is not None
+
+    @pytest.mark.parametrize("reason", ["max_tokens", "refusal"])
+    async def test_a_cut_reply_is_a_simulator_failure(self, env: LocalEnvironment, fake_dir: Path, reason: str) -> None:
+        """The agent is never graded on half a request, and the call is still paid for."""
+        ready = await dialog(
+            env, fake_dir, utterances=["now delete the"], simulator_model=PRICED_MODEL, simulator_cut=reason
+        )
+        outcome = await ready.run()
+        assert [prompt for prompt, _session in ready.launched] == [PINNED]
+        assert (outcome.dialog.stop_reason, outcome.dialog.simulator_failures) == ("error", 1)
+        assert outcome.simulator_failure == f"its reply was cut ({reason})"
+        assert outcome.dialog.simulator_usage == SIMULATOR_USAGE
+
+    async def test_a_cut_opener_launches_nothing(self, env: LocalEnvironment, fake_dir: Path) -> None:
+        ready = await dialog(
+            env, fake_dir, utterances=["please build"], initial_prompt=None, simulator_cut="max_tokens"
+        )
+        outcome = await ready.run()
+        assert ready.launched == []
+        assert (outcome.dialog.stop_reason, outcome.dialog.simulator_failures) == ("error", 1)
+
+    async def test_a_cut_reply_that_holds_the_stop_token_still_ends_the_dialog_normally(
+        self, env: LocalEnvironment, fake_dir: Path
+    ) -> None:
+        ready = await dialog(env, fake_dir, utterances=[f"done {STOP} thank"], simulator_cut="max_tokens")
+        outcome = await ready.run()
+        assert (outcome.dialog.stop_reason, outcome.dialog.simulator_failures) == ("stop_token", 0)
+
+    async def test_an_empty_opener_launches_nothing(self, env: LocalEnvironment, fake_dir: Path) -> None:
+        ready = await dialog(env, fake_dir, utterances=[""], initial_prompt=None)
+        outcome = await ready.run()
+        assert ready.launched == []
+        assert (outcome.dialog.stop_reason, outcome.dialog.simulator_failures) == ("error", 1)
 
 
 class TestTheSimulatorCost:
@@ -336,11 +399,11 @@ class TestTheSimulatorCost:
         assert outcome.dialog.simulator_usage == Usage()
         assert outcome.dialog.cost == Cost()
 
-    async def test_a_cache_read_is_recorded_and_priced_but_not_spent_of_the_budget(
+    async def test_the_cache_buckets_are_recorded_and_priced_but_not_spent_of_the_budget(
         self, env: LocalEnvironment, fake_dir: Path
     ) -> None:
-        """Turn 2 ends at 42 counted tokens, under the budget of 50; a counted cache read would make it
-        142, and the dialog would stop there as ``budget`` (ADR 0008#dialog-token-budget-floor)."""
+        """Turn 2 ends at 42 counted tokens, under the budget of 50; a counted cache write or read would
+        make it 142, and the dialog would stop there as ``budget`` (ADR 0008#dialog-token-budget-floor)."""
         ready = await dialog(
             env,
             fake_dir,
@@ -348,15 +411,18 @@ class TestTheSimulatorCost:
             max_turns=3,
             max_total_tokens=50,
             simulator_model=PRICED_MODEL,
-            simulator_cache=(None, 100),
+            simulator_cache=(100, 100),
         )
         outcome = await ready.run()
         assert (outcome.dialog.stop_reason, outcome.dialog.total_turns) == ("max_turns", 3)
-        assert outcome.dialog.simulator_usage == Usage(uncached_input=10, output=14, cache_read=200)
-        without_read, one_call = (calculate_cost(PRICED_MODEL, *SCRIPTED_TOKENS, 0, read) for read in (0, 100))
-        assert without_read is not None
+        assert outcome.dialog.simulator_usage == Usage(uncached_input=10, output=14, cache_creation=200, cache_read=200)
+        only_write, only_read, one_call = (
+            calculate_cost(PRICED_MODEL, *SCRIPTED_TOKENS, *cache) for cache in ((100, 0), (0, 100), (100, 100))
+        )
+        assert only_write is not None
+        assert only_read is not None
         assert one_call is not None
-        assert one_call > without_read
+        assert one_call > max(only_write, only_read)
         assert outcome.dialog.cost is not None
         assert outcome.dialog.cost.usd == pytest.approx(2 * one_call)
         assert outcome.dialog.cost.complete is True

@@ -3,8 +3,8 @@
 # Success criteria reference
 
 Every entry under a task's `success_criteria:` is one of the types below, selected by its
-`type:` tag (the headings in this file). Generated from coder-eval's own
-`SuccessCriterion` model union, so it cannot drift from the schema the CLI validates against.
+`type:` tag (the headings in this file). Generated from the models of the criterion registry,
+so it cannot drift from the schema the CLI validates against.
 Run `coder-eval plan <task.yaml>` for the authoritative error on anything left ambiguous here.
 A judge's transcript is stored in the replicate directory as `judge/<grade>-<n>.yaml`.
 
@@ -50,6 +50,7 @@ Optional:
 | Field | What it is |
 | --- | --- |
 | `pass_threshold` | Minimum score to pass (default 0.7). |
+| `files` | Paths whose contents are attached to the judge prompt. Plain entries are sandbox-relative; entries prefixed with '$REFERENCE_DIR/' are read from the host filesystem relative to the task's reference directory (useful for shared rubrics outside the sandbox). Missing files are rendered as '<file not found>' so the rubric can penalize them. A '$REFERENCE_DIR/' entry that exists but is not readable UTF-8 text is refused. An agent_judge can also read the sandbox copy with its tools. |
 | `enabled` | Master toggle for this criterion. When False the judge is NOT run — the criterion is `not_evaluated` with no score and no LLM cost, so it neither passes nor fails the grade. Useful for A/B comparisons across experiment variants where you want to keep the criterion in the YAML but not run it under a specific variant. |
 | `include_agent_output` | When true, include every message of the latest agent turn in the judge prompt, in order, and the turn's last message again as its final reply when the turn wrote text before it, each wrapped as UNTRUSTED DATA. A text over max_file_chars keeps its start and its end. No-op without a trajectory. Default false because the agent's narration is usually redundant with the files it produced. |
 | `include_tool_calls` | When true, include the latest agent turn's tool calls, one entry each. A long command keeps its head and its tail around a marker, and the list is cut at max_file_chars, keeping its start and its end. No-op without a trajectory. |
@@ -57,8 +58,9 @@ Optional:
 | `max_dialog_chars` | Aggregate cap on dialog text rendered into the judge prompt. Prevents an N-turn simulation from blowing out the judge's context window. Per-message truncation uses max_file_chars; trailing turns are dropped when this aggregate budget is exceeded (a degraded note is recorded). |
 | `capture_transcript` | When true, persist a ``JudgeTranscript`` (raw verdict + rendered prompts + token usage, plus the judge's own tool calls for agent_judge) to a sibling ``judge/<grade>-<idx>.yaml`` file beside the grade. Set to false to drop the transcript when on-disk size matters (e.g. 1000-row datasets). The verbose ``findings`` field on the result is persisted regardless. |
 | `max_transcript_chars` | Aggregate cap on captured transcript text (raw_verdict + judge_prompt + judge_system_prompt, plus tool-call detail / result preview lines for agent_judge). Budget is split 60% verdict / 30% prompt / 10% system, tool calls taking their share first. Truncation marks the transcript as ``truncated=True``. |
-| `files` | Paths whose contents are pre-attached to the judge prompt. Plain entries are sandbox-relative; entries prefixed with '$REFERENCE_DIR/' are read from the host filesystem relative to the task's reference directory (useful for shared rubrics outside the sandbox). Missing files are rendered as '<file not found>' so the rubric can penalize them. Empty by default — without entries, the judge inspects the sandbox copy via its tools instead. |
-| `include_reference` | When true (default) and task.reference is set, copy the reference tree to a read-only path outside the judge's working directory, which the prompt names, for Read/Glob browsing. It is staged, not inlined into the prompt — use ``$REFERENCE_DIR/<path>`` entries in ``files`` to pre-attach specific assets as text. Silently omitted if no reference is configured. Set to false if a reference is configured for ``reference_comparison`` only and should NOT be visible to the judge. |
+| `include_reference` | When true (default) and task.reference is set, copy the reference tree to a read-only path outside the judge's working directory, which the prompt names, for Read/Glob browsing. It is staged, not inlined into the prompt — use ``$REFERENCE_DIR/<path>`` entries in ``files`` to pre-attach specific assets as text. ``plan`` refuses a reference over max_reference_files or max_reference_bytes. Silently omitted if no reference is configured. Set to false if a reference is configured for ``reference_comparison`` only and should NOT be visible to the judge. |
+| `max_reference_files` | The most text files that the reference can hold (default 200, at most 1000). ``plan`` and the grade refuse a larger one. A file that is empty or not UTF-8, and a symlink, do not count. |
+| `max_reference_bytes` | The most bytes of text that the reference can hold (default 2097152, at most 16777216). ``plan`` and the grade refuse a larger one. The files that max_reference_files does not count do not count here either. |
 | `max_file_chars` | Per-message truncation budget for the pre-attached files and the trajectory blocks (agent_output, dialog turns, the tool-call list). |
 | `max_turns` | Inner-loop turn limit for the judge agent. Generous default — typical judge runs use 5-15 turns; the cap mostly matters when grading complex multi-file solutions where the judge needs to read across many files. ``turn_timeout`` (default 300s) bounds wall-clock per turn, so the practical cost cap is tokens, not time. |
 | `turn_timeout` | Wall-clock timeout for the judge turn (seconds). Minimum 10. |
@@ -205,6 +207,7 @@ Optional:
 | Field | What it is |
 | --- | --- |
 | `pass_threshold` | Minimum score to pass (default 0.7). |
+| `files` | Paths whose contents are attached to the judge prompt. Plain entries are sandbox-relative; entries prefixed with '$REFERENCE_DIR/' are read from the host filesystem relative to the task's reference directory (useful for shared rubrics outside the sandbox). Missing files are rendered as '<file not found>' so the rubric can penalize them. A '$REFERENCE_DIR/' entry that exists but is not readable UTF-8 text is refused. An agent_judge can also read the sandbox copy with its tools. |
 | `enabled` | Master toggle for this criterion. When False the judge is NOT run — the criterion is `not_evaluated` with no score and no LLM cost, so it neither passes nor fails the grade. Useful for A/B comparisons across experiment variants where you want to keep the criterion in the YAML but not run it under a specific variant. |
 | `include_agent_output` | When true, include every message of the latest agent turn in the judge prompt, in order, and the turn's last message again as its final reply when the turn wrote text before it, each wrapped as UNTRUSTED DATA. A text over max_file_chars keeps its start and its end. No-op without a trajectory. Default false because the agent's narration is usually redundant with the files it produced. |
 | `include_tool_calls` | When true, include the latest agent turn's tool calls, one entry each. A long command keeps its head and its tail around a marker, and the list is cut at max_file_chars, keeping its start and its end. No-op without a trajectory. |
@@ -212,8 +215,7 @@ Optional:
 | `max_dialog_chars` | Aggregate cap on dialog text rendered into the judge prompt. Prevents an N-turn simulation from blowing out the judge's context window. Per-message truncation uses max_file_chars; trailing turns are dropped when this aggregate budget is exceeded (a degraded note is recorded). |
 | `capture_transcript` | When true, persist a ``JudgeTranscript`` (raw verdict + rendered prompts + token usage, plus the judge's own tool calls for agent_judge) to a sibling ``judge/<grade>-<idx>.yaml`` file beside the grade. Set to false to drop the transcript when on-disk size matters (e.g. 1000-row datasets). The verbose ``findings`` field on the result is persisted regardless. |
 | `max_transcript_chars` | Aggregate cap on captured transcript text (raw_verdict + judge_prompt + judge_system_prompt, plus tool-call detail / result preview lines for agent_judge). Budget is split 60% verdict / 30% prompt / 10% system, tool calls taking their share first. Truncation marks the transcript as ``truncated=True``. |
-| `files` | Paths whose contents are shown to the judge. Plain entries are sandbox-relative; entries prefixed with '$REFERENCE_DIR/' are read from the host filesystem relative to the task's reference directory (useful for shared rubrics outside the sandbox). Missing files are rendered as '<file not found>' so the rubric can penalize them. |
-| `include_reference` | When true (default) and task.reference is set, inline the WHOLE reference directory into the judge prompt (one labelled block per file). Silently omitted if no reference is configured. Never shown to the agent. Set to false to attach only specific assets via ``$REFERENCE_DIR/<path>`` entries in ``files``, or to let the reference drive ``reference_comparison`` without showing it to the grader. |
+| `include_reference` | When true (default) and task.reference is set, inline the WHOLE reference directory into the judge prompt (one labelled block per file). ``plan`` refuses a reference over 200 text files or 2 MiB of text. Silently omitted if no reference is configured. Never shown to the agent. Set to false to attach only specific assets via ``$REFERENCE_DIR/<path>`` entries in ``files``, or to let the reference drive ``reference_comparison`` without showing it to the grader. |
 | `model` | Judge model id (e.g. 'anthropic.claude-sonnet-4-6'). Leave unset to fall back to checker_context.api_route.model when set, else the built-in default ('anthropic.claude-sonnet-4-6') — the fallback is never the agent's own model, so an unpinned judge grades identically across agent-model A/Bs. On a BedrockRoute / DirectRoute the value is auto-translated: trailing '-vN[:M]' suffixes and the 'anthropic.' prefix are stripped where the backend doesn't accept them; on Bedrock the cross-region inference-profile prefix is added based on AWS_REGION. |
 | `temperature` | Sampling temperature for the judge model. 0.0 keeps grading deterministic. A Claude model that takes only adaptive thinking (Opus 4.7 and later, Sonnet 5 and later, Haiku 5 and later, Fable, Mythos) refuses it: on the Anthropic and Bedrock routes the judge sends it none, and plan refuses a value other than 0.0; a LiteLLM judge sends it. |
 | `max_tokens` | Output token cap. Defaults to 2000 — large enough for the verbose verdict (score + rationale + a handful of findings) without runaway. |
@@ -249,9 +251,10 @@ Optional:
 | --- | --- |
 | `timeout` | Timeout in seconds |
 | `expected_exit_code` | Expected exit code |
+| `ungraded_exit_code` | The exit code by which the command says that it could not grade, for example because a login expired. The row then gets no grade, and `run --resume` grades it again; in a check between turns the dialog ends as a crash. Set it only for a trusted tool that does not pass on the exit code of the agent's code, and whose choice of this code depends on nothing that the agent can write (a login file in HOME, the workspace, a tool on PATH). From 3 to 125, because a crash gives 1 or 2; 75 is a good choice. Refused on a criterion with weight 0. |
 | `expected_stdout` | Expected stdout content. When set, stdout is also checked. |
 | `stdout_match` | How to match stdout: 'exact' (stripped), 'contains' (substring), 'regex' (pattern) |
-| `score_from_stdout` | When true, read a float score (0.0-1.0) from the first line of stdout. Remaining lines are captured as details. Non-zero exit code or parse failure -> score 0.0. Mutually exclusive with expected_stdout. |
+| `score_from_stdout` | When true, read a float score (0.0-1.0) from the first line of stdout. Remaining lines are captured as details. Non-zero exit code (except ungraded_exit_code) or parse failure -> score 0.0. Mutually exclusive with expected_stdout. |
 | `read_only` | The task author's declaration, not checked and not enforced, that this command changes nothing and reaches no outside service. When true, the command also runs as a diagnostic after a terminal agent failure (a timeout, a crash, a budget stop); the diagnostic never changes the verdict. Keep it false for a command that starts real work, such as `uip maestro flow debug`. |
 
 ### `skill_triggered`
@@ -266,6 +269,8 @@ Binary classifier: did the agent engage the target skill during the run?
 ### `uipath_eval`
 
 Check evaluation results against UiPath agent performance.
+
+Needs the `[uipath]` extra of coder-eval.
 
 | Field | What it is |
 | --- | --- |

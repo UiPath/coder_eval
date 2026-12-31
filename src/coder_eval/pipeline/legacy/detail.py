@@ -10,7 +10,7 @@ from typing import Any
 
 from coder_eval.pipeline.legacy.compat_values import JUDGE_TYPES
 from coder_eval.pipeline.legacy.execution import usage_of
-from coder_eval.schema.records.common import Cost
+from coder_eval.schema.records.common import Cost, Usage
 from coder_eval.schema.records.grade import ClassificationDetail, CriterionDetail, JudgeDetail
 
 
@@ -37,14 +37,14 @@ def criterion_detail(item: dict[str, Any]) -> CriterionDetail | None:
 
 
 def _judge_detail(item: dict[str, Any]) -> JudgeDetail:
+    return JudgeDetail(findings=list(item.get("findings") or []), transcript_file=item.get("transcript_path"))
+
+
+def criterion_spend(item: dict[str, Any]) -> tuple[Usage | None, Cost | None]:
+    """What a check's own model calls used and cost; ``None`` each for a result that recorded none."""
     usage = item.get("token_usage") or {}
     price = usage.get("total_cost_usd")
-    return JudgeDetail(
-        findings=list(item.get("findings") or []),
-        usage=usage_of(usage) if usage else None,
-        cost=Cost(usd=price, source="rate_card") if price is not None else None,
-        transcript_file=item.get("transcript_path"),
-    )
+    return usage_of(usage) if usage else None, Cost(usd=price, source="rate_card") if price is not None else None
 
 
 def _classification_detail(item: dict[str, Any]) -> ClassificationDetail:

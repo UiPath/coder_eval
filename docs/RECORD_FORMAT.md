@@ -90,7 +90,7 @@ Everything one evaluation task declares: the prompt, the sandbox, the criteria.
 | `skip` | `bool` | When true, the task is recorded in RunSummary.skipped_tasks at resolution time and never reaches the orchestrator. Use to quarantine known-blocked tasks without deleting the YAML — pair with a comment citing the blocker (e.g. Jira link, upstream dependency). |
 | `agent` | `ResolvedAgentConfig \| None` | Agent configuration (resolved from experiment if omitted). Set `agent: {type: none}` for a no-op / system task: no coding agent runs and no model API call is made — coder-eval sets up the sandbox, executes pre_run, and checks the success_criteria directly. Use for system / canary checks (e.g. verifying Orchestrator or Integration Service connectivity) that reuse the eval infrastructure without involving an agent. A `type: none` task must declare no `initial_prompt` and no `simulation` (no agent reads them), and every criterion must be agent-independent (no `requires_agent` criteria such as command_executed / skill_triggered / reference_comparison / commands_efficiency). |
 | `sandbox` | `SandboxConfig` | Sandbox configuration (defaults to tempdir if omitted) |
-| `success_criteria` | `list[FileExistsCriterion \| FileContainsCriterion \| RunCommandCriterion \| FileMatchesRegexCriterion \| FileCheckCriterion \| JsonCheckCriterion \| ReferenceComparisonCriterion \| CommandExecutedCriterion \| CliCalledCriterion \| CommandsEfficiencyCriterion \| UiPathEvalCriterion \| ClassificationMatchCriterion \| SkillTriggeredCriterion \| LLMJudgeCriterion \| AgentJudgeCriterion]` | List of criteria that must all pass for task success |
+| `success_criteria` | `list[FileExistsCriterion \| FileContainsCriterion \| RunCommandCriterion \| FileMatchesRegexCriterion \| FileCheckCriterion \| JsonCheckCriterion \| ReferenceComparisonCriterion \| CommandExecutedCriterion \| CliCalledCriterion \| CommandsEfficiencyCriterion \| ClassificationMatchCriterion \| SkillTriggeredCriterion \| LLMJudgeCriterion \| AgentJudgeCriterion \| BaseSuccessCriterion]` | List of criteria that must all pass for task success |
 | `checker_context` | `CheckerContext \| None` | Task-authored config for the success-checking side. Currently carries only `api_route` (see ApiRouteContext), e.g. `{api_route: {route: litellm, model: gpt-5}}`: `route` selects the backend the judge side (llm_judge, agent_judge) calls, decoupled from the agent's own route; has no bearing on the simulator, which always resolves its own route independently. `model` overrides the model that route uses. Both are consumed by the orchestrator (`route_for_task`) BEFORE a checker's `Evidence` is built and baked into the resolved route's own `model` field — no criterion ever reads `checker_context` directly, only `Evidence.judge.route.model`. Credentials are always resolved from environment variables, never from this field — EXCEPT `route: litellm`, whose call is built entirely from `params`/`env_params` (no implicit fallback to the agent's own LITELLM_BASE_URL/LITELLM_AUTH_TOKEN): `params` is an arbitrary passthrough dict of extra kwargs to the underlying `litellm.acompletion` call (e.g. `{api_base: https://my-gateway/v1}`), and `env_params` maps a kwarg name to the ENV VAR NAME (not the value!) to resolve it from at call time (e.g. `{api_key: MY_GATEWAY_TOKEN, aws_access_key_id: AWS_ACCESS_KEY_ID}`) — so an arbitrary provider's config, including secrets, is representable without ever putting one in the task YAML. `model` is required when `route: litellm` (no default open-weight/gateway model). Merged field-by-field across default -> experiment-defaults -> task -> variant (same engine as `agent`/`simulation`). |
 | `run_limits` | `RunLimits \| None` | Run-time caps (turns, wall-clock, tokens, USD) that abort the task when exceeded. See RunLimits. |
 | `reference` | `ReferenceSource \| None` | Reference solution for llm_judge / agent_judge and reference_comparison criteria. HIDDEN from the agent - never included in prompts. |
@@ -220,9 +220,10 @@ Check if a command runs successfully, with optional stdout matching.
 | `command` | `str` | Command to execute. It trusts the workspace PATH, which the agent can write: call a trusted tool by an absolute path or from $REFERENCE_DIR. |
 | `timeout` | `int` | Timeout in seconds |
 | `expected_exit_code` | `int` | Expected exit code |
+| `ungraded_exit_code` | `int \| None` | The exit code by which the command says that it could not grade, for example because a login expired. The row then gets no grade, and `run --resume` grades it again; in a check between turns the dialog ends as a crash. Set it only for a trusted tool that does not pass on the exit code of the agent's code, and whose choice of this code depends on nothing that the agent can write (a login file in HOME, the workspace, a tool on PATH). From 3 to 125, because a crash gives 1 or 2; 75 is a good choice. Refused on a criterion with weight 0. |
 | `expected_stdout` | `str \| None` | Expected stdout content. When set, stdout is also checked. |
 | `stdout_match` | `'exact' \| 'contains' \| 'regex'` | How to match stdout: 'exact' (stripped), 'contains' (substring), 'regex' (pattern) |
-| `score_from_stdout` | `bool` | When true, read a float score (0.0-1.0) from the first line of stdout. Remaining lines are captured as details. Non-zero exit code or parse failure -> score 0.0. Mutually exclusive with expected_stdout. |
+| `score_from_stdout` | `bool` | When true, read a float score (0.0-1.0) from the first line of stdout. Remaining lines are captured as details. Non-zero exit code (except ungraded_exit_code) or parse failure -> score 0.0. Mutually exclusive with expected_stdout. |
 | `read_only` | `bool` | The task author's declaration, not checked and not enforced, that this command changes nothing and reaches no outside service. When true, the command also runs as a diagnostic after a terminal agent failure (a timeout, a crash, a budget stop); the diagnostic never changes the verdict. Keep it false for a command that starts real work, such as `uip maestro flow debug`. |
 
 ### `FileMatchesRegexCriterion`
@@ -341,22 +342,6 @@ Score agent tool-call efficiency relative to an expected budget.
 | `suite_thresholds` | `dict[str, float] \| None` | Across-row thresholds as {metric_name: minimum}. Only valid on tasks that declare a dataset:. The criterion passes at the suite level iff every listed metric meets its minimum. Metric names: see "Suite Thresholds & Classification Metrics" in the User Guide (e.g. 'mean', 'completion_rate', 'accuracy', 'macro_f1', 'recall.positive'). |
 | `expected_commands` | `int` | Expected number of tool commands to complete the task |
 
-### `UiPathEvalCriterion`
-
-Check evaluation results against UiPath agent performance.
-
-| field | type | description |
-|---|---|---|
-| `type` | `'uipath_eval'` |  |
-| `description` | `str` | Human-readable description of what this criterion checks |
-| `weight` | `float` | Relative importance of this criterion in the weighted score (default: 1.0). Set to 0 to make the criterion purely INFORMATIONAL -- useful for side-effect checks (e.g. a setup command): it is excluded from the weighted score AND from the pass/fail gate, so scoring below its pass_threshold no longer flips the task to FAILURE. The result is still computed, stored, and rendered in reports. A weight=0 criterion may not set a stop_early block or suite_thresholds (arming a non-gating criterion for a pass/fail gate is incoherent). |
-| `pass_threshold` | `float` | Minimum score required to pass (default: 0.9 = 90%). A result the checker could not measure (an unreadable artifact, an unparseable score, no verdict) fails at any threshold, 0 included. pass_threshold: 0 does not make a criterion report-only: it stays gating, and its score stays in the weighted score. To record a result that does not count, set weight: 0. |
-| `suite_thresholds` | `dict[str, float] \| None` | Across-row thresholds as {metric_name: minimum}. Only valid on tasks that declare a dataset:. The criterion passes at the suite level iff every listed metric meets its minimum. Metric names: see "Suite Thresholds & Classification Metrics" in the User Guide (e.g. 'mean', 'completion_rate', 'accuracy', 'macro_f1', 'recall.positive'). |
-| `agent_name` | `str` | Name of the UiPath agent to evaluate |
-| `eval_set` | `str` | Evaluation set: a file path relative to the task's reference, or a name passed as written |
-| `thresholds` | `dict[str, float]` | Minimum acceptable value per metric (e.g., {'accuracy': 0.8, 'f1': 0.75}). A metric passes if its value >= the threshold. |
-| `timeout` | `int` | Maximum seconds for the uip evaluation command (default 300). sandbox.limits.timeout does not bound it. |
-
 ### `ClassificationMatchCriterion`
 
 Match a single label written by the agent to a file against ground truth.
@@ -399,6 +384,7 @@ Have an LLM grade the task's final state against an author-supplied prompt.
 | `weight` | `float` | Relative importance of this criterion in the weighted score (default: 1.0). Set to 0 to make the criterion purely INFORMATIONAL -- useful for side-effect checks (e.g. a setup command): it is excluded from the weighted score AND from the pass/fail gate, so scoring below its pass_threshold no longer flips the task to FAILURE. The result is still computed, stored, and rendered in reports. A weight=0 criterion may not set a stop_early block or suite_thresholds (arming a non-gating criterion for a pass/fail gate is incoherent). |
 | `pass_threshold` | `float` | Minimum score to pass (default 0.7). |
 | `suite_thresholds` | `dict[str, float] \| None` | Across-row thresholds as {metric_name: minimum}. Only valid on tasks that declare a dataset:. The criterion passes at the suite level iff every listed metric meets its minimum. Metric names: see "Suite Thresholds & Classification Metrics" in the User Guide (e.g. 'mean', 'completion_rate', 'accuracy', 'macro_f1', 'recall.positive'). |
+| `files` | `list[str]` | Paths whose contents are attached to the judge prompt. Plain entries are sandbox-relative; entries prefixed with '$REFERENCE_DIR/' are read from the host filesystem relative to the task's reference directory (useful for shared rubrics outside the sandbox). Missing files are rendered as '<file not found>' so the rubric can penalize them. A '$REFERENCE_DIR/' entry that exists but is not readable UTF-8 text is refused. An agent_judge can also read the sandbox copy with its tools. |
 | `enabled` | `bool` | Master toggle for this criterion. When False the judge is NOT run — the criterion is `not_evaluated` with no score and no LLM cost, so it neither passes nor fails the grade. Useful for A/B comparisons across experiment variants where you want to keep the criterion in the YAML but not run it under a specific variant. |
 | `prompt` | `str` | Grading instructions shown to the judge. Describe what 'good' looks like and how observations map to a 0.0-1.0 score. |
 | `include_agent_output` | `bool` | When true, include every message of the latest agent turn in the judge prompt, in order, and the turn's last message again as its final reply when the turn wrote text before it, each wrapped as UNTRUSTED DATA. A text over max_file_chars keeps its start and its end. No-op without a trajectory. Default false because the agent's narration is usually redundant with the files it produced. |
@@ -407,8 +393,7 @@ Have an LLM grade the task's final state against an author-supplied prompt.
 | `max_dialog_chars` | `int` | Aggregate cap on dialog text rendered into the judge prompt. Prevents an N-turn simulation from blowing out the judge's context window. Per-message truncation uses max_file_chars; trailing turns are dropped when this aggregate budget is exceeded (a degraded note is recorded). |
 | `capture_transcript` | `bool` | When true, persist a ``JudgeTranscript`` (raw verdict + rendered prompts + token usage, plus the judge's own tool calls for agent_judge) to a sibling ``judge/<grade>-<idx>.yaml`` file beside the grade. Set to false to drop the transcript when on-disk size matters (e.g. 1000-row datasets). The verbose ``findings`` field on the result is persisted regardless. |
 | `max_transcript_chars` | `int` | Aggregate cap on captured transcript text (raw_verdict + judge_prompt + judge_system_prompt, plus tool-call detail / result preview lines for agent_judge). Budget is split 60% verdict / 30% prompt / 10% system, tool calls taking their share first. Truncation marks the transcript as ``truncated=True``. |
-| `files` | `list[str]` | Paths whose contents are shown to the judge. Plain entries are sandbox-relative; entries prefixed with '$REFERENCE_DIR/' are read from the host filesystem relative to the task's reference directory (useful for shared rubrics outside the sandbox). Missing files are rendered as '<file not found>' so the rubric can penalize them. |
-| `include_reference` | `bool` | When true (default) and task.reference is set, inline the WHOLE reference directory into the judge prompt (one labelled block per file). Silently omitted if no reference is configured. Never shown to the agent. Set to false to attach only specific assets via ``$REFERENCE_DIR/<path>`` entries in ``files``, or to let the reference drive ``reference_comparison`` without showing it to the grader. |
+| `include_reference` | `bool` | When true (default) and task.reference is set, inline the WHOLE reference directory into the judge prompt (one labelled block per file). ``plan`` refuses a reference over 200 text files or 2 MiB of text. Silently omitted if no reference is configured. Never shown to the agent. Set to false to attach only specific assets via ``$REFERENCE_DIR/<path>`` entries in ``files``, or to let the reference drive ``reference_comparison`` without showing it to the grader. |
 | `model` | `str \| None` | Judge model id (e.g. 'anthropic.claude-sonnet-4-6'). Leave unset to fall back to checker_context.api_route.model when set, else the built-in default ('anthropic.claude-sonnet-4-6') — the fallback is never the agent's own model, so an unpinned judge grades identically across agent-model A/Bs. On a BedrockRoute / DirectRoute the value is auto-translated: trailing '-vN[:M]' suffixes and the 'anthropic.' prefix are stripped where the backend doesn't accept them; on Bedrock the cross-region inference-profile prefix is added based on AWS_REGION. |
 | `temperature` | `float` | Sampling temperature for the judge model. 0.0 keeps grading deterministic. A Claude model that takes only adaptive thinking (Opus 4.7 and later, Sonnet 5 and later, Haiku 5 and later, Fable, Mythos) refuses it: on the Anthropic and Bedrock routes the judge sends it none, and plan refuses a value other than 0.0; a LiteLLM judge sends it. |
 | `max_tokens` | `int` | Output token cap. Defaults to 2000 — large enough for the verbose verdict (score + rationale + a handful of findings) without runaway. |
@@ -425,6 +410,7 @@ Spawn a Claude Code SDK agent as the judge.
 | `weight` | `float` | Relative importance of this criterion in the weighted score (default: 1.0). Set to 0 to make the criterion purely INFORMATIONAL -- useful for side-effect checks (e.g. a setup command): it is excluded from the weighted score AND from the pass/fail gate, so scoring below its pass_threshold no longer flips the task to FAILURE. The result is still computed, stored, and rendered in reports. A weight=0 criterion may not set a stop_early block or suite_thresholds (arming a non-gating criterion for a pass/fail gate is incoherent). |
 | `pass_threshold` | `float` | Minimum score to pass (default 0.7). |
 | `suite_thresholds` | `dict[str, float] \| None` | Across-row thresholds as {metric_name: minimum}. Only valid on tasks that declare a dataset:. The criterion passes at the suite level iff every listed metric meets its minimum. Metric names: see "Suite Thresholds & Classification Metrics" in the User Guide (e.g. 'mean', 'completion_rate', 'accuracy', 'macro_f1', 'recall.positive'). |
+| `files` | `list[str]` | Paths whose contents are attached to the judge prompt. Plain entries are sandbox-relative; entries prefixed with '$REFERENCE_DIR/' are read from the host filesystem relative to the task's reference directory (useful for shared rubrics outside the sandbox). Missing files are rendered as '<file not found>' so the rubric can penalize them. A '$REFERENCE_DIR/' entry that exists but is not readable UTF-8 text is refused. An agent_judge can also read the sandbox copy with its tools. |
 | `enabled` | `bool` | Master toggle for this criterion. When False the judge is NOT run — the criterion is `not_evaluated` with no score and no LLM cost, so it neither passes nor fails the grade. Useful for A/B comparisons across experiment variants where you want to keep the criterion in the YAML but not run it under a specific variant. |
 | `prompt` | `str` | Grading instructions shown to the judge. Describe what 'good' looks like and how observations map to a 0.0-1.0 score. |
 | `include_agent_output` | `bool` | When true, include every message of the latest agent turn in the judge prompt, in order, and the turn's last message again as its final reply when the turn wrote text before it, each wrapped as UNTRUSTED DATA. A text over max_file_chars keeps its start and its end. No-op without a trajectory. Default false because the agent's narration is usually redundant with the files it produced. |
@@ -433,12 +419,25 @@ Spawn a Claude Code SDK agent as the judge.
 | `max_dialog_chars` | `int` | Aggregate cap on dialog text rendered into the judge prompt. Prevents an N-turn simulation from blowing out the judge's context window. Per-message truncation uses max_file_chars; trailing turns are dropped when this aggregate budget is exceeded (a degraded note is recorded). |
 | `capture_transcript` | `bool` | When true, persist a ``JudgeTranscript`` (raw verdict + rendered prompts + token usage, plus the judge's own tool calls for agent_judge) to a sibling ``judge/<grade>-<idx>.yaml`` file beside the grade. Set to false to drop the transcript when on-disk size matters (e.g. 1000-row datasets). The verbose ``findings`` field on the result is persisted regardless. |
 | `max_transcript_chars` | `int` | Aggregate cap on captured transcript text (raw_verdict + judge_prompt + judge_system_prompt, plus tool-call detail / result preview lines for agent_judge). Budget is split 60% verdict / 30% prompt / 10% system, tool calls taking their share first. Truncation marks the transcript as ``truncated=True``. |
-| `files` | `list[str]` | Paths whose contents are pre-attached to the judge prompt. Plain entries are sandbox-relative; entries prefixed with '$REFERENCE_DIR/' are read from the host filesystem relative to the task's reference directory (useful for shared rubrics outside the sandbox). Missing files are rendered as '<file not found>' so the rubric can penalize them. Empty by default — without entries, the judge inspects the sandbox copy via its tools instead. |
-| `include_reference` | `bool` | When true (default) and task.reference is set, copy the reference tree to a read-only path outside the judge's working directory, which the prompt names, for Read/Glob browsing. It is staged, not inlined into the prompt — use ``$REFERENCE_DIR/<path>`` entries in ``files`` to pre-attach specific assets as text. Silently omitted if no reference is configured. Set to false if a reference is configured for ``reference_comparison`` only and should NOT be visible to the judge. |
+| `include_reference` | `bool` | When true (default) and task.reference is set, copy the reference tree to a read-only path outside the judge's working directory, which the prompt names, for Read/Glob browsing. It is staged, not inlined into the prompt — use ``$REFERENCE_DIR/<path>`` entries in ``files`` to pre-attach specific assets as text. ``plan`` refuses a reference over max_reference_files or max_reference_bytes. Silently omitted if no reference is configured. Set to false if a reference is configured for ``reference_comparison`` only and should NOT be visible to the judge. |
+| `max_reference_files` | `int` | The most text files that the reference can hold (default 200, at most 1000). ``plan`` and the grade refuse a larger one. A file that is empty or not UTF-8, and a symlink, do not count. |
+| `max_reference_bytes` | `int` | The most bytes of text that the reference can hold (default 2097152, at most 16777216). ``plan`` and the grade refuse a larger one. The files that max_reference_files does not count do not count here either. |
 | `max_file_chars` | `int` | Per-message truncation budget for the pre-attached files and the trajectory blocks (agent_output, dialog turns, the tool-call list). |
 | `max_turns` | `int` | Inner-loop turn limit for the judge agent. Generous default — typical judge runs use 5-15 turns; the cap mostly matters when grading complex multi-file solutions where the judge needs to read across many files. ``turn_timeout`` (default 300s) bounds wall-clock per turn, so the practical cost cap is tokens, not time. |
 | `turn_timeout` | `int` | Wall-clock timeout for the judge turn (seconds). Minimum 10. |
 | `agent` | `ResolvedAgentConfig` | Judge agent configuration. Defaults to a sonnet, bypass-permissions judge that is offered Bash, Read, Glob and Grep; set allowed_tools to change the set. Override fields per task as needed, naming the kind in ``type``. For security, the judge always runs with setting_sources=[] regardless of what this field declares, and a kind that cannot host the verdict tool in-process is refused at plan. |
+
+### `BaseSuccessCriterion`
+
+What every criterion declares: WHAT to check, never how — the checker is `grading`'s. In a list of the criterion types it stands for each type that a plugin registers, and such an entry also holds the fields of the plugin's model.
+
+| field | type | description |
+|---|---|---|
+| `type` | `str` |  |
+| `description` | `str` | Human-readable description of what this criterion checks |
+| `weight` | `float` | Relative importance of this criterion in the weighted score (default: 1.0). Set to 0 to make the criterion purely INFORMATIONAL -- useful for side-effect checks (e.g. a setup command): it is excluded from the weighted score AND from the pass/fail gate, so scoring below its pass_threshold no longer flips the task to FAILURE. The result is still computed, stored, and rendered in reports. A weight=0 criterion may not set a stop_early block or suite_thresholds (arming a non-gating criterion for a pass/fail gate is incoherent). |
+| `pass_threshold` | `float` | Minimum score required to pass (default: 0.9 = 90%). A result the checker could not measure (an unreadable artifact, an unparseable score, no verdict) fails at any threshold, 0 included. pass_threshold: 0 does not make a criterion report-only: it stays gating, and its score stays in the weighted score. To record a result that does not count, set weight: 0. |
+| `suite_thresholds` | `dict[str, float] \| None` | Across-row thresholds as {metric_name: minimum}. Only valid on tasks that declare a dataset:. The criterion passes at the suite level iff every listed metric meets its minimum. Metric names: see "Suite Thresholds & Classification Metrics" in the User Guide (e.g. 'mean', 'completion_rate', 'accuracy', 'macro_f1', 'recall.positive'). |
 
 ### `CheckerContext`
 
@@ -517,15 +516,17 @@ Configuration for multi-turn user simulation.
 | field | type | description |
 |---|---|---|
 | `enabled` | `bool` | Master switch — when false, simulation is skipped entirely. |
-| `turns` | `list[str] \| None` | Scripted user turns, sent verbatim and in order in one agent session. turns[0] is the first prompt, so the task sets no initial_prompt. No model plays the user: persona, goal, constraints, model, max_turns, stop_token, stop_on_criteria_pass and check_criteria must keep their defaults. The dialog ends after the last turn with stop_reason 'max_turns', or earlier with stop_reason 'budget' when max_total_tokens is spent. |
-| `model` | `str` | Model that plays the simulated user. Pinned to a constant by default, NOT inherited from the route: leaving it unset let BEDROCK_MODEL swap the simulated user underneath an A/B, so a run comparing two subject models was silently also comparing two interlocutors. Mirrors llm_judge's `model` field — hold it fixed to keep the dialog partner constant across variants. Each simulator call asks for a fixed thinking budget (`thinking` of type `enabled` with `budget_tokens`). The default (Claude Sonnet 4.6) and Claude Haiku 4.5 take it. `plan` refuses a model that takes only adaptive thinking (Claude Opus 4.7 and later, Sonnet 5 and later, Haiku 5 and later, Fable, Mythos). A model without extended thinking refuses the call at run time, and the dialog counts a simulator failure. |
+| `turns` | `list[str] \| None` | Scripted user turns, sent verbatim and in order in one agent session. turns[0] is the first prompt, so the task sets no initial_prompt. No model plays the user: persona, goal, constraints, model, max_turns, max_reply_tokens, effort, stop_token, stop_on_criteria_pass and check_criteria must keep their defaults. The dialog ends after the last turn with stop_reason 'max_turns', or earlier with stop_reason 'budget' when max_total_tokens is spent. |
+| `model` | `str` | Model that plays the simulated user. Pinned to a constant by default, NOT inherited from the route: leaving it unset let BEDROCK_MODEL swap the simulated user underneath an A/B, so a run comparing two subject models was silently also comparing two interlocutors. Mirrors llm_judge's `model` field — hold it fixed to keep the dialog partner constant across variants. Each simulator call asks for extended thinking: a fixed budget where the model takes one, as the default (Claude Sonnet 4.6) does, else adaptive thinking. A model without extended thinking refuses the call at run time, and the dialog counts a simulator failure. |
 | `persona` | `str \| None` | Who the simulator is roleplaying — background, tone, level of domain knowledge. Passed verbatim into the simulator system prompt. Required unless ``turns`` is set. |
 | `goal` | `str \| None` | What the simulated user wants to achieve. This drives the conversation. You can optionally withhold information (see ``constraints``) to force clarification behavior. Required unless ``turns`` is set. |
 | `constraints` | `list[str]` | Optional behavioral rules the simulator must follow (e.g., 'do not paste code', 'reveal requirement X only if asked'). |
 | `max_turns` | `int` | Hard cap on simulated user<->agent exchanges within a single dialog. |
+| `max_reply_tokens` | `int` | Output tokens that a simulator call has for its message, beside a fixed amount for thinking. The call has one cap, the sum of both, so a message can be longer when the model thinks less. On a model that takes only adaptive thinking, the thinking can spend the whole cap. A reply with no text, or one that the provider cut or refused, ends the dialog as a simulator failure. |
+| `effort` | `'low' \| 'medium' \| 'high' \| 'xhigh' \| 'max' \| None` | How much the simulator thinks, on a model that takes only adaptive thinking (Claude Opus 4.7 and later, Sonnet 5 and later, Haiku 5 and later, Fable, Mythos). A lower level leaves more of the call's cap for the message. None sends nothing, so the model's default applies. `plan` refuses it for another model, whose thinking has a fixed budget. |
 | `stop_token` | `str` | If the simulator emits a message containing this token, the dialog ends. |
 | `stop_on_criteria_pass` | `bool` | When True, end the dialog as soon as all success criteria pass. Requires ``check_criteria: every_turn`` or ``both``. |
-| `max_total_tokens` | `int \| None` | Budget across the whole dialog (sum of simulator + agent tokens); None removes it. When exceeded, the dialog terminates with stop_reason='budget'. |
+| `max_total_tokens` | `int \| None` | Budget across the whole dialog: the uncached input and the output of the simulator and the agent. No cached token counts, neither written nor read. None removes it. When exceeded, the dialog terminates with stop_reason='budget'. |
 | `n_trials` | `int` | Number of independent dialog trajectories to run per (task, variant). |
 | `check_criteria` | `'end_of_dialog' \| 'every_turn' \| 'both'` | When the criteria run besides the final grade: end_of_dialog (only the final grade, the cheapest), every_turn (also after each agent turn; stop_on_criteria_pass needs it), or both (the same as every_turn: the final grade is the check at the end of the dialog). |
 
@@ -1374,7 +1375,7 @@ One simulated dialog trajectory. ``None`` on the record means simulation was off
 | `stop_reason` | `'criteria_passed' \| 'stop_token' \| 'max_turns' \| 'tool_call_cap' \| 'budget' \| 'error' \| 'run_limit_exceeded' \| 'agent_crashed'` | Why the dialog terminated. |
 | `simulator_model` | `str \| None` | The model that played the user. |
 | `simulator_usage` | `Usage` | Tokens the simulator burned. |
-| `simulator_failures` | `int` | Simulator calls that raised. |
+| `simulator_failures` | `int` | Simulator calls that raised, gave no text, or whose reply the provider cut or refused. |
 | `cost` | `Cost \| None` | What the simulator's turns cost. |
 | `route` | `DirectRoute \| BedrockRoute \| LiteLLMRoute \| None` | The route the simulator ran on. |
 
@@ -1571,7 +1572,7 @@ Who graded, where, and against what. Today's ``graded_by_*`` stamps, typed.
 | `coder_eval_version` | `str \| None` | The coder-eval version that graded. |
 | `trigger` | `'run' \| 'resume' \| 'evaluate' \| 'migrate'` | What asked for this grade. |
 | `workspace` | `'snapshot' \| 'adopted' \| 'path'` | Which workspace the checkers saw: snapshot (a copy of artifacts/ in a detached grade, or the workspace in a container restored from a snapshot under grade_isolation: fresh), adopted (the agent's workspace in its own environment), or path (a directory the operator named). |
-| `success_criteria` | `list[FileExistsCriterion \| FileContainsCriterion \| RunCommandCriterion \| FileMatchesRegexCriterion \| FileCheckCriterion \| JsonCheckCriterion \| ReferenceComparisonCriterion \| CommandExecutedCriterion \| CliCalledCriterion \| CommandsEfficiencyCriterion \| UiPathEvalCriterion \| ClassificationMatchCriterion \| SkillTriggeredCriterion \| LLMJudgeCriterion \| AgentJudgeCriterion] \| None` | The criteria that were run, with their suite_thresholds, when they differ from the plan's (an operator's task file); None when the plan's criteria were run, and on a migrated 0.12.7 grade. |
+| `success_criteria` | `list[FileExistsCriterion \| FileContainsCriterion \| RunCommandCriterion \| FileMatchesRegexCriterion \| FileCheckCriterion \| JsonCheckCriterion \| ReferenceComparisonCriterion \| CommandExecutedCriterion \| CliCalledCriterion \| CommandsEfficiencyCriterion \| ClassificationMatchCriterion \| SkillTriggeredCriterion \| LLMJudgeCriterion \| AgentJudgeCriterion \| BaseSuccessCriterion] \| None` | The criteria that were run, with their suite_thresholds, when they differ from the plan's (an operator's task file); None when the plan's criteria were run, and on a migrated 0.12.7 grade. |
 | `route` | `DirectRoute \| BedrockRoute \| LiteLLMRoute \| None` | The route the judge criteria used. |
 | `environment_versions` | `dict[str, str]` | Tool versions observed where the checkers ran. |
 
@@ -1600,7 +1601,9 @@ One criterion's verdict on one replicate.
 | `status` | `'evaluated' \| 'not_evaluated' \| 'error'` | Whether the criterion ran. |
 | `details` | `str \| None` | The human text the checker wrote. |
 | `error` | `str \| None` | Why the check itself failed. |
-| `detail` | `JudgeDetail \| ClassificationDetail \| CommandDetail \| None` | The per-family payload, when there is one. |
+| `detail` | `JudgeDetail \| ClassificationDetail \| CommandDetail \| PluginDetail \| None` | The per-family payload, when there is one. |
+| `usage` | `Usage \| None` | Tokens the check's own model calls burned. |
+| `cost` | `Cost \| None` | What the check's own model calls cost. |
 | `duration_ms` | `float \| None` | How long the check took. |
 
 ### `Measured`
@@ -1672,9 +1675,10 @@ Check if a command runs successfully, with optional stdout matching.
 | `command` | `str` | Command to execute. It trusts the workspace PATH, which the agent can write: call a trusted tool by an absolute path or from $REFERENCE_DIR. |
 | `timeout` | `int` | Timeout in seconds |
 | `expected_exit_code` | `int` | Expected exit code |
+| `ungraded_exit_code` | `int \| None` | The exit code by which the command says that it could not grade, for example because a login expired. The row then gets no grade, and `run --resume` grades it again; in a check between turns the dialog ends as a crash. Set it only for a trusted tool that does not pass on the exit code of the agent's code, and whose choice of this code depends on nothing that the agent can write (a login file in HOME, the workspace, a tool on PATH). From 3 to 125, because a crash gives 1 or 2; 75 is a good choice. Refused on a criterion with weight 0. |
 | `expected_stdout` | `str \| None` | Expected stdout content. When set, stdout is also checked. |
 | `stdout_match` | `'exact' \| 'contains' \| 'regex'` | How to match stdout: 'exact' (stripped), 'contains' (substring), 'regex' (pattern) |
-| `score_from_stdout` | `bool` | When true, read a float score (0.0-1.0) from the first line of stdout. Remaining lines are captured as details. Non-zero exit code or parse failure -> score 0.0. Mutually exclusive with expected_stdout. |
+| `score_from_stdout` | `bool` | When true, read a float score (0.0-1.0) from the first line of stdout. Remaining lines are captured as details. Non-zero exit code (except ungraded_exit_code) or parse failure -> score 0.0. Mutually exclusive with expected_stdout. |
 | `read_only` | `bool` | The task author's declaration, not checked and not enforced, that this command changes nothing and reaches no outside service. When true, the command also runs as a diagnostic after a terminal agent failure (a timeout, a crash, a budget stop); the diagnostic never changes the verdict. Keep it false for a command that starts real work, such as `uip maestro flow debug`. |
 
 ### `FileMatchesRegexCriterion`
@@ -1793,22 +1797,6 @@ Score agent tool-call efficiency relative to an expected budget.
 | `suite_thresholds` | `dict[str, float] \| None` | Across-row thresholds as {metric_name: minimum}. Only valid on tasks that declare a dataset:. The criterion passes at the suite level iff every listed metric meets its minimum. Metric names: see "Suite Thresholds & Classification Metrics" in the User Guide (e.g. 'mean', 'completion_rate', 'accuracy', 'macro_f1', 'recall.positive'). |
 | `expected_commands` | `int` | Expected number of tool commands to complete the task |
 
-### `UiPathEvalCriterion`
-
-Check evaluation results against UiPath agent performance.
-
-| field | type | description |
-|---|---|---|
-| `type` | `'uipath_eval'` |  |
-| `description` | `str` | Human-readable description of what this criterion checks |
-| `weight` | `float` | Relative importance of this criterion in the weighted score (default: 1.0). Set to 0 to make the criterion purely INFORMATIONAL -- useful for side-effect checks (e.g. a setup command): it is excluded from the weighted score AND from the pass/fail gate, so scoring below its pass_threshold no longer flips the task to FAILURE. The result is still computed, stored, and rendered in reports. A weight=0 criterion may not set a stop_early block or suite_thresholds (arming a non-gating criterion for a pass/fail gate is incoherent). |
-| `pass_threshold` | `float` | Minimum score required to pass (default: 0.9 = 90%). A result the checker could not measure (an unreadable artifact, an unparseable score, no verdict) fails at any threshold, 0 included. pass_threshold: 0 does not make a criterion report-only: it stays gating, and its score stays in the weighted score. To record a result that does not count, set weight: 0. |
-| `suite_thresholds` | `dict[str, float] \| None` | Across-row thresholds as {metric_name: minimum}. Only valid on tasks that declare a dataset:. The criterion passes at the suite level iff every listed metric meets its minimum. Metric names: see "Suite Thresholds & Classification Metrics" in the User Guide (e.g. 'mean', 'completion_rate', 'accuracy', 'macro_f1', 'recall.positive'). |
-| `agent_name` | `str` | Name of the UiPath agent to evaluate |
-| `eval_set` | `str` | Evaluation set: a file path relative to the task's reference, or a name passed as written |
-| `thresholds` | `dict[str, float]` | Minimum acceptable value per metric (e.g., {'accuracy': 0.8, 'f1': 0.75}). A metric passes if its value >= the threshold. |
-| `timeout` | `int` | Maximum seconds for the uip evaluation command (default 300). sandbox.limits.timeout does not bound it. |
-
 ### `ClassificationMatchCriterion`
 
 Match a single label written by the agent to a file against ground truth.
@@ -1851,6 +1839,7 @@ Have an LLM grade the task's final state against an author-supplied prompt.
 | `weight` | `float` | Relative importance of this criterion in the weighted score (default: 1.0). Set to 0 to make the criterion purely INFORMATIONAL -- useful for side-effect checks (e.g. a setup command): it is excluded from the weighted score AND from the pass/fail gate, so scoring below its pass_threshold no longer flips the task to FAILURE. The result is still computed, stored, and rendered in reports. A weight=0 criterion may not set a stop_early block or suite_thresholds (arming a non-gating criterion for a pass/fail gate is incoherent). |
 | `pass_threshold` | `float` | Minimum score to pass (default 0.7). |
 | `suite_thresholds` | `dict[str, float] \| None` | Across-row thresholds as {metric_name: minimum}. Only valid on tasks that declare a dataset:. The criterion passes at the suite level iff every listed metric meets its minimum. Metric names: see "Suite Thresholds & Classification Metrics" in the User Guide (e.g. 'mean', 'completion_rate', 'accuracy', 'macro_f1', 'recall.positive'). |
+| `files` | `list[str]` | Paths whose contents are attached to the judge prompt. Plain entries are sandbox-relative; entries prefixed with '$REFERENCE_DIR/' are read from the host filesystem relative to the task's reference directory (useful for shared rubrics outside the sandbox). Missing files are rendered as '<file not found>' so the rubric can penalize them. A '$REFERENCE_DIR/' entry that exists but is not readable UTF-8 text is refused. An agent_judge can also read the sandbox copy with its tools. |
 | `enabled` | `bool` | Master toggle for this criterion. When False the judge is NOT run — the criterion is `not_evaluated` with no score and no LLM cost, so it neither passes nor fails the grade. Useful for A/B comparisons across experiment variants where you want to keep the criterion in the YAML but not run it under a specific variant. |
 | `prompt` | `str` | Grading instructions shown to the judge. Describe what 'good' looks like and how observations map to a 0.0-1.0 score. |
 | `include_agent_output` | `bool` | When true, include every message of the latest agent turn in the judge prompt, in order, and the turn's last message again as its final reply when the turn wrote text before it, each wrapped as UNTRUSTED DATA. A text over max_file_chars keeps its start and its end. No-op without a trajectory. Default false because the agent's narration is usually redundant with the files it produced. |
@@ -1859,8 +1848,7 @@ Have an LLM grade the task's final state against an author-supplied prompt.
 | `max_dialog_chars` | `int` | Aggregate cap on dialog text rendered into the judge prompt. Prevents an N-turn simulation from blowing out the judge's context window. Per-message truncation uses max_file_chars; trailing turns are dropped when this aggregate budget is exceeded (a degraded note is recorded). |
 | `capture_transcript` | `bool` | When true, persist a ``JudgeTranscript`` (raw verdict + rendered prompts + token usage, plus the judge's own tool calls for agent_judge) to a sibling ``judge/<grade>-<idx>.yaml`` file beside the grade. Set to false to drop the transcript when on-disk size matters (e.g. 1000-row datasets). The verbose ``findings`` field on the result is persisted regardless. |
 | `max_transcript_chars` | `int` | Aggregate cap on captured transcript text (raw_verdict + judge_prompt + judge_system_prompt, plus tool-call detail / result preview lines for agent_judge). Budget is split 60% verdict / 30% prompt / 10% system, tool calls taking their share first. Truncation marks the transcript as ``truncated=True``. |
-| `files` | `list[str]` | Paths whose contents are shown to the judge. Plain entries are sandbox-relative; entries prefixed with '$REFERENCE_DIR/' are read from the host filesystem relative to the task's reference directory (useful for shared rubrics outside the sandbox). Missing files are rendered as '<file not found>' so the rubric can penalize them. |
-| `include_reference` | `bool` | When true (default) and task.reference is set, inline the WHOLE reference directory into the judge prompt (one labelled block per file). Silently omitted if no reference is configured. Never shown to the agent. Set to false to attach only specific assets via ``$REFERENCE_DIR/<path>`` entries in ``files``, or to let the reference drive ``reference_comparison`` without showing it to the grader. |
+| `include_reference` | `bool` | When true (default) and task.reference is set, inline the WHOLE reference directory into the judge prompt (one labelled block per file). ``plan`` refuses a reference over 200 text files or 2 MiB of text. Silently omitted if no reference is configured. Never shown to the agent. Set to false to attach only specific assets via ``$REFERENCE_DIR/<path>`` entries in ``files``, or to let the reference drive ``reference_comparison`` without showing it to the grader. |
 | `model` | `str \| None` | Judge model id (e.g. 'anthropic.claude-sonnet-4-6'). Leave unset to fall back to checker_context.api_route.model when set, else the built-in default ('anthropic.claude-sonnet-4-6') — the fallback is never the agent's own model, so an unpinned judge grades identically across agent-model A/Bs. On a BedrockRoute / DirectRoute the value is auto-translated: trailing '-vN[:M]' suffixes and the 'anthropic.' prefix are stripped where the backend doesn't accept them; on Bedrock the cross-region inference-profile prefix is added based on AWS_REGION. |
 | `temperature` | `float` | Sampling temperature for the judge model. 0.0 keeps grading deterministic. A Claude model that takes only adaptive thinking (Opus 4.7 and later, Sonnet 5 and later, Haiku 5 and later, Fable, Mythos) refuses it: on the Anthropic and Bedrock routes the judge sends it none, and plan refuses a value other than 0.0; a LiteLLM judge sends it. |
 | `max_tokens` | `int` | Output token cap. Defaults to 2000 — large enough for the verbose verdict (score + rationale + a handful of findings) without runaway. |
@@ -1877,6 +1865,7 @@ Spawn a Claude Code SDK agent as the judge.
 | `weight` | `float` | Relative importance of this criterion in the weighted score (default: 1.0). Set to 0 to make the criterion purely INFORMATIONAL -- useful for side-effect checks (e.g. a setup command): it is excluded from the weighted score AND from the pass/fail gate, so scoring below its pass_threshold no longer flips the task to FAILURE. The result is still computed, stored, and rendered in reports. A weight=0 criterion may not set a stop_early block or suite_thresholds (arming a non-gating criterion for a pass/fail gate is incoherent). |
 | `pass_threshold` | `float` | Minimum score to pass (default 0.7). |
 | `suite_thresholds` | `dict[str, float] \| None` | Across-row thresholds as {metric_name: minimum}. Only valid on tasks that declare a dataset:. The criterion passes at the suite level iff every listed metric meets its minimum. Metric names: see "Suite Thresholds & Classification Metrics" in the User Guide (e.g. 'mean', 'completion_rate', 'accuracy', 'macro_f1', 'recall.positive'). |
+| `files` | `list[str]` | Paths whose contents are attached to the judge prompt. Plain entries are sandbox-relative; entries prefixed with '$REFERENCE_DIR/' are read from the host filesystem relative to the task's reference directory (useful for shared rubrics outside the sandbox). Missing files are rendered as '<file not found>' so the rubric can penalize them. A '$REFERENCE_DIR/' entry that exists but is not readable UTF-8 text is refused. An agent_judge can also read the sandbox copy with its tools. |
 | `enabled` | `bool` | Master toggle for this criterion. When False the judge is NOT run — the criterion is `not_evaluated` with no score and no LLM cost, so it neither passes nor fails the grade. Useful for A/B comparisons across experiment variants where you want to keep the criterion in the YAML but not run it under a specific variant. |
 | `prompt` | `str` | Grading instructions shown to the judge. Describe what 'good' looks like and how observations map to a 0.0-1.0 score. |
 | `include_agent_output` | `bool` | When true, include every message of the latest agent turn in the judge prompt, in order, and the turn's last message again as its final reply when the turn wrote text before it, each wrapped as UNTRUSTED DATA. A text over max_file_chars keeps its start and its end. No-op without a trajectory. Default false because the agent's narration is usually redundant with the files it produced. |
@@ -1885,12 +1874,25 @@ Spawn a Claude Code SDK agent as the judge.
 | `max_dialog_chars` | `int` | Aggregate cap on dialog text rendered into the judge prompt. Prevents an N-turn simulation from blowing out the judge's context window. Per-message truncation uses max_file_chars; trailing turns are dropped when this aggregate budget is exceeded (a degraded note is recorded). |
 | `capture_transcript` | `bool` | When true, persist a ``JudgeTranscript`` (raw verdict + rendered prompts + token usage, plus the judge's own tool calls for agent_judge) to a sibling ``judge/<grade>-<idx>.yaml`` file beside the grade. Set to false to drop the transcript when on-disk size matters (e.g. 1000-row datasets). The verbose ``findings`` field on the result is persisted regardless. |
 | `max_transcript_chars` | `int` | Aggregate cap on captured transcript text (raw_verdict + judge_prompt + judge_system_prompt, plus tool-call detail / result preview lines for agent_judge). Budget is split 60% verdict / 30% prompt / 10% system, tool calls taking their share first. Truncation marks the transcript as ``truncated=True``. |
-| `files` | `list[str]` | Paths whose contents are pre-attached to the judge prompt. Plain entries are sandbox-relative; entries prefixed with '$REFERENCE_DIR/' are read from the host filesystem relative to the task's reference directory (useful for shared rubrics outside the sandbox). Missing files are rendered as '<file not found>' so the rubric can penalize them. Empty by default — without entries, the judge inspects the sandbox copy via its tools instead. |
-| `include_reference` | `bool` | When true (default) and task.reference is set, copy the reference tree to a read-only path outside the judge's working directory, which the prompt names, for Read/Glob browsing. It is staged, not inlined into the prompt — use ``$REFERENCE_DIR/<path>`` entries in ``files`` to pre-attach specific assets as text. Silently omitted if no reference is configured. Set to false if a reference is configured for ``reference_comparison`` only and should NOT be visible to the judge. |
+| `include_reference` | `bool` | When true (default) and task.reference is set, copy the reference tree to a read-only path outside the judge's working directory, which the prompt names, for Read/Glob browsing. It is staged, not inlined into the prompt — use ``$REFERENCE_DIR/<path>`` entries in ``files`` to pre-attach specific assets as text. ``plan`` refuses a reference over max_reference_files or max_reference_bytes. Silently omitted if no reference is configured. Set to false if a reference is configured for ``reference_comparison`` only and should NOT be visible to the judge. |
+| `max_reference_files` | `int` | The most text files that the reference can hold (default 200, at most 1000). ``plan`` and the grade refuse a larger one. A file that is empty or not UTF-8, and a symlink, do not count. |
+| `max_reference_bytes` | `int` | The most bytes of text that the reference can hold (default 2097152, at most 16777216). ``plan`` and the grade refuse a larger one. The files that max_reference_files does not count do not count here either. |
 | `max_file_chars` | `int` | Per-message truncation budget for the pre-attached files and the trajectory blocks (agent_output, dialog turns, the tool-call list). |
 | `max_turns` | `int` | Inner-loop turn limit for the judge agent. Generous default — typical judge runs use 5-15 turns; the cap mostly matters when grading complex multi-file solutions where the judge needs to read across many files. ``turn_timeout`` (default 300s) bounds wall-clock per turn, so the practical cost cap is tokens, not time. |
 | `turn_timeout` | `int` | Wall-clock timeout for the judge turn (seconds). Minimum 10. |
 | `agent` | `ResolvedAgentConfig` | Judge agent configuration. Defaults to a sonnet, bypass-permissions judge that is offered Bash, Read, Glob and Grep; set allowed_tools to change the set. Override fields per task as needed, naming the kind in ``type``. For security, the judge always runs with setting_sources=[] regardless of what this field declares, and a kind that cannot host the verdict tool in-process is refused at plan. |
+
+### `BaseSuccessCriterion`
+
+What every criterion declares: WHAT to check, never how — the checker is `grading`'s. In a list of the criterion types it stands for each type that a plugin registers, and such an entry also holds the fields of the plugin's model.
+
+| field | type | description |
+|---|---|---|
+| `type` | `str` |  |
+| `description` | `str` | Human-readable description of what this criterion checks |
+| `weight` | `float` | Relative importance of this criterion in the weighted score (default: 1.0). Set to 0 to make the criterion purely INFORMATIONAL -- useful for side-effect checks (e.g. a setup command): it is excluded from the weighted score AND from the pass/fail gate, so scoring below its pass_threshold no longer flips the task to FAILURE. The result is still computed, stored, and rendered in reports. A weight=0 criterion may not set a stop_early block or suite_thresholds (arming a non-gating criterion for a pass/fail gate is incoherent). |
+| `pass_threshold` | `float` | Minimum score required to pass (default: 0.9 = 90%). A result the checker could not measure (an unreadable artifact, an unparseable score, no verdict) fails at any threshold, 0 included. pass_threshold: 0 does not make a criterion report-only: it stays gating, and its score stays in the weighted score. To record a result that does not count, set weight: 0. |
+| `suite_thresholds` | `dict[str, float] \| None` | Across-row thresholds as {metric_name: minimum}. Only valid on tasks that declare a dataset:. The criterion passes at the suite level iff every listed metric meets its minimum. Metric names: see "Suite Thresholds & Classification Metrics" in the User Guide (e.g. 'mean', 'completion_rate', 'accuracy', 'macro_f1', 'recall.positive'). |
 
 ### `DirectRoute`
 
@@ -1933,8 +1935,6 @@ What an ``llm_judge`` or ``agent_judge`` criterion reported beyond its score.
 |---|---|---|
 | `kind` | `'judge'` |  |
 | `findings` | `list[str]` | The judge's findings: one for each point that lowered the score, and empty when it found nothing that lowered it; a migrated 0.12.7 grade holds the findings as 0.12.7 stored them. |
-| `usage` | `Usage \| None` | Tokens the judge's calls burned. |
-| `cost` | `Cost \| None` | What the judge's calls cost. |
 | `transcript_file` | `str \| None` | Name of the sibling transcript file, relative to the replicate directory. |
 
 ### `ClassificationDetail`
@@ -1957,6 +1957,38 @@ What a ``run_command`` criterion's process did.
 | `exit_code` | `int \| None` | The command's exit code. |
 | `stdout_tail` | `str \| None` | The tail of its stdout. |
 | `stderr_tail` | `str \| None` | The tail of its stderr. |
+
+### `PluginDetail`
+
+What a plugin's criterion reported beyond its score, in the plugin's own shape.
+
+| field | type | description |
+|---|---|---|
+| `kind` | `'plugin'` |  |
+| `data` | `dict[str, JsonValue]` | The plugin's own data, at most 50 levels deep; coder-eval stores it and does not read it. |
+
+### `Usage`
+
+The five token buckets, each ``None`` when the harness did not report it.
+
+| field | type | description |
+|---|---|---|
+| `uncached_input` | `int \| None` | Fresh prompt tokens, billed at the input rate. |
+| `output` | `int \| None` | Completion tokens. |
+| `cache_creation` | `int \| None` | Prompt tokens written to the cache. |
+| `cache_read` | `int \| None` | Prompt tokens served from the cache. |
+| `reasoning` | `int \| None` | Extended-thinking tokens; a subset of output. |
+
+### `Cost`
+
+What something cost, where the number came from, and whether it is the whole bill.
+
+| field | type | description |
+|---|---|---|
+| `usd` | `float \| None` | The price in USD, or None when nothing was priced. |
+| `source` | `'native' \| 'rate_card' \| 'proxy_actual' \| 'none'` | Where the price came from. |
+| `complete` | `bool` | False when the price is a floor: some spend is unpriced. |
+| `provider_call_id` | `str \| None` | The upstream generation id a proxy_actual price was joined from. |
 
 ### `RegexPattern`
 
@@ -2001,29 +2033,6 @@ Predicate for ONE flag value.
 | `present` | `bool` | Flag must be present, whatever its value -- the predicate for a boolean switch. Unlike `equals: ""` it survives a CLI that spells the switch `--force true`, and it never makes the flag value-bearing, so asserting a switch cannot swallow the next positional |
 | `aliases` | `list[str]` | Other names for the SAME flag, e.g. aliases: [y] on a `yes` predicate so `-y` and `--yes` are one flag. Values are gathered across every name: `present` holds if any appeared, `absent` only if none did, a value predicate matches if any value under any name satisfies it |
 | `flags` | `int` | Regex flags for matches_regex (re.IGNORECASE=2, re.MULTILINE=8, re.DOTALL=16), mirroring FileMatchesRegexCriterion.flags. DOTALL is the usual need, since a heredoc-built flag value spans lines |
-
-### `Usage`
-
-The five token buckets, each ``None`` when the harness did not report it.
-
-| field | type | description |
-|---|---|---|
-| `uncached_input` | `int \| None` | Fresh prompt tokens, billed at the input rate. |
-| `output` | `int \| None` | Completion tokens. |
-| `cache_creation` | `int \| None` | Prompt tokens written to the cache. |
-| `cache_read` | `int \| None` | Prompt tokens served from the cache. |
-| `reasoning` | `int \| None` | Extended-thinking tokens; a subset of output. |
-
-### `Cost`
-
-What something cost, where the number came from, and whether it is the whole bill.
-
-| field | type | description |
-|---|---|---|
-| `usd` | `float \| None` | The price in USD, or None when nothing was priced. |
-| `source` | `'native' \| 'rate_card' \| 'proxy_actual' \| 'none'` | Where the price came from. |
-| `complete` | `bool` | False when the price is a floor: some spend is unpriced. |
-| `provider_call_id` | `str \| None` | The upstream generation id a proxy_actual price was joined from. |
 
 ## `rows.jsonl`
 
@@ -2072,10 +2081,10 @@ One planned replicate, as ``run.json`` and ``rows.jsonl`` carry it.
 | `cache_creation_input_tokens` | `int \| None` | Prompt tokens written to the cache. |
 | `cache_read_input_tokens` | `int \| None` | Prompt tokens served from the cache. |
 | `total_tokens` | `int \| None` | Full prompt plus completion. |
-| `total_cost_usd` | `float \| None` | Agent plus judge plus simulator spend. |
+| `total_cost_usd` | `float \| None` | Agent plus check plus simulator spend. |
 | `agent_cost_usd` | `float \| None` | Subject-agent spend alone. |
-| `cost_complete` | `bool` | False when any part of total_cost_usd is a floor: the agent's, a judge's or the simulator's spend. |
-| `judge_cost_usd` | `float \| None` | Judge spend across the criteria. |
+| `cost_complete` | `bool` | False when any part of total_cost_usd is a floor: the agent's, a check's or the simulator's spend. |
+| `judge_cost_usd` | `float \| None` | What the checks' own model calls cost. |
 | `simulator_cost_usd` | `float \| None` | Simulator spend, in dialog mode. |
 | `error_message` | `str \| None` | The failure text, capped for the index. |
 | `error_category` | `ErrorCategory \| None` | The persisted taxonomy value. |
@@ -2203,10 +2212,10 @@ One planned replicate, as ``run.json`` and ``rows.jsonl`` carry it.
 | `cache_creation_input_tokens` | `int \| None` | Prompt tokens written to the cache. |
 | `cache_read_input_tokens` | `int \| None` | Prompt tokens served from the cache. |
 | `total_tokens` | `int \| None` | Full prompt plus completion. |
-| `total_cost_usd` | `float \| None` | Agent plus judge plus simulator spend. |
+| `total_cost_usd` | `float \| None` | Agent plus check plus simulator spend. |
 | `agent_cost_usd` | `float \| None` | Subject-agent spend alone. |
-| `cost_complete` | `bool` | False when any part of total_cost_usd is a floor: the agent's, a judge's or the simulator's spend. |
-| `judge_cost_usd` | `float \| None` | Judge spend across the criteria. |
+| `cost_complete` | `bool` | False when any part of total_cost_usd is a floor: the agent's, a check's or the simulator's spend. |
+| `judge_cost_usd` | `float \| None` | What the checks' own model calls cost. |
 | `simulator_cost_usd` | `float \| None` | Simulator spend, in dialog mode. |
 | `error_message` | `str \| None` | The failure text, capped for the index. |
 | `error_category` | `ErrorCategory \| None` | The persisted taxonomy value. |
@@ -2307,7 +2316,7 @@ Counts, rates and cost floors over a set of rows. Built by ``tally.rollup``.
 | `cost_incomplete` | `int` | Rows whose recorded spend is a floor. |
 | `cost_complete` | `bool` | False when any row's spend is incomplete. |
 | `agent_cost_usd` | `float \| None` | Subject-agent spend across the rows. |
-| `eval_overhead_cost_usd` | `float \| None` | Judge plus simulator spend. |
+| `eval_overhead_cost_usd` | `float \| None` | Check plus simulator spend. |
 | `total_cost_usd` | `float \| None` | What the rows cost in total. |
 | `suite` | `SuiteVerdict \| None` | The across-row verdict of one suite under one variant; set on `by_variant_suite` tallies only. |
 
@@ -2733,7 +2742,7 @@ One simulated dialog trajectory. ``None`` on the record means simulation was off
 | `stop_reason` | `'criteria_passed' \| 'stop_token' \| 'max_turns' \| 'tool_call_cap' \| 'budget' \| 'error' \| 'run_limit_exceeded' \| 'agent_crashed'` | Why the dialog terminated. |
 | `simulator_model` | `str \| None` | The model that played the user. |
 | `simulator_usage` | `Usage` | Tokens the simulator burned. |
-| `simulator_failures` | `int` | Simulator calls that raised. |
+| `simulator_failures` | `int` | Simulator calls that raised, gave no text, or whose reply the provider cut or refused. |
 | `cost` | `Cost \| None` | What the simulator's turns cost. |
 | `route` | `DirectRoute \| BedrockRoute \| LiteLLMRoute \| None` | The route the simulator ran on. |
 

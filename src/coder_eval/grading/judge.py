@@ -11,7 +11,7 @@ and hands the transcript to the store's sink.
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -23,10 +23,10 @@ from coder_eval.grading.judge_context import (
     DIALOG_HEADER,
     FileBlock,
     JudgeContext,
+    ReferenceScrubber,
     build_judge_context,
     build_judge_transcript,
     format_details,
-    scrub_reference,
 )
 from coder_eval.kernel.errors import JudgeInfrastructureError, cut_head
 from coder_eval.kernel.fence import (
@@ -45,7 +45,7 @@ from coder_eval.schema.inputs.criteria.judges import JudgeCriterion
 from coder_eval.schema.inputs.judge_defaults import DEFAULT_JUDGE_MODEL
 from coder_eval.schema.inputs.routing import ApiRoute
 from coder_eval.schema.records.common import Cost, Usage, sum_usage
-from coder_eval.schema.records.grade import CriterionResult, JudgeDetail
+from coder_eval.schema.records.grade import CriterionResult, JudgeDetail, StoredText
 from coder_eval.schema.records.views import DialogTurn, ToolCallView
 
 
@@ -117,8 +117,8 @@ class JudgeVerdict(BaseModel):
     score: float = Field(
         description="A score from 0.0 to 1.0. A score outside that range is refused, and the judge is asked again."
     )
-    rationale: str = Field(default="", description="1-2 sentence headline summary")
-    findings: list[str] = Field(default_factory=list, description=FINDINGS_RULE)
+    rationale: StoredText = Field(default="", description="1-2 sentence headline summary")
+    findings: list[StoredText] = Field(default_factory=list, description=FINDINGS_RULE)
 
     @field_validator("score", mode="before")
     @classmethod
@@ -218,10 +218,10 @@ def judge_model(criterion: LLMJudgeCriterion, route: ApiRoute | None) -> str:
 
 @dataclass(frozen=True)
 class JudgePrompt:
-    """What a judge is asked, and the reference secrets everything recorded is scrubbed with."""
+    """What a judge is asked, and what scrubs the reference from everything recorded."""
 
     user_message: str
-    scrub_key: tuple[str, ...]
+    scrubber: ReferenceScrubber
 
 
 @dataclass(frozen=True)
@@ -244,9 +244,9 @@ class LLMExecutor:
 
     A score outside [0, 1] is asked for again, with a correction line, up to
     `OUT_OF_RANGE_ATTEMPTS` calls in total; after that the criterion is `unrunnable`. Any other
-    reply with no valid verdict is a 0.0 at once. The usage of every call is summed. After a
-    repeat, the transcript holds the last user message, and the details or the error name the
-    refused scores.
+    reply with no valid verdict is a 0.0 at once. The usage of every call is summed, and a call that
+    reports none makes the cost a floor. After a repeat, the transcript holds the last user message,
+    and the details or the error name the refused scores.
     """
 
     def __init__(self, transport_factory: TransportFactory = transport_for) -> None:
@@ -268,7 +268,9 @@ class LLMExecutor:
             reference_dir=ev.reference_dir,
             trajectory=ev.trajectory,
         )
-        prompt = JudgePrompt(render_user_message(criterion.prompt, context), tuple(context.reference_secrets))
+        prompt = JudgePrompt(
+            render_user_message(criterion.prompt, context), ReferenceScrubber(context.reference_secrets)
+        )
         replies: list[ToolCallReply] = []
         refused: list[float] = []
         sent, verdict, error, out_of_range = prompt, None, None, None
@@ -290,7 +292,9 @@ class LLMExecutor:
             refused.append(out_of_range)
         measured = [asked.usage for asked in replies if asked.usage is not None]
         usage = sum_usage(*measured) if measured else None
-        cost = price_turn(usage, reported_usd=None, models=[replies[-1].model, model]) if usage is not None else None
+        cost = Cost() if usage is None else price_turn(usage, reported_usd=None, models=[replies[-1].model, model])
+        if len(measured) < len(replies):
+            cost = cost.model_copy(update={"complete": False})
         refusals = ", ".join(map(str, refused))
         repeat = f"asked again after score {refusals} ({len(replies)} attempts)"
         notes = (repeat,) if refused else ()
@@ -305,7 +309,8 @@ class LLMExecutor:
         row = verdict_result(criterion, ev, services, context, replied, sent, system_prompt=SYSTEM_PROMPT)
         if exhausted is None:
             return row
-        return unrunnable(criterion, scrub_reference(exhausted, prompt.scrub_key), detail=row.detail)
+        reason = prompt.scrubber.scrub(exhausted)
+        return unrunnable(criterion, reason, detail=row.detail, usage=usage, cost=cost)
 
 
 def _read(reply: ToolCallReply) -> tuple[JudgeVerdict | None, str | None, float | None]:
@@ -338,17 +343,17 @@ def verdict_result(
 ) -> CriterionResult:
     """The row a judge's reply produces; both judges write it.
 
-    Everything recorded is scrubbed with ``prompt.scrub_key``. ``reply.notes`` and a known
+    Everything recorded is scrubbed with ``prompt.scrubber``. ``reply.notes`` and a known
     ``reply.duration_seconds`` are added to the details' notes.
     """
-    verdict, scrub_key = reply.verdict, prompt.scrub_key
+    verdict, scrubber = reply.verdict, prompt.scrubber
     raw_verdict = verdict.model_dump_json() if verdict is not None else reply.fallback_text
     transcript_file = None
     if criterion.capture_transcript and services.transcript_sink is not None:
         transcript = build_judge_transcript(
             raw_verdict=raw_verdict,
             max_chars=criterion.max_transcript_chars,
-            scrub_key=scrub_key,
+            scrubber=scrubber,
             calls=reply.calls,
             token_usage=reply.usage,
             duration_seconds=reply.duration_seconds,
@@ -357,28 +362,35 @@ def verdict_result(
         )
         transcript_file = services.transcript_sink(ev.criterion_index, transcript)
     detail = JudgeDetail(
-        findings=[scrub_reference(finding, scrub_key) for finding in (verdict.findings if verdict else [])],
-        usage=reply.usage,
-        cost=reply.cost,
+        findings=[scrubber.scrub(finding) for finding in (verdict.findings if verdict else [])],
         transcript_file=transcript_file,
     )
     if verdict is None:
         return scored_zero(
             criterion,
-            details=no_verdict_details(reply.fallback_text, scrub_key),
-            error=scrub_reference(reply.error or NO_VERDICT_ERROR, scrub_key),
+            details=no_verdict_details(reply.fallback_text, scrubber),
+            error=scrubber.scrub(reply.error or NO_VERDICT_ERROR),
             detail=detail,
+            usage=reply.usage,
+            cost=reply.cost,
         )
     notes = [*context.degraded_notes, *reply.notes]
     if reply.duration_seconds is not None:
         notes.append(f"duration: {reply.duration_seconds:.1f}s")
     details = format_details(verdict.score, verdict.rationale, context.missing_files, notes)
-    return result(criterion, score=verdict.score, details=scrub_reference(details, scrub_key), detail=detail)
+    return result(
+        criterion,
+        score=verdict.score,
+        details=scrubber.scrub(details),
+        detail=detail,
+        usage=reply.usage,
+        cost=reply.cost,
+    )
 
 
-def no_verdict_details(judge_output: str, scrub_key: Sequence[str] | None) -> str:
+def no_verdict_details(judge_output: str, scrubber: ReferenceScrubber) -> str:
     """The ``details`` of a judge that never submitted: its own text, scrubbed, clipped and marked untrusted."""
-    return f"UNTRUSTED_JUDGE_OUTPUT: {cut_head(scrub_reference(judge_output, scrub_key), NO_VERDICT_PREVIEW_CHARS)}"
+    return f"UNTRUSTED_JUDGE_OUTPUT: {cut_head(scrubber.scrub(judge_output), NO_VERDICT_PREVIEW_CHARS)}"
 
 
 def require_services(ev: Evidence) -> JudgeServices:

@@ -31,6 +31,8 @@ from coder_eval.schema.settings import Settings
 
 logger = logging.getLogger(__name__)
 
+CUT_STOP_REASONS = frozenset({"max_tokens", "model_context_window_exceeded", "refusal"})
+"""The Messages API stop reasons that can end a reply before its last word."""
 
 ANTHROPIC_MESSAGES_URL = "https://api.anthropic.com/v1/messages"
 ANTHROPIC_VERSION = "2023-06-01"
@@ -44,8 +46,12 @@ is keyed by `AgentErrorCategory`, and an HTTP status is not one."""
 
 DEFAULT_TIMEOUT_S = 120.0
 
+MIN_OUTPUT_TOKENS_PER_S = 50
+"""The slowest generation that one try of `complete` waits for. The answer arrives whole, so a try
+that ends before it is billed, and a retry is no faster."""
+
 BODY_PREVIEW_CHARS = 500
-"""How much of a failed judge response an error keeps."""
+"""How much of a failed response an error keeps."""
 
 _ADAPTIVE_ONLY_FAMILY = re.compile(r"claude-(?:fable|mythos)(?![a-z])")
 _VERSIONED_FAMILY = re.compile(r"claude-(opus|sonnet|haiku|fable|mythos)-(\d+)(?:-(\d{1,2}))?(?!\d)")
@@ -268,7 +274,7 @@ class MessagesApiTransport:
             JudgeInfrastructureError: no key is configured.
         """
         if not settings.anthropic_api_key:
-            raise JudgeInfrastructureError("the Anthropic judge transport requires ANTHROPIC_API_KEY")
+            raise JudgeInfrastructureError("the Anthropic model transport requires ANTHROPIC_API_KEY")
         return cls(
             url=ANTHROPIC_MESSAGES_URL,
             headers={
@@ -299,7 +305,7 @@ class MessagesApiTransport:
             raise JudgeInfrastructureError("Bedrock requires aws_bearer_token_bedrock")
         region = route.region
         if not region:
-            raise JudgeInfrastructureError("the Bedrock judge route names no AWS region")
+            raise JudgeInfrastructureError("the Bedrock model route names no AWS region")
         return cls(
             url=f"https://bedrock-runtime.{region}.amazonaws.com/model/{{model}}/invoke",
             headers={
@@ -340,7 +346,7 @@ class MessagesApiTransport:
         }
         if temperature is not None and takes_a_temperature(model):
             body["temperature"] = temperature
-        response = await self._send(model, body)
+        response = await self._send(model, body, timeout_seconds=self._timeout)
         arguments, error = last_tool_use(response, tool.name)
         return ToolCallReply(
             arguments=arguments,
@@ -357,23 +363,37 @@ class MessagesApiTransport:
         messages: Sequence[ChatMessage],
         max_tokens: int,
         thinking_tokens: int | None = None,
+        effort: str | None = None,
     ) -> CompletionResult:
+        *earlier, last = messages
         body: dict[str, Any] = {
             "max_tokens": max_tokens,
-            "system": system,
-            "messages": [{"role": message.role, "content": message.text} for message in messages],
+            "system": _cached(system),
+            "messages": [
+                *({"role": message.role, "content": message.text} for message in earlier),
+                {"role": last.role, "content": _cached(last.text)},
+            ],
         }
         if thinking_tokens is not None:
             body["max_tokens"] = max_tokens + thinking_tokens
-            body["thinking"] = {"type": "enabled", "budget_tokens": thinking_tokens}
-        response = await self._send(model, body)
+            body["thinking"] = (
+                {"type": "enabled", "budget_tokens": thinking_tokens}
+                if takes_a_thinking_budget(model)
+                else {"type": "adaptive"}
+            )
+        if effort is not None:
+            body["output_config"] = {"effort": effort}
+        timeout = max(self._timeout, body["max_tokens"] / MIN_OUTPUT_TOKENS_PER_S)
+        response = await self._send(model, body, timeout_seconds=timeout)
+        stop = response.get("stop_reason")
         return CompletionResult(
             text=text_blocks(response),
             usage=usage_from_messages_api(response),
             model=model_of(response, model),
+            cut=stop if isinstance(stop, str) and stop in CUT_STOP_REASONS else None,
         )
 
-    async def _send(self, model: str, body: dict[str, Any]) -> dict[str, Any]:
+    async def _send(self, model: str, body: dict[str, Any], *, timeout_seconds: float) -> dict[str, Any]:
         """One request, retried on a throttle or a server fault, decoded as a JSON object.
 
         Raises:
@@ -390,32 +410,37 @@ class MessagesApiTransport:
             if attempt:
                 await self._sleep(INITIAL_DELAY_S * (BACKOFF_MULTIPLIER ** (attempt - 1)))
             try:
-                status, raw = await asyncio.to_thread(self._post, url, self._headers, payload, self._timeout)
+                status, raw = await asyncio.to_thread(self._post, url, self._headers, payload, timeout_seconds)
             except (OSError, http.client.HTTPException) as error:
-                last = f"judge transport error: {error}"
-                logger.warning("judge attempt %d/%d failed: %s", attempt + 1, MAX_RETRIES + 1, last)
+                last = f"model transport error: {error}"
+                logger.warning("model call attempt %d/%d failed: %s", attempt + 1, MAX_RETRIES + 1, last)
                 continue
             if status == 429 or status >= 500:
-                last = f"judge request failed: {status} {_body_preview(raw)}"
-                logger.warning("judge attempt %d/%d failed: %s", attempt + 1, MAX_RETRIES + 1, last)
+                last = f"model request failed: {status} {_body_preview(raw)}"
+                logger.warning("model call attempt %d/%d failed: %s", attempt + 1, MAX_RETRIES + 1, last)
                 continue
             if status >= 300:
-                raise JudgeInfrastructureError(f"judge request failed: {status} {_body_preview(raw)}")
+                raise JudgeInfrastructureError(f"model request failed: {status} {_body_preview(raw)}")
             return _decode(raw)
         raise JudgeInfrastructureError(f"{last} (after {MAX_RETRIES + 1} attempts)")
+
+
+def _cached(text: str) -> str | list[dict[str, Any]]:
+    """``text`` as one block that ends a cached prefix. The API refuses the mark on an empty text."""
+    return [{"type": "text", "text": text, "cache_control": {"type": "ephemeral"}}] if text else text
 
 
 def _decode(raw: bytes) -> dict[str, Any]:
     try:
         data = json.loads(raw)
     except ValueError as error:
-        raise JudgeInfrastructureError(f"judge response is not valid JSON: {error}") from error
+        raise JudgeInfrastructureError(f"model response is not valid JSON: {error}") from error
     if not isinstance(data, dict):
         raise JudgeInfrastructureError(
-            f"judge response is not a JSON object: {cut_head(str(data), BODY_PREVIEW_CHARS)}"
+            f"model response is not a JSON object: {cut_head(str(data), BODY_PREVIEW_CHARS)}"
         )
     if not isinstance(data.get("content", []), list):
-        raise JudgeInfrastructureError(f"judge response content is not a list: {_body_preview(raw)}")
+        raise JudgeInfrastructureError(f"model response content is not a list: {_body_preview(raw)}")
     return data
 
 

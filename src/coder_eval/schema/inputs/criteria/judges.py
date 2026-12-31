@@ -6,15 +6,27 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from types import MappingProxyType
-from typing import Literal
+from typing import Literal, NamedTuple
 
 from pydantic import Field, field_validator
 
 from coder_eval.schema.inputs.agent_config import BaseAgentConfig, ResolvedAgentConfig
-from coder_eval.schema.inputs.container_paths import path_uses_token, require_bare_tokens
+from coder_eval.schema.inputs.container_paths import host_paths, path_uses_token, require_bare_tokens
 from coder_eval.schema.inputs.criteria.base import BaseSuccessCriterion, default_judge_agent_config
 from coder_eval.schema.inputs.judge_defaults import DEFAULT_JUDGE_MODEL
+
+
+class ReferenceLimits(NamedTuple):
+    """The most reference text that a judge takes; over either limit it does not grade."""
+
+    files: int
+    bytes: int
+
+
+DEFAULT_REFERENCE_LIMITS = ReferenceLimits(files=200, bytes=2 * 1024 * 1024)
+MAX_REFERENCE_LIMITS = ReferenceLimits(files=1_000, bytes=16 * 1024 * 1024)
 
 
 class JudgeCriterion(BaseSuccessCriterion):
@@ -38,7 +50,34 @@ class JudgeCriterion(BaseSuccessCriterion):
     # continuous scores that rarely emit 1.0 even for excellent solutions.
     pass_threshold: float = Field(default=0.7, ge=0.0, le=1.0, description="Minimum score to pass (default 0.7).")
 
-    @field_validator("files", mode="after", check_fields=False)
+    @property
+    def makes_paid_calls(self) -> bool:
+        return self.enabled
+
+    @property
+    def reference_limits(self) -> ReferenceLimits:
+        """The one limit that `plan`, the judge's copy and its redaction keys use."""
+        return DEFAULT_REFERENCE_LIMITS
+
+    files: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Paths whose contents are attached to the judge prompt. Plain entries are sandbox-relative; "
+            "entries prefixed with '$REFERENCE_DIR/' are read from the host filesystem relative to "
+            "the task's reference directory (useful for shared rubrics outside the sandbox). "
+            "Missing files are rendered as '<file not found>' so the rubric can penalize them. A "
+            "'$REFERENCE_DIR/' entry that exists but is not readable UTF-8 text is refused. An "
+            "agent_judge can also read the sandbox copy with its tools."
+        ),
+    )
+
+    def token_fields(self, token: str) -> tuple[str, ...]:
+        return ("files",) if any(path_uses_token(path, token) for path in self.files) else ()
+
+    def host_files(self, reference_dir: Path | None) -> tuple[Path, ...]:
+        return host_paths(self.files, reference_dir)
+
+    @field_validator("files", mode="after")
     @classmethod
     def _require_bare_tokens(cls, files: list[str]) -> list[str]:
         """Refuse a ``files`` entry that spells ``${REFERENCE_DIR}``."""
@@ -133,20 +172,13 @@ class LLMJudgeCriterion(JudgeCriterion):
 
     type: Literal["llm_judge"] = "llm_judge"
 
-    files: list[str] = Field(
-        default_factory=list,
-        description=(
-            "Paths whose contents are shown to the judge. Plain entries are sandbox-relative; "
-            "entries prefixed with '$REFERENCE_DIR/' are read from the host filesystem relative to "
-            "the task's reference directory (useful for shared rubrics outside the sandbox). "
-            "Missing files are rendered as '<file not found>' so the rubric can penalize them."
-        ),
-    )
     include_reference: bool = Field(
         default=True,
         description=(
             "When true (default) and task.reference is set, inline the WHOLE reference "
-            "directory into the judge prompt (one labelled block per file). Silently omitted "
+            "directory into the judge prompt (one labelled block per file). ``plan`` refuses a "
+            f"reference over {DEFAULT_REFERENCE_LIMITS.files} text files or "
+            f"{DEFAULT_REFERENCE_LIMITS.bytes // 1024**2} MiB of text. Silently omitted "
             "if no reference is configured. Never shown to the agent. Set to false to attach "
             "only specific assets via ``$REFERENCE_DIR/<path>`` entries in ``files``, or to "
             "let the reference drive ``reference_comparison`` without showing it to the grader."
@@ -193,9 +225,6 @@ class LLMJudgeCriterion(JudgeCriterion):
         ),
     )
 
-    def token_fields(self, token: str) -> tuple[str, ...]:
-        return ("files",) if any(path_uses_token(path, token) for path in self.files) else ()
-
 
 class AgentJudgeCriterion(JudgeCriterion):
     """Spawn a Claude Code SDK agent as the judge.
@@ -218,17 +247,6 @@ class AgentJudgeCriterion(JudgeCriterion):
 
     type: Literal["agent_judge"] = "agent_judge"
 
-    files: list[str] = Field(
-        default_factory=list,
-        description=(
-            "Paths whose contents are pre-attached to the judge prompt. Plain entries are "
-            "sandbox-relative; entries prefixed with '$REFERENCE_DIR/' are read from the host "
-            "filesystem relative to the task's reference directory (useful for shared rubrics "
-            "outside the sandbox). Missing files are rendered as '<file not found>' so the "
-            "rubric can penalize them. Empty by default — without entries, the judge inspects "
-            "the sandbox copy via its tools instead."
-        ),
-    )
     include_reference: bool = Field(
         default=True,
         description=(
@@ -236,11 +254,37 @@ class AgentJudgeCriterion(JudgeCriterion):
             "read-only path outside the judge's working directory, which the prompt names, for "
             "Read/Glob browsing. It is staged, not inlined into the prompt — use "
             "``$REFERENCE_DIR/<path>`` entries in ``files`` to pre-attach specific assets as "
-            "text. Silently omitted if no reference is configured. Set to false if a reference "
+            "text. ``plan`` refuses a reference over max_reference_files or max_reference_bytes. "
+            "Silently omitted if no reference is configured. Set to false if a reference "
             "is configured for ``reference_comparison`` only and should NOT be visible to the "
             "judge."
         ),
     )
+    max_reference_files: int = Field(
+        default=DEFAULT_REFERENCE_LIMITS.files,
+        ge=1,
+        le=MAX_REFERENCE_LIMITS.files,
+        description=(
+            f"The most text files that the reference can hold (default {DEFAULT_REFERENCE_LIMITS.files}, at most "
+            f"{MAX_REFERENCE_LIMITS.files}). ``plan`` and the grade refuse a larger one. A file that is empty or "
+            "not UTF-8, and a symlink, do not count."
+        ),
+    )
+    max_reference_bytes: int = Field(
+        default=DEFAULT_REFERENCE_LIMITS.bytes,
+        ge=1,
+        le=MAX_REFERENCE_LIMITS.bytes,
+        description=(
+            f"The most bytes of text that the reference can hold (default {DEFAULT_REFERENCE_LIMITS.bytes}, at most "
+            f"{MAX_REFERENCE_LIMITS.bytes}). ``plan`` and the grade refuse a larger one. The files that "
+            "max_reference_files does not count do not count here either."
+        ),
+    )
+
+    @property
+    def reference_limits(self) -> ReferenceLimits:
+        return ReferenceLimits(self.max_reference_files, self.max_reference_bytes)
+
     max_file_chars: int = Field(
         default=20_000,
         gt=0,
@@ -288,9 +332,6 @@ class AgentJudgeCriterion(JudgeCriterion):
             raise ValueError("a judge's `agent:` block must name its `type` (for example `type: claude-code`)")
         return agent
 
-    def token_fields(self, token: str) -> tuple[str, ...]:
-        return ("files",) if any(path_uses_token(path, token) for path in self.files) else ()
-
 
 type AnyJudgeCriterion = LLMJudgeCriterion | AgentJudgeCriterion
-"""Either judge, where a reader needs a field each declares on its own (``files``, ``max_file_chars``)."""
+"""Either judge, where a reader needs a field each declares on its own (``include_reference``, ``max_file_chars``)."""

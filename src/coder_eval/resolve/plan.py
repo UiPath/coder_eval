@@ -39,6 +39,7 @@ from coder_eval.resolve.load import (
 )
 from coder_eval.resolve.options import PlanOptions, resolve_preservation_mode
 from coder_eval.resolve.plugins import PluginReads, plugin_sources
+from coder_eval.schema.inputs.criteria.judges import ReferenceLimits
 from coder_eval.schema.inputs.enums import PreservationMode
 from coder_eval.schema.inputs.experiment import ExperimentDefinition, ExperimentVariant
 from coder_eval.schema.inputs.harness_contract import HarnessContract
@@ -436,6 +437,7 @@ def compile_plan(
     )
     acc = _Accumulator()
     reads = PluginReads()
+    checked_references: set[tuple[Path, ReferenceLimits]] = set()
     for task_file in task_files:
         loaded_and_expanded = _load(task_file, options, acc, run_id=run_id)
         if loaded_and_expanded is None:
@@ -473,6 +475,7 @@ def compile_plan(
                         harness_settings=harness_settings,
                         dataset=loaded.task.dataset,
                         plugin_reads=reads,
+                        checked_references=checked_references,
                         for_this_host=options.for_this_host,
                     )
                     derived = _derive(resolved, harness_cls, contract, routes, options, reads)

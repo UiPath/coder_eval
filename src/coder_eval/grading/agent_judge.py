@@ -57,10 +57,10 @@ from coder_eval.grading.judge import (
 )
 from coder_eval.grading.judge_context import (
     JudgeContext,
+    ReferenceScrubber,
     build_judge_context,
     collect_reference_secrets,
     iter_reference_files,
-    scrub_reference,
 )
 from coder_eval.harness.attempt import AttemptResult, RunnerBudgets
 from coder_eval.harness.base import Harness, adapter_files_of
@@ -68,18 +68,20 @@ from coder_eval.harness.launch import LaunchSpec, agent_settings, first_credenti
 from coder_eval.harness.protocol import InProcessTool
 from coder_eval.harness.registry import registry, resolved_contract
 from coder_eval.harness.runner import TurnRunner
+from coder_eval.kernel.cancel import finished
 from coder_eval.kernel.errors import JudgeInfrastructureError, boundary_of, cut_head
 from coder_eval.schema.inputs.agent_config import BaseAgentConfig
 from coder_eval.schema.inputs.container_paths import REFERENCE_DIR_TOKEN, path_uses_token
 from coder_eval.schema.inputs.credentials import credential_free_environ
 from coder_eval.schema.inputs.criteria import JUDGE_SECURITY_IGNORE_FLOOR, AgentJudgeCriterion
 from coder_eval.schema.inputs.criteria.base import default_judge_agent_config
+from coder_eval.schema.inputs.criteria.judges import ReferenceLimits
 from coder_eval.schema.inputs.enums import PreservationMode
 from coder_eval.schema.inputs.harness_contract import HarnessContract
 from coder_eval.schema.inputs.limits import RunLimits
 from coder_eval.schema.inputs.sandbox import SandboxConfig
 from coder_eval.schema.records.atif import Trajectory
-from coder_eval.schema.records.common import INFRA_BOUNDARIES, Outcome, seconds
+from coder_eval.schema.records.common import INFRA_BOUNDARIES, Cost, Outcome, seconds
 from coder_eval.schema.records.extension import TurnEntry
 from coder_eval.schema.records.grade import CriterionResult, JudgeDetail
 from coder_eval.schema.records.views import tool_calls, turn_entries
@@ -223,7 +225,8 @@ class AgentExecutor:
 
         Raises:
             CheckerMisuseError: the judge services or their environment are missing, no
-                installed harness can host the verdict tool, or the judge kind's contract does not resolve.
+                installed harness can host the verdict tool, the judge kind's contract does not resolve,
+                or the reference is over a judge's limits or cannot be read.
             JudgeInfrastructureError: the judge's turn crashed on an infrastructure fault (its provider's or its
                 sandbox's).
         """
@@ -248,9 +251,7 @@ class AgentExecutor:
             trajectory=ev.trajectory,
         )
         reference_dir = ev.reference_dir if criterion.include_reference else None
-        secrets = list(context.reference_secrets)
-        if reference_dir is not None:
-            secrets.extend(collect_reference_secrets(reference_dir, criterion.max_file_chars))
+        scrubber = await asyncio.to_thread(_scrubber, criterion, context, reference_dir)
 
         scratch = JudgeScratch(Path(tempfile.mkdtemp(prefix=JUDGE_DIR_PREFIX)))
         try:
@@ -258,9 +259,9 @@ class AgentExecutor:
             try:
                 await scratch.copy_workspace(services.env.download, ev.workspace.root, patterns)
                 if reference_dir is not None:
-                    await scratch.copy_reference(reference_dir)
+                    await scratch.copy_reference(reference_dir, criterion.reference_limits)
             except FileExistsError as error:
-                return scored_zero(criterion, details="(judge scratch refused)", error=str(error))
+                return scored_zero(criterion, details="(judge scratch refused)", error=str(error), cost=Cost())
             attempt, judged, user_message = await self._run_turn(
                 harness_cls,
                 contract,
@@ -275,11 +276,15 @@ class AgentExecutor:
             )
         finally:
             await scratch.remove()
-        prompt = JudgePrompt(user_message, tuple(secrets))
-        reply = turn_reply(criterion, attempt, judged, capture, prompt.scrub_key)
+        prompt = JudgePrompt(user_message, scrubber)
+        reply = turn_reply(criterion, attempt, judged, capture, scrubber)
         if isinstance(reply, CriterionResult):
             return reply
-        return verdict_result(criterion, ev, services, context, reply, prompt, system_prompt=SYSTEM_PROMPT)
+        return await finished(
+            asyncio.to_thread(
+                verdict_result, criterion, ev, services, context, reply, prompt, system_prompt=SYSTEM_PROMPT
+            )
+        )
 
     async def _run_turn(
         self,
@@ -451,14 +456,14 @@ class JudgeScratch:
         await self._shielded(download(source.as_posix(), self.work))
         await self._shielded(asyncio.to_thread(prune_tree, self.work, patterns))
 
-    async def copy_reference(self, reference_dir: Path) -> None:
+    async def copy_reference(self, reference_dir: Path, limits: ReferenceLimits) -> None:
         """The reference files at `reference`, beside the workspace copy and never inside it.
 
         Exactly the files `collect_reference_secrets` keys: the one walk decides both what the
-        judge can read and what is scrubbed from what it says, so a reference past the walk's
-        budget cannot reach the judge unkeyed.
+        judge can read and what is scrubbed from what it says, and a reference over the walk's
+        limits raises before the judge runs.
         """
-        await self._shielded(asyncio.to_thread(copy_reference_files, reference_dir, self.reference))
+        await self._shielded(asyncio.to_thread(copy_reference_files, reference_dir, self.reference, limits))
 
     async def remove(self) -> None:
         if self._pending:
@@ -491,7 +496,7 @@ def prune_tree(root: Path, patterns: frozenset[str]) -> None:
             removed.append(path)
     left = [path for path in removed if path.exists() or path.is_symlink()]
     if left:
-        raise FileExistsError(f"could not prune {len(left)} path(s) from the judge scratch, e.g. {left[0]}")
+        raise FileExistsError(f"could not prune {len(left)} path(s) from the host copy, e.g. {left[0]}")
 
 
 def _opened_listing(root: Path) -> list[Path]:
@@ -505,16 +510,23 @@ def _opened_listing(root: Path) -> list[Path]:
 
 
 def _refuse_unlisted(error: OSError) -> None:
-    raise FileExistsError(f"could not list {error.filename} in the judge scratch") from error
+    raise FileExistsError(f"could not list {error.filename} in the host copy") from error
 
 
-def copy_reference_files(source: Path, target: Path) -> None:
+def copy_reference_files(source: Path, target: Path, limits: ReferenceLimits) -> None:
     """Write the files `iter_reference_files` yields under a new ``target``; an existing one is refused."""
     target.mkdir()
-    for path, text in iter_reference_files(source):
+    for path, text in iter_reference_files(source, limits):
         destination = target / path.relative_to(source)
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_text(text, encoding="utf-8")  # noqa: R02 reason: the judge's host scratch is no run-directory record docs/design/architecture.md#judges
+
+
+def _scrubber(criterion: AgentJudgeCriterion, context: JudgeContext, reference_dir: Path | None) -> ReferenceScrubber:
+    keys = context.reference_secrets
+    if reference_dir is not None:
+        keys = keys + collect_reference_secrets(reference_dir, criterion.reference_limits, criterion.max_file_chars)
+    return ReferenceScrubber(keys)
 
 
 def turn_reply(
@@ -522,18 +534,25 @@ def turn_reply(
     attempt: AttemptResult,
     judged: Trajectory,
     capture: VerdictCapture,
-    scrub_key: Sequence[str],
+    scrubber: ReferenceScrubber,
 ) -> JudgeReply | CriterionResult:
     """What one judge turn answered, or the row of a turn that timed out or crashed.
+
+    Such a turn can lose an in-flight call, so its cost is a floor over what its entry measured. So is the cost
+    of a turn that reported neither its usage nor a price.
 
     Raises:
         JudgeInfrastructureError: the judge's turn crashed on an infrastructure fault (its provider's or its
             sandbox's).
     """
     outcome = attempt.line.outcome
+    entry = _latest_entry(judged)
+    usage = entry.usage if entry is not None and not entry.usage.is_unreported() else None
+    cost = (entry.cost if entry is not None else None) or Cost()
+    floor = cost.model_copy(update={"complete": False})
     if outcome in (Outcome.TIMEOUT, Outcome.CRASHED):
         word = outcome.value.lower()
-        why = cut_head(scrub_reference(attempt.line.error or word, scrub_key), CRASH_TEXT_CHARS)
+        why = cut_head(scrubber.scrub(attempt.line.error or word), CRASH_TEXT_CHARS)
         if outcome is Outcome.CRASHED and attempt.error_kind is not None:
             boundary = boundary_of(attempt.error_kind, attempt.error_boundary)
             if boundary in INFRA_BOUNDARIES:
@@ -544,15 +563,21 @@ def turn_reply(
             else f"Judge agent crashed before producing a verdict: {why}"
         )
         logger.warning("agent_judge: %s", details)
-        return scored_zero(criterion, details=details, error=f"judge turn {word}: {why}", detail=JudgeDetail())
+        return scored_zero(
+            criterion,
+            details=details,
+            error=f"judge turn {word}: {why}",
+            detail=JudgeDetail(),
+            usage=usage,
+            cost=floor,
+        )
 
-    entry = _latest_entry(judged)
     return JudgeReply(
         capture.verdict,
         capture.error,
         fallback_text=(entry.final_reply if entry is not None else None) or "",
-        usage=entry.usage if entry is not None else None,
-        cost=entry.cost if entry is not None else None,
+        usage=usage,
+        cost=floor if usage is None and cost.usd is None else cost,
         calls=tuple(tool_calls(judged)),
         duration_seconds=seconds(entry.duration_ms) if entry is not None else None,
     )

@@ -235,7 +235,11 @@ class DialogInfo(Part):
     stop_reason: DialogStopReason = Field(description="Why the dialog terminated.")
     simulator_model: str | None = Field(default=None, description="The model that played the user.")
     simulator_usage: Usage = Field(default_factory=Usage, description="Tokens the simulator burned.")
-    simulator_failures: int = Field(default=0, ge=0, description="Simulator calls that raised.")
+    simulator_failures: int = Field(
+        default=0,
+        ge=0,
+        description="Simulator calls that raised, gave no text, or whose reply the provider cut or refused.",
+    )
     cost: Cost | None = Field(default=None, description="What the simulator's turns cost.")
     route: ApiRoute | None = Field(default=None, description="The route the simulator ran on.")
 

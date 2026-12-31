@@ -12,7 +12,6 @@ import pytest
 
 from coder_eval.harness.simulator import (
     OPENER_NUDGE,
-    SIMULATOR_MAX_TOKENS,
     SIMULATOR_THINKING_TOKENS,
     STOP_ONLY_PLACEHOLDER,
     UNTRUSTED_FRAMING,
@@ -25,9 +24,8 @@ from coder_eval.harness.simulator import (
     simulator_system_prompt,
     strip_stop_token,
 )
-from coder_eval.kernel.llm.transport import takes_a_thinking_budget
 from coder_eval.kernel.ports import CompletionResult
-from coder_eval.schema.inputs.simulation import DEFAULT_DIALOG_TOKEN_BUDGET, DEFAULT_SIMULATOR_MODEL, SimulationConfig
+from coder_eval.schema.inputs.simulation import DEFAULT_DIALOG_TOKEN_BUDGET, SimulationConfig
 from coder_eval.schema.inputs.task import ReferenceSource, TaskDefinition
 from coder_eval.schema.records.extension import SimulatorInfo
 from tests.unit.harness.fake_simulator import SCRIPTED_TOKENS, ScriptedCompletion, ScriptedUserSimulator
@@ -168,6 +166,10 @@ class TestStopTokenHandling:
         assert result.info.stop_requested is True
         assert result.text == STOP_ONLY_PLACEHOLDER
 
+    async def test_a_reply_of_whitespace_has_no_text(self) -> None:
+        made, _completion = simulator([" \n"])
+        assert (await made.next_user_message([("start", "reply")])).text == ""
+
     async def test_no_stop_token(self) -> None:
         made, _completion = simulator(["Please retry."])
         result = await made.next_user_message([("start", "reply")])
@@ -178,18 +180,21 @@ class TestStopTokenHandling:
 class TestWhatTheCallCosts:
     """Both halves of the spend bound (arch#dialog)."""
 
-    async def test_every_call_is_capped_at_the_module_bound(self) -> None:
-        """One call spends at most the two bounds together, over the thinking and the text."""
-        made, completion = simulator(["ok"])
+    @pytest.mark.parametrize(("simulation", "cap"), [({}, 1024), ({"max_reply_tokens": 16384}, 16384)])
+    async def test_every_call_is_capped_at_the_configured_reply(self, simulation: dict[str, int], cap: int) -> None:
+        """One call spends at most the reply cap and the thinking budget together."""
+        completion = ScriptedCompletion(["ok"])
+        made = ModelUserSimulator(completion, sim_config(**simulation), TASK, "start")
         await made.next_user_message([("go", "reply")])
-        assert [max_tokens for _system, _messages, max_tokens in completion.requests] == [SIMULATOR_MAX_TOKENS]
+        assert [max_tokens for _system, _messages, max_tokens in completion.requests] == [cap]
         assert completion.thinking == [2048]
         assert SIMULATOR_THINKING_TOKENS >= 1024, "the Messages API refuses a thinking budget below 1024"
 
-    def test_the_default_simulator_model_takes_a_thinking_budget(self) -> None:
-        """A model that takes only adaptive thinking refuses the simulator's ``budget_tokens`` call
-        (ADR 0015#simulator-thinks-first), and `plan` refuses one."""
-        assert takes_a_thinking_budget(DEFAULT_SIMULATOR_MODEL)
+    @pytest.mark.parametrize("effort", [None, "low"])
+    async def test_every_call_carries_the_configured_effort(self, effort: str | None) -> None:
+        completion = ScriptedCompletion(["ok"])
+        await ModelUserSimulator(completion, sim_config(effort=effort), TASK, "start").next_user_message([])
+        assert completion.efforts == [effort]
 
     async def test_the_result_carries_the_counts_the_completion_reported(self) -> None:
         made, _completion = simulator(["ok"])
@@ -200,6 +205,11 @@ class TestWhatTheCallCosts:
         made = ModelUserSimulator(ScriptedCompletion(["ok"], cache=(30, 100)), sim_config(), TASK, "start")
         result = await made.next_user_message([("go", "reply")])
         assert (result.info.cache_creation, result.info.cache_read) == (30, 100)
+
+    @pytest.mark.parametrize("cut", ["max_tokens", None])
+    async def test_the_result_carries_why_the_completion_was_cut(self, cut: str | None) -> None:
+        made = ModelUserSimulator(ScriptedCompletion(["now delete the"], cut=cut), sim_config(), TASK, "start")
+        assert (await made.next_user_message([("go", "reply")])).cut == cut
 
     async def test_a_completion_that_reported_no_usage_leaves_every_count_unmeasured(self) -> None:
         class NoUsage(ScriptedCompletion):

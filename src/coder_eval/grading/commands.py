@@ -2,7 +2,8 @@
 
 Either a binary check on the exit code (with optional stdout matching) or a continuous score
 read off the first line of stdout. A timeout is a result, never an exception: the command result
-comes back with no exit code and the reason set.
+comes back with no exit code and the reason set. A command that could not start escalates, and so
+does the criterion's ``ungraded_exit_code`` (ADR 0013#grader-says-it-could-not-grade).
 """
 
 from __future__ import annotations
@@ -12,7 +13,7 @@ import math
 import re
 
 from coder_eval.grading.checkers import Evidence, result, scored_zero
-from coder_eval.kernel.errors import cut_head, cut_tail
+from coder_eval.kernel.errors import JudgeInfrastructureError, cut_head, cut_tail
 from coder_eval.schema.inputs.criteria import RunCommandCriterion
 from coder_eval.schema.records.execution import CommandResult
 from coder_eval.schema.records.grade import CommandDetail, CriterionResult
@@ -56,6 +57,12 @@ class RunCommand:
     """``run_command``: the exit code, or a float the command printed."""
 
     async def check(self, criterion: RunCommandCriterion, ev: Evidence) -> CriterionResult:
+        """Run the command once and score it.
+
+        Raises:
+            JudgeInfrastructureError: the command exited with the criterion's ``ungraded_exit_code``.
+            EnvError: the command could not start.
+        """
         logger.debug("running %r for criterion %r", criterion.command, criterion.description)
         outcome = await ev.workspace.run(criterion.command, timeout_seconds=criterion.timeout, env=ev.criterion_env)
         logger.debug(
@@ -65,6 +72,11 @@ class RunCommand:
             tail(outcome.stdout) or "(empty)",
             tail(outcome.stderr) or "(empty)",
         )
+        if criterion.ungraded_exit_code is not None and outcome.exit_code == criterion.ungraded_exit_code:
+            raise JudgeInfrastructureError(
+                f"run_command {criterion.command!r} exited {outcome.exit_code} (ungraded_exit_code), so it could not "
+                + f"grade; stderr: {tail(outcome.stderr) or '(empty)'}"
+            )
         if criterion.score_from_stdout:
             return _score_from_stdout(criterion, outcome)
         return _binary_check(criterion, outcome)

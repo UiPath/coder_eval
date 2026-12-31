@@ -173,10 +173,22 @@ ADR that records them.
   ([ADR 0012](docs/adr/0012-the-grade-environment.md)).
 - A grade command that runs code the agent wrote (a planted `conftest.py` under `pytest`, for
   example) lets that code read the staged reference and decide its own `run_command` result, under
-  any user. Under a docker uid, that code can write only what the uid can write (the workspace,
-  HOME, `/tmp`, `/dev/shm` and an image directory that the uid owns, such as the SkillsBench
-  `/verifier`), never a root-owned file
-  ([ADR 0012](docs/adr/0012-the-grade-environment.md#grade-commands-run-as-agent)).
+  any user. When the criterion sets `ungraded_exit_code`, that code can also leave the row ungraded,
+  so a failed row leaves the pass rate. A trusted command has the same effect when it chooses that code
+  because of something the agent can write, such as a login file in HOME. Under a docker uid, that code can write only what the uid
+  can write (the workspace, HOME, `/tmp`, `/dev/shm` and an image directory that the uid owns, such
+  as the SkillsBench `/verifier`), never a root-owned file ([ADR
+  0012](docs/adr/0012-the-grade-environment.md#grade-commands-run-as-agent)).
+- An agent under a simulated dialog can take its row out of the pass rate. The simulator's model reads
+  the agent's replies, so a reply can make the provider refuse the next simulated message, or fill the
+  simulator's context window. The dialog then ends as an infrastructure error, and the row is not
+  graded. The row's error message gives the provider's reason (`refusal` or
+  `model_context_window_exceeded`): compare the counts of these rows between agents
+  ([ADR 0015](docs/adr/0015-tallies-suites-and-experiments.md#cut-reply-ends-dialog)).
+- Under docker, a credential that a task forwards for its grade commands is in the agent's environment
+  too. The agent can use it, and it can revoke it when the credential permits that, so a trusted
+  grader that exits with its `ungraded_exit_code` on a refused login then leaves the row ungraded
+  ([Docker isolation](docs/DOCKER_ISOLATION.md#authentication)).
 
 ### Findings
 

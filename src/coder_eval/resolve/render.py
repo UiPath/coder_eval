@@ -175,6 +175,15 @@ def _pricing_line(entry: TaskPlan) -> str:
     return "  pricing: " + "; ".join([model_part, *_evaluator_parts(entry.task, entry.routes.judge), budget_part])
 
 
+def _dialog_lines(task: TaskDefinition | None) -> list[str]:
+    """The turn cap and the token budget of a simulated task's dialog; no line for another task."""
+    if task is None or not task.simulated or task.simulation is None:
+        return []
+    budget = task.simulation.max_total_tokens
+    tokens = f"{budget} uncached tokens" if budget is not None else "no token budget"
+    return [f"  dialog: at most {task.simulation.turn_limit} turn(s); {tokens}"]
+
+
 def _plugin_lines(entry: TaskPlan) -> list[str]:
     staged = entry.staged_plugins
     if staged is None:
@@ -249,6 +258,7 @@ def _task_block(entry: TaskPlan, *, anthropic_key: bool, probe: Callable[[str], 
     lines.append(_harness_line(entry, probe))
     lines.append(_routes_line(entry))
     lines.append(_pricing_line(entry))
+    lines += _dialog_lines(entry.task)
     lines += _plugin_lines(entry)
     lines.append(_image_line(entry))
     lines.append(f"  template digest: {entry.template_digest or 'none'}")

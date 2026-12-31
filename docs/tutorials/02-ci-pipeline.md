@@ -152,11 +152,11 @@ jobs:
   `runs/latest` symlink. The per-replicate records are in
   `runs/ci/<variant>/<task>/<NN>/` — see [Output Structure](../USER_GUIDE.md#output-structure)
   and the [record format](../RECORD_FORMAT.md).
-- **The verdict reads `run.json`.** Each row carries its derived `status` and its
-  `category`; `succeeded` is the pass condition. An `ungraded` row (from
-  `coder-eval execute`) counts as a miss here, as it does in the exit code of
-  `coder-eval run`. `sys.exit(1)` on any non-pass fails the job; writing to
-  `$GITHUB_STEP_SUMMARY` puts the table on the run's summary page.
+- **The verdict reads `run.json`.** Each row carries its derived `status` and its `category`;
+  `succeeded` is the pass condition. An `ungraded` row (from `coder-eval execute`, or a grade that
+  could not be made) counts as a miss here, as it does in the exit code of `coder-eval run`.
+  `sys.exit(1)` on any non-pass fails the job; writing to `$GITHUB_STEP_SUMMARY` puts the table on
+  the run's summary page.
 - **The exit code alone is also a gate.** `coder-eval run` exits `0` only when every
   row and every suite gate passed (see [Exit code](../CI_GATE.md#exit-code)). The
   verdict step adds the summary table.

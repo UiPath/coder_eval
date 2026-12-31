@@ -2,8 +2,14 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+from typing import Any
+
 import pytest
 
+from coder_eval.resolve.checks import validate_resolved_task
+from coder_eval.resolve.contract import TaskResolutionError
+from coder_eval.resolve.plan import harness_class_of
 from coder_eval.resolve.routes import (
     RouteError,
     direct_evaluation_calls,
@@ -12,11 +18,12 @@ from coder_eval.resolve.routes import (
     route_for_task,
     validate_bedrock_settings,
     validate_litellm_settings,
+    validate_simulator_effort,
 )
 from coder_eval.schema.inputs.agent_config import parse_agent_config
 from coder_eval.schema.inputs.enums import ApiBackend
 from coder_eval.schema.inputs.routing import BedrockRoute, DirectRoute, LiteLLMRoute, to_bedrock_inference_profile
-from coder_eval.schema.inputs.simulation import SimulationConfig
+from coder_eval.schema.inputs.simulation import DEFAULT_SIMULATOR_MODEL, SimulationConfig
 from coder_eval.schema.inputs.task import TaskDefinition
 from coder_eval.schema.records.plan import Routes
 from coder_eval.schema.settings import Settings
@@ -300,6 +307,44 @@ class TestRouteForTask:
         settings = _bedrock(aws_bearer_token_bedrock="secret-token")  # noqa: S106 — the point of the test
         routes = route_for_task(_task(success_criteria=[_JUDGE]), settings, honours_route=True)
         assert "secret-token" not in routes.model_dump_json()
+
+
+class TestTheSimulatorEffort:
+    @staticmethod
+    def _simulated(**simulation: Any) -> TaskDefinition:
+        fields = {"enabled": True, "persona": "u", "goal": "g", "effort": "low", **simulation}
+        return _task(simulation=SimulationConfig.model_validate(fields), initial_prompt=None)
+
+    @pytest.mark.parametrize("model", ["claude-haiku-4-5", DEFAULT_SIMULATOR_MODEL])
+    def test_a_model_with_a_fixed_thinking_budget_is_refused(self, model: str) -> None:
+        with pytest.raises(TaskResolutionError, match="takes only adaptive thinking") as refused:
+            validate_simulator_effort(self._simulated(model=model))
+        assert refused.value.path == "simulation.effort"
+
+    @pytest.mark.parametrize(
+        "simulation",
+        [
+            {"model": "claude-haiku-5-5"},
+            {"model": "us.anthropic.claude-sonnet-5-6"},
+            {"model": "claude-haiku-4-5", "effort": None},
+            {"model": "claude-haiku-4-5", "enabled": False},
+        ],
+        ids=["adaptive", "adaptive on Bedrock", "no effort", "disabled"],
+    )
+    def test_another_simulation_passes(self, simulation: dict[str, Any]) -> None:
+        validate_simulator_effort(self._simulated(**simulation))
+
+    def test_the_plan_pass_runs_the_check(self) -> None:
+        task = self._simulated(model="claude-haiku-4-5")
+        with pytest.raises(TaskResolutionError, match=r"simulation\.effort needs a model"):
+            validate_resolved_task(
+                task,
+                task_dir=Path(),
+                environ={},
+                settings=Settings(anthropic_api_key="k"),
+                harness_cls=harness_class_of(task),
+                contract=factories.class_contract(task),
+            )
 
 
 class TestTheEvaluationBackend:

@@ -11,7 +11,8 @@ import importlib.metadata
 import os
 import shutil
 import tempfile
-from collections.abc import Iterator
+import threading
+from collections.abc import Iterable, Iterator
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, get_args
@@ -45,8 +46,8 @@ from coder_eval.grading.checkers import (
     JudgeServices,
     check_all,
 )
-from coder_eval.grading.judge import AGENT_OUTPUT_HEADER, FINDINGS_RULE, SUBMIT_VERDICT_MCP_TOOL_NAME
-from coder_eval.grading.judge_context import COMMAND_CUT, JudgeContext, build_judge_context
+from coder_eval.grading.judge import AGENT_OUTPUT_HEADER, FINDINGS_RULE, SUBMIT_VERDICT_MCP_TOOL_NAME, JudgeReply
+from coder_eval.grading.judge_context import COMMAND_CUT, JudgeContext, ReferenceScrubber, build_judge_context
 from coder_eval.grading.live_cases import SYNTHETIC_EPOCH, ToolCallSpec, trajectory_of
 from coder_eval.harness.attempt import AttemptResult
 from coder_eval.harness.registry import HARNESS_GROUP, load_harnesses
@@ -56,6 +57,7 @@ from coder_eval.schema.inputs.agent_config import _reset_kind_configs as reset_k
 from coder_eval.schema.inputs.agent_config import parse_agent_config
 from coder_eval.schema.inputs.criteria import JUDGE_SECURITY_IGNORE_FLOOR, AgentJudgeCriterion
 from coder_eval.schema.inputs.criteria.base import default_judge_agent_config
+from coder_eval.schema.inputs.criteria.judges import DEFAULT_REFERENCE_LIMITS
 from coder_eval.schema.inputs.enums import PermissionMode, PreservationMode
 from coder_eval.schema.inputs.harness_contract import HarnessContract
 from coder_eval.schema.inputs.routing import BedrockRoute, DirectRoute
@@ -63,10 +65,12 @@ from coder_eval.schema.inputs.sandbox import DockerDriverConfig, SandboxConfig
 from coder_eval.schema.records.common import (
     AgentErrorCategory,
     AttemptOutcome,
+    Cost,
     ErrorCategory,
     FailureBoundary,
     Outcome,
     Unmeasured,
+    Usage,
 )
 from coder_eval.schema.records.extension import Requested
 from coder_eval.schema.records.grade import CriterionResult, JudgeDetail, JudgeTranscript
@@ -121,7 +125,7 @@ def judged_crash(
         AttemptResult(ended, None, kind, boundary),
         trajectory_of([]),
         VerdictCapture(),
-        (),
+        ReferenceScrubber(),
     )
     assert isinstance(replied, CriterionResult)
     return replied
@@ -409,9 +413,9 @@ class TestTheExecutor:
         self, workspace: EnvWorkspace, env: LocalEnvironment, judge_kind: JudgeScript
     ) -> None:
         judge_kind.verdicts = [verdict()]
-        detail = detail_of(await judge(workspace, env))
-        assert detail.usage is not None
-        assert (detail.usage.uncached_input, detail.usage.output) == (120, 30)
+        result = await judge(workspace, env)
+        assert result.usage is not None
+        assert (result.usage.uncached_input, result.usage.output) == (120, 30)
 
     async def test_a_disabled_judge_is_unmeasured_and_spawns_nothing(
         self, workspace: EnvWorkspace, env: LocalEnvironment, judge_kind: JudgeScript
@@ -421,6 +425,17 @@ class TestTheExecutor:
         assert isinstance(result.score, Unmeasured)
         assert result.details == "(skipped: enabled=false)"
         assert judge_kind.received == []
+
+    async def test_a_reference_over_the_limit_escalates_and_spawns_nothing(
+        self, workspace: EnvWorkspace, env: LocalEnvironment, judge_kind: JudgeScript, tmp_path: Path
+    ) -> None:
+        source = reference(tmp_path, **{f"{number:03}.txt": "x" for number in range(201)})
+        before = judge_dirs()
+        ev = Evidence(workspace=workspace, reference_dir=source, judge=services(env))
+        with pytest.raises(CheckerMisuseError, match=r"more than 200 text files"):
+            await judge(workspace, env, criterion(include_reference=True), ev=ev)
+        assert judge_kind.received == []
+        assert judge_dirs() == before
 
     async def test_no_judge_services_is_a_misuse(self, workspace: EnvWorkspace) -> None:
         with pytest.raises(CheckerMisuseError, match="JudgeServices"):
@@ -518,7 +533,8 @@ class TestTheExecutor:
         assert (result.details or "").startswith("Judge agent crashed before producing a verdict:")
         assert "fell over" in (result.details or "")
         assert (result.error or "").startswith("judge turn crashed")
-        assert detail_of(result).usage is None
+        assert result.cost == Cost(complete=False)
+        assert result.usage is None
 
     def test_a_timeout_scores_zero_with_the_criterions_budget_in_the_text(self) -> None:
         crit = criterion(turn_timeout=30)
@@ -526,12 +542,52 @@ class TestTheExecutor:
             t=SYNTHETIC_EPOCH, turn=1, attempt=1, outcome=Outcome.TIMEOUT, error="turn_timeout after 30s"
         )
         attempted = AttemptResult(ended, None, None)
-        result = turn_reply(crit, attempted, trajectory_of([]), VerdictCapture(), ())
+        result = turn_reply(crit, attempted, trajectory_of([]), VerdictCapture(), ReferenceScrubber())
         assert isinstance(result, CriterionResult)
         assert score_of(result) == 0.0
         assert result.details == "Judge agent timed out after 30s"
         assert result.error == "judge turn timeout: turn_timeout after 30s"
-        assert detail_of(result).usage is None
+        assert result.cost == Cost(complete=False)
+        assert result.usage is None
+
+    @pytest.mark.parametrize("outcome", [Outcome.TIMEOUT, Outcome.CRASHED])
+    @pytest.mark.parametrize(
+        ("priced", "floor"),
+        [
+            (Cost(usd=0.25, source="rate_card"), Cost(usd=0.25, source="rate_card", complete=False)),
+            (None, Cost(complete=False)),
+        ],
+        ids=["priced", "unpriced"],
+    )
+    def test_a_failed_turn_keeps_the_spend_its_entry_measured(
+        self, outcome: AttemptOutcome, priced: Cost | None, floor: Cost
+    ) -> None:
+        usage = Usage(uncached_input=120, output=30)
+        ended = AttemptEnded(t=SYNTHETIC_EPOCH, turn=1, attempt=1, outcome=outcome, error="it ended")
+        judged = factories.trajectory(turns=[factories.turn_entry(outcome=outcome, usage=usage, cost=priced)])
+        result = turn_reply(
+            criterion(), AttemptResult(ended, None, None), judged, VerdictCapture(), ReferenceScrubber()
+        )
+        assert isinstance(result, CriterionResult)
+        assert (result.usage, result.cost) == (usage, floor)
+
+    @pytest.mark.parametrize(
+        ("usage", "priced", "kept"),
+        [
+            (Usage(), Cost(), (None, Cost(complete=False))),
+            (Usage(), Cost(usd=0.25, source="native"), (None, Cost(usd=0.25, source="native"))),
+            (Usage(output=0), Cost(), (Usage(output=0), Cost())),
+        ],
+        ids=["nothing-reported", "price-only", "measured-zero"],
+    )
+    def test_a_completed_turn_that_reported_nothing_has_an_unknown_cost(
+        self, usage: Usage, priced: Cost, kept: tuple[Usage | None, Cost]
+    ) -> None:
+        ended = AttemptEnded(t=SYNTHETIC_EPOCH, turn=1, attempt=1, outcome=Outcome.COMPLETED)
+        judged = factories.trajectory(turns=[factories.turn_entry(usage=usage, cost=priced)])
+        reply = turn_reply(criterion(), AttemptResult(ended, None, None), judged, VerdictCapture(), ReferenceScrubber())
+        assert isinstance(reply, JudgeReply)
+        assert (reply.usage, reply.cost) == kept
 
     def test_the_two_fault_lists_split_every_agent_kind(self) -> None:
         score_zero = set(SCORE_ZERO_FAULTS) - {None}
@@ -1127,8 +1183,14 @@ class TestTheCopy:
         assert judge_kind.seen_reference == ["real.txt"]
 
     async def test_an_empty_reference_is_staged_empty(
-        self, workspace: EnvWorkspace, env: LocalEnvironment, judge_kind: JudgeScript, tmp_path: Path
+        self,
+        workspace: EnvWorkspace,
+        env: LocalEnvironment,
+        judge_kind: JudgeScript,
+        tmp_path: Path,
+        caplog: pytest.LogCaptureFixture,
     ) -> None:
+        """The WARNING names the skipped file once, though the copy and the scrub keys each walk the reference."""
         directory = reference(tmp_path)
         (directory / "blob.bin").write_bytes(b"\xff\xfe\x00binary")
         judge_kind.verdicts = [verdict()]
@@ -1137,6 +1199,7 @@ class TestTheCopy:
         assert result.status == "evaluated"
         assert REFERENCE_AT.search(judge_kind.received[0].prompt) is not None
         assert (judge_kind.reference_is_dir, judge_kind.seen_reference) == (True, [])
+        assert len([record for record in caplog.records if "blob.bin" in record.getMessage()]) == 1
 
     async def test_a_symlink_in_the_reference_is_dropped(
         self, workspace: EnvWorkspace, env: LocalEnvironment, judge_kind: JudgeScript, tmp_path: Path
@@ -1187,6 +1250,32 @@ class TestCleanup:
         with pytest.raises(asyncio.CancelledError):
             await task
         assert judge_dirs() == before
+
+    async def test_a_cancel_while_the_transcript_is_written_waits_for_the_write(
+        self, workspace: EnvWorkspace, env: LocalEnvironment, judge_kind: JudgeScript
+    ) -> None:
+        writing, release = threading.Event(), threading.Event()
+
+        class SlowSink(Sink):
+            def __call__(self, index: int, transcript: JudgeTranscript) -> str:
+                writing.set()
+                release.wait(timeout=10)
+                return super().__call__(index, transcript)
+
+        sink = SlowSink()
+        judge_kind.verdicts = [verdict(0.5, "r", [])]
+        ev = Evidence(workspace=workspace, judge=services(env, sink=sink))
+        task = asyncio.create_task(judge(workspace, env, criterion(), ev=ev))
+        try:
+            assert await asyncio.to_thread(writing.wait, 10)
+            task.cancel()
+            done, _ = await asyncio.wait({task}, timeout=0.05)
+            assert not done
+        finally:
+            release.set()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert len(sink.written) == 1
 
     async def test_a_cancel_mid_copy_waits_for_the_copy_and_then_removes_the_scratch(
         self, workspace: EnvWorkspace, env: LocalEnvironment, monkeypatch: pytest.MonkeyPatch
@@ -1262,12 +1351,13 @@ class TestCleanup:
         before = judge_dirs()
 
         def survive(root: Path, patterns: frozenset[str]) -> None:
-            raise FileExistsError("could not prune 1 path(s) from the judge scratch, e.g. work/.env")
+            raise FileExistsError("could not prune 1 path(s) from the host copy, e.g. work/.env")
 
         monkeypatch.setattr(agent_judge, "prune_tree", survive)
         result = await judge(workspace, env)
         assert score_of(result) == 0.0
         assert result.details == "(judge scratch refused)"
+        assert result.cost == Cost()
         assert ".env" in (result.error or "")
         assert judge_kind.received == []
         assert judge_dirs() == before
@@ -1392,6 +1482,68 @@ class TestThePrompt:
         assert "— correct" not in SYSTEM_PROMPT
         assert "findings" in render_user_message("p", JudgeContext())
         assert "Do NOT emit JSON in text" in SYSTEM_PROMPT
+
+
+class TestARaisedReferenceLimit:
+    async def test_the_judge_gets_all_of_it_and_no_part_leaks(
+        self, workspace: EnvWorkspace, env: LocalEnvironment, judge_kind: JudgeScript, tmp_path: Path
+    ) -> None:
+        names = [f"{number:03}.txt" for number in range(201)]
+        line = "the line that only a raised limit lets in"
+        directory = reference(tmp_path, **dict.fromkeys(names, "x"))
+        (directory / names[-1]).write_text(f"first\n{line}\n", encoding="utf-8")
+        judge_kind.verdicts = [verdict(0.5, f"saw {line}", [f"found {line}"])]
+        sink = Sink()
+        ev = Evidence(workspace=workspace, judge=services(env, sink=sink), reference_dir=directory)
+        result = await judge(workspace, env, criterion(include_reference=True, max_reference_files=201), ev=ev)
+        assert judge_kind.seen_reference == names
+        assert detail_of(result).findings == ["found <reference redacted>"]
+        assert line not in result.model_dump_json()
+        assert line not in sink.written[0][1].model_dump_json()
+
+    async def test_its_keys_and_its_redaction_leave_the_event_loop_free(
+        self,
+        workspace: EnvWorkspace,
+        env: LocalEnvironment,
+        judge_kind: JudgeScript,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        threads: dict[str, int] = {}
+        collect = agent_judge.collect_reference_secrets
+
+        def recording_collect(*args: Any) -> list[str]:
+            threads["keys"] = threading.get_ident()
+            return collect(*args)
+
+        class RecordingScrubber(ReferenceScrubber):
+            def __init__(self, keys: Iterable[str] = ()) -> None:
+                threads["index"] = threading.get_ident()
+                super().__init__(keys)
+
+        class RecordingSink(Sink):
+            def __call__(self, index: int, transcript: JudgeTranscript) -> str:
+                threads["redaction"] = threading.get_ident()
+                return super().__call__(index, transcript)
+
+        monkeypatch.setattr(agent_judge, "collect_reference_secrets", recording_collect)
+        monkeypatch.setattr(agent_judge, "ReferenceScrubber", RecordingScrubber)
+        judge_kind.verdicts = [verdict(0.5, "r", [])]
+        ev = Evidence(
+            workspace=workspace, judge=services(env, sink=RecordingSink()), reference_dir=reference(tmp_path, a="text")
+        )
+        await judge(workspace, env, criterion(include_reference=True), ev=ev)
+        assert threads.keys() == {"keys", "index", "redaction"}
+        assert threading.get_ident() not in threads.values()
+
+    async def test_a_reference_over_it_escalates_and_spawns_nothing(
+        self, workspace: EnvWorkspace, env: LocalEnvironment, judge_kind: JudgeScript, tmp_path: Path
+    ) -> None:
+        directory = reference(tmp_path, **{f"{number:03}.txt": "x" for number in range(202)})
+        ev = Evidence(workspace=workspace, judge=services(env), reference_dir=directory)
+        with pytest.raises(CheckerMisuseError, match="more than 201 text files"):
+            await judge(workspace, env, criterion(include_reference=True, max_reference_files=201), ev=ev)
+        assert judge_kind.received == []
 
 
 class TestTheReferenceNeverLeaks:
@@ -1590,7 +1742,7 @@ class TestTheScratchHelpers:
         (root / "a").chmod(0o000)
         monkeypatch.setattr(agent_judge, "open_to_owner", lambda directory: None)
         try:
-            with pytest.raises(FileExistsError, match=r"could not list .*/a in the judge scratch"):
+            with pytest.raises(FileExistsError, match=r"could not list .*/a in the host copy"):
                 agent_judge.prune_tree(root, frozenset({".env"}))
         finally:
             (root / "a").chmod(0o755)
@@ -1619,7 +1771,7 @@ class TestTheScratchHelpers:
         (root / ".env").write_text("SECRET=1", encoding="utf-8")
         (root / "keep.py").write_text("k", encoding="utf-8")
         monkeypatch.setattr(agent_judge, "remove_tree", lambda path: None)
-        with pytest.raises(FileExistsError, match=r"could not prune 1 path\(s\) from the judge scratch, e.g. .*\.env"):
+        with pytest.raises(FileExistsError, match=r"could not prune 1 path\(s\) from the host copy, e.g. .*\.env"):
             agent_judge.prune_tree(root, frozenset({".env"}))
 
     def test_copy_reference_files_refuses_an_existing_target(self, tmp_path: Path) -> None:
@@ -1631,23 +1783,22 @@ class TestTheScratchHelpers:
         target = tmp_path / "dst"
         target.mkdir()
         with pytest.raises(FileExistsError):
-            agent_judge.copy_reference_files(source, target)
+            agent_judge.copy_reference_files(source, target, DEFAULT_REFERENCE_LIMITS)
         shutil.rmtree(target)
-        agent_judge.copy_reference_files(source, target)
+        agent_judge.copy_reference_files(source, target, DEFAULT_REFERENCE_LIMITS)
         assert (target / "a").read_text(encoding="utf-8") == "a"
         assert (target / "sub" / "b").read_text(encoding="utf-8") == "b"
 
-    def test_the_copy_holds_exactly_the_keyed_files(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """A reference past the walk's budget is copied only as far as it is keyed: nothing unscrubbed is readable."""
+    def test_the_copy_holds_exactly_the_keyed_files(self, tmp_path: Path) -> None:
+        """A file that is not keyed is not copied: nothing unscrubbed is readable."""
         from coder_eval.grading import judge_context
 
-        monkeypatch.setattr(judge_context, "MAX_REFERENCE_FILES", 2)
-        source = reference(tmp_path, **{"a.txt": "KEY_A", "b.txt": "KEY_B", "c.txt": "UNKEYED_C"})
+        source = reference(tmp_path, **{"a.txt": "KEY_A", "b.txt": "KEY_B"})
         (source / "blob.bin").write_bytes(b"\xff\xfe\x00binary")
         target = tmp_path / "copy"
-        agent_judge.copy_reference_files(source, target)
+        agent_judge.copy_reference_files(source, target, DEFAULT_REFERENCE_LIMITS)
         copied = sorted(path.name for path in target.rglob("*") if path.is_file())
-        keyed = judge_context.collect_reference_secrets(source, None)
+        keyed = judge_context.collect_reference_secrets(source, DEFAULT_REFERENCE_LIMITS, None)
         assert copied == ["a.txt", "b.txt"]
         assert keyed == ["KEY_A", "KEY_B"]
         assert sorted((target / name).read_text(encoding="utf-8") for name in copied) == sorted(keyed)

@@ -11,6 +11,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
+import pytest
+
 from coder_eval.grading.checkers import result
 from coder_eval.grading.suite import grade_suite
 from coder_eval.pipeline.redact import Redactor
@@ -21,7 +23,7 @@ from coder_eval.reports.suite_view import FAILED_SAMPLE_LIMIT, SuiteView, suite_
 from coder_eval.schema.inputs.criteria import FileExistsCriterion, RunCommandCriterion
 from coder_eval.schema.inputs.criteria.base import BaseSuccessCriterion
 from coder_eval.schema.records.common import FailureBoundary, ReplicateKey, as_score
-from coder_eval.schema.records.execution import EnvironmentInfo
+from coder_eval.schema.records.execution import DialogInfo, DialogStopReason, EnvironmentInfo
 from coder_eval.schema.records.grade import CriterionResult, Grade
 from coder_eval.schema.records.index import RowSummary, Tally
 from coder_eval.schema.records.replicate import Replicate
@@ -390,6 +392,13 @@ class TestTheDriverLine:
         docker = factories.execution(environment=EnvironmentInfo(kind="docker", isolation="container"))
         replicate = Replicate(task_plan=factories.task_plan(), execution=docker, trajectory=None, grades=())
         assert replicate_extract(replicate, "x").driver == "docker"
+
+    @pytest.mark.parametrize("stop", ["budget", None])
+    def test_a_read_execution_record_says_why_its_dialog_ended(self, stop: DialogStopReason | None) -> None:
+        dialog = DialogInfo(n_trials=1, trial_index=0, total_turns=1, stop_reason=stop) if stop else None
+        execution = factories.execution(dialog=dialog)
+        replicate = Replicate(task_plan=factories.task_plan(), execution=execution, trajectory=None, grades=())
+        assert replicate_extract(replicate, "x").dialog_stop == stop
 
     def test_a_suite_of_docker_rows_names_docker(self) -> None:
         assert "\n**Driver**: docker\n" in _section(_md(self._passed(2)))

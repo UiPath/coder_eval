@@ -19,6 +19,7 @@ import pytest
 import yaml
 from pydantic import AliasChoices, Field
 
+from coder_eval.grading.registry import criteria
 from coder_eval.pipeline.compile import PlanRefusedError, compile_tasks
 from coder_eval.reports.harbor import packager
 from coder_eval.reports.harbor.packager import (
@@ -30,7 +31,7 @@ from coder_eval.reports.harbor.packager import (
 from coder_eval.reports.harbor.paths import FORWARDED_SETTINGS, UV_IMAGE
 from coder_eval.reports.harbor.write import UnsafeExportPathError, write_tree
 from coder_eval.schema.inputs.container_paths import AGENT_TASK_DIR, AGENT_TASK_YAML
-from coder_eval.schema.inputs.criteria import FileExistsCriterion, UiPathEvalCriterion
+from coder_eval.schema.inputs.criteria import FileExistsCriterion
 from coder_eval.schema.inputs.task import TaskDefinition
 from coder_eval.schema.settings import HarnessSettings, Settings, load_settings
 from tests.unit.reports.harbor.conftest import export_options
@@ -411,16 +412,15 @@ class TestNew:
         assert f'"coder-eval[uipath]=={VERSION}"' in dockerfile(out)
 
     def test_the_extra_comes_from_the_criterion_model(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(UiPathEvalCriterion, "extra", "other")
+        monkeypatch.setattr(criteria()["uipath_eval"].model, "extra", "codex")
         _, out = export(tmp_path, {"success_criteria": UIPATH_EVAL})
-        assert f'"coder-eval[other]=={VERSION}"' in dockerfile(out)
+        assert f'"coder-eval[codex]=={VERSION}"' in dockerfile(out)
 
     def test_several_extras_are_sorted_and_named_once(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(UiPathEvalCriterion, "extra", "zeta")
-        monkeypatch.setattr(FileExistsCriterion, "extra", "alpha")
+        monkeypatch.setattr(FileExistsCriterion, "extra", "codex")
         exists = {"type": "file_exists", "path": "a", "description": "d"}
         _, out = export(tmp_path, {"success_criteria": [*UIPATH_EVAL, exists, exists]})
-        assert f'"coder-eval[alpha,zeta]=={VERSION}"' in dockerfile(out)
+        assert f'"coder-eval[codex,uipath]=={VERSION}"' in dockerfile(out)
 
     def test_the_kind_and_criterion_extras_merge_sorted(self, tmp_path: Path) -> None:
         _, out = export(tmp_path, {"agent": {"type": "codex"}, "success_criteria": UIPATH_EVAL})
@@ -558,13 +558,6 @@ class TestWhatTheExportCannotHonor:
     ) -> None:
         with pytest.raises(PlanRefusedError, match=r"\$TASK_DIR is not staged"):
             render(tmp_path, overrides)
-
-    def test_an_unknown_criterion_type_is_a_refusal(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        from coder_eval.reports.harbor import portability
-
-        monkeypatch.delitem(portability._PORTABILITY_BY_TYPE, "file_exists")
-        with pytest.raises(TaskNotExportableError, match="no Harbor-export portability classification"):
-            render(tmp_path)
 
     def test_settings_harbor_does_not_apply_are_warned(self, tmp_path: Path) -> None:
         sandbox = {

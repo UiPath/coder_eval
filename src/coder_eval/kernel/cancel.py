@@ -8,7 +8,7 @@ from collections.abc import Coroutine
 from typing import Any
 
 
-_running: weakref.WeakSet[asyncio.Task[None]] = weakref.WeakSet()
+_running: weakref.WeakSet[asyncio.Task[Any]] = weakref.WeakSet()
 
 
 def finishing() -> bool:
@@ -16,8 +16,8 @@ def finishing() -> bool:
     return any(not task.done() for task in _running)
 
 
-async def finished(work: Coroutine[Any, Any, None]) -> None:
-    """Run ``work`` to its end even when the caller is cancelled, then re-raise the cancel.
+async def finished[T](work: Coroutine[Any, Any, T]) -> T:
+    """Run ``work`` to its end even when the caller is cancelled, then re-raise the cancel; else its result.
 
     Every cancel of the caller waits for the work (``asyncio.wait`` never cancels it); the cancel
     is then raised once. An exception the work raised is raised when no cancel came, and is the
@@ -35,4 +35,4 @@ async def finished(work: Coroutine[Any, Any, None]) -> None:
             cancelled = True
     if cancelled and not task.cancelled():
         raise asyncio.CancelledError from task.exception()
-    task.result()
+    return task.result()

@@ -68,7 +68,7 @@ default/antigravity_hello_world_docker/00
   image: coder-eval-agent:<VERSION> digest unknown
   template digest: none
   warning: run_limits.task_timeout (360s) exceeds run_limits.turn_timeout (300s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
-  warning: sandbox.limits.timeout bounds nothing; bound the agent with run_limits, and a uipath_eval command with its own timeout
+  warning: sandbox.limits.timeout bounds nothing; bound the agent with run_limits, and a criterion's command with the criterion's own timeout
 default/claude_hello_world/00
   agent.allowed_tools = ['Bash', 'Read', 'Write'] [task]
   agent.model = claude-sonnet-5-5 [experiment-defaults: by_type.claude-code]
@@ -108,7 +108,7 @@ default/claude_hello_world_docker/00
   image: coder-eval-agent:<VERSION> digest unknown
   template digest: none
   warning: run_limits.task_timeout (300s) exceeds run_limits.turn_timeout (60s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
-  warning: sandbox.limits.timeout bounds nothing; bound the agent with run_limits, and a uipath_eval command with its own timeout
+  warning: sandbox.limits.timeout bounds nothing; bound the agent with run_limits, and a criterion's command with the criterion's own timeout
 default/claude_parallel_single_gen/00
   agent.allowed_tools = ['Bash', 'Read', 'Write'] [task]
   agent.model = claude-sonnet-5-5 [experiment-defaults: by_type.claude-code]
@@ -352,7 +352,7 @@ default/anti_cheat_reference/00
   image: coder-eval-agent:<VERSION> digest unknown
   template digest: <DIGEST>
   warning: run_limits.task_timeout (300s) exceeds run_limits.turn_timeout (240s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
-  warning: sandbox.limits.timeout bounds nothing; bound the agent with run_limits, and a uipath_eval command with its own timeout
+  warning: sandbox.limits.timeout bounds nothing; bound the agent with run_limits, and a criterion's command with the criterion's own timeout
 default/byod_smoke_test/00
   agent.allowed_tools = ['Bash', 'Read'] [task]
   agent.model = claude-sonnet-5-5 [experiment-defaults: by_type.claude-code]
@@ -374,7 +374,7 @@ default/byod_smoke_test/00
   image: byod-custom-image:0.1.0 digest unknown
   template digest: none
   warning: run_limits.task_timeout (600s) exceeds run_limits.turn_timeout (300s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
-  warning: sandbox.limits.timeout bounds nothing; bound the agent with run_limits, and a uipath_eval command with its own timeout
+  warning: sandbox.limits.timeout bounds nothing; bound the agent with run_limits, and a criterion's command with the criterion's own timeout
 default/dataset-example/alpha/00
   agent.allowed_tools = ['Write'] [task]
   agent.model = claude-sonnet-5-5 [experiment-defaults: by_type.claude-code]
@@ -467,7 +467,7 @@ default/dockerfile_build_example/00
   image: coder-eval-agent:<VERSION> digest unknown
   template digest: none
   warning: run_limits.task_timeout (300s) exceeds run_limits.turn_timeout (120s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
-  warning: sandbox.limits.timeout bounds nothing; bound the agent with run_limits, and a uipath_eval command with its own timeout
+  warning: sandbox.limits.timeout bounds nothing; bound the agent with run_limits, and a criterion's command with the criterion's own timeout
 default/working_dir_auto_example/00
   agent.allowed_tools = ['Bash', 'Read', 'Write'] [task]
   agent.model = claude-sonnet-5-5 [experiment-defaults: by_type.claude-code]
@@ -489,7 +489,7 @@ default/working_dir_auto_example/00
   image: coder-eval-agent:<VERSION> digest unknown
   template digest: none
   warning: run_limits.task_timeout (300s) exceeds run_limits.turn_timeout (120s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
-  warning: sandbox.limits.timeout bounds nothing; bound the agent with run_limits, and a uipath_eval command with its own timeout
+  warning: sandbox.limits.timeout bounds nothing; bound the agent with run_limits, and a criterion's command with the criterion's own timeout
 default/working_dir_concrete_example/00
   agent.allowed_tools = ['Bash', 'Read', 'Write'] [task]
   agent.model = claude-sonnet-5-5 [experiment-defaults: by_type.claude-code]
@@ -511,7 +511,7 @@ default/working_dir_concrete_example/00
   image: coder-eval-agent:<VERSION> digest unknown
   template digest: none
   warning: run_limits.task_timeout (300s) exceeds run_limits.turn_timeout (120s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
-  warning: sandbox.limits.timeout bounds nothing; bound the agent with run_limits, and a uipath_eval command with its own timeout
+  warning: sandbox.limits.timeout bounds nothing; bound the agent with run_limits, and a criterion's command with the criterion's own timeout
 default/early_stop_decision_budget_exceeded/00
   agent.allowed_tools = ['Read', 'Write', 'Bash', 'Glob'] [task]
   agent.model = claude-sonnet-5-5 [experiment-defaults: by_type.claude-code]
@@ -782,6 +782,7 @@ default/python-echo-simulated-judged/00
   harness: claude-code /usr/bin/claude 0.0.0
   routes: agent direct; judge direct; simulator direct
   pricing: model claude-sonnet-5-5 priced; judge anthropic.claude-sonnet-4-6 priced; simulator anthropic.claude-sonnet-4-6 priced; max_usd: not set
+  dialog: at most 4 turn(s); 2000000 uncached tokens
   plugins: none
   image: none (tempdir)
   template digest: none
@@ -896,7 +897,7 @@ default/skillsbench-3d-scan-calc/00
   image: coder-eval-agent:<VERSION> digest unknown
   template digest: none
   warning: run_limits.task_timeout (1200s) exceeds run_limits.turn_timeout (300s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
-  warning: sandbox.limits.timeout bounds nothing; bound the agent with run_limits, and a uipath_eval command with its own timeout
+  warning: sandbox.limits.timeout bounds nothing; bound the agent with run_limits, and a criterion's command with the criterion's own timeout
 default/skillsbench-court-form-filling/00
   agent.allowed_tools = ['Bash', 'Read', 'Write', 'Edit', 'Glob', 'Grep'] [task]
   agent.model = claude-sonnet-5-5 [experiment-defaults: by_type.claude-code]
@@ -920,7 +921,7 @@ default/skillsbench-court-form-filling/00
   image: coder-eval-agent:<VERSION> digest unknown
   template digest: none
   warning: run_limits.task_timeout (1200s) exceeds run_limits.turn_timeout (300s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
-  warning: sandbox.limits.timeout bounds nothing; bound the agent with run_limits, and a uipath_eval command with its own timeout
+  warning: sandbox.limits.timeout bounds nothing; bound the agent with run_limits, and a criterion's command with the criterion's own timeout
 default/skillsbench-dialogue-parser/00
   agent.allowed_tools = ['Bash', 'Read', 'Write', 'Edit', 'Glob', 'Grep'] [task]
   agent.model = claude-sonnet-5-5 [experiment-defaults: by_type.claude-code]
@@ -944,7 +945,7 @@ default/skillsbench-dialogue-parser/00
   image: coder-eval-agent:<VERSION> digest unknown
   template digest: none
   warning: run_limits.task_timeout (1200s) exceeds run_limits.turn_timeout (300s). A larger task_timeout cannot extend the agent's single iteration; the agent budget is turn_timeout.
-  warning: sandbox.limits.timeout bounds nothing; bound the agent with run_limits, and a uipath_eval command with its own timeout
+  warning: sandbox.limits.timeout bounds nothing; bound the agent with run_limits, and a criterion's command with the criterion's own timeout
 default/sentiment-classification/r1/00
   agent.allowed_tools = ['Write'] [task]
   agent.model = claude-sonnet-5-5 [experiment-defaults: by_type.claude-code]

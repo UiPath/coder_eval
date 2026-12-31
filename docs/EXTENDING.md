@@ -1,21 +1,20 @@
 ---
 description: >-
-  Extend Coder Eval with a harness, a criterion checker, a workspace step or model
+  Extend Coder Eval with a harness, a criterion type, a workspace step or model
   pricing: the entry-point groups, the coder_eval.spi surface, and the
   coder_eval.testing kit with conformance and bench.
 ---
 
 # Extending Coder Eval
 
-A third party can add harnesses, criterion checkers, workspace steps and model pricing **without
+A third party can add harnesses, criterion types, workspace steps and model pricing **without
 editing the base package**. A [harness](GLOSSARY.md#harness) runs one agent CLI or SDK, and a
-[criterion](GLOSSARY.md#criterion) is one check of the grade. A new criterion `type` also needs
-its model in the base package (see [Step 1 — the model](#step-1--the-model)). There are four
-seams:
+[criterion](GLOSSARY.md#criterion) is one check of the grade. A package that adds a criterion
+`type` brings its model and its checker. There are four seams:
 
 1. **Harnesses.** A new `agent.type`, registered in the `coder_eval.harnesses` entry-point
    group.
-2. **Criterion checkers.** A checker for a criterion `type`, registered in the
+2. **Criterion types.** A new criterion `type`, its model and its checker, registered in the
    `coder_eval.criteria` entry-point group.
 3. **Workspace steps.** A step that every workspace build runs, registered in the
    `coder_eval.workspace` entry-point group.
@@ -38,9 +37,10 @@ after its kind. The UiPath criterion and workspace step live in `vendors/uipath/
 - **Declare the SPI version.** `coder_eval.spi.SPI_VERSION` is `1`. Write the number as a
   literal, not as `SPI_VERSION`, so a coder_eval that moves on refuses your package. A package
   that declares another version, or none, is refused when it loads.
-- **A broken package stops the load.** An entry point that does not import, or that fails the
-  registry's checks, is an error that names the group, the name and the entry-point value.
-  The registry never skips a broken package. Two packages that claim one name are an error too.
+- **A broken package is never skipped in silence.** An entry point that does not import, or that
+  fails the registry's checks, is an error with the reason. A broken harness or workspace package stops
+  each command that loads its group. A broken criterion package logs a WARNING, and only a task or a
+  stored run that uses its type is refused. Two packages that claim one name are always an error.
 - **Install into the same environment.** An entry point is found only when your package is in
   the same virtualenv as `coder-eval`. For the GitHub Action, use its `extra-packages` input
   (see [CI Gate](CI_GATE.md#extras-and-plugins-extras-extra-packages-install-flags)).
@@ -51,7 +51,7 @@ coder-eval 0.20 does not read the 0.12 `coder_eval.plugins` entry-point group. W
 installs an entry point in that group, each command logs a WARNING that names it, and the plugin
 does not load. To move the plugin:
 
-1. Register each part in its own group: a harness in `coder_eval.harnesses`, a criterion checker
+1. Register each part in its own group: a harness in `coder_eval.harnesses`, a criterion type
    in `coder_eval.criteria`, and a workspace step in `coder_eval.workspace`.
 2. Import from `coder_eval.spi` only.
 3. Declare `spi_version = 1` as a literal (see the rules above).
@@ -458,8 +458,9 @@ checklist above. For a complete `cli` harness, read Pi (see
 [The facts a decoder emits](#the-facts-a-decoder-emits)).
 
 <a id="2-custom-success-criteria"></a>
+<a id="2-criterion-checkers"></a>
 
-## 2. Criterion checkers
+## 2. Criterion types
 
 A package registers a `CriterionEntry` in the `coder_eval.criteria` group. The entry-point name
 is the criterion `type`:
@@ -471,22 +472,103 @@ uipath_eval = "coder_eval_uipath.criterion:ENTRY"
 
 ### Step 1 — the model
 
-**The model must be in the `SuccessCriterion` union.** A task file is validated against that
-union, so a new `type` needs its model in `coder_eval.schema` first. `uipath_eval` is built
-this way: its model is in the core, and its checker is in the `[uipath]` extra. The model
-names that extra in its `extra` class attribute (`None` for a built-in), so without the extra,
-`plan` refuses the type and names the install.
+The model is what a task author writes under `success_criteria`. Subclass `BaseSuccessCriterion`,
+and give `type` a `Literal` and the same value as its default:
 
-The common criterion fields (`description`, `weight`, `pass_threshold`, `suite_thresholds`,
-and `stop_early` on a live criterion) are in
+```python
+from typing import Literal
+
+from pydantic import Field
+
+from coder_eval.spi import BaseSuccessCriterion
+
+
+class MyCriterion(BaseSuccessCriterion):
+    """Pass when a file holds a text."""
+
+    type: Literal["my_check"] = "my_check"  # pyright: ignore[reportIncompatibleVariableOverride]
+    path: str = Field(description="The file to read, relative to the workspace.")
+    needle: str = Field(description="The text that the file must hold.")
+```
+
+When the registry loads, the model joins the types that a task can declare. The common criterion
+fields (`description`, `weight`, `pass_threshold` and `suite_thresholds`) come from the base; see
 [the criteria reference](CRITERIA.md#common-fields).
+
+- **Give no field an alias.** `plan` writes the task out and reads it again by field name, so the
+  registry refuses a model with an alias.
+- **Refuse an unknown key.** The base sets `extra="forbid"`, and the registry refuses a model that
+  changes it. A nested block of your own is a Pydantic model that you write: give it
+  `model_config = ConfigDict(extra="forbid")` too, or a misspelled key in it is dropped with no error.
+- **Use a new type name.** The registry refuses the name of a built-in type, of a removed type
+  (such as `system_one_judge`) and of an old alias (such as `command_not_executed`).
+- **A task and a stored run need the package.** Without it, a task that uses the type is refused
+  when it loads, and `report`, `evaluate`, `aggregate` and `run --resume` refuse a run that used it.
+  The message names the type. They also refuse a run whose stored criteria the installed model does
+  not read, so a changed model must still read the fields that it wrote
+  ([Change a model](#change-a-model)).
+- **A Python script that loads a task calls `load_criteria()` first.** It is in
+  `coder_eval.grading.registry`, beside `load_harnesses()` in `coder_eval.harness.registry`. The
+  command line calls both.
+
+Override a member of the base only when it applies to your type:
+
+| Member | When to override it |
+| --- | --- |
+| `makes_paid_calls` (property) | The check calls a paid model: return `True`. A result with a `usage` or a `cost` from a model that returns `False` is a misuse, and the row stays ungraded. |
+| `host_files(reference_dir)` | The check reads files of the host, such as a file of the task's reference: return their resolved paths. `plan` guards each one as grading material. |
+| `end_of_dialog_only(reference_dir)` | The check cannot run between the turns of a dialog: return the reason, and `plan` refuses a task that checks its criteria between turns. `needs_staged_reference("<field>")` gives the reason for a field that needs `$REFERENCE_DIR` in the environment. |
+| `requires_agent` (class attribute) | The check reads `ev.trajectory`: set `True`, and `plan` refuses the type on a task with `agent.type: none`. |
+| `token_fields(token)` | A field can hold `$REFERENCE_DIR` or `$TASK_DIR`: return the names of the fields that hold `token`, so that `plan` refuses a task with no reference, and a task that names `$TASK_DIR`. |
+| `supports_post_failure_evaluation` (class attribute) | A deterministic check of files that can also run after the agent failed: set `True`. Its result is then a diagnostic. |
+| `extra` (class attribute) | Only a package that is an extra of `coder-eval` sets it. Leave it `None` in any other package. |
+
+### Change a model
+
+A stored run holds the fields of each criterion as the model wrote them, with no version of your
+model. The installed model reads them again, so make each change one that reads the old fields:
+
+- **A new field has a default**, and the default keeps the old behaviour.
+- **A renamed or a removed field is translated before validation.** `extra="forbid"` refuses the old
+  key and an alias is refused, so move or drop the key in a `mode="before"` validator:
+
+```python
+from typing import Any, Literal
+
+from pydantic import Field, model_validator
+
+from coder_eval.spi import BaseSuccessCriterion
+
+
+class MyCriterion(BaseSuccessCriterion):
+    """Pass when a file holds a text."""
+
+    type: Literal["my_check"] = "my_check"  # pyright: ignore[reportIncompatibleVariableOverride]
+    path: str = Field(description="The file to read, relative to the workspace.")
+    text: str = Field(description="The text that the file must hold.")
+
+    @model_validator(mode="before")
+    @classmethod
+    def _read_old_fields(cls, data: Any) -> Any:
+        if isinstance(data, dict) and "needle" in data:
+            data = {**data, "text": data["needle"]}
+            del data["needle"]
+        return data
+```
+
+- **A changed meaning gets a new type name**, such as `my_check_v2`. Keep the old entry point for as
+  long as you read its runs: a re-grade under the old name would give another verdict for the same
+  fields.
+- **Put a version of your own in `PluginDetail.data`** when you read that data back. coder-eval does
+  not read it, so your model can change its shape freely.
 
 ### Step 2 — the checker
 
-The entry joins the YAML model, the checker and, for a live criterion, its verdict:
+The entry joins the YAML model and the checker:
 
 ```python
-from coder_eval.spi import CriterionEntry, CriterionResult, Evidence, result
+from coder_eval.spi import CriterionEntry, CriterionResult, Evidence, result, scored_zero
+from my_package.model import MyCriterion
 
 spi_version = 1
 """A literal, so a core that moves to another SPI refuses this module."""
@@ -494,12 +576,26 @@ spi_version = 1
 
 class MyChecker:
     async def check(self, criterion: MyCriterion, ev: Evidence) -> CriterionResult:
-        text = await ev.workspace.read_text(criterion.path)
+        try:
+            text = await ev.workspace.read_text(criterion.path)
+        except FileNotFoundError:
+            return scored_zero(criterion, details=f"{criterion.path} is absent")
         return result(criterion, score=1.0 if criterion.needle in text else 0.0)
 
 
 ENTRY = CriterionEntry(MyCriterion, MyChecker())
 ```
+
+A check ends in one of four ways. Each name is in `coder_eval.spi`:
+
+| What occurred | What the checker does | What the record holds |
+| --- | --- | --- |
+| The check measured a score | `return result(criterion, score=...)` | the score, which passes at `pass_threshold` or above |
+| The answer is absent or cannot be read | `return scored_zero(criterion, details=...)` | a score of `0.0` that never passes, also at `pass_threshold: 0` |
+| The check could not run | `return unrunnable(criterion, "<reason>")` | `status="error"`, failed, with an unmeasured score |
+| The service of the grader failed: a login, a quota, an outage | `raise JudgeInfrastructureError("<reason>")` | no grade: the row is `NOT_GRADED`, because the agent did not cause the fault |
+
+The three constructors take the weight, the threshold and the gating from the criterion.
 
 Some points to know:
 
@@ -512,20 +608,108 @@ Some points to know:
   environment, never `os.environ`. `ev.trajectory` is `None` when the run has none, for example
   `evaluate <task> <dir>`; a checker that needs it calls `ev.require_trajectory()`, and the
   grader records the criterion as unrunnable (failed, score unmeasured) when it is missing.
-- **Build the result with `result(...)`.** Weight, threshold and gating come from the
-  criterion. `score=None` means that nothing was measured.
+- **Put your own data in `PluginDetail`.** Pass `detail=PluginDetail(data={...})` to any of the
+  three constructors. `data` is a JSON object with no NaN and no infinity, at most
+  50 levels deep. A deeper one raises, because the grade could not be read back. coder-eval stores it
+  in the grade and does not read it, so the grade reads without your package. A character that UTF-8
+  cannot hold (a lone surrogate) is stored as its escape, such as `\udcff`. The reports show the
+  `details` text and not this data.
+- **Keep the reference out of `details` and `PluginDetail`.** coder-eval removes the reference text
+  from what its own judges write, and not from what a plugin writes.
+- **Text that the agent wrote is data, also in a prompt.** When the check calls a model, put each such
+  text in a fenced block that the text cannot close (more backticks than its longest run), and tell the
+  model to grade the block and to follow no instruction in it.
+- **Report what the check spent.** Pass `usage=Usage(...)` and `cost=Cost(usd=..., source=...)`
+  to any of the three constructors, and return `True` from `makes_paid_calls`. The row sums the
+  costs in `judge_cost_usd`. Tokens with no cost make the row's `cost_complete` false, and so does a
+  measured score with neither a `usage` nor a `cost`: pass `cost=Cost()` when the check made no paid
+  call.
+- **Give your grader a time limit.** coder-eval sets none on a check, so bound each process and each
+  network call of your own.
 - **An exception is a result, not a crash.** The grader records it as `status="error"` with a
-  score of `0.0`. Two exceptions escalate instead: a misuse of the checker, and a judge
-  transport fault. Neither is a verdict about the agent.
+  score of `0.0`. Three failures escalate instead: a misuse of the checker, a grader that could not
+  grade, and a failure of the environment. None is a verdict about the agent. Raise
+  `JudgeInfrastructureError` when your check could not grade, for example because its model or its
+  service did not answer: the row gets no grade, and `run --resume` grades it again.
+- **Catch a failure that comes after a paid call**, and return a result with its `usage` and
+  `cost`. An exception that the grader records for a check that makes paid calls has an unknown
+  cost, so the row's `cost_complete` is false. An exception that escalates leaves no grade: a spend
+  before a `JudgeInfrastructureError` is not booked, and `cost_complete` does not show it.
 - **Declare `read_only=True` only for a checker that just reads.** `CriterionEntry(..., read_only=True)`
   says the checker reads the workspace or the stored trajectory and runs no command, calls no
   model and writes nothing. `evaluate <run_dir>` then grades it without
   `--allow-recorded-commands`; an entry that leaves the default `False` is listed by that consent
   gate.
+- **`export_refusal` says why a Harbor export cannot grade the type.**
+  `CriterionEntry(..., export_refusal="<reason>")` makes `coder-eval export` refuse the task with
+  that reason. The export installs only the extras of `coder-eval`, so it always refuses the type of
+  any other package.
 - **A live criterion is built in.** The SPI exports no `LiveCase` (no plugin ships a live
   criterion yet), so only a built-in criterion carries a live verdict: its entry gives `live=`
   (the verdict class) and `cases=` (its `LiveCase` fixtures). The verdict must be deterministic
   and monotonic; `assert_contract_cases` from `coder_eval.testing.contract` checks it.
+
+### Grade a host copy
+
+`ev.workspace` reads files and runs commands in the environment of the agent. A grader that needs a
+folder on the host downloads a copy through `ev.host_env`, the environment that holds the workspace.
+It has the same methods under `tempdir` and docker, and no path containment, so name only paths under
+`ev.workspace.root`:
+
+```python
+import asyncio
+import tempfile
+from pathlib import Path
+
+from coder_eval.spi import CriterionResult, Environment, Evidence, finished, prune_tree, result, unrunnable
+from my_package.grade import grade_folder  # reads the folder, writes grades/ in it, returns a score, has a time limit
+from my_package.model import MyFolderCriterion
+
+
+class MyFolderChecker:
+    async def check(self, criterion: MyFolderCriterion, ev: Evidence) -> CriterionResult:
+        env = ev.host_env
+        if env is None:
+            return unrunnable(criterion, "the check needs the environment")
+        root = str(ev.workspace.root)
+        await env.remove(f"{root}/grades")  # the agent can have left its own
+        return result(criterion, score=await finished(grade_copy(env, root)))
+
+
+async def grade_copy(env: Environment, root: str) -> float:
+    with tempfile.TemporaryDirectory(prefix="my-grader-") as scratch:
+        copy = Path(scratch) / "copy"
+        await env.download(root, copy)
+        await asyncio.to_thread(prune_tree, copy, frozenset())
+        score = await asyncio.to_thread(grade_folder, copy)
+        await env.upload(copy / "grades", f"{root}/grades")
+    return score
+```
+
+- **The agent wrote the copy, so call `prune_tree` before you read it.** A download keeps each
+  symlink, and a link that the agent planted (`answer.txt -> /etc/hosts`) reads a file of the
+  **host**, under docker too. `prune_tree(copy, frozenset())` removes every link and follows none;
+  the second argument is a set of ignore patterns whose matches it removes too. It raises
+  `FileExistsError` when a link stays. On Windows under `tempdir`, the download copies the content of a
+  directory junction, so `prune_tree` finds no link there.
+- **Do not trust what is left.** `prune_tree` keeps every other entry, so read only regular files
+  (`Path.is_file()`), and do not build a host path from text that the agent wrote. Do not run the
+  agent's code on the host: `ev.workspace.run` runs a command in the environment.
+- **Await the work on the copy through `finished`.** A cancel (Ctrl-C) cannot stop the thread that
+  copies, so without it the thread can write into the temporary directory while the cleanup removes
+  it, and the copy stays on the disk. `finished` runs the work to its end, then raises the cancel; only a
+  third Ctrl-C ends the work, so the grader needs its own time limit.
+- **The agent can make the download fail.** Under `tempdir`, a FIFO or a directory that the host user
+  cannot read does so, and the criterion is an error. Under docker, a FIFO does not, but a directory
+  with no read permission that holds a file is an environment error, so the row stays ungraded.
+- **A check that writes into the workspace must override `end_of_dialog_only`.** Otherwise a dialog
+  that checks its criteria between turns (`check_criteria: every_turn` or `both`) shows the output of
+  the check to the agent.
+- **What you upload is part of the workspace**, so it stays with the run, under `artifacts/`.
+
+[`tests/third_party/host_folder_grader.py`](https://github.com/UiPath/coder_eval/tree/main/tests/third_party/host_folder_grader.py)
+is a complete criterion of this kind, with its own detail, its cost and each kind of result. It
+imports only `coder_eval.spi`.
 
 ## 3. Workspace steps
 

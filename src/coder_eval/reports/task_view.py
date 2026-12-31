@@ -233,6 +233,9 @@ def _simulation(execution: ExecutionRecord | None) -> tuple[Line, ...]:
     usage = dialog.simulator_usage
     lines.append(("Simulator model", dialog.simulator_model or MISSING))
     lines.append(("Simulator tokens", f"in {count_text(usage.uncached_input)} · out {count_text(usage.output)}"))
+    if usage.cache_creation or usage.cache_read:
+        cached = f"write {count_text(usage.cache_creation)} · read {count_text(usage.cache_read)}"
+        lines.append(("Simulator cache tokens", cached))
     if dialog.cost is not None and dialog.cost.usd is not None:
         lines.append(("Simulator cost", usd(dialog.cost.usd)))
     if dialog.simulator_failures:

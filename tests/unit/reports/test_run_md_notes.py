@@ -3,13 +3,15 @@ the Skill callout, the ungraded and error lines, a missing date, and the main-th
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from coder_eval.reports.extract import replicate_extract
 from coder_eval.reports.row_facts import early_stop_gate_note
 from coder_eval.schema.records import views
 from coder_eval.schema.records.common import FailureBoundary
-from coder_eval.schema.records.execution import EarlyStopReason
+from coder_eval.schema.records.execution import DialogStopReason, EarlyStopReason
 from coder_eval.schema.records.index import Tally
 from coder_eval.schema.records.replicate import Replicate
 from coder_eval.schema.status import FinalStatus
@@ -42,6 +44,21 @@ def test_a_run_that_did_not_stop_early_has_no_note() -> None:
     assert "stopped early" not in render([row("a", early_stop_reason="criterion_passed")])
 
 
+@pytest.mark.parametrize(("stop", "noted"), [("budget", True), ("max_turns", False), (None, False)])
+def test_only_a_dialog_that_its_token_budget_ended_has_a_note(stop: DialogStopReason | None, noted: bool) -> None:
+    one = row("a")
+    md = render([one], extracts=[replace(extract(one.key), dialog_stop=stop)])
+    note = "> **WARNING:** [a] the dialog ended on its token budget (simulation.max_total_tokens)"
+    assert (note in md) is noted
+
+
+def test_the_budget_note_names_its_own_row() -> None:
+    rows = [row("a"), row("b")]
+    md = render(rows, extracts=[replace(extract(rows[1].key), dialog_stop="budget")])
+    assert "[b] the dialog ended on its token budget" in md
+    assert "[a] the dialog ended" not in md
+
+
 def _tokens(**tally: object) -> str:
     run = Tally(rows=1, succeeded=1, graded=1, measured=1, **tally)  # type: ignore[arg-type]
     return render([row("a", total_tokens=10, input_tokens=4, output_tokens=6)], run=run)
@@ -60,7 +77,7 @@ def test_a_cost_that_nobody_priced_is_unavailable_not_zero() -> None:
 
 def test_eval_overhead_splits_the_agent_cost_out() -> None:
     md = _tokens(agent_cost_usd=0.25, eval_overhead_cost_usd=0.05, total_cost_usd=0.3)
-    assert "**Agent Cost**: $0.2500\n**Eval Overhead (judge + simulator)**: $0.0500\n**Total Cost**: $0.3000" in md
+    assert "**Agent Cost**: $0.2500\n**Eval Overhead (checks + simulator)**: $0.0500\n**Total Cost**: $0.3000" in md
 
 
 def _calls(*tools: str) -> list[views.ToolCallView]:

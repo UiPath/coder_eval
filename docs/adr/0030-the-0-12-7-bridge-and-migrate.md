@@ -38,8 +38,8 @@ The Evalboard, `coder_eval_uipath` and user scripts read the 0.12.7 run layout
   refuses a run in the current layout.** It converts a run that 0.11.5 to 0.12.20 write, without the
   keys that ADR 0030#migrate-drops-unset-0-12-keys drops. It does not carry the 0.12 error phase, so
   an `ERROR` row migrates as `CRASHED`, also when its grading failed. A dataset row keeps its
-  `row_id` and `suite_id`, so a migrated suite has its verdict and its `suite.json`. A row of a kind
-  whose extra is not installed is quarantined, and the warning names the extra. It refuses, with
+  `row_id` and `suite_id`, so a migrated suite has its verdict and its `suite.json`. A row whose
+  kind or criterion type is not installed is quarantined, and the warning names it. It refuses, with
   nothing written, a directory that holds `plan.json` (a bridged run has `task.json` files too), and
   a destination that is inside the old run or not empty.
 - <a id="migrate-drops-retired-key"></a>**`migrate` drops a 0.12 key that no current field holds,

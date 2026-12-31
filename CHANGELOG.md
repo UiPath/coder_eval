@@ -113,12 +113,23 @@ skill, offers the skills of each source: the host copies them into one folder fo
 starts its tasks in an order that its run id seeds, and `--resume` keeps it; the tasks of one skill
 or one dataset file no longer start together.
 
-The simulated user is one model call with the dialog in the request, not a Claude Code agent. It
-thinks before it answers, as the 0.12 agent did: each call asks for a fixed thinking budget
-(`thinking` of type `enabled` with `budget_tokens`). The default `simulation.model` (Claude Sonnet
-4.6) and Claude Haiku 4.5 take it. A model that takes only adaptive thinking (Claude Opus 4.7 and
-later, Sonnet 5 and later, Haiku 5 and later, Fable, Mythos) refuses the call, so `plan` refuses such
-a `simulation.model`.
+The simulated user is one model call with the dialog in the request, not a Claude Code agent. Each
+call asks it to think before it answers, as the 0.12 agent did: with a fixed thinking budget where the
+`simulation.model` takes one, else with adaptive thinking (Claude Opus 4.7 and later, Sonnet 5 and
+later, Haiku 5 and later, Fable, Mythos), where the model decides whether it thinks.
+`simulation.max_reply_tokens` (default 1024, at most 16384) is what one call has for its message,
+beside the thinking. `simulation.effort` (`low` to `max`, not set by default) steers the thinking of a
+model that takes only adaptive thinking, and `plan` refuses it for another model. When a simulator
+call fails, the row's cost is a floor (`cost_complete: false`), because the call can have been billed.
+A simulated message with no text, or one that the provider cut or refused, ends
+the dialog as a simulator failure, and the row is `CRASHED`, an infrastructure error that the pass
+rate leaves out (the 0.12.7 files that the Evalboard reads count it as an error).
+`simulation.max_turns` and `simulation.turns` go up to 500 (0.12.7: 100).
+Each simulator call caches its prompt and the dialog so far. The cached tokens are priced, but
+`simulation.max_total_tokens` does not count them, as in 0.12.7. In `task.json`,
+`simulator_input_tokens` holds only the uncached input. That budget is 2,000,000 by default
+(0.12.7: no budget), and `null` removes it. `plan` prints the turn cap and the token budget of each
+simulated task, and the run report notes each dialog that the budget ended.
 
 Three 0.12.7 options are refused, and the message names the replacement: `report --rebuild` (use
 `coder-eval aggregate <run dir>`), and `--logging-dir` (use `--run-dir` for the records or
@@ -178,6 +189,18 @@ engage a `skill_triggered` skill (0.12 counted every call that was made); a call
 finding only for a point that lowers the score, so a perfect verdict can have no findings (0.12
 gave a finding for every point). A judge with `include_agent_output` reads every message of the
 latest turn, as in 0.12.7, and also gets the turn's last message in an `AGENT FINAL REPLY` block.
+A judge with `include_reference` does not grade with a reference over 200 text files or 2 MiB of
+text, or one with a part that cannot be read: `plan` refuses it (set `include_reference: false` on a
+judge that does not need the reference, or raise `max_reference_files` and `max_reference_bytes` on an
+`agent_judge`), and a reference that grew after `plan` leaves the row
+ungraded, or ends the dialog as a crash in a check between turns (0.12.7 graded with the part that
+fitted). A WARNING names each file of the reference that no judge gets (a symlink, or not UTF-8). A
+`$REFERENCE_DIR` entry of a judge's `files` that exists but is not readable UTF-8 text is refused by
+`plan`, and leaves the row ungraded when it becomes so later (0.12.7 gave the judge an error text). The limit
+of 200,000 characters on an `llm_judge` prompt stays.
+A `run_command` criterion can set `ungraded_exit_code`, the code by which a trusted grader says that
+it could not grade (an expired login, a service that is down). The row then stays ungraded, and
+`run --resume` grades it again. The code is from 3 to 125, and the criterion has a weight above 0.
 An `llm_judge` on a Claude model that refuses a forced tool call
 (Opus and Sonnet 5.5 and later, Fable and Mythos 5.1 and later) gets its verdict tool on
 `tool_choice: auto` with a strict schema (0.12.7 forced the tool on every model, and such a model
@@ -198,17 +221,29 @@ in `model_name`; when the launch pins no model, that model also prices the turn.
 Delegate turn that ends before its first model message names the model that the harness applied (on
 Bedrock, the `us.` id). `requested.model` is the model that the launch pins: on Antigravity
 `ANTIGRAVITY_MODEL` or the built-in default, on Codex `CODEX_MODEL`, on Claude Code the route's
-model, and on Bedrock (Claude Code and Grok Build) the inference-profile id. An Antigravity run with
-no `agent.model` is now priced. `max_usd` is priced with the model the run launches with, so a task
+model, and on Bedrock (Claude Code and Grok Build) the inference-profile id. The rate card and
+the Evalboard price Claude Opus 5.6 and Sonnet 5.6. The Evalboard also prices
+`grok-4-1-fast-reasoning`, and prices the cache writes of five hyphenated ids (`gpt-5-4`, `gpt-5-5`,
+`gemini-3-1-pro-preview`, `gemini-3-5-flash`, `gemini-3-6-flash`) as the rate card does.
+An Antigravity run with no `agent.model` is now
+priced. `max_usd` is priced with the model the run launches with, so a task
 with no `agent.model` is accepted on Antigravity (its default is priced), on Codex with a priced
 `CODEX_MODEL`, and on Claude Code and Grok Build with a priced gateway model. A turn whose
 sub-agent ran a model that the rate card does not price is unpriced, and its row's `cost_complete`
 is false, unless the harness reports the turn's cost: only the main thread's share takes the
 requested model's rate. Under `max_usd`, such a turn is unenforceable, and the attempt ends
 CRASHED. A dialog that
-checks its criteria between turns (`every_turn` or `both`) and whose task has an enabled judge has
-`cost_complete: false` also when its last grade ran no judge (a crash or a budget stop), because
-the between-turn judge calls are not booked. A declined Codex call
+checks its criteria between turns (`every_turn` or `both`) and whose task has a criterion that makes
+paid calls (an enabled judge, or a plugin's type that says so) has `cost_complete: false` also when
+its last grade ran no such check (a crash or a budget stop), because the paid calls of the
+between-turn checks are not booked. These also make `cost_complete` false: a check that used tokens
+with no price (also in a migrated 0.12 run), a paid check that reported no usage and no cost, a judge
+with a call that reported no usage, a paid check that raised an exception that its grade records (a judge's infrastructure
+fault, a misuse of the checker and an environment failure leave no grade, so they do not), and a judge
+agent that timed out or crashed, whose result keeps the usage and the known cost of its turn as a floor. The `usage` and the `cost` of
+a check are on its criterion result, not in the `detail` of a judge, and `judge_cost_usd` sums the
+costs of all checks, so the `run.md` label `Eval Overhead (judge + simulator)` is
+`Eval Overhead (checks + simulator)`. A declined Codex call
 is recorded as `permission_denied`, not `error` (a file change) or `unknown` (a command). `plan`
 refuses a `CODEX_BASE_URL` that is not an http(s) URL with a host, that has a malformed host or port
 (port 0 included), or that carries a user name, a password, a query or a fragment.
@@ -236,6 +271,19 @@ run on `--backend direct` while the grading stays on Bedrock. The framework imag
 (`make docker-image`) carries `freehand` 0.1.5 in its own venv; the runtime kit does not. Each
 plugin skill is a copy in `$FREEHAND_HOME/skills`, not a link, so the main guard of a Node script
 in a skill runs its main.
+
+`uipath_eval` is a criterion of the `[uipath]` package, not of the core. Without the extra, a task or
+a stored run that uses it, in its plan or in a re-grade, is refused when it loads, and `migrate`
+quarantines a 0.12 replicate that uses it. A task whose criterion type or agent kind has no installed package is refused also when it
+has `skip: true`. `plan` refuses a template or a docker build context that holds the eval set file of
+a `uipath_eval` criterion. A template that is the reference directory, or is in it, passes when the
+reference is apart from the task directory, because a task can start from its reference
+(`docs/adr/0014-what-plan-refuses.md#build-context-template-material`).
+
+A plugin can register its own criterion type, with its own model, result data and cost
+(`docs/EXTENDING.md#2-criterion-types`). `coder-eval export` refuses a task that uses the type of a
+package that no `coder-eval` extra installs. A criterion package that does not load
+logs a WARNING, and only a task or a stored run that uses its type is refused, with the reason.
 
 A plugin registers in `coder_eval.harnesses`, `coder_eval.criteria` or `coder_eval.workspace`. The
 0.12 `coder_eval.plugins` group is not read: when a package installs an entry point in it, each

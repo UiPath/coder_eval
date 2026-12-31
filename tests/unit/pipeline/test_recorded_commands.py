@@ -48,7 +48,7 @@ from coder_eval.pipeline.run_layout import GRADES_JSONL, PLAN_JSON
 from coder_eval.pipeline.run_store import RunStore
 from coder_eval.pipeline.session import Session
 from coder_eval.resolve.checks import TASK_DIR_NOT_STAGED
-from coder_eval.schema.inputs.criteria import BaseSuccessCriterion, UiPathEvalCriterion
+from coder_eval.schema.inputs.criteria import BaseSuccessCriterion
 from coder_eval.schema.inputs.routing import LiteLLMRoute
 from coder_eval.schema.records.common import Outcome
 from coder_eval.schema.records.grade import Grade
@@ -56,7 +56,8 @@ from coder_eval.schema.records.plan import ImageRef, Plan, TaskPlan, plan_digest
 from coder_eval.schema.settings import Settings
 from coder_eval.testing.conformance import write_program
 from tests import factories
-from tests.unit.grading.test_registry import READ_ONLY_TYPES, Demo, loading
+from tests.unit.grading.fake_plugin_criterion import DemoChecker, DemoCriterion
+from tests.unit.grading.test_registry import READ_ONLY_TYPES, loading
 from tests.unit.harness.conftest import install_fake
 from tests.unit.pipeline.conftest import PROOF_IS_THERE, compile_fake, fake_environ, fake_task
 
@@ -177,7 +178,7 @@ def _with_criterion(entry: TaskPlan, criterion: BaseSuccessCriterion) -> TaskPla
 def plugin_registry() -> Iterator[None]:
     registry_module._reset_for_tests()
     yield
-    registry_module._reset_for_tests()
+    load_criteria()
 
 
 class TestTheReadOnlyEntries:
@@ -193,28 +194,28 @@ class TestTheReadOnlyEntries:
     def test_a_plugin_entry_that_does_not_declare_read_only_is_listed(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setattr(UiPathEvalCriterion, "supports_post_failure_evaluation", True)
-        load_criteria(entry_points=loading([CriterionEntry(UiPathEvalCriterion, Demo())]))  # type: ignore[arg-type]
-        criterion = UiPathEvalCriterion.model_construct(description="a plugin check")
+        monkeypatch.setattr(DemoCriterion, "supports_post_failure_evaluation", True)
+        load_criteria(entry_points=loading([CriterionEntry(DemoCriterion, DemoChecker())]))  # type: ignore[arg-type]
+        criterion = DemoCriterion.model_construct(description="a plugin check")
         entry = compile_fake([fake_task(tmp_path / "tasks")]).tasks[0]
         assert recorded_commands(_with_criterion(entry, criterion), workspace=tmp_path, trusted_root=tmp_path) == [
-            "<uipath_eval: runs beyond the read-only checks — a plugin check>"
+            "<demo_check: runs beyond the read-only checks — a plugin check>"
         ]
 
     @pytest.mark.usefixtures("plugin_registry")
     def test_a_plugin_entry_that_declares_read_only_is_not_listed(self, tmp_path: Path) -> None:
-        load_criteria(entry_points=loading([CriterionEntry(UiPathEvalCriterion, Demo(), read_only=True)]))  # type: ignore[arg-type]
-        criterion = UiPathEvalCriterion.model_construct(description="a plugin check")
+        load_criteria(entry_points=loading([CriterionEntry(DemoCriterion, DemoChecker(), read_only=True)]))  # type: ignore[arg-type]
+        criterion = DemoCriterion.model_construct(description="a plugin check")
         entry = compile_fake([fake_task(tmp_path / "tasks")]).tasks[0]
         assert recorded_commands(_with_criterion(entry, criterion), workspace=tmp_path, trusted_root=tmp_path) == []
 
     @pytest.mark.usefixtures("plugin_registry")
     def test_a_type_no_installed_entry_serves_is_listed(self, tmp_path: Path) -> None:
         load_criteria(entry_points=loading([]))  # type: ignore[arg-type]
-        criterion = UiPathEvalCriterion.model_construct(description="an uninstalled extra")
+        criterion = DemoCriterion.model_construct(description="an uninstalled extra")
         entry = compile_fake([fake_task(tmp_path / "tasks")]).tasks[0]
         assert recorded_commands(_with_criterion(entry, criterion), workspace=tmp_path, trusted_root=tmp_path) == [
-            "<uipath_eval: runs beyond the read-only checks — an uninstalled extra>"
+            "<demo_check: runs beyond the read-only checks — an uninstalled extra>"
         ]
 
 
@@ -307,16 +308,14 @@ class TestTheGate:
         assert not (store.replicate_dir(plan.tasks[0].key) / GRADES_JSONL).exists()
 
     def test_a_criterion_type_outside_the_read_only_checks_is_listed_by_name(self, tmp_path: Path) -> None:
-        """An allowlist: `uipath_eval` spawns a process, and a type a plugin adds later is listed too."""
+        """An allowlist: a plugin's type may spawn a process, so it is listed."""
         entry = compile_fake([fake_task(tmp_path / "tasks")]).tasks[0]
         assert entry.task is not None
-        spawning = UiPathEvalCriterion(
-            agent_name="agent", eval_set="set", thresholds={"score": 0.5}, description="the vendor's evaluation"
-        )
+        spawning = DemoCriterion(description="the vendor's evaluation")
         task = entry.task.model_copy(update={"success_criteria": [*entry.task.success_criteria, spawning]})
         assert recorded_commands(
             entry.model_copy(update={"task": task}), workspace=tmp_path, trusted_root=tmp_path
-        ) == ["<uipath_eval: runs beyond the read-only checks — the vendor's evaluation>"]
+        ) == ["<demo_check: runs beyond the read-only checks — the vendor's evaluation>"]
 
     @pytest.mark.parametrize("allowed", [False, True])
     async def test_a_registered_step_over_a_planted_mock_dir_needs_consent(

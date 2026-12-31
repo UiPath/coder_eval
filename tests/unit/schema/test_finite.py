@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from coder_eval.schema.inputs.criteria import FileExistsCriterion, UiPathEvalCriterion
+from coder_eval.schema.inputs.criteria import FileExistsCriterion
 from coder_eval.schema.inputs.limits import RunLimits
 from coder_eval.schema.inputs.sandbox import ResourceLimits
 from coder_eval.schema.records.common import Cost, Measured
@@ -29,11 +29,6 @@ def test_suite_thresholds_refuse_a_non_finite_minimum(value: float) -> None:
 
 def test_empty_suite_thresholds_stay_valid() -> None:
     assert _file_exists(suite_thresholds={}).suite_thresholds == {}
-
-
-def test_uipath_eval_thresholds_refuse_nan() -> None:
-    with pytest.raises(ValidationError, match="finite number"):
-        UiPathEvalCriterion(description="d", agent_name="a", eval_set="s", thresholds={"accuracy": float("nan")})
 
 
 def test_max_usd_refuses_inf_and_accepts_null() -> None:

@@ -7,6 +7,7 @@ the ``CONTAINER_*`` paths. ``$TASK_DIR`` names nothing; `plan` refuses a task th
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from pathlib import Path, PurePath
 
 
@@ -61,6 +62,11 @@ def resolve_host_path(path: str, reference_dir: Path | None) -> Path | None:
         return Path(path)
     rest = rest.lstrip("/\\")
     return (reference_dir / rest).resolve() if rest else reference_dir.resolve()
+
+
+def host_paths(entries: Iterable[str], reference_dir: Path | None) -> tuple[Path, ...]:
+    """The host path of each ``$REFERENCE_DIR/…`` entry (`resolve_host_path`); a workspace path has none."""
+    return tuple(found for entry in entries if (found := resolve_host_path(entry, reference_dir)) is not None)
 
 
 def command_uses_token(command: str, token: str) -> bool:
@@ -181,3 +187,8 @@ def is_reserved_container_path(path: str) -> bool:
     if norm in RESERVED_CONTAINER_DIRS:
         return True
     return norm.startswith(tuple(f"{d}/" for d in RESERVED_CONTAINER_DIRS if d != "/"))
+
+
+def needs_staged_reference(field: str) -> str:
+    """The `end_of_dialog_only` reason of a check that reads ``$REFERENCE_DIR`` in the environment."""
+    return f"`{field}` needs the grading material ({REFERENCE_DIR_TOKEN}), which is not staged between turns"

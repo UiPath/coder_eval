@@ -232,11 +232,25 @@ class RunStore:
             return self._row_for(*self._replicate_and_reasons(self._task_plan(key)), quarantine=quarantine)
 
     def status(self, key: ReplicateKey) -> StoreStatus:
-        """What this key has on disk. A missing or torn record reads as :class:`Pending`."""
+        """What this key has on disk. A missing or torn record reads as :class:`Pending`.
+
+        Raises:
+            RunStoreError: as `check_grades`.
+        """
         if self._read_record(key, EXECUTION_JSON, ExecutionRecord) is None:
             return Pending()
         grades = self._read_grades(key)
         return Graded(n=len(grades)) if grades else Executed()
+
+    def check_grades(self) -> None:
+        """Read every planned key's grades, so that a caller can refuse the run before it writes or pays.
+
+        Raises:
+            RunStoreError: a whole grade line does not read: its criterion type is not installed, or an installed
+                model refuses it. To skip it would make an earlier verdict the current one.
+        """
+        for task_plan in self.read_plan().tasks:
+            self._read_grades(task_plan.key)
 
     def load(self, key: ReplicateKey) -> Replicate:
         """Every record stored for one key, with the plan entry that asked for it."""
@@ -544,17 +558,31 @@ class RunStore:
             return None, f"{name}: {first_line(error)}"
 
     def _read_grades(self, key: ReplicateKey) -> list[Grade]:
-        """Every grade line that is a valid grade. An unreadable one is skipped and quarantined."""
+        """Every grade line of ``key``. A torn one is skipped and quarantined.
+
+        Raises:
+            RunStoreError: as `check_grades`.
+        """
         return self._grades_and_torn(self.replicate_dir(key) / GRADES_JSONL)[0]
 
     def _grades_and_torn(self, path: Path) -> tuple[list[Grade], int]:
-        """The grades a file holds, and how many of its lines did not read as one."""
+        """The grades a file holds, and how many of its lines are torn: text that is no JSON.
+
+        Raises:
+            RunStoreError: as `check_grades`.
+        """
         grades: list[Grade] = []
         torn = 0
         for line in nonblank_lines(path):
             try:
                 grades.append(Grade.model_validate_json(line))
-            except ValidationError:
+            except ValidationError as error:
+                problem = error.errors()[0]
+                if problem["type"] != "json_invalid":
+                    where = ".".join(map(str, problem["loc"]))
+                    raise RunStoreError(
+                        f"{path} holds a grade that does not read: {where}: {problem['msg']}"
+                    ) from error
                 torn += 1
         return grades, torn
 

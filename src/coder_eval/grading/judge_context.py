@@ -9,19 +9,20 @@ a clipped fragment does not match the secret it came from.
 
 from __future__ import annotations
 
-import contextlib
 import functools
 import logging
 import re
-from collections.abc import Iterator, Mapping, Sequence
+import stat
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from coder_eval.grading.checkers import CheckerMisuseError
 from coder_eval.grading.files import read_or_none
 from coder_eval.kernel.errors import TRUNCATION_MARK, cut_head, truncate_log
 from coder_eval.kernel.ports import Workspace
 from coder_eval.schema.inputs.container_paths import resolve_host_path
-from coder_eval.schema.inputs.criteria.judges import AnyJudgeCriterion
+from coder_eval.schema.inputs.criteria.judges import MAX_REFERENCE_LIMITS, AnyJudgeCriterion, ReferenceLimits
 from coder_eval.schema.records.atif import Trajectory
 from coder_eval.schema.records.common import Usage
 from coder_eval.schema.records.grade import JudgeTranscript, JudgeTranscriptToolCall
@@ -55,9 +56,9 @@ MIN_LINE_KEY_CHARS = 20
 """A reference line this long or longer is a scrub key of its own; a shorter one (``import os``) is
 too common to redact."""
 
-MAX_REFERENCE_FILES = 200
-MAX_REFERENCE_BYTES = 2 * 1024 * 1024
-"""A runaway reference tree must not pull the host into an OOM; past the budget the walk stops."""
+MAX_LOOKUP_KEY_CHARS = 1_000
+"""A longer key is searched for in the text: a lookup of it makes a copy as long as a whole file at each
+place where files share a first line."""
 
 MAX_RENDERED_REFERENCE_CHARS = 200_000
 """Many small files could still blow the judge's context, which surfaces as a failed call."""
@@ -95,19 +96,47 @@ def truncate_agent_text(text: str, limit: int) -> str:
     return truncate_log(text, limit=limit, separator=f"\n\n... (truncated, orig {len(text)} chars) ...\n\n")
 
 
-def scrub_reference(content: str, secrets: Sequence[str] | None) -> str:
-    """``content`` with every occurrence of every secret redacted, the longest secret first.
+class ReferenceScrubber:
+    """The scrub keys of one judge, indexed once: a large reference has hundreds of thousands of them.
 
-    ``secrets`` holds whole file contents and their lines; a bare string would be iterated
-    character by character, which is why the type is a sequence and never ``str``. Only the keys
-    that occur in ``content`` join the one alternation, so its size follows the hits, not the keys.
+    ``keys`` holds whole file contents and their lines; one shorter than `MIN_SECRET_CHARS` is ignored.
     """
-    if not secrets:
-        return content
-    present = tuple(
-        sorted({key for key in secrets if len(key) >= MIN_SECRET_CHARS and key in content}, key=len, reverse=True)
-    )
-    return _scrub_pattern(present).sub(REDACTED, content) if present else content
+
+    def __init__(self, keys: Iterable[str] = ()) -> None:
+        self._lines: set[str] = set()
+        self._searched: set[str] = set()
+        self._sizes: dict[str, tuple[int, ...]] = {}
+        for key in keys:
+            if MIN_LINE_KEY_CHARS <= len(key) <= MAX_LOOKUP_KEY_CHARS:
+                self._lines.add(key)
+            elif len(key) >= MIN_SECRET_CHARS:
+                self._searched.add(key)
+        for key in self._lines:
+            start = key[:MIN_LINE_KEY_CHARS]
+            sizes = self._sizes.get(start, ())
+            if len(key) not in sizes:
+                self._sizes[start] = (*sizes, len(key))
+
+    def scrub(self, text: str) -> str:
+        """``text`` with every occurrence of every key redacted, the longest key first.
+
+        Only the keys that occur in ``text`` join the one alternation, so its size follows the hits, not the keys.
+        """
+        present = tuple(sorted(self.occurring(text), key=len, reverse=True))
+        return _scrub_pattern(present).sub(REDACTED, text) if present else text
+
+    def occurring(self, text: str) -> set[str]:
+        """The keys that occur in ``text``.
+
+        The text is walked once: where a line key starts, the parts of the text that have the length of
+        such a key are looked up. A shorter or a longer key is searched for in the text.
+        """
+        found = {key for key in self._searched if key in text}
+        for offset in range(len(text) - MIN_LINE_KEY_CHARS + 1):
+            for size in self._sizes.get(text[offset : offset + MIN_LINE_KEY_CHARS], ()):
+                if (part := text[offset : offset + size]) in self._lines:
+                    found.add(part)
+        return found
 
 
 @functools.lru_cache(maxsize=32)
@@ -125,87 +154,118 @@ def reference_keys(text: str, max_file_chars: int | None) -> list[str]:
     return keys
 
 
-def iter_reference_files(reference_dir: Path) -> Iterator[tuple[Path, str]]:
-    """Every readable text file under the reference, sorted, within the budget, symlinks skipped.
+def iter_reference_files(
+    reference_dir: Path, limits: ReferenceLimits, *, name_skipped: bool = True
+) -> Iterator[tuple[Path, str]]:
+    """Every text file under the reference, sorted; with ``name_skipped``, a WARNING names each
+    symlink and non-UTF-8 file.
 
     One walk serves both the rendering and the scrub keys, so what the judge is shown and what
     is redacted from its output cannot diverge.
+
+    Raises:
+        CheckerMisuseError: the reference holds more text than a judge is given, or a part of it
+            cannot be read.
     """
-    if not reference_dir.is_dir():
-        return
     emitted = 0
     total = 0
-    try:
-        top = _listing(reference_dir)
-    except OSError as error:
-        logger.warning("cannot walk the reference directory %s: %s", reference_dir, error)
-        return
-    for path in _sorted_walk(top):
-        if emitted >= MAX_REFERENCE_FILES:
-            logger.warning("reference %s exceeds %d files; the rest are skipped", reference_dir, MAX_REFERENCE_FILES)
-            return
-        if path.is_symlink() or not path.is_file():
-            continue
+    skipped: list[str] = []
+    for path in _sorted_walk(reference_dir):
         try:
-            size = path.stat().st_size
-        except OSError:
+            status = path.lstat()
+            if stat.S_ISDIR(status.st_mode):
+                continue
+            if not stat.S_ISREG(status.st_mode):
+                skipped.append(path.relative_to(reference_dir).as_posix())
+                continue
+            with path.open(encoding="utf-8") as stream:
+                text = stream.read(limits.bytes - total + 1)
+        except UnicodeDecodeError:
+            skipped.append(path.relative_to(reference_dir).as_posix())
             continue
-        if size > MAX_REFERENCE_BYTES - total:
-            logger.warning(
-                "reference %s exceeds the %d-byte budget at %s; stopping", reference_dir, MAX_REFERENCE_BYTES, path
+        except OSError as error:
+            raise _unreadable(path, error) from error
+        if not text:
+            continue
+        if emitted == limits.files or total + status.st_size > limits.bytes:
+            raise CheckerMisuseError(
+                f"the reference {reference_dir} holds more than {limits.files} text files or "
+                + f"{limits.bytes} bytes of text (at {path}), so a judge cannot get all of it; keep only the "
+                + "files that the judge needs, set include_reference: false, or on an agent_judge raise "
+                + f"max_reference_files (at most {MAX_REFERENCE_LIMITS.files}) or "
+                + f"max_reference_bytes (at most {MAX_REFERENCE_LIMITS.bytes})"
             )
-            return
-        try:
-            text = path.read_text(encoding="utf-8")
-        except (UnicodeDecodeError, OSError):
-            continue
-        if text:
-            emitted += 1
-            total += size
-            yield path, text
+        emitted += 1
+        total += status.st_size
+        yield path, text
+    if skipped and name_skipped:
+        logger.warning(
+            "no judge gets these files of %s (not UTF-8 text, or a link): %s", reference_dir, ", ".join(skipped)
+        )
+
+
+def _unreadable(path: Path, error: OSError) -> CheckerMisuseError:
+    return CheckerMisuseError(
+        f"the reference path {path} cannot be read ({error}), so a judge cannot get all of the reference; "
+        + "make it readable, or set include_reference: false"
+    )
 
 
 def _listing(directory: Path) -> list[Path]:
-    return sorted(directory.iterdir(), key=lambda path: path.name)
+    """The directory's entries by name.
+
+    Raises:
+        CheckerMisuseError: the directory cannot be listed.
+    """
+    try:
+        return sorted(directory.iterdir(), key=lambda path: path.name)
+    except OSError as error:
+        raise _unreadable(directory, error) from error
 
 
-def _sorted_walk(top: list[Path]) -> Iterator[Path]:
+def _sorted_walk(top: Path) -> Iterator[Path]:
     """Each entry and, depth first, what is below it: the ``sorted(rglob("*"))`` order, listed lazily.
 
-    A symlinked directory is yielded, never entered; a sub-directory that cannot be listed is
-    skipped, as ``rglob`` skips it.
+    A symlinked directory is yielded, never entered.
     """
-    pending = [iter(top)]
+    pending = [iter(_listing(top))]
     while pending:
         entry = next(pending[-1], None)
         if entry is None:
             pending.pop()
             continue
         yield entry
-        if entry.is_dir() and not entry.is_symlink():
-            with contextlib.suppress(OSError):
-                pending.append(iter(_listing(entry)))
+        if not entry.is_symlink() and entry.is_dir():
+            pending.append(iter(_listing(entry)))
 
 
-def collect_reference_secrets(reference_dir: Path, max_file_chars: int | None) -> list[str]:
+def collect_reference_secrets(reference_dir: Path, limits: ReferenceLimits, max_file_chars: int | None) -> list[str]:
     """Every reference file's `reference_keys`.
 
     ``max_file_chars`` must be the limit the judge saw the files under: the scrub is an exact
     substring match, and a key built from the untruncated text never matches a truncated echo.
+    The walk that gives the judge the files names the skipped ones, so this one does not.
+
+    Raises:
+        CheckerMisuseError: as `iter_reference_files`.
     """
-    return [key for _, text in iter_reference_files(reference_dir) for key in reference_keys(text, max_file_chars)]
+    walk = iter_reference_files(reference_dir, limits, name_skipped=False)
+    return [key for _, text in walk for key in reference_keys(text, max_file_chars)]
 
 
-def render_reference_dir(reference_dir: Path, max_file_chars: int) -> str | None:
-    """The reference as one labelled block per file, or ``None`` when there is nothing readable.
+def render_reference_dir(reference_dir: Path, limits: ReferenceLimits, max_file_chars: int) -> str | None:
+    """The reference as one labelled block per file, or ``None`` when it holds no text.
 
     Trailing files are dropped whole rather than clipped mid-block, and the omission is said, so
     the judge does not read a cut as "the reference does not implement that".
+
+    Raises:
+        CheckerMisuseError: as `iter_reference_files`.
     """
     blocks: list[str] = []
     used = 0
     dropped = 0
-    for path, text in iter_reference_files(reference_dir):
+    for path, text in iter_reference_files(reference_dir, limits):
         label = path.relative_to(reference_dir).as_posix()
         block = f"--- {label} ---\n{truncate(text, max_file_chars)}"
         if used + len(block) > MAX_RENDERED_REFERENCE_CHARS and blocks:
@@ -262,6 +322,10 @@ async def build_judge_context(
 
     ``include_reference`` is passed apart from the criterion: the agent judge stages the
     reference read-only rather than inlining it.
+
+    Raises:
+        CheckerMisuseError: as `iter_reference_files`, or a ``$REFERENCE_DIR`` entry of ``files``
+            exists and cannot be read as UTF-8 text.
     """
     ctx = JudgeContext()
     for path in criterion.files:
@@ -271,20 +335,42 @@ async def build_judge_context(
         else:
             await _collect_workspace_file(path, workspace, ctx, criterion.max_file_chars)
     if include_reference:
-        _collect_reference(reference_dir, ctx, criterion.max_file_chars)
+        _collect_reference(reference_dir, ctx, criterion.reference_limits, criterion.max_file_chars)
     _collect_trajectory(criterion, trajectory, ctx)
     return ctx
 
 
+def check_host_files(files: Sequence[str], reference_dir: Path | None) -> None:
+    """Read each ``$REFERENCE_DIR`` entry of a judge's ``files`` as a grade does. A missing one passes.
+
+    Raises:
+        CheckerMisuseError: an entry exists and cannot be read as UTF-8 text.
+    """
+    for path in files:
+        host = resolve_host_path(path, reference_dir)
+        if host is not None:
+            _host_text(path, host)
+
+
+def _host_text(original: str, host: Path) -> str | None:
+    """The text of one host file, or ``None`` when nothing is there."""
+    try:
+        if not stat.S_ISREG(host.stat().st_mode):
+            raise OSError("not a regular file")
+        return host.read_text(encoding="utf-8")
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+    except (OSError, UnicodeDecodeError) as error:
+        raise CheckerMisuseError(
+            f"the judge file {original} cannot be read ({error}); make it readable UTF-8 text, or remove it from files"
+        ) from error
+
+
 def _collect_host_file(original: str, host: Path, ctx: JudgeContext, max_file_chars: int) -> None:
-    if not host.is_file():
+    content = _host_text(original, host)
+    if content is None:
         ctx.missing_files.append(original)
         ctx.files.append(FileBlock(path=original, content=None))
-        return
-    try:
-        content = host.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError) as error:
-        ctx.files.append(FileBlock(path=original, content=f"<error reading file: {error}>"))
         return
     ctx.reference_secrets.extend(reference_keys(content, max_file_chars))
     ctx.files.append(FileBlock(path=original, content=truncate(content, max_file_chars)))
@@ -302,12 +388,14 @@ async def _collect_workspace_file(path: str, workspace: Workspace, ctx: JudgeCon
     ctx.files.append(FileBlock(path=path, content=truncate(content, max_file_chars)))
 
 
-def _collect_reference(reference_dir: Path | None, ctx: JudgeContext, max_file_chars: int) -> None:
-    if reference_dir is not None and (rendered := render_reference_dir(reference_dir, max_file_chars)):
+def _collect_reference(
+    reference_dir: Path | None, ctx: JudgeContext, limits: ReferenceLimits, max_file_chars: int
+) -> None:
+    if reference_dir is not None and (rendered := render_reference_dir(reference_dir, limits, max_file_chars)):
         ctx.reference = rendered
-        ctx.reference_secrets.extend(collect_reference_secrets(reference_dir, max_file_chars))
+        ctx.reference_secrets.extend(collect_reference_secrets(reference_dir, limits, max_file_chars))
         return
-    logger.debug("include_reference=True but the task declares no reference")
+    logger.debug("include_reference=True but there is no reference text")
 
 
 def _collect_trajectory(criterion: AnyJudgeCriterion, trajectory: Trajectory | None, ctx: JudgeContext) -> None:
@@ -410,7 +498,7 @@ def format_details(score: float, rationale: str, missing_files: Sequence[str], d
     return "\n".join(lines)
 
 
-def transcript_tool_call(call: ToolCallView, scrub_key: Sequence[str] | None = None) -> JudgeTranscriptToolCall:
+def transcript_tool_call(call: ToolCallView, scrubber: ReferenceScrubber) -> JudgeTranscriptToolCall:
     """One of the agent judge's calls, reduced to what a reviewer needs to audit it.
 
     Scrubbed before it is clipped: a reference file the judge read back is longer than the
@@ -418,13 +506,13 @@ def transcript_tool_call(call: ToolCallView, scrub_key: Sequence[str] | None = N
     """
 
     def clean(text: str, cap: int) -> str:
-        return cut_head(scrub_reference(text, scrub_key) if scrub_key else text, cap)
+        return cut_head(scrubber.scrub(text), cap)
 
     match _call_subject(call):
         case ("pattern", text):
             detail = f"pattern={clean(text, TRANSCRIPT_DETAIL_CAP)}"
         case ("command", text):
-            detail = clip_command(scrub_reference(text, scrub_key) if scrub_key else text)
+            detail = clip_command(scrubber.scrub(text))
         case (_, text):
             detail = clean(text, TRANSCRIPT_DETAIL_CAP)
         case None:
@@ -441,7 +529,7 @@ def build_judge_transcript(
     *,
     raw_verdict: str,
     max_chars: int,
-    scrub_key: Sequence[str] | None,
+    scrubber: ReferenceScrubber,
     calls: Sequence[ToolCallView] = (),
     token_usage: Usage | None = None,
     duration_seconds: float | None = None,
@@ -457,7 +545,7 @@ def build_judge_transcript(
     used = 0
     kept: list[JudgeTranscriptToolCall] = []
     truncated = False
-    for call in (transcript_tool_call(call, scrub_key) for call in calls):
+    for call in (transcript_tool_call(call, scrubber) for call in calls):
         cost = len(call.detail) + len(call.result_preview) + len(call.tool_name) + len(call.status)
         if used + cost > max_chars:
             truncated = True
@@ -465,10 +553,9 @@ def build_judge_transcript(
         kept.append(call)
         used += cost
 
-    if scrub_key:
-        raw_verdict = scrub_reference(raw_verdict, scrub_key)
-        judge_prompt = scrub_reference(judge_prompt, scrub_key)
-        judge_system_prompt = scrub_reference(judge_system_prompt, scrub_key)
+    raw_verdict = scrubber.scrub(raw_verdict)
+    judge_prompt = scrubber.scrub(judge_prompt)
+    judge_system_prompt = scrubber.scrub(judge_system_prompt)
 
     remaining = max(0, max_chars - used)
     verdict_budget = int(remaining * 0.6)

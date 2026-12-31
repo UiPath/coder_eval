@@ -162,7 +162,7 @@ An installed plugin is copied to `~/.claude/plugins/cache/` without its parent d
 Thus every file that a skill reads travels with it, under `reference/`:
 
 - `criteria.md`: every criterion type and its fields. `make generate` writes it from the
-  `SuccessCriterion` model union, and the same text is [the criteria reference](CRITERIA.md).
+  criterion registry, and the same text is [the criteria reference](CRITERIA.md).
   It cannot drift from the schema that the CLI validates against.
 - `task-rubric.md`: the task-quality checklist that `task` applies to its own work and
   `lint-tasks` applies to files on disk. Can this task pass for the wrong reason? Does it grade

@@ -15,7 +15,7 @@ DEFAULT_SIMULATION_STOP_TOKEN = "<<<END>>>"  # noqa: S105 — a sentinel the sim
 
 
 DEFAULT_DIALOG_TOKEN_BUDGET = 2_000_000
-"""Default ``SimulationConfig.max_total_tokens``: simulator plus agent tokens over one dialog."""
+"""Default ``SimulationConfig.max_total_tokens`` over one dialog."""
 
 
 DEFAULT_SIMULATOR_MODEL = DEFAULT_JUDGE_MODEL
@@ -25,12 +25,15 @@ Aliased to the judge default so both evaluator-side models move together: neithe
 is the subject under test, and both must stay fixed while the subject varies.
 Distinct constants (rather than one shared name at the use sites) so pinning the
 simulator to something else later does not drag the judge with it.
-It must take a fixed thinking budget (ADR 0015#simulator-thinks-first).
 """
 
 
 CriteriaCheckTiming = Literal["end_of_dialog", "every_turn", "both"]
 """When success criteria are evaluated inside a simulated dialog."""
+
+
+SimulatorEffort = Literal["low", "medium", "high", "xhigh", "max"]  # noqa: R14 reason: the Messages API's levels, not Delegate's docs/adr/0015-tallies-suites-and-experiments.md#simulator-effort-adaptive-only
+"""The effort levels of the Messages API."""
 
 
 _MODEL_USER_FIELDS = (
@@ -39,6 +42,8 @@ _MODEL_USER_FIELDS = (
     "constraints",
     "model",
     "max_turns",
+    "max_reply_tokens",
+    "effort",
     "stop_token",
     "stop_on_criteria_pass",
     "check_criteria",
@@ -70,13 +75,13 @@ class SimulationConfig(Input):
     turns: list[str] | None = Field(
         default=None,
         min_length=1,
-        max_length=100,
+        max_length=500,
         description=(
             "Scripted user turns, sent verbatim and in order in one agent session. turns[0] is the first "
             "prompt, so the task sets no initial_prompt. No model plays the user: persona, goal, "
-            "constraints, model, max_turns, stop_token, stop_on_criteria_pass and check_criteria must "
-            "keep their defaults. The dialog ends after the last turn with stop_reason 'max_turns', or "
-            "earlier with stop_reason 'budget' when max_total_tokens is spent."
+            "constraints, model, max_turns, max_reply_tokens, effort, stop_token, stop_on_criteria_pass "
+            "and check_criteria must keep their defaults. The dialog ends after the last turn with "
+            "stop_reason 'max_turns', or earlier with stop_reason 'budget' when max_total_tokens is spent."
         ),
     )
 
@@ -88,11 +93,9 @@ class SimulationConfig(Input):
             "simulated user underneath an A/B, so a run comparing two subject models was "
             "silently also comparing two interlocutors. Mirrors llm_judge's `model` field — "
             "hold it fixed to keep the dialog partner constant across variants. "
-            "Each simulator call asks for a fixed thinking budget (`thinking` of type `enabled` with "
-            "`budget_tokens`). The default (Claude Sonnet 4.6) and Claude Haiku 4.5 take it. `plan` refuses a "
-            "model that takes only adaptive thinking (Claude Opus 4.7 and later, Sonnet 5 and later, Haiku 5 "
-            "and later, Fable, Mythos). A model without extended thinking refuses the call at run time, and "
-            "the dialog counts a simulator failure."
+            "Each simulator call asks for extended thinking: a fixed budget where the model takes one, as the "
+            "default (Claude Sonnet 4.6) does, else adaptive thinking. A model without extended thinking "
+            "refuses the call at run time, and the dialog counts a simulator failure."
         ),
     )
 
@@ -124,8 +127,28 @@ class SimulationConfig(Input):
     max_turns: int = Field(
         default=8,
         ge=1,
-        le=100,
+        le=500,
         description="Hard cap on simulated user<->agent exchanges within a single dialog.",
+    )
+    max_reply_tokens: int = Field(
+        default=1024,
+        ge=1,
+        le=16384,
+        description=(
+            "Output tokens that a simulator call has for its message, beside a fixed amount for thinking. The "
+            "call has one cap, the sum of both, so a message can be longer when the model thinks less. On a "
+            "model that takes only adaptive thinking, the thinking can spend the whole cap. A reply with no "
+            "text, or one that the provider cut or refused, ends the dialog as a simulator failure."
+        ),
+    )
+    effort: SimulatorEffort | None = Field(
+        default=None,
+        description=(
+            "How much the simulator thinks, on a model that takes only adaptive thinking (Claude Opus 4.7 and "
+            "later, Sonnet 5 and later, Haiku 5 and later, Fable, Mythos). A lower level leaves more of the "
+            "call's cap for the message. None sends nothing, so the model's default applies. `plan` refuses it "
+            "for another model, whose thinking has a fixed budget."
+        ),
     )
     stop_token: str = Field(
         default=DEFAULT_SIMULATION_STOP_TOKEN,
@@ -143,7 +166,8 @@ class SimulationConfig(Input):
         default=DEFAULT_DIALOG_TOKEN_BUDGET,
         gt=0,
         description=(
-            "Budget across the whole dialog (sum of simulator + agent tokens); None removes it. "
+            "Budget across the whole dialog: the uncached input and the output of the simulator and the "
+            "agent. No cached token counts, neither written nor read. None removes it. "
             "When exceeded, the dialog terminates with stop_reason='budget'."
         ),
     )

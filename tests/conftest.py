@@ -19,6 +19,7 @@ from pathlib import Path
 import pytest
 
 from coder_eval.cli.console import own_loggers
+from coder_eval.grading.registry import load_criteria
 from coder_eval.harness.registry import load_harnesses
 from coder_eval.kernel.retry import RetryDecision, decide_retry
 from coder_eval.schema.records.common import AgentErrorCategory
@@ -29,12 +30,13 @@ pytest_plugins: list[str] = []
 
 @pytest.fixture(autouse=True, scope="session")
 def _harnesses() -> None:
-    """Install the built-in kinds once per session, the way the CLI root callback does.
+    """Install the kinds and the criterion types once per session, the way the CLI root callback does.
 
     Nothing under `schema` loads them itself, so a suite that builds a task with an
-    ``agent:`` block needs this the way a command needs the callback.
+    ``agent:`` block or a plugin's criterion needs this the way a command needs the callback.
     """
     load_harnesses()
+    load_criteria()
 
 
 @functools.cache

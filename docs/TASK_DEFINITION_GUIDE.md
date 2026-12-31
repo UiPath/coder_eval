@@ -120,6 +120,9 @@ dataset fan-out, no variant resolution, no sandbox, no API call. Use it to park 
 blocked by something outside your control (an upstream bug, a missing service), without a
 deletion of the YAML and its history.
 
+The task file must still load. A task whose criterion type or agent kind comes from a package that
+is not installed is refused when it loads, also with `skip: true`.
+
 <!-- lint-skip: doc-yaml -->
 ```yaml
 task_id: "flaky_upstream_service"
@@ -999,6 +1002,12 @@ fields are in the [`run_command` reference](CRITERIA.md#run_command).
   command: "python check_output.py"
   read_only: true                     # You declare that it changes nothing (default: false)
   description: "The output file is well formed"
+
+# A trusted grader that can say "I could not grade"
+- type: "run_command"
+  command: '/usr/bin/python3 -I -B "$REFERENCE_DIR/grade.py"'
+  ungraded_exit_code: 75              # grade.py exits 75 when its login expired (default: not set)
+  description: "The remote service has the record"
 ```
 
 A command that passes its `timeout` scores 0.0. A command that could not start is an environment
@@ -1007,13 +1016,36 @@ process id while it ran. The row stays ungraded, `grade.log` gives the reason, a
 or `coder-eval evaluate` grades it again. In a between-turns check (`check_criteria: every_turn`
 or `both`) it ends the dialog as a framework crash.
 
+With `ungraded_exit_code`, the command itself can say that it could not grade: it exits with that
+code, writes the reason to stderr, and has the same effect as a command that could not start. The
+row gets no grade from any criterion, even when the command printed a score. Set it only for a
+trusted tool that does not pass on the exit code of the agent's code, because an agent that chooses
+the code could take a failed row out of the pass rate. For the same reason, the tool must not choose
+this code because of something that the agent can write: an agent that deletes a login file in HOME
+must not get "could not grade". Give the tool its credential in the environment, call it by an
+absolute path, and read nothing for this decision from HOME, `/tmp` or the workspace. Under docker, a
+variable that the task forwards is also in the agent's environment ([a task
+secret](DOCKER_ISOLATION.md#authentication)): use a separate, read-only credential that its holder
+cannot revoke, and expect the agent to read it. `coder-eval evaluate` under docker forwards no
+variable, so there the tool does not get the credential. The code is
+from 3 to 125: Python and most shells give 1 or 2 for an error of their own, so load refuses both.
+Load also refuses the field on a criterion with `weight: 0`. Before you compare agents, compare
+their ungraded counts, then run `run --resume` until no row is ungraded. If rows stay ungraded, do not
+compare the pass rates. In the example, `-I` stops Python from
+loading code from the agent's `HOME`, and `-B` stops it from writing `__pycache__` in the reference;
+with `-I`, a script that imports a helper must add its own directory to `sys.path`. A dialog that a
+check between turns ended is a crash, so only `run --resume --retry-errors` runs it again. The
+task's `post_run` runs also when no grade was written, so a later grade sees what it left: do not
+let `post_run` delete what the command reads.
+
 With `read_only: true`, the command also runs after a terminal agent failure, and its result is
 a diagnostic that does not change the verdict; see
-[`read_only`](CRITERIA.md#run_command) for when to keep it false.
+[`read_only`](CRITERIA.md#run_command) for when to keep it false. A diagnostic that exits with its
+`ungraded_exit_code` leaves the status as it is, but none of the diagnostics is recorded.
 
 With `score_from_stdout: true`, the criterion reads a score (0.0–1.0) from the first line of
-stdout, and the other lines become the details. A non-zero exit code or a parse failure scores
-0.0. It cannot be used with `expected_stdout`.
+stdout, and the other lines become the details. A non-zero exit code (except
+`ungraded_exit_code`) or a parse failure scores 0.0. It cannot be used with `expected_stdout`.
 
 When the task has a reference, the command gets `REFERENCE_DIR` in its environment. No
 variable names the task directory: put a file that the command needs in the reference. It also
@@ -1379,8 +1411,8 @@ efficiency to *inform* the score without a pass/fail gate of its own.
 Evaluates a UiPath agent against a named evaluation set. **Fractional scoring:** metrics
 passed / total metrics. The fields are in the [`uipath_eval` reference](CRITERIA.md#uipath_eval).
 
-> The checker comes from the `[uipath]` extra (`pip install 'coder-eval[uipath]'`). Without
-> it, `plan` refuses a task with a `uipath_eval` criterion and names the install. The `uip`
+> The criterion comes from the `[uipath]` extra (`pip install 'coder-eval[uipath]'`). Without
+> it, `plan` refuses a task with a `uipath_eval` criterion and lists the extras. The `uip`
 > CLI must also be available **in the sandbox**.
 
 The evaluation command runs for at most the criterion's `timeout` seconds (default 300).
@@ -1431,11 +1463,22 @@ no tool call scores 0.0. The fields are in the [`llm_judge` reference](CRITERIA.
 Entries in `files` that start with `$REFERENCE_DIR/` are read on the host from the task's
 reference. `$REFERENCE_DIR/rubric.md` attaches one asset of the reference, whatever
 `include_reference` is, and `$REFERENCE_DIR/../../shared/rubric.md` reads a rubric shared across
-a task family. A missing file shows as `<file not found>`.
+a task family. A missing file shows as `<file not found>`. One that exists but is not
+readable UTF-8 text is refused by `plan`; if it becomes so after `plan`, the row stays ungraded.
 
 `include_reference: true` puts the **whole** reference directory in the judge prompt, one
 labelled block per file. Set it to `false` and use `$REFERENCE_DIR/<path>` entries in `files` to
-attach only some assets.
+attach only some assets. The prompt cuts each file at `max_file_chars` and holds at most 200,000
+characters of the reference; it says how many files it leaves out.
+
+By default, the reference can hold at most 200 text files and 2 MiB of text. Only an
+[`agent_judge`](#agent_judge) can raise these limits. A file that is not UTF-8, a symlink
+and an empty file do not count, and no judge gets them; a WARNING names the first two. `plan`
+refuses a larger reference for an enabled `llm_judge` or `agent_judge` with `include_reference:
+true`, and one with a file or a directory that cannot be read. A judge that grades only the agent's
+message does not need the reference: set `include_reference: false`. If the reference grows over a
+limit or cannot be read after `plan`, the final grade is not written and the row stays ungraded; in
+a check between turns, the dialog ends as a crash.
 
 With `capture_transcript` (the default), the judge's transcript (raw verdict, rendered prompts,
 token usage) is written to `judge/<grade>-<n>.yaml` in the replicate directory. Set it to
@@ -1470,7 +1513,9 @@ the grade (`grader.route`).
 
 - The judge never makes the `submit_verdict` call.
 - The verdict has no `score`, or the `score` is not a number.
-- The judge backend is not available.
+
+When the judge backend is not available, the row stays ungraded, and `run --resume` grades it again.
+In a check between turns, the dialog ends as a crash.
 
 An `llm_judge` `score` outside 0.0 to 1.0 is asked for again; after three such replies the
 criterion is unmeasured (its `score` is `{"kind": "unmeasured"}`) and fails.
@@ -1551,6 +1596,15 @@ judge's CLI. Under `driver: tempdir` the judge runs on the host, as the agent do
 own scratch (root-owned under docker), which the prompt names, for the judge to browse. It is
 not put in the prompt as `llm_judge` does. Anything the judge echoes from the reference is
 scrubbed from the stored result.
+
+For a reference over 200 text files or 2 MiB of text, raise the limits of this judge. The
+[field reference](CRITERIA.md#agent_judge) gives the maximum of each. A larger reference uses more
+memory on the host for as long as the judge runs.
+
+```yaml
+  max_reference_files: 600
+  max_reference_bytes: 14000000
+```
 
 **Operational notes:**
 
@@ -1650,9 +1704,9 @@ experiment (skill plugin on against off). See the
 The `system_one_judge` criterion is not available in this version. A task that uses it fails
 at `coder-eval plan`, and the message names `llm_judge` and `agent_judge`. To grade with a
 rubric, use [`llm_judge`](#llm_judge) or [`agent_judge`](#agent_judge). To grade with an outside
-service, a plugin package registers a checker for a criterion type that the base package models,
-as `uipath_eval` does, and the package, not the task, sets the service address and the key
-variable (see [Extending Coder Eval](EXTENDING.md#2-criterion-checkers)).
+service, a plugin package registers its own criterion type under another name, as `uipath_eval`
+does, and the package, not the task, sets the service address and the key
+variable (see [Extending Coder Eval](EXTENDING.md#2-criterion-types)).
 
 ## Checker Context
 
@@ -1857,9 +1911,10 @@ The commands run in sequence, in the sandbox directory. The results are recorded
 
 **`post_run` runs after the in-run grade**, once the grading material is removed, and before
 the workspace is preserved. The criteria see the agent's work, and the preserved `artifacts/`
-sees what `post_run` left, so a cleanup command does not change a verdict. Under `execute` no
-grade runs, so `post_run` runs at the end of the agent phase, and a later detached grade of
-that row sees what `post_run` left. A detached grade of a stored run (`evaluate <run_dir>`,
+sees what `post_run` left, so a cleanup command does not change that grade. When the in-run grade
+wrote no grade (a judge outage, an `ungraded_exit_code`), a later grade sees what `post_run` left.
+Under `execute` no grade runs, so `post_run` runs at the end of the agent phase, and a later
+detached grade of that row sees what `post_run` left. A detached grade of a stored run (`evaluate <run_dir>`,
 `run --resume`) does not run it again. `evaluate <task> <dir> --copy` grades the copy, then runs
 `post_run` there. `evaluate <task> <dir> --in-place` does not run it: the directory is yours. A
 failed `post_run` command is logged and never fails the row.
@@ -1909,7 +1964,9 @@ simulation:
     - "If the agent goes silent for two turns, ask 'are you still there?'."
 
   # Termination.
-  max_turns: 12                        # Hard cap on user↔agent exchanges.
+  max_turns: 12                        # Hard cap on user↔agent exchanges (at most 500).
+  max_reply_tokens: 1024               # Output tokens for one message, beside the thinking (1 to 16384).
+  # effort: low                        # low | medium | high | xhigh | max; only for a model with adaptive thinking.
   stop_token: "<<<END>>>"              # Simulator emits this when it judges the task complete.
   stop_on_criteria_pass: true          # End early when all success criteria pass.
   max_total_tokens: 150000             # Budget across the whole dialog (default 2000000; null removes it).
@@ -1950,7 +2007,8 @@ simulation:
 ```
 
 The dialog ends after the last turn. `persona`, `goal`, `constraints`, `model`, `max_turns`,
-`stop_token`, `stop_on_criteria_pass` and `check_criteria` must keep their defaults, and an
+`max_reply_tokens`, `effort`, `stop_token`, `stop_on_criteria_pass` and `check_criteria` must keep their
+defaults, and an
 `initial_prompt` or a `prompt_mutations` layer is refused. A variant changes the script by
 replacing `simulation.turns`. See [Dialog Mode → Scripted dialogs](DIALOG_MODE.md#scripted-dialogs).
 
