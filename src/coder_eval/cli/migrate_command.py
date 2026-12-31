@@ -43,10 +43,10 @@ def migrate(
 ) -> None:
     """Convert a run directory of coder-eval 0.12 or earlier into the current record layout.
 
-    Every replicate's `task.json` becomes an `execution.json`, a `trajectory.json` and a
-    `grades.jsonl` line, and the run gets one `plan.json` and one `run.json`. A replicate that
-    cannot be read is kept as a quarantined row rather than dropped, and the command exits 1 so
-    a script notices. Exit 2 means nothing was written at all.
+    Every replicate's `task.json` becomes an `execution.json`, a `trajectory.json` and, when the
+    old run graded it, a `grades.jsonl` line, and the run gets one `plan.json` and one `run.json`.
+    A replicate that cannot be read is kept as a quarantined row rather than dropped, and the
+    command exits 1 so a script notices. Exit 2 means nothing was written at all.
 
     The records, the plan and the copied logs are redacted as a run's are; the copied
     workspace is not. A migrated run is as sensitive as the one it came from.
