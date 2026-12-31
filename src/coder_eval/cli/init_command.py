@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import os
 import shlex
+import subprocess
 from collections.abc import Callable
 from enum import StrEnum
-from pathlib import Path
+from pathlib import Path, PurePath
 from typing import Annotated, Any
 
 import typer
@@ -66,11 +68,11 @@ def init(
     if selected is InitKind.TASK:
         data, identifier = _build_task()
         target = output if output is not None else _default_output("tasks", identifier)
-        next_step = f"coder-eval plan {shlex.quote(str(target))}"
+        next_step = f"coder-eval plan {_quote_cli_path(target)}"
     else:
         data, identifier = _build_experiment()
         target = output if output is not None else _default_output("experiments", identifier)
-        next_step = f"coder-eval plan <task.yaml> -e {shlex.quote(str(target))}"
+        next_step = f"coder-eval plan <task.yaml> -e {_quote_cli_path(target)}"
 
     _write_new_file(target, yaml.safe_dump(data, sort_keys=False, allow_unicode=True))
     typer.echo(f"Created {target}")
@@ -295,6 +297,16 @@ def _validate_or_fail(model: type[TaskDefinition | ExperimentDefinition], data: 
         model.model_validate(data)
     except ValidationError as exc:
         fail(first_message(exc))
+
+
+def _quote_cli_path(path: PurePath) -> str:
+    text = str(path)
+    if os.name == "nt":
+        quoted = subprocess.list2cmdline([text])
+        if not quoted.startswith('"') and any(ch in text for ch in "&|<>^()%!"):
+            return f'"{text}"'
+        return quoted
+    return shlex.quote(text)
 
 
 __all__ = ["InitKind", "init"]

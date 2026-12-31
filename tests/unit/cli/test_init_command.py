@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import shlex
-from pathlib import Path
+import os
+from pathlib import Path, PurePath, PurePosixPath, PureWindowsPath
 from typing import Any
 
 import pytest
@@ -13,7 +13,7 @@ from typer.testing import CliRunner
 
 import coder_eval.cli.telemetry as telemetry
 from coder_eval.cli import app
-from coder_eval.cli.init_command import _write_new_file
+from coder_eval.cli.init_command import _quote_cli_path, _write_new_file
 from coder_eval.env import host
 from coder_eval.harness.registry import registry
 from coder_eval.pipeline.compile import compile_tasks
@@ -80,7 +80,7 @@ def test_init_task_with_all_starter_criteria(tmp_path: Path, monkeypatch: pytest
     assert result.exit_code == 0, result.output
     out_path = tmp_path / "tasks" / "sample_task.yaml"
     assert out_path.exists()
-    assert f"coder-eval plan {shlex.quote(str(Path('tasks') / 'sample_task.yaml'))}" in result.output
+    assert f"coder-eval plan {Path('tasks') / 'sample_task.yaml'}" in result.output
 
     loaded = yaml.safe_load(out_path.read_text(encoding="utf-8"))
     assert loaded == {
@@ -303,8 +303,7 @@ def test_init_experiment_with_two_variants(tmp_path: Path, monkeypatch: pytest.M
     assert result.exit_code == 0, result.output
     out_path = tmp_path / "experiments" / "model-check.yaml"
     assert out_path.exists()
-    expected = shlex.quote(str(Path("experiments") / "model-check.yaml"))
-    assert f"coder-eval plan <task.yaml> -e {expected}" in result.output
+    assert f"coder-eval plan <task.yaml> -e {Path('experiments') / 'model-check.yaml'}" in result.output
 
     loaded = yaml.safe_load(out_path.read_text(encoding="utf-8"))
     assert loaded == {
@@ -666,3 +665,25 @@ def test_init_refuses_existing_default_experiment_output(tmp_path: Path, monkeyp
 
     _assert_failed(result, "already exists; refusing to overwrite.")
     assert existing.read_text(encoding="utf-8") == "keep: true\n"
+
+
+@pytest.mark.parametrize(
+    ("os_name", "path_cls", "raw", "expected"),
+    [
+        ("nt", PureWindowsPath, r"tasks\sample_task.yaml", r"tasks\sample_task.yaml"),
+        ("nt", PureWindowsPath, r"my tasks\sample task.yaml", r'"my tasks\sample task.yaml"'),
+        ("nt", PureWindowsPath, r"tasks\a&b.yaml", r'"tasks\a&b.yaml"'),
+        ("posix", PurePosixPath, "tasks/sample_task.yaml", "tasks/sample_task.yaml"),
+        ("posix", PurePosixPath, "my tasks/sample task.yaml", "'my tasks/sample task.yaml'"),
+    ],
+)
+def test_quote_cli_path(
+    monkeypatch: pytest.MonkeyPatch,
+    os_name: str,
+    path_cls: type[PurePath],
+    raw: str,
+    expected: str,
+) -> None:
+    target = path_cls(raw)
+    monkeypatch.setattr(os, "name", os_name)
+    assert _quote_cli_path(target) == expected
