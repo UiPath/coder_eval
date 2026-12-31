@@ -309,6 +309,29 @@ class TestTheFakeChild:
         await interrupt_then_reap(env, proc, interrupt_seconds=2.0, reap_seconds=1.0)
         assert read_audit(fake_dir).signals == ("SIGINT",)
 
+    @pytest.mark.skipif(os.name == "nt", reason="Windows has no interval timer signal")
+    def test_a_signal_handler_can_write_while_the_body_writes(self, fake_dir: Path) -> None:
+        """A handler that interrupts a write in progress still gets its whole line out."""
+        body = """
+            handled = []
+            def on_alarm(signum, frame):
+                handled.append(signum)
+                write("handler")
+            signal.signal(signal.SIGALRM, on_alarm)
+            signal.setitimer(signal.ITIMER_REAL, 0.002, 0.002)
+            while len(handled) < 50:
+                write("body")
+            signal.setitimer(signal.ITIMER_REAL, 0)
+        """
+        program = write_fake_cli(fake_dir, FAKE_EXECUTABLE, body=body, version=FAKE_VERSION)
+        ran = subprocess.run(
+            [str(program)], stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", check=False, timeout=30
+        )
+        assert (ran.returncode, ran.stderr) == (0, "")
+        lines = ran.stdout.splitlines()
+        assert set(lines) == {"body", "handler"}
+        assert lines.count("handler") >= 50
+
     def test_a_child_killed_hard_keeps_each_line_it_read_in_its_audit(self, fake_dir: Path) -> None:
         """A Windows ``terminate`` runs no handler and no ``finally``: the audit is rewritten at each line read.
 
