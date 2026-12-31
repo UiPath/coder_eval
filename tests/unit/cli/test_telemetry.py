@@ -409,4 +409,4 @@ def test_every_baseline_event_name_is_emitted_unchanged() -> None:
     """A dashboard keys on ``CoderEval.Cli.<name>``: a renamed event is a lost series (arch#telemetry)."""
     emitted = {name for name, _ in COMMANDS} | {REWARD_EVENT}
     assert emitted >= BASELINE_EVENTS
-    assert emitted - BASELINE_EVENTS == {"migrate"}
+    assert emitted - BASELINE_EVENTS == {"init", "migrate"}

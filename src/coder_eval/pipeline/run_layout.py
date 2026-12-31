@@ -280,18 +280,38 @@ def refuse_reserved_names(plan: Plan) -> None:
     """
     for task_plan in plan.tasks:
         key = task_plan.key
-        _refuse_traversal(key.task_id)
-        _refuse_variant_path(key.variant_id)
-        if key.variant_id.casefold() in _ROOT_NAMES:
-            raise RunStoreError(f"variant id {key.variant_id!r} names a run file; rename the variant")
-        segments = key.task_id.split("/")
-        if segments[0].casefold() in _VARIANT_FILE_NAMES:
-            raise RunStoreError(f"task id {key.task_id!r} names a variant file; rename the task")
-        if any(segment.casefold() == SUITE_JSON for segment in segments[1:]):
-            raise RunStoreError(f"task id {key.task_id!r} names a suite file; rename the task")
-        _refuse_unportable("variant id", key.variant_id)
-        for segment in segments:
-            _refuse_unportable(f"task id {key.task_id!r} segment" if len(segments) > 1 else "task id", segment)
+        refuse_task_id(key.task_id)
+        refuse_variant_id(key.variant_id)
+
+
+def refuse_task_id(task_id: str) -> None:
+    """Refuse a task id that climbs, is absolute, has an empty segment, names a variant or suite
+    file, or holds a segment that not every host can hold as a directory.
+
+    Raises:
+        RunStoreError: the task id cannot name a directory in the run store.
+    """
+    _refuse_traversal(task_id)
+    segments = task_id.split("/")
+    if segments[0].casefold() in _VARIANT_FILE_NAMES:
+        raise RunStoreError(f"task id {task_id!r} names a variant file; rename the task")
+    if any(segment.casefold() == SUITE_JSON for segment in segments[1:]):
+        raise RunStoreError(f"task id {task_id!r} names a suite file; rename the task")
+    for segment in segments:
+        _refuse_unportable(f"task id {task_id!r} segment" if len(segments) > 1 else "task id", segment)
+
+
+def refuse_variant_id(variant_id: str) -> None:
+    """Refuse a variant id that climbs, is empty, holds a separator, names a run-root file, or
+    cannot be held as a directory on every host.
+
+    Raises:
+        RunStoreError: the variant id cannot name a directory in the run store.
+    """
+    _refuse_variant_path(variant_id)
+    if variant_id.casefold() in _ROOT_NAMES:
+        raise RunStoreError(f"variant id {variant_id!r} names a run file; rename the variant")
+    _refuse_unportable("variant id", variant_id)
 
 
 def _refuse_unportable(what: str, name: str) -> None:

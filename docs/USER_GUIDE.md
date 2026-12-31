@@ -22,6 +22,31 @@ introduction, start with the [tutorials](tutorials/README.md). For the task file
 
 ## CLI Commands
 
+### `coder-eval init` — create a task or experiment
+
+```bash
+coder-eval init                  # prompt for task or experiment
+coder-eval init task             # write tasks/<task_id>.yaml
+coder-eval init experiment       # write experiments/<experiment_id>.yaml
+coder-eval init task -o out.yaml # write to an explicit path
+```
+
+`init` prompts for the fields of a task or experiment YAML file, checks the result against
+the schema and the run-store ID rules, and writes the file with an exclusive create. It refuses
+to overwrite an existing file or follow a symlink at the target path. The task flow offers
+three starter criteria: `file_exists`, `file_contains` (one substring per prompt, blank line
+to finish), and `run_command`. A blank agent type, blank initial prompt (when the agent type
+is blank), or blank sandbox driver omits that field so the task inherits it from the
+experiment.
+
+| Argument / Flag | Description |
+| --- | --- |
+| `[task\|experiment]` | What to create. Prompts when omitted. |
+| `--output, -o` | Output YAML path. Defaults to `tasks/<task_id>.yaml` or `experiments/<experiment_id>.yaml`. |
+
+The Claude Code plugin skill `/coder-eval:init` is separate: it scans a repository inside
+Claude Code and scaffolds a task directory with a starter task.
+
 ### `coder-eval run` — execute evaluations
 
 ```bash
