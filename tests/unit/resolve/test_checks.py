@@ -50,6 +50,7 @@ from coder_eval.resolve.plugins import PluginStagingError
 from coder_eval.resolve.routes import RouteError
 from coder_eval.schema.inputs.agent_config import parse_agent_config
 from coder_eval.schema.inputs.criteria import JsonCheckCriterion, LLMJudgeCriterion
+from coder_eval.schema.inputs.criteria.judges import ReferenceLimits
 from coder_eval.schema.inputs.dataset import Dataset
 from coder_eval.schema.inputs.limits import RunLimits
 from coder_eval.schema.inputs.sandbox import SandboxConfig
@@ -452,20 +453,91 @@ class TestReferenceFiles:
         (tmp_path / "blob.bin").write_bytes(b"\xff\xfe\x00")
         validate_reference_files(self._judging(tmp_path, 1, **judge), task_dir=tmp_path)
 
-    def test_one_compile_walks_a_judge_reference_once(self, tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    def test_one_compile_walks_a_judge_reference_once(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         task = self._judging(tmp_path, 1)
-        (tmp_path / "ref" / "blob.bin").write_bytes(b"\xff\xfe\x00")
-        checked: set[Path] = set()
+        walked: list[Path] = []
+        walk = checks.iter_reference_files
+
+        def recording_walk(reference_dir: Path, *args: Any, **kwargs: Any) -> Any:
+            walked.append(reference_dir)
+            return walk(reference_dir, *args, **kwargs)
+
+        monkeypatch.setattr(checks, "iter_reference_files", recording_walk)
+        checked: set[tuple[Path, ReferenceLimits]] = set()
         for _ in range(2):
             validate_reference_files(task, task_dir=tmp_path, checked=checked)
-        assert len([record for record in caplog.records if "blob.bin" in record.getMessage()]) == 1
+        assert walked == [tmp_path / "ref"]
 
     def test_a_refused_reference_is_refused_for_each_task(self, tmp_path: Path) -> None:
         task = self._judging(tmp_path, 201)
-        checked: set[Path] = set()
+        checked: set[tuple[Path, ReferenceLimits]] = set()
         for _ in range(2):
             with pytest.raises(TaskResolutionError, match="more than 200 text files"):
                 validate_reference_files(task, task_dir=tmp_path, checked=checked)
+
+    @staticmethod
+    def _judges(*judges: dict[str, Any]) -> TaskDefinition:
+        criteria = [{"type": "agent_judge", "description": "j", "prompt": "p", **judge} for judge in judges]
+        return factories.task(reference=ReferenceSource(directory="ref"), success_criteria=criteria)
+
+    @pytest.mark.parametrize(
+        ("low", "limit"), [({"max_reference_files": 150}, 150), ({"type": "llm_judge"}, 200)], ids=["agent", "llm"]
+    )
+    @pytest.mark.parametrize("position", [0, 1])
+    @pytest.mark.parametrize("shared", [False, True], ids=["one task", "two tasks"])
+    def test_a_raised_limit_does_not_hide_a_lower_one(
+        self, tmp_path: Path, low: dict[str, Any], limit: int, position: int, shared: bool
+    ) -> None:
+        self._judging(tmp_path, 201)
+        judges = [{"max_reference_files": 300}]
+        judges.insert(position, low)
+        checked: set[tuple[Path, ReferenceLimits]] = set()
+        refused = []
+        for task in [self._judges(judge) for judge in judges] if shared else [self._judges(*judges)]:
+            try:
+                validate_reference_files(task, task_dir=tmp_path, checked=checked)
+            except TaskResolutionError as error:
+                refused.append(str(error))
+        assert len(refused) == 1
+        assert refused[0].startswith(f"success_criteria[{0 if shared else position}]: ")
+        assert f"more than {limit} text files" in refused[0]
+        assert "raise max_reference_files (at most 1000) or max_reference_bytes (at most 16777216)" in refused[0]
+
+    @pytest.mark.parametrize(
+        ("files", "size", "raised", "other"),
+        [
+            (201, 1, {"max_reference_files": 201}, {"max_reference_bytes": 3_000_000}),
+            (1, 2_097_153, {"max_reference_bytes": 2_097_153}, {"max_reference_files": 300}),
+        ],
+        ids=["files", "bytes"],
+    )
+    def test_each_field_raises_its_own_limit(
+        self, tmp_path: Path, files: int, size: int, raised: dict[str, Any], other: dict[str, Any]
+    ) -> None:
+        (tmp_path / "ref").mkdir()
+        for number in range(files):
+            (tmp_path / "ref" / f"{number:03}.txt").write_text("x" * size, encoding="utf-8")
+        validate_reference_files(self._judges(raised), task_dir=tmp_path)
+        with pytest.raises(TaskResolutionError, match="so a judge cannot get all of it"):
+            validate_reference_files(self._judges(other), task_dir=tmp_path)
+
+    def test_two_limits_name_a_skipped_file_once(self, tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+        self._judging(tmp_path, 1)
+        (tmp_path / "ref" / "blob.bin").write_bytes(b"\xff\xfe\x00")
+        validate_reference_files(self._judges({}, {"max_reference_files": 300}), task_dir=tmp_path)
+        assert len([record for record in caplog.records if "blob.bin" in record.getMessage()]) == 1
+
+    def test_each_reference_names_its_own_skipped_files(self, tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+        checked: set[tuple[Path, ReferenceLimits]] = set()
+        for name in ("one", "two"):
+            (tmp_path / name).mkdir()
+            task = self._judging(tmp_path / name, 1)
+            (tmp_path / name / "ref" / f"{name}.bin").write_bytes(b"\xff\xfe\x00")
+            validate_reference_files(task, task_dir=tmp_path / name, checked=checked)
+        assert [("one.bin" in r.getMessage(), "two.bin" in r.getMessage()) for r in caplog.records] == [
+            (True, False),
+            (False, True),
+        ]
 
     def test_a_symlink_out_of_the_reference_is_refused(self, task_dir: Path) -> None:
         (task_dir / "secret.py").write_text("x = 1\n", encoding="utf-8")

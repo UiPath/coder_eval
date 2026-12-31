@@ -11,7 +11,8 @@ import importlib.metadata
 import os
 import shutil
 import tempfile
-from collections.abc import Iterator
+import threading
+from collections.abc import Iterable, Iterator
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, get_args
@@ -46,7 +47,7 @@ from coder_eval.grading.checkers import (
     check_all,
 )
 from coder_eval.grading.judge import AGENT_OUTPUT_HEADER, FINDINGS_RULE, SUBMIT_VERDICT_MCP_TOOL_NAME, JudgeReply
-from coder_eval.grading.judge_context import COMMAND_CUT, JudgeContext, build_judge_context
+from coder_eval.grading.judge_context import COMMAND_CUT, JudgeContext, ReferenceScrubber, build_judge_context
 from coder_eval.grading.live_cases import SYNTHETIC_EPOCH, ToolCallSpec, trajectory_of
 from coder_eval.harness.attempt import AttemptResult
 from coder_eval.harness.registry import HARNESS_GROUP, load_harnesses
@@ -56,6 +57,7 @@ from coder_eval.schema.inputs.agent_config import _reset_kind_configs as reset_k
 from coder_eval.schema.inputs.agent_config import parse_agent_config
 from coder_eval.schema.inputs.criteria import JUDGE_SECURITY_IGNORE_FLOOR, AgentJudgeCriterion
 from coder_eval.schema.inputs.criteria.base import default_judge_agent_config
+from coder_eval.schema.inputs.criteria.judges import DEFAULT_REFERENCE_LIMITS
 from coder_eval.schema.inputs.enums import PermissionMode, PreservationMode
 from coder_eval.schema.inputs.harness_contract import HarnessContract
 from coder_eval.schema.inputs.routing import BedrockRoute, DirectRoute
@@ -123,7 +125,7 @@ def judged_crash(
         AttemptResult(ended, None, kind, boundary),
         trajectory_of([]),
         VerdictCapture(),
-        (),
+        ReferenceScrubber(),
     )
     assert isinstance(replied, CriterionResult)
     return replied
@@ -540,7 +542,7 @@ class TestTheExecutor:
             t=SYNTHETIC_EPOCH, turn=1, attempt=1, outcome=Outcome.TIMEOUT, error="turn_timeout after 30s"
         )
         attempted = AttemptResult(ended, None, None)
-        result = turn_reply(crit, attempted, trajectory_of([]), VerdictCapture(), ())
+        result = turn_reply(crit, attempted, trajectory_of([]), VerdictCapture(), ReferenceScrubber())
         assert isinstance(result, CriterionResult)
         assert score_of(result) == 0.0
         assert result.details == "Judge agent timed out after 30s"
@@ -563,7 +565,9 @@ class TestTheExecutor:
         usage = Usage(uncached_input=120, output=30)
         ended = AttemptEnded(t=SYNTHETIC_EPOCH, turn=1, attempt=1, outcome=outcome, error="it ended")
         judged = factories.trajectory(turns=[factories.turn_entry(outcome=outcome, usage=usage, cost=priced)])
-        result = turn_reply(criterion(), AttemptResult(ended, None, None), judged, VerdictCapture(), ())
+        result = turn_reply(
+            criterion(), AttemptResult(ended, None, None), judged, VerdictCapture(), ReferenceScrubber()
+        )
         assert isinstance(result, CriterionResult)
         assert (result.usage, result.cost) == (usage, floor)
 
@@ -581,7 +585,7 @@ class TestTheExecutor:
     ) -> None:
         ended = AttemptEnded(t=SYNTHETIC_EPOCH, turn=1, attempt=1, outcome=Outcome.COMPLETED)
         judged = factories.trajectory(turns=[factories.turn_entry(usage=usage, cost=priced)])
-        reply = turn_reply(criterion(), AttemptResult(ended, None, None), judged, VerdictCapture(), ())
+        reply = turn_reply(criterion(), AttemptResult(ended, None, None), judged, VerdictCapture(), ReferenceScrubber())
         assert isinstance(reply, JudgeReply)
         assert (reply.usage, reply.cost) == kept
 
@@ -1247,6 +1251,32 @@ class TestCleanup:
             await task
         assert judge_dirs() == before
 
+    async def test_a_cancel_while_the_transcript_is_written_waits_for_the_write(
+        self, workspace: EnvWorkspace, env: LocalEnvironment, judge_kind: JudgeScript
+    ) -> None:
+        writing, release = threading.Event(), threading.Event()
+
+        class SlowSink(Sink):
+            def __call__(self, index: int, transcript: JudgeTranscript) -> str:
+                writing.set()
+                release.wait(timeout=10)
+                return super().__call__(index, transcript)
+
+        sink = SlowSink()
+        judge_kind.verdicts = [verdict(0.5, "r", [])]
+        ev = Evidence(workspace=workspace, judge=services(env, sink=sink))
+        task = asyncio.create_task(judge(workspace, env, criterion(), ev=ev))
+        try:
+            assert await asyncio.to_thread(writing.wait, 10)
+            task.cancel()
+            done, _ = await asyncio.wait({task}, timeout=0.05)
+            assert not done
+        finally:
+            release.set()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert len(sink.written) == 1
+
     async def test_a_cancel_mid_copy_waits_for_the_copy_and_then_removes_the_scratch(
         self, workspace: EnvWorkspace, env: LocalEnvironment, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -1452,6 +1482,68 @@ class TestThePrompt:
         assert "— correct" not in SYSTEM_PROMPT
         assert "findings" in render_user_message("p", JudgeContext())
         assert "Do NOT emit JSON in text" in SYSTEM_PROMPT
+
+
+class TestARaisedReferenceLimit:
+    async def test_the_judge_gets_all_of_it_and_no_part_leaks(
+        self, workspace: EnvWorkspace, env: LocalEnvironment, judge_kind: JudgeScript, tmp_path: Path
+    ) -> None:
+        names = [f"{number:03}.txt" for number in range(201)]
+        line = "the line that only a raised limit lets in"
+        directory = reference(tmp_path, **dict.fromkeys(names, "x"))
+        (directory / names[-1]).write_text(f"first\n{line}\n", encoding="utf-8")
+        judge_kind.verdicts = [verdict(0.5, f"saw {line}", [f"found {line}"])]
+        sink = Sink()
+        ev = Evidence(workspace=workspace, judge=services(env, sink=sink), reference_dir=directory)
+        result = await judge(workspace, env, criterion(include_reference=True, max_reference_files=201), ev=ev)
+        assert judge_kind.seen_reference == names
+        assert detail_of(result).findings == ["found <reference redacted>"]
+        assert line not in result.model_dump_json()
+        assert line not in sink.written[0][1].model_dump_json()
+
+    async def test_its_keys_and_its_redaction_leave_the_event_loop_free(
+        self,
+        workspace: EnvWorkspace,
+        env: LocalEnvironment,
+        judge_kind: JudgeScript,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        threads: dict[str, int] = {}
+        collect = agent_judge.collect_reference_secrets
+
+        def recording_collect(*args: Any) -> list[str]:
+            threads["keys"] = threading.get_ident()
+            return collect(*args)
+
+        class RecordingScrubber(ReferenceScrubber):
+            def __init__(self, keys: Iterable[str] = ()) -> None:
+                threads["index"] = threading.get_ident()
+                super().__init__(keys)
+
+        class RecordingSink(Sink):
+            def __call__(self, index: int, transcript: JudgeTranscript) -> str:
+                threads["redaction"] = threading.get_ident()
+                return super().__call__(index, transcript)
+
+        monkeypatch.setattr(agent_judge, "collect_reference_secrets", recording_collect)
+        monkeypatch.setattr(agent_judge, "ReferenceScrubber", RecordingScrubber)
+        judge_kind.verdicts = [verdict(0.5, "r", [])]
+        ev = Evidence(
+            workspace=workspace, judge=services(env, sink=RecordingSink()), reference_dir=reference(tmp_path, a="text")
+        )
+        await judge(workspace, env, criterion(include_reference=True), ev=ev)
+        assert threads.keys() == {"keys", "index", "redaction"}
+        assert threading.get_ident() not in threads.values()
+
+    async def test_a_reference_over_it_escalates_and_spawns_nothing(
+        self, workspace: EnvWorkspace, env: LocalEnvironment, judge_kind: JudgeScript, tmp_path: Path
+    ) -> None:
+        directory = reference(tmp_path, **{f"{number:03}.txt": "x" for number in range(202)})
+        ev = Evidence(workspace=workspace, judge=services(env), reference_dir=directory)
+        with pytest.raises(CheckerMisuseError, match="more than 201 text files"):
+            await judge(workspace, env, criterion(include_reference=True, max_reference_files=201), ev=ev)
+        assert judge_kind.received == []
 
 
 class TestTheReferenceNeverLeaks:
@@ -1691,9 +1783,9 @@ class TestTheScratchHelpers:
         target = tmp_path / "dst"
         target.mkdir()
         with pytest.raises(FileExistsError):
-            agent_judge.copy_reference_files(source, target)
+            agent_judge.copy_reference_files(source, target, DEFAULT_REFERENCE_LIMITS)
         shutil.rmtree(target)
-        agent_judge.copy_reference_files(source, target)
+        agent_judge.copy_reference_files(source, target, DEFAULT_REFERENCE_LIMITS)
         assert (target / "a").read_text(encoding="utf-8") == "a"
         assert (target / "sub" / "b").read_text(encoding="utf-8") == "b"
 
@@ -1704,9 +1796,9 @@ class TestTheScratchHelpers:
         source = reference(tmp_path, **{"a.txt": "KEY_A", "b.txt": "KEY_B"})
         (source / "blob.bin").write_bytes(b"\xff\xfe\x00binary")
         target = tmp_path / "copy"
-        agent_judge.copy_reference_files(source, target)
+        agent_judge.copy_reference_files(source, target, DEFAULT_REFERENCE_LIMITS)
         copied = sorted(path.name for path in target.rglob("*") if path.is_file())
-        keyed = judge_context.collect_reference_secrets(source, None)
+        keyed = judge_context.collect_reference_secrets(source, DEFAULT_REFERENCE_LIMITS, None)
         assert copied == ["a.txt", "b.txt"]
         assert keyed == ["KEY_A", "KEY_B"]
         assert sorted((target / name).read_text(encoding="utf-8") for name in copied) == sorted(keyed)

@@ -40,7 +40,14 @@ from coder_eval.grading.judge import (
     render_user_message,
     verdict_result,
 )
-from coder_eval.grading.judge_context import COMMAND_CUT, DIALOG_HEADER, REDACTED, JudgeContext, build_judge_context
+from coder_eval.grading.judge_context import (
+    COMMAND_CUT,
+    DIALOG_HEADER,
+    REDACTED,
+    JudgeContext,
+    ReferenceScrubber,
+    build_judge_context,
+)
 from coder_eval.grading.live_cases import ToolCallSpec, trajectory_of
 from coder_eval.kernel.errors import JudgeInfrastructureError
 from coder_eval.kernel.llm.transport import ToolCallReply
@@ -117,7 +124,7 @@ class TestVerdictResult:
             services(),
             JudgeContext(),
             JudgeReply(verdict, error, fallback_text=f"(no verdict — {error})", **overrides),
-            JudgePrompt("grade it", ()),
+            JudgePrompt("grade it", ReferenceScrubber()),
             system_prompt=SYSTEM_PROMPT,
         )
 
@@ -133,7 +140,7 @@ class TestVerdictResult:
             services(),
             JudgeContext(),
             JudgeReply(None, "no tool call", fallback_text="(no verdict)"),
-            JudgePrompt("grade it", ()),
+            JudgePrompt("grade it", ReferenceScrubber()),
             system_prompt=SYSTEM_PROMPT,
         )
         assert (score_of(result), result.passed) == (0.0, False)
