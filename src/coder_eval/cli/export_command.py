@@ -9,12 +9,13 @@ from __future__ import annotations
 
 import importlib.metadata
 from pathlib import Path
-from typing import Annotated, NoReturn
+from typing import Annotated
 
 import typer
 
 from coder_eval import __version__
 from coder_eval.cli.console import compiled_or_exit, exits_on, session_of
+from coder_eval.cli.console import fail as _fail
 from coder_eval.cli.options import FrameworkFormat
 from coder_eval.cli.task_files import expand_task_files
 from coder_eval.pipeline.redact import InlineCredentialError, refuse_inline_credentials
@@ -158,8 +159,3 @@ def _source_warnings() -> tuple[str, ...]:
 def _warn(warnings: tuple[str, ...]) -> None:
     for warning in warnings:
         typer.echo(f"warning: {warning}", err=True)
-
-
-def _fail(message: str) -> NoReturn:
-    typer.echo(f"Error: {message}", err=True)
-    raise typer.Exit(1)

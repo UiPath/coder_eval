@@ -16,6 +16,7 @@ import pytest
 from coder_eval.grading.checkers import result
 from coder_eval.grading.grade import build_grade
 from coder_eval.grading.suite import NO_MEASURED_ROW, with_verdicts
+from coder_eval.kernel.errors import execution_error
 from coder_eval.pipeline.legacy.bridge import legacy_row, legacy_tally
 from coder_eval.pipeline.legacy.compat import task_json_view
 from coder_eval.pipeline.legacy.reader import records_from_legacy
@@ -27,7 +28,7 @@ from coder_eval.pipeline.legacy.rollups import (
 )
 from coder_eval.schema.inputs.criteria import ReferenceComparisonCriterion
 from coder_eval.schema.inputs.task import TaskDefinition
-from coder_eval.schema.records.common import ErrorCategory, Measured, ReplicateKey, Unmeasured
+from coder_eval.schema.records.common import ErrorCategory, FailureBoundary, Measured, ReplicateKey, Unmeasured
 from coder_eval.schema.records.execution import ExecutionError, Outcome
 from coder_eval.schema.records.grade import CriterionResult, CriterionStatus, Grade, Grader
 from coder_eval.schema.records.index import RowSummary, RunIndex, not_started_row, row_summary
@@ -56,6 +57,8 @@ def _row(
     suite_id: str | None = None,
     **overrides: Any,
 ) -> RowSummary:
+    """A row that this version wrote, so a failure has an error boundary."""
+    failed = weighted is None and status is not FinalStatus.NOT_GRADED
     fields: dict[str, Any] = {
         "key": ReplicateKey(variant_id=variant, task_id=task, replicate=replicate),
         "suite_id": suite_id,
@@ -64,6 +67,7 @@ def _row(
         "variant_id": variant,
         "status": status,
         "weighted_score": Measured(value=weighted) if weighted is not None else Unmeasured(),
+        "error_boundary": FailureBoundary.AGENT if failed else None,
     }
     return RowSummary(**(fields | overrides))
 
@@ -240,14 +244,11 @@ def test_a_suite_counts_a_timed_out_row_as_the_baseline_s_zero() -> None:
 
 
 def test_a_migrated_row_keeps_its_old_null_out_of_the_suite_mean() -> None:
-    migrated = factories.grade(
-        weighted_score=Unmeasured(), verdict="FAIL", grader=Grader(where="host", trigger="migrate", workspace="path")
-    )
     suite = _suite(
         _rollups(
             [
-                (_row(FinalStatus.SUCCESS, 1.0, task="s/r1", suite_id="s"), None),
-                (_row(FinalStatus.TIMEOUT, None, task="s/r2", suite_id="s"), migrated),
+                (_row(FinalStatus.SUCCESS, 1.0, task="s/r1", suite_id="s"), factories.grade()),
+                (_row(FinalStatus.TIMEOUT, None, task="s/r2", suite_id="s", error_boundary=None), None),
             ]
         )
     )
@@ -257,7 +258,7 @@ def test_a_migrated_row_keeps_its_old_null_out_of_the_suite_mean() -> None:
 
 def test_a_row_with_no_grade_reads_as_zero_in_every_bridge_view() -> None:
     """0.12.7 wrote ``0.0`` for a build failure in a graded run, so every view and mean counts it."""
-    error = ExecutionError(category=ErrorCategory.SANDBOX_SETUP_ERROR, message="no image")
+    error = execution_error(outcome=Outcome.BUILD_FAILED, message="no image")
     failed = factories.execution(outcome=Outcome.BUILD_FAILED, error=error)
     replicate = Replicate(factories.task_plan(key=failed.plan_ref.task_key), failed, None, ())
     row = row_summary(replicate).model_copy(update={"suite_id": "s", "row_id": "r2"})
@@ -377,7 +378,7 @@ def test_crashes_with_no_ungraded_row_keep_their_zero() -> None:
     """With no ungraded row the 0.0 stands, as in the bridge ``run.json``, though no task is measured."""
     rows = [_row(FinalStatus.ERROR, None, task=f"s/r{n}", suite_id="s") for n in (1, 2)]
     rollups = _rollups([(row, None) for row in rows])
-    assert legacy_tally(rows, [None, None]).pass_rate == Measured(value=0.0)
+    assert legacy_tally(rows).pass_rate == Measured(value=0.0)
     aggregate = rollups.experiment["variant_aggregates"]["v"]
     assert (aggregate["tasks_measured"], aggregate["pass_rate"], aggregate["average_score"]) == (0, 0.0, 0.0)
     suite = _suite(rollups)
@@ -419,23 +420,6 @@ def test_a_task_of_a_crashed_and_an_ungraded_replicate_measures_nothing_as_in_ru
     aggregate = rollups.experiment["variant_aggregates"]["v"]
     assert (aggregate["tasks_not_graded"], aggregate["tasks_measured"]) == (0, 0)
     assert (aggregate["pass_rate"], aggregate["average_score"]) == (None, None)
-
-
-def test_a_migrated_grade_with_no_score_is_no_evidence() -> None:
-    """``migrate`` gives a crash of a 0.12 ``execute`` run a grade, but its old ``null`` score measured nothing."""
-    migrated = factories.grade(
-        weighted_score=Unmeasured(), verdict="FAIL", grader=Grader(where="host", trigger="migrate", workspace="path")
-    )
-    rollups = _rollups(
-        [
-            (_row(FinalStatus.ERROR, None, task="s/r1", suite_id="s"), migrated),
-            (_row(FinalStatus.NOT_GRADED, None, task="s/r2", suite_id="s"), None),
-        ]
-    )
-    aggregate = rollups.experiment["variant_aggregates"]["v"]
-    assert (aggregate["tasks_measured"], aggregate["pass_rate"], aggregate["average_score"]) == (0, None, None)
-    suite = _suite(rollups)
-    assert (suite["pass_rate"], suite["average_weighted_score"]) == (None, None)
 
 
 def test_a_suite_takes_the_evidence_of_its_own_rows() -> None:

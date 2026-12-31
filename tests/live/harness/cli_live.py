@@ -218,7 +218,9 @@ async def skills(kind: str, *, driver: str, tmp_path: Path) -> LiveSession:
     raise_for_provider_fault(attempted)
     assert attempted.line.outcome is Outcome.COMPLETED, attempted.line.error
     assert is_docker(driver) or not copied, "a local run must reference the source, not copy it"
-    assert PROBE_SKILL in all_engaged(session.trajectory)
+    assert PROBE_SKILL in all_engaged(session.trajectory), (
+        f"no call engaged {PROBE_SKILL}: replied {agent_output(attempted)!r} after {calls_of(session)}"
+    )
     assert swept.count == 0
     return session
 

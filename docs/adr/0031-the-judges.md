@@ -76,13 +76,19 @@ environment and verdict path are a trust boundary. ADR 0013 holds the rules of e
   `JudgeInfrastructureError` and the row stays ungraded. The agent cannot forge the error kind,
   which the decoder reads from structured fields, nor the fault's boundary, which the runner reads
   from its own environment's fault. Another crash, a timeout and a turn with no verdict are a 0.0.
-- <a id="judge-gets-whole-reference"></a>**A reference over 200 text files or 2 MiB of text gets no
-  grade from a judge, nor does one with a part that cannot be read.** `plan` refuses it for an
-  enabled judge with `include_reference`. If it becomes so after `plan`, the row stays ungraded; in
-  a check between turns, the dialog ends as a crash. A judge that does not know that part of the
-  reference is missing marks correct work as wrong. A file that no judge sees does not count (empty,
-  or not UTF-8 or a symlink, which a WARNING names). An `llm_judge` prompt still holds at most
-  200,000 characters of it, because the prompt says how many files it leaves out.
+- <a id="judge-gets-whole-reference"></a>**A reference over its judge's limits gets no grade, nor
+  does one with a part that cannot be read.** `plan` refuses it for an enabled judge with
+  `include_reference`. If it becomes so after `plan`, the row stays ungraded; in a check between
+  turns, the dialog ends as a crash. A judge that does not know that part of the reference is
+  missing marks correct work as wrong. A file that no judge sees does not count (empty, or not UTF-8
+  or a symlink, which a WARNING names). An `llm_judge` prompt still holds at most 200,000 characters
+  of it, because the prompt says how many files it leaves out.
+- <a id="agent-judge-raises-reference-limit"></a>**A judge takes 200 text files and 2 MiB of
+  reference text, and only an `agent_judge` can raise that, to at most 1,000 files and 16 MiB
+  (`max_reference_files`, `max_reference_bytes`).** It reads the reference as files; an `llm_judge`
+  prompt holds only 200,000 characters of it. `JudgeCriterion.reference_limits` is the one value
+  that `plan`, the copy and the redaction keys use, so the keys cover each file that a judge reads.
+  The maximum bounds the host memory that the redaction keys of each running judge take.
 - <a id="unreadable-judge-file-no-grade"></a>**A `$REFERENCE_DIR` entry of a judge's `files` that
   cannot be read as UTF-8 text gets no grade either.** The reason is the same: the judge would grade
   without material that the author gave it. `plan` refuses it for an enabled judge. A

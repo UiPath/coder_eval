@@ -42,7 +42,7 @@ def test_help_lists_migrate_only() -> None:
 def test_the_registered_commands_are_the_ones_the_step_has_built() -> None:
     """Every root command and group, by hand."""
     names = [command.name for command in app.registered_commands]
-    assert names == ["run", "execute", "plan", "evaluate", "report", "aggregate", "migrate", "export"]
+    assert names == ["init", "run", "execute", "plan", "evaluate", "report", "aggregate", "migrate", "export"]
     assert [group.name for group in app.registered_groups] == ["harbor"]
 
 

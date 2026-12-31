@@ -14,8 +14,12 @@ from typing import Any
 import pytest
 import yaml
 
+from coder_eval.grading.suite import NO_MEASURED_ROW, gate_verdict
+from coder_eval.pipeline.legacy.bridge import bridge_fields
+from coder_eval.pipeline.legacy.compat import task_json_view
 from coder_eval.pipeline.legacy.reader import UNSET_LEGACY_KEYS, UnheldLegacyValueError
-from coder_eval.pipeline.legacy.run import migrate_run
+from coder_eval.pipeline.legacy.rollups import legacy_rollups
+from coder_eval.pipeline.legacy.run import MigratedRun, migrate_run
 from coder_eval.pipeline.redact import REDACTED, Redactor
 from coder_eval.pipeline.run_layout import (
     EXECUTION_JSON,
@@ -362,6 +366,20 @@ def test_a_route_name_that_is_not_a_string_is_quarantined(tmp_path: Path) -> Non
 
     reasons = {row.task_id: row.quarantine for row in index.rows}
     assert reasons == {"agentless_smoke_test": None, "record_cli_responses": "task.json: TypeError"}
+
+
+@pytest.mark.parametrize("weighted_score", [None, 1.0])
+def test_a_criterion_result_that_is_not_an_object_is_quarantined(tmp_path: Path, weighted_score: float | None) -> None:
+    run = _copy_run(SMOKE_RUN, tmp_path / "run", "agentless_smoke_test", "record_cli_responses")
+    task_json = run / "default" / "record_cli_responses" / "00" / "task.json"
+    record = json.loads(task_json.read_text(encoding="utf-8"))
+    record |= {"weighted_score": weighted_score, "success_criteria_results": ["not an object"]}
+    task_json.write_text(json.dumps(record), encoding="utf-8")
+
+    index = migrate_run(run, tmp_path / "out", redactor=Redactor()).index
+
+    reasons = {row.task_id: row.quarantine for row in index.rows}
+    assert reasons == {"agentless_smoke_test": None, "record_cli_responses": "task.json: AttributeError"}
 
 
 def _set_resolved(task_json: Path, **blocks: dict[str, Any]) -> None:
@@ -870,3 +888,164 @@ def test_working_directory_prefix_is_retired_at_either_value(tmp_path: Path, val
     index = migrate_run(run, tmp_path / "out", redactor=Redactor()).index
 
     assert [row.quarantine for row in index.rows] == [None, None]
+
+
+NOT_EVALUATED = {
+    "criterion_type": "file_exists",
+    "description": "the file exists",
+    "score": 0.0,
+    "details": "Not evaluated after terminal agent failure: the task_timeout budget was exhausted.",
+    "evaluation_status": "not_evaluated",
+    "pass_threshold": 1.0,
+    "gating": True,
+}
+"""What 0.12 wrote for each criterion of a task timeout, also under ``execute``."""
+
+EVALUATED = NOT_EVALUATED | {"score": 1.0, "details": "found", "evaluation_status": "evaluated"}
+
+
+def _ended(
+    status: str,
+    score: float | None = None,
+    *,
+    results: tuple[dict[str, Any], ...] = (),
+    diagnostics: tuple[dict[str, Any], ...] = (),
+) -> dict[str, Any]:
+    """The verdict fields of an old record: by default, those of a replicate that 0.12 did not grade."""
+    return {
+        "final_status": status,
+        "weighted_score": score,
+        "grading_ms": None,
+        "success_criteria_results": list(results),
+        "post_failure_criteria_results": list(diagnostics),
+    }
+
+
+def _migrated(tmp_path: Path, first: dict[str, Any], second: dict[str, Any]) -> MigratedRun:
+    """A migrated run of two tasks, whose old records have the fields ``first`` and ``second``."""
+    run = _copy_run(SMOKE_RUN, tmp_path / "run", "agentless_smoke_test", "record_cli_responses")
+    for task, fields in (("agentless_smoke_test", first), ("record_cli_responses", second)):
+        path = run / "default" / task / "00" / "task.json"
+        old = json.loads(path.read_text(encoding="utf-8")) | fields
+        path.write_text(json.dumps(old), encoding="utf-8")
+    return migrate_run(run, tmp_path / "out", redactor=Redactor())
+
+
+def _rates(migrated: MigratedRun) -> set[tuple[int, float | None]]:
+    """The measured count and the pass rate of each view: the typed tally, the bridge header and the
+    bridge's variant roll-up. One element means that they agree."""
+    index, plan = migrated.index, migrated.store.read_plan()
+    grades = [migrated.store.load(row.key).last_grade for row in index.rows]
+    bridge = bridge_fields(index, plan, grades, None)
+    experiment = legacy_rollups(index, plan, grades, lambda key: key.label).experiment
+    typed = (index.tallies.run.measured, score_value(index.tallies.run.pass_rate))
+    views = (bridge, experiment["variant_aggregates"]["default"])
+    return {typed, *((view["tasks_measured"], view["pass_rate"]) for view in views)}
+
+
+def _old_scores(migrated: MigratedRun) -> list[float | None]:
+    return [task_json_view(migrated.store.load(row.key))["weighted_score"] for row in migrated.index.rows]
+
+
+@pytest.mark.parametrize(
+    ("ended", "migrated_status"),
+    [
+        (_ended("ERROR"), "ERROR"),
+        (_ended("TIMEOUT", diagnostics=(NOT_EVALUATED,)), "TIMEOUT"),
+        (_ended("TOKEN_BUDGET_EXCEEDED"), "TOKEN_BUDGET_EXCEEDED"),
+        (_ended("FAILURE"), "NOT_GRADED"),
+    ],
+    ids=["crash", "task timeout", "budget stop", "interrupted before a verdict"],
+)
+def test_a_0_12_execute_run_migrates_with_no_grade_and_no_pass_rate(
+    tmp_path: Path, ended: dict[str, Any], migrated_status: str
+) -> None:
+    """0.12 ``execute`` graded nothing. Beside an ungraded row, every view says that nothing was measured."""
+    migrated = _migrated(tmp_path, ended, _ended("NOT_GRADED"))
+
+    assert {row.task_id: (row.status, row.has_grade) for row in migrated.index.rows} == {
+        "agentless_smoke_test": (migrated_status, False),
+        "record_cli_responses": ("NOT_GRADED", False),
+    }
+    assert _rates(migrated) == {(0, None)}
+    assert _old_scores(migrated) == [None, None]
+
+
+def test_a_0_12_execute_run_in_which_every_replicate_failed_keeps_its_zero(tmp_path: Path) -> None:
+    """With no ungraded row the 0.0 stands, as in the ``run.json`` of 0.12, though nothing was measured."""
+    migrated = _migrated(tmp_path, _ended("ERROR"), _ended("TIMEOUT", diagnostics=(NOT_EVALUATED,)))
+
+    assert [row.has_grade for row in migrated.index.rows] == [False, False]
+    assert _rates(migrated) == {(0, 0.0)}
+
+
+@pytest.mark.parametrize(
+    ("status", "migrated_status", "pass_rate"),
+    [
+        ("FAILURE", "NOT_GRADED", 1.0),
+        ("MAX_TURNS_EXHAUSTED", "NOT_GRADED", 1.0),
+        ("TOOL_CALLS_EXHAUSTED", "NOT_GRADED", 1.0),
+        ("ERROR", "ERROR", 0.5),
+        ("TOKEN_BUDGET_EXCEEDED", "TOKEN_BUDGET_EXCEEDED", 0.5),
+        ("COST_BUDGET_EXCEEDED", "COST_BUDGET_EXCEEDED", 0.5),
+    ],
+)
+def test_a_null_score_beside_a_graded_row_is_not_graded(
+    tmp_path: Path, status: str, migrated_status: str, pass_rate: float
+) -> None:
+    """0.12 ``evaluate`` grades one replicate at a time, so a run can hold both. A status that needs a verdict
+    leaves the pass rate; an execution fact stays in it."""
+    migrated = _migrated(tmp_path, _ended(status), _ended("SUCCESS", 1.0, results=(EVALUATED,)))
+
+    assert {row.task_id: (row.status, row.has_grade) for row in migrated.index.rows} == {
+        "agentless_smoke_test": (migrated_status, False),
+        "record_cli_responses": ("SUCCESS", True),
+    }
+    assert _rates(migrated) == {(1, pass_rate)}
+
+
+def test_a_null_score_beside_an_evaluated_result_is_measured_in_every_view(tmp_path: Path) -> None:
+    """The grade that holds the result is evidence, though the ``tasks_measured`` of 0.12 did not count it."""
+    migrated = _migrated(tmp_path, _ended("ERROR", results=(EVALUATED,)), _ended("NOT_GRADED"))
+
+    assert _rates(migrated) == {(1, 0.0)}
+    assert _old_scores(migrated) == [None, None]
+
+
+@pytest.mark.parametrize(
+    ("other", "gate", "reason", "mean"),
+    [("NOT_GRADED", "not evaluated", NO_MEASURED_ROW, None), ("ERROR", "failed", None, 0.0)],
+    ids=["beside an ungraded row", "beside another crash"],
+)
+def test_the_gate_of_a_suite_that_0_12_did_not_grade(
+    tmp_path: Path, other: str, gate: str, reason: str | None, mean: float | None
+) -> None:
+    """The gate follows the pass rate: it is not evaluated beside an ungraded row, and a suite of crashes fails."""
+    criterion = {"type": "file_exists", "description": "c", "path": "a.txt", "suite_thresholds": {"mean": 0.5}}
+    task = {"description": "d", "initial_prompt": "go", "suite_id": "s", "success_criteria": [criterion]}
+    first, second = ({"task_config": {"resolved": task | {"task_id": f"s/{row}", "row_id": row}}} for row in "ab")
+
+    migrated = _migrated(tmp_path, _ended("ERROR") | first, _ended(other) | second)
+
+    tally = migrated.index.tallies.by_variant_suite["default/s"]
+    assert tally.suite is not None
+    assert (gate_verdict(tally), tally.suite.not_evaluated_reason) == (gate, reason)
+    assert score_value(tally.suite.average_weighted_score) == mean
+
+
+@pytest.mark.parametrize("status", ["ERROR", "NOT_GRADED"])
+def test_a_replicate_with_no_grade_and_no_start_time_is_not_quarantined(tmp_path: Path, status: str) -> None:
+    """Only a grade needs a time. A fact that the old record does not carry stays ``None``."""
+    run = _copy_run(SMOKE_RUN, tmp_path / "run", "agentless_smoke_test")
+    task_json = run / "default" / "agentless_smoke_test" / "00" / "task.json"
+    old = json.loads(task_json.read_text(encoding="utf-8")) | _ended(status)
+    del old["started_at"], old["completed_at"]
+    task_json.write_text(json.dumps(old), encoding="utf-8")
+
+    migrated = migrate_run(run, tmp_path / "out", redactor=Redactor())
+
+    (row,) = migrated.index.rows
+    assert (row.status, row.quarantine) == (status, None)
+    execution = migrated.store.load(row.key).execution
+    assert execution is not None
+    assert execution.started_at is None

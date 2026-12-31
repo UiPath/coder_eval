@@ -161,7 +161,7 @@ def _read_replicate(
         records = records_from_legacy(
             _read_json(directory / TASK_JSON) or {}, row=rows.get(_key_tuple(key)), run_id=run_id, key=key
         )
-    except (LookupError, TypeError, ValueError) as error:
+    except (AttributeError, LookupError, TypeError, ValueError) as error:
         logger.warning("%s could not be read; quarantining the row", directory, exc_info=error)
         reason = str(error) if isinstance(error, UnheldLegacyValueError) else type(error).__name__
         return directory, key, None, f"{TASK_JSON}: {reason}"

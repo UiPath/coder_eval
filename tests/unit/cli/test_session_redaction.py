@@ -32,7 +32,15 @@ runner = CliRunner()
 
 Arguments = Callable[[Path, Path, str], list[str]]
 
+
+def _existing_canary(tmp: Path) -> str:
+    path = tmp / CANARY
+    path.write_text("", encoding="utf-8")
+    return str(path)
+
+
 CASES: dict[str, tuple[Arguments, str, int]] = {
+    "init": (lambda run, tmp, task: ["init", "task", "-o", _existing_canary(tmp)], CANARY, 1),
     "plan": (lambda run, tmp, task: ["plan", task], TASK_ID, 1),
     "run": (
         lambda run, tmp, task: ["run", task, "--run-dir", str(tmp / CANARY), "--stream", "full", "-v"],

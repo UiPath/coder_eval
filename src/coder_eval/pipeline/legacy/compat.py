@@ -55,6 +55,7 @@ def task_json_view(replicate: Replicate) -> dict[str, Any]:
     """
     execution = replicate.executed()
     task_plan, verdict = replicate.task_plan, replicate.last_grade
+    error = execution.error
     return {
         "task_id": execution.identity.task_id,
         "variant_id": execution.identity.variant_id,
@@ -69,14 +70,17 @@ def task_json_view(replicate: Replicate) -> dict[str, Any]:
         "final_status": legacy_status(replicate.status),
         **replicate.cap_flags,
         "weighted_score": legacy_weighted_score(
-            verdict.weighted_score if verdict is not None else Unmeasured(), replicate.status, verdict
+            verdict.weighted_score if verdict is not None else Unmeasured(),
+            replicate.status,
+            verdict,
+            error.boundary if error is not None else None,
         ),
         "iteration_count": replicate.iteration_count,
         "success_criteria_results": [legacy_criterion(item) for item in (verdict.criteria if verdict else [])],
         "post_failure_criteria_results": [legacy_criterion(item) for item in (verdict.diagnostics if verdict else [])],
         "iterations": iteration_views(replicate),
         "model_turns": execution.model_turns,
-        "error_message": execution.error.message if execution.error is not None else None,
+        "error_message": error.message if error is not None else None,
         "error_details": _error_details(execution),
         "error_log_tail": execution.log_tail if replicate.status in LOG_TAIL_STATUSES else None,
         "environment_info": _environment_info(task_plan, execution),

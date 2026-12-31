@@ -96,6 +96,15 @@
       "--out"
     ]
   },
+  "init": {
+    "arguments": [
+      "kind"
+    ],
+    "options": [
+      "--output",
+      "-o"
+    ]
+  },
   "migrate": {
     "arguments": [
       "old_run_dir"

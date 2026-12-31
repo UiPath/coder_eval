@@ -15,7 +15,7 @@ from types import MappingProxyType
 from typing import Any
 
 from coder_eval.schema.inputs.enums import ApiBackend
-from coder_eval.schema.records.common import Measured, Score, Usage
+from coder_eval.schema.records.common import FailureBoundary, Measured, Score, Usage
 from coder_eval.schema.records.grade import Grade
 from coder_eval.schema.status import FinalStatus, report_bucket
 
@@ -53,17 +53,22 @@ LEGACY_BACKENDS: Mapping[str, ApiBackend] = MappingProxyType(
 """The backend of each 0.12.7 route kind: the inverse of :data:`LEGACY_ROUTE_KINDS`."""
 
 
-def legacy_weighted_score(score: Score, status: FinalStatus, grade: Grade | None) -> float | None:
+def legacy_weighted_score(
+    score: Score, status: FinalStatus, grade: Grade | None, boundary: FailureBoundary | None
+) -> float | None:
     """A row's 0.12.7 ``weighted_score``, as 0.12.7 wrote it.
 
-    A measured score gives its value. Else a migrated grade gives ``None`` (the value of its old
+    A measured score gives its value. Else a migrated row gives ``None`` (the value of its old
     file), a row whose status is not graded gives ``None``, and every other row gives ``0.0``: a
     crash, a timeout, a budget stop, a build failure or a refusal, with a grade or with none. The
     record keeps Unmeasured; only the 0.12.7 views write the ``0.0``.
+
+    A row is migrated when its last grade is. With no grade, a failure is migrated when it has no
+    error ``boundary``, which only `migrate` leaves out (`ExecutionError.boundary`).
     """
     if isinstance(score, Measured):
         return score.value
-    migrated = grade is not None and grade.grader.trigger == "migrate"
+    migrated = boundary is None if grade is None else grade.grader.trigger == "migrate"
     if migrated or report_bucket(status, boundary=None) == "ungraded":
         return None
     return 0.0
