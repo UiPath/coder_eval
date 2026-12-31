@@ -840,7 +840,7 @@ Agent Trajectory in ATIF (Agent Trajectory Interchange Format).
 | `started_at` | `datetime \| None` | When generation started. |
 | `completed_at` | `datetime \| None` | When the message arrived. |
 | `generation_ms` | `float \| None` | Generation time, tool time removed. |
-| `first_output_latency_ms` | `float \| None` | Milliseconds from request dispatch until the first model output of this step. |
+| `first_output_latency_ms` | `float \| None` | Milliseconds from request dispatch (the userMessage item, or the previous generation close when no tool call remained open) until the first model output item of this step started; None when unmeasured, inverted, or longer than the attempt. |
 | `usage` | `Usage` | This step's token delta. |
 | `cost` | `Cost \| None` | What this step cost. |
 | `message_id` | `str \| None` | Identity of the generation this emission belongs to. |

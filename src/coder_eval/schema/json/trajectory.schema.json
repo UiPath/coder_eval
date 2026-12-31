@@ -55,7 +55,7 @@
             }
           ],
           "default": null,
-          "description": "Milliseconds from request dispatch until the first model output of this step.",
+          "description": "Milliseconds from request dispatch (the userMessage item, or the previous generation close when no tool call remained open) until the first model output item of this step started; None when unmeasured, inverted, or longer than the attempt.",
           "title": "First Output Latency Ms"
         },
         "generation_ms": {

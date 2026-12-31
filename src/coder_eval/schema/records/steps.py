@@ -157,7 +157,6 @@ def agent_step(
     started_at: datetime | None = None,
     completed_at: datetime | None = None,
     generation_ms: float | None = None,
-    first_output_latency_ms: float | None = None,
 ) -> Step:
     """One model generation.
 
@@ -188,7 +187,6 @@ def agent_step(
                 started_at=started_at,
                 completed_at=completed_at,
                 generation_ms=generation_ms,
-                first_output_latency_ms=first_output_latency_ms,
                 usage=tokens,
                 message_id=message_id,
                 stop_reason=stop_reason,

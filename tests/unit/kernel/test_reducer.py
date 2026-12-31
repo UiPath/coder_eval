@@ -299,7 +299,7 @@ class TestToolBasis:
 
 
 class TestFirstOutputLatency:
-    """Per-generation request-to-first-output latency: measured, clipped, clamped, or None."""
+    """Per-generation request-to-first-output latency: raw same-clock diff, or None."""
 
     def test_measures_latency_across_generations_under_cli_epoch_ms(self) -> None:
         fold, clock = reducer(basis=TimingBasis.CLI_EPOCH_MS)
@@ -317,6 +317,7 @@ class TestFirstOutputLatency:
         fold.apply(
             generation(
                 text_block("two"),
+                request_started_at=_epoch(500),
                 first_output_at=_epoch(650),
                 completed_at=_epoch(900),
             )
@@ -347,13 +348,37 @@ class TestFirstOutputLatency:
             None
         ]
 
-    def test_clips_to_attempt_bracket_and_clamps_inverted_stamps(self) -> None:
+    def test_uses_raw_same_clock_stamps_and_drops_inverted_or_overlong(self) -> None:
+        ahead_fold, ahead_clock = reducer(basis=TimingBasis.CLI_EPOCH_MS)
+        ahead_fold.begin_turn(1, 1, "go")
+        ahead_fold.apply(GenerationStarted(mark=_epoch(5200)))
+        ahead_fold.apply(
+            generation(
+                text_block("ahead"),
+                request_started_at=_epoch(5050),
+                first_output_at=_epoch(5200),
+                completed_at=_epoch(5300),
+            )
+        )
+        ahead_clock.set_ms(500)
+        ahead = ahead_fold.end_turn(Outcome.COMPLETED)
+        assert [ext.first_output_latency_ms for ext in _agent_exts(ahead)] == [pytest.approx(150.0)]
+
         fold, clock = reducer(basis=TimingBasis.CLI_EPOCH_MS)
         fold.begin_turn(1, 1, "go")
         fold.apply(GenerationStarted(mark=_epoch(50)))
         fold.apply(
             generation(
-                text_block("skewed"),
+                text_block("behind"),
+                request_started_at=_epoch(-500),
+                first_output_at=_epoch(-350),
+                completed_at=_epoch(150),
+            )
+        )
+        fold.apply(GenerationStarted(mark=_epoch(150)))
+        fold.apply(
+            generation(
+                text_block("overlong"),
                 request_started_at=_epoch(-500),
                 first_output_at=_epoch(2000),
                 completed_at=_epoch(300),
@@ -371,18 +396,47 @@ class TestFirstOutputLatency:
         clock.set_ms(500)
         closed = fold.end_turn(Outcome.COMPLETED)
         assert [ext.first_output_latency_ms for ext in _agent_exts(closed)] == [
-            pytest.approx(500.0),
-            0.0,
+            pytest.approx(150.0),
+            None,
+            None,
         ]
 
-    def test_refused_basis_leaves_attempt_unmutated(self) -> None:
-        fold, _ = reducer(basis=TimingBasis.TURN_CLOCK)
+    @pytest.mark.parametrize("stamp_field", ["request_started_at", "first_output_at"])
+    def test_refused_basis_leaves_attempt_unmutated(self, stamp_field: str) -> None:
+        fold, clock = reducer(basis=TimingBasis.TURN_CLOCK)
         fold.begin_turn(1, 1, "go")
-        with pytest.raises(TypeError, match="request_started_at="):
-            fold.apply(generation(text_block("bad"), request_started_at=BASE))
-        assert len(fold.snapshot().steps) == 1
+        fold.apply(UsageTotal(Usage(uncached_input=100, output=50)))
+        fold.apply(GenerationStarted())
+        clock.advance_ms(50)
+        with pytest.raises(TypeError, match=f"{stamp_field}="):
+            fold.apply(
+                generation(
+                    text_block("bad"),
+                    uncached_input=9,
+                    output=7,
+                    **{stamp_field: BASE},  # type: ignore[arg-type]
+                )
+            )
+        assert [step.source for step in fold.snapshot().steps] == ["user"]
+        fold.apply(generation(text_block("ok"), uncached_input=0, output=0))
+        closed = fold.end_turn(Outcome.COMPLETED)
+        assert (closed.entry.usage.uncached_input, closed.entry.usage.output) == (100, 50)
+        assert [ext.generation_ms for ext in _agent_exts(closed)] == [pytest.approx(50.0)]
 
-    def test_unstamped_generation_clears_previous_close_for_next_generation(self) -> None:
+        unwritten, _ = reducer(basis=TimingBasis.TURN_CLOCK)
+        unwritten.begin_turn(1, 1, "go")
+        with pytest.raises(TypeError, match=f"{stamp_field}="):
+            unwritten.apply(
+                generation(
+                    text_block("bad"),
+                    **{stamp_field: BASE},  # type: ignore[arg-type]
+                )
+            )
+        empty = unwritten.end_turn(Outcome.COMPLETED)
+        assert empty.entry.outcome is Outcome.CRASHED
+        assert empty.error == EMPTY_TURN_REASON
+
+    def test_absent_request_started_at_leaves_latency_none(self) -> None:
         fold, clock = reducer(basis=TimingBasis.CLI_EPOCH_MS)
         fold.begin_turn(1, 1, "go")
         fold.apply(GenerationStarted(mark=_epoch(100)))
@@ -401,7 +455,7 @@ class TestFirstOutputLatency:
         closed = fold.end_turn(Outcome.COMPLETED)
         assert [ext.first_output_latency_ms for ext in _agent_exts(closed)] == [None, None, None]
 
-    def test_subagent_previous_close_and_latency_stay_isolated_from_main_thread(self) -> None:
+    def test_subagent_latency_stays_isolated_from_main_thread(self) -> None:
         fold, clock = reducer(basis=TimingBasis.CLI_EPOCH_MS)
         fold.begin_turn(1, 1, "go")
         fold.apply(GenerationStarted(mark=_epoch(200)))
@@ -429,6 +483,7 @@ class TestFirstOutputLatency:
         fold.apply(
             generation(
                 text_block("child-2"),
+                request_started_at=_epoch(500),
                 first_output_at=_epoch(550),
                 completed_at=_epoch(700),
                 thread="t1",
@@ -439,6 +494,7 @@ class TestFirstOutputLatency:
         fold.apply(
             generation(
                 text_block("main-2"),
+                request_started_at=_epoch(300),
                 first_output_at=_epoch(750),
                 completed_at=_epoch(900),
             )

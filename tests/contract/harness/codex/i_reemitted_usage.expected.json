@@ -8,7 +8,7 @@
   {"line": 12, "facts": [{"fact": "ProviderRetried", "retry": {"kind": "agent_crash", "code": "response_stream_disconnected", "message": "Reconnecting... 2/5"}}]},
   {"line": 13, "facts": [{"fact": "ModelTurnStarted", "turn_id": "codex-1-msg-1"}]},
   {"line": 14, "facts": [{"fact": "TextDelta", "text": "done"}]},
-  {"line": 15, "facts": [{"fact": "GenerationStarted"}, {"fact": "GenerationEnded", "message_id": "codex-1-msg-1", "blocks": [{"block": {"kind": "text", "sequence": 0}, "text": "done"}], "usage_delta": {"uncached_input": 3, "output": 186, "cache_creation": 5102, "cache_read": 14428, "reasoning": 76}, "completed_at": "2027-01-15T08:00:03.500000"}, {"fact": "UsageTotal", "usage": {"uncached_input": 6, "output": 370, "cache_creation": 19530, "cache_read": 14428, "reasoning": 168}}]},
+  {"line": 15, "facts": [{"fact": "GenerationStarted"}, {"fact": "GenerationEnded", "message_id": "codex-1-msg-1", "blocks": [{"block": {"kind": "text", "sequence": 0}, "text": "done"}], "usage_delta": {"uncached_input": 3, "output": 186, "cache_creation": 5102, "cache_read": 14428, "reasoning": 76}, "completed_at": "2027-01-15T08:00:03.500000", "request_started_at": "2027-01-15T08:00:00.400000", "first_output_at": "2027-01-15T08:00:03"}, {"fact": "UsageTotal", "usage": {"uncached_input": 6, "output": 370, "cache_creation": 19530, "cache_read": 14428, "reasoning": 168}}]},
   {"line": 17, "facts": [{"fact": "SessionId", "id": "th_1"}, {"fact": "TurnEnded", "result_subtype": "completed", "is_error": false}]},
   {"finish": "COMPLETED", "facts": []}
  ],
@@ -166,6 +166,7 @@
      "started_at": "2027-01-15T08:00:00.400000Z",
      "completed_at": "2027-01-15T08:00:03.500000Z",
      "generation_ms": 3100.0,
+     "first_output_latency_ms": 2600.0,
      "usage": {
       "uncached_input": 3,
       "output": 186,

@@ -585,6 +585,141 @@ class TestFirstOutputLatency:
         assert (gen1.request_started_at, gen1.first_output_at) == (_at(T0_MS + 10), _at(T0_MS + 110))
         assert (gen2.request_started_at, gen2.first_output_at) == (None, None)
 
+    def test_unstamped_first_item_does_not_inherit_later_item_timestamp(self) -> None:
+        notes: list[Note] = [
+            ("item/started", {"item": {"type": "userMessage", "id": "u1"}, "started_at_ms": T0_MS}),
+            ("item/completed", {"item": {"type": "userMessage", "id": "u1"}, "completed_at_ms": T0_MS + 10}),
+            ("item/started", {"item": {"type": "agentMessage", "id": "m1"}}),
+            ("item/completed", {"item": {"type": "agentMessage", "id": "m1", "text": "first"}}),
+            ("item/started", {"item": {"type": "agentMessage", "id": "m2"}, "started_at_ms": T0_MS + 500}),
+            (
+                "item/completed",
+                {"item": {"type": "agentMessage", "id": "m2", "text": "second"}, "completed_at_ms": T0_MS + 600},
+            ),
+            _cut(20, 0, 5),
+            _end(),
+        ]
+        [gen] = [fact for fact in _decoded(CodexDecoder(), notes) if isinstance(fact, GenerationEnded)]
+        assert (gen.request_started_at, gen.first_output_at) == (_at(T0_MS + 10), None)
+        extensions = [ext for step in _replayed(notes).steps if (ext := agent_extension(step)) is not None]
+        assert [ext.first_output_latency_ms for ext in extensions] == [None]
+
+    def test_unbilled_cut_dropping_empty_output_clears_first_output(self) -> None:
+        with_user: list[Note] = [
+            ("item/started", {"item": {"type": "userMessage", "id": "u1"}, "started_at_ms": T0_MS}),
+            ("item/completed", {"item": {"type": "userMessage", "id": "u1"}, "completed_at_ms": T0_MS + 10}),
+            ("item/started", {"item": {"type": "agentMessage", "id": "m1"}, "started_at_ms": T0_MS + 100}),
+            (
+                "item/completed",
+                {"item": {"type": "agentMessage", "id": "m1", "text": ""}, "completed_at_ms": T0_MS + 150},
+            ),
+            ("thread/tokenUsage/updated", {"token_usage": {"last": _usage(0, 0, 0), "total": _usage(0, 0, 0)}}),
+            ("item/started", {"item": {"type": "agentMessage", "id": "m2"}, "started_at_ms": T0_MS + 310}),
+            (
+                "item/completed",
+                {"item": {"type": "agentMessage", "id": "m2", "text": "ok"}, "completed_at_ms": T0_MS + 400},
+            ),
+            _cut(20, 0, 5),
+            _end(),
+        ]
+        without_user_first: list[Note] = [
+            ("item/started", {"item": {"type": "agentMessage", "id": "m1"}, "started_at_ms": T0_MS + 100}),
+            (
+                "item/completed",
+                {"item": {"type": "agentMessage", "id": "m1", "text": ""}, "completed_at_ms": T0_MS + 150},
+            ),
+            ("thread/tokenUsage/updated", {"token_usage": {"last": _usage(0, 0, 0), "total": _usage(0, 0, 0)}}),
+            ("item/started", {"item": {"type": "userMessage", "id": "u1"}, "started_at_ms": T0_MS + 190}),
+            ("item/completed", {"item": {"type": "userMessage", "id": "u1"}, "completed_at_ms": T0_MS + 200}),
+            ("item/started", {"item": {"type": "agentMessage", "id": "m2"}, "started_at_ms": T0_MS + 310}),
+            (
+                "item/completed",
+                {"item": {"type": "agentMessage", "id": "m2", "text": "ok"}, "completed_at_ms": T0_MS + 400},
+            ),
+            _cut(20, 0, 5),
+            _end(),
+        ]
+        ext_with = [ext for step in _replayed(with_user).steps if (ext := agent_extension(step)) is not None]
+        ext_without = [
+            ext for step in _replayed(without_user_first).steps if (ext := agent_extension(step)) is not None
+        ]
+        assert [ext.first_output_latency_ms for ext in ext_with] == [pytest.approx(300.0)]
+        assert [ext.first_output_latency_ms for ext in ext_without] == [pytest.approx(110.0)]
+
+    def test_user_message_between_cut_and_next_output_overrides_previous_close(self) -> None:
+        notes: list[Note] = [
+            ("item/started", {"item": {"type": "userMessage", "id": "u1"}, "started_at_ms": T0_MS}),
+            ("item/completed", {"item": {"type": "userMessage", "id": "u1"}, "completed_at_ms": T0_MS + 10}),
+            ("item/started", {"item": {"type": "agentMessage", "id": "m1"}, "started_at_ms": T0_MS + 110}),
+            (
+                "item/completed",
+                {"item": {"type": "agentMessage", "id": "m1", "text": "one"}, "completed_at_ms": T0_MS + 200},
+            ),
+            _cut(20, 0, 5),
+            ("item/started", {"item": {"type": "userMessage", "id": "u2"}, "started_at_ms": T0_MS + 300}),
+            ("item/completed", {"item": {"type": "userMessage", "id": "u2"}, "completed_at_ms": T0_MS + 320}),
+            ("item/started", {"item": {"type": "agentMessage", "id": "m2"}, "started_at_ms": T0_MS + 520}),
+            (
+                "item/completed",
+                {"item": {"type": "agentMessage", "id": "m2", "text": "two"}, "completed_at_ms": T0_MS + 600},
+            ),
+            _cut(20, 0, 5, total=_usage(40, 0, 10)),
+            _end(),
+        ]
+        extensions = [ext for step in _replayed(notes).steps if (ext := agent_extension(step)) is not None]
+        assert [ext.first_output_latency_ms for ext in extensions] == [pytest.approx(100.0), pytest.approx(200.0)]
+
+    def test_context_compaction_unbilled_preserves_and_billed_clears_request_start(self) -> None:
+        unbilled: list[Note] = [
+            ("item/started", {"item": {"type": "userMessage", "id": "u1"}, "started_at_ms": T0_MS}),
+            ("item/completed", {"item": {"type": "userMessage", "id": "u1"}, "completed_at_ms": T0_MS + 10}),
+            ("item/started", {"item": {"type": "contextCompaction", "id": "c1"}}),
+            ("item/completed", {"item": {"type": "contextCompaction", "id": "c1"}}),
+            ("item/started", {"item": {"type": "agentMessage", "id": "m1"}, "started_at_ms": T0_MS + 210}),
+            (
+                "item/completed",
+                {"item": {"type": "agentMessage", "id": "m1", "text": "ok"}, "completed_at_ms": T0_MS + 300},
+            ),
+            _cut(20, 0, 5),
+            _end(),
+        ]
+        billed: list[Note] = [
+            ("item/started", {"item": {"type": "userMessage", "id": "u1"}, "started_at_ms": T0_MS}),
+            ("item/completed", {"item": {"type": "userMessage", "id": "u1"}, "completed_at_ms": T0_MS + 10}),
+            ("item/started", {"item": {"type": "contextCompaction", "id": "c1"}}),
+            _cut(10, 0, 5),
+            ("item/completed", {"item": {"type": "contextCompaction", "id": "c1"}}),
+            ("item/started", {"item": {"type": "agentMessage", "id": "m1"}, "started_at_ms": T0_MS + 210}),
+            (
+                "item/completed",
+                {"item": {"type": "agentMessage", "id": "m1", "text": "ok"}, "completed_at_ms": T0_MS + 300},
+            ),
+            _cut(20, 0, 5, total=_usage(30, 0, 10)),
+            _end(),
+        ]
+        ext_unbilled = [ext for step in _replayed(unbilled).steps if (ext := agent_extension(step)) is not None]
+        ext_billed = [ext for step in _replayed(billed).steps if (ext := agent_extension(step)) is not None]
+        assert [ext.first_output_latency_ms for ext in ext_unbilled] == [pytest.approx(200.0)]
+        assert [ext.first_output_latency_ms for ext in ext_billed] == [None, None]
+
+    def test_open_tool_at_cut_leaves_next_step_latency_none(self) -> None:
+        notes: list[Note] = [
+            ("item/started", {"item": {"type": "userMessage", "id": "u1"}, "started_at_ms": T0_MS}),
+            ("item/completed", {"item": {"type": "userMessage", "id": "u1"}, "completed_at_ms": T0_MS + 10}),
+            ("item/started", {"item": _command("cmd_1"), "started_at_ms": T0_MS + 110}),
+            _cut(20, 0, 5),
+            ("item/completed", {"item": _command("cmd_1"), "completed_at_ms": T0_MS + 400}),
+            ("item/started", {"item": {"type": "agentMessage", "id": "m1"}, "started_at_ms": T0_MS + 500}),
+            (
+                "item/completed",
+                {"item": {"type": "agentMessage", "id": "m1", "text": "done"}, "completed_at_ms": T0_MS + 600},
+            ),
+            _cut(20, 0, 5, total=_usage(40, 0, 10)),
+            _end(),
+        ]
+        extensions = [ext for step in _replayed(notes).steps if (ext := agent_extension(step)) is not None]
+        assert [ext.first_output_latency_ms for ext in extensions] == [pytest.approx(100.0), None]
+
 
 def _spawn() -> dict[str, Any]:
     return {

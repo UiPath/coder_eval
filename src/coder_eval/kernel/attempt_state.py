@@ -129,7 +129,6 @@ class OpenAttempt:
     threads: dict[str, str] = field(default_factory=dict)
     marks: dict[str | None, datetime] = field(default_factory=dict)
     closes: dict[str | None, datetime] = field(default_factory=dict)
-    previous_closes: dict[str | None, datetime] = field(default_factory=dict)
     windows: dict[int, Window] = field(default_factory=dict)
     request_latencies: dict[int, Window] = field(default_factory=dict)
     sequence: int = 0

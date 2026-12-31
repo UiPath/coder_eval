@@ -1,7 +1,7 @@
 {
  "facts": [
   {"line": 4, "facts": [{"fact": "ModelTurnStarted", "turn_id": "codex-1-msg-0"}, {"fact": "TextDelta", "text": "partial"}]},
-  {"line": 7, "facts": [{"fact": "GenerationStarted", "mark": "2027-01-15T08:00:00"}, {"fact": "GenerationEnded", "message_id": "codex-1-msg-0", "blocks": [{"block": {"kind": "text", "sequence": 0}, "text": "partial"}], "usage_delta": {"uncached_input": 92, "output": 40, "cache_creation": 0, "cache_read": 8, "reasoning": 0}, "completed_at": "2027-01-15T08:00:00.200000", "first_output_at": "2027-01-15T08:00:00"}, {"fact": "UsageTotal", "usage": {"uncached_input": 92, "output": 40, "cache_creation": 0, "cache_read": 8}}]},
+  {"line": 7, "facts": [{"fact": "GenerationStarted", "mark": "2027-01-15T08:00:00"}, {"fact": "GenerationEnded", "message_id": "codex-1-msg-0", "blocks": [{"block": {"kind": "text", "sequence": 0}, "text": "partial"}], "usage_delta": {"uncached_input": 92, "output": 40, "cache_creation": 0, "cache_read": 8, "reasoning": 0}, "completed_at": "2027-01-15T08:00:00.200000"}, {"fact": "UsageTotal", "usage": {"uncached_input": 92, "output": 40, "cache_creation": 0, "cache_read": 8}}]},
   {"finish": "CRASHED", "facts": []}
  ],
  "trajectory": {

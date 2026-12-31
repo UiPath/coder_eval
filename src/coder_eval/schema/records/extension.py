@@ -245,7 +245,11 @@ class AgentStepExtension(Part):
     generation_ms: Millis | None = Field(default=None, description="Generation time, tool time removed.")
     first_output_latency_ms: Millis | None = Field(
         default=None,
-        description="Milliseconds from request dispatch until the first model output of this step.",
+        description=(
+            "Milliseconds from request dispatch (the userMessage item, or the previous generation close "
+            "when no tool call remained open) until the first model output item of this step started; "
+            "None when unmeasured, inverted, or longer than the attempt."
+        ),
     )
     usage: Usage = Field(default_factory=Usage, description="This step's token delta.")
     cost: Cost | None = Field(default=None, description="What this step cost.")

@@ -159,10 +159,19 @@ def apply_net_generation(current: OpenAttempt, spans: list[tuple[datetime, datet
     for position, window in current.windows.items():
         if thread_of(current.steps[position]) is not None:
             current.steps[position] = with_generation_ms(current.steps[position], window.duration_ms)
+
+
+def apply_first_output_latency(current: OpenAttempt, *, attempt_duration_ms: float) -> None:
+    """Write each step's raw same-clock request-to-first-output latency, dropping impossible values.
+
+    Not clipped to the host attempt bracket: a skewed container clock shifts both stamps together,
+    so clipping would collapse a valid latency to ``0.0`` or shorten it. An inverted interval or
+    one longer than the attempt itself is recorded as ``None`` instead of clamped.
+    """
     for position, latency in current.request_latencies.items():
-        current.steps[position] = _with_step_fields(
-            current.steps[position], first_output_latency_ms=latency.duration_ms
-        )
+        raw_ms = elapsed_ms(latency.started_at, latency.completed_at)
+        value = raw_ms if 0.0 <= raw_ms <= attempt_duration_ms else None
+        current.steps[position] = _with_step_fields(current.steps[position], first_output_latency_ms=value)
 
 
 def downgraded(outcome: AttemptOutcome, current: OpenAttempt, *, empty_turn_exempt: bool) -> AttemptOutcome:
@@ -204,7 +213,6 @@ def close_attempt(
     attach_calls(current)
     lo, hi = current.started_at, ended_at
     current.windows = _clipped_windows(current.windows, lo=lo, hi=hi)
-    current.request_latencies = _clipped_windows(current.request_latencies, lo=lo, hi=hi)
     spans = bounded_spans(
         (
             None if closed.started_at is None else clipped(closed.started_at, lo=lo, hi=hi),
@@ -214,6 +222,7 @@ def close_attempt(
         if closed.opened.thread is None
     )
     apply_net_generation(current, spans)
+    apply_first_output_latency(current, attempt_duration_ms=max(0.0, elapsed_ms(current.started_at, ended_at)))
     entry = build_entry(
         current,
         outcome=outcome,
