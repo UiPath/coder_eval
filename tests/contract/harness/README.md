@@ -218,6 +218,14 @@ API-error `assistant` line carries `error: billing_error` and a `request_id` (sc
 stand-in), and its `result` line carries `api_error_status: 400`. It is the real-bytes proof that
 the decoder reads the request id onto the `HarnessError` (ADR 0006).
 
+`claude-code/live_broken_after_block.jsonl`, `live_broken_before_block.jsonl` and
+`live_auto_compaction.jsonl` are Claude Code 2.1.358's own bytes against a **local stub of the
+Messages API**, so the model names, the replies and the usage come from the stub and no model ran.
+They hold what a live run cannot produce on demand: a stream that breaks after a finished block, a
+stream that breaks before one, and an automatic compaction. Each has the runner's
+`stream_opened`, `attempt_started` and `attempt_ended` lines only, put around the CLI's lines, and
+is scrubbed by `coder_eval.testing.scrub`.
+
 What the scrub does is arch#recording-scrub, and why is ADR 0009#live-recording-scrubbed-beside. In short: every session id and
 uuid has a stable stand-in, every host path is masked to `/workspace` in all four spellings a
 stored line uses it, the host name, the `claude-<uid>` directory, every pid, every epoch stamp and

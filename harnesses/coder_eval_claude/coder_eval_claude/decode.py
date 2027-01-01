@@ -177,9 +177,12 @@ class ClaudeDecoder(JsonLineDecoder):
     def _status(self, data: dict[str, Any]) -> list[Fact]:
         """``requesting`` starts a main-thread request; the end of a compaction restarts the one it delayed.
 
+        A status of a sub-agent says nothing: it must not close the main message or restart its request.
         By ``requesting`` the last main message is over, so one that broke off with no
         ``message_delta`` closes here. At ``compact_result`` an announced message still waits for its own.
         """
+        if lines.thread_of(data) is not None:
+            return []
         if data.get("status") == "requesting":
             return [*self._flush(None), RequestStarted()]
         return [RequestStarted()] if "compact_result" in data else []

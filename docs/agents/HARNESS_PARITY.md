@@ -130,17 +130,18 @@ on a main-thread agent step, in [`AgentStepExtension`](../RECORD_FORMAT.md#agent
 time from the start of the step's model request to its first output item. Its page gives the marker
 and the caveats. A request that ends before any output gives no step, or a step whose value is
 `None` (a failed Pi try, a Claude Code API error), so a mean over the steps leaves out some of the
-longest waits. The value is in `trajectory.json` only, and it is not a part of the four time
-buckets.
+longest waits. Claude Code reports it from CLI 2.1.108 on; with an older CLI every step is `None`.
+The value is in `trajectory.json` only, and it is not a part of the four time buckets.
 
 On every other harness the field is `None`. The streams of Antigravity, Delegate and Grok Build do
 not mark a model request. OpenCode sends each message whole, so its first output has no mark.
 Freehand prints nothing for a reply that starts with a tool call until the reply ends.
 
 `head_ms` is the nearest turn-level value: the time until the first generation window of the turn
-opens. On Claude Code the window opens at the first model output. On a harness that opens the window
-when the step starts (Pi), the wait for the output is in `generation_ms` and not in `head_ms`. It can
-also hold a process start and the request dispatch, and coder-eval does not split it.
+opens. On Claude Code the window opens at the message's `message_start`, just before its first
+output item. On a harness that opens the window when the step starts (Pi), the wait for the output
+is in `generation_ms` and not in `head_ms`. It can also hold a process start and the request
+dispatch, and coder-eval does not split it.
 
 ### Known divergences
 

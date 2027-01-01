@@ -333,7 +333,7 @@ class TestFirstOutputLatency:
         latencies = [ext.first_output_latency_ms for step in closed.steps if (ext := agent_extension(step)) is not None]
         assert latencies == [pytest.approx(150.0), pytest.approx(150.0), None]
 
-    def test_unmeasured_without_request_start_or_under_turn_clock(self) -> None:
+    def test_a_step_with_no_request_is_unmeasured_under_either_basis(self) -> None:
         fold, clock = reducer(basis=TimingBasis.CLI_EPOCH_MS)
         fold.begin_turn(1, 1, "go")
         fold.apply(GenerationStarted(mark=_epoch(100)))

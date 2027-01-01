@@ -1,0 +1,408 @@
+{
+ "facts": [
+  {"line": 3, "facts": [{"fact": "SessionId", "id": "00000000-0000-4000-8000-000000000000"}, {"fact": "HarnessApplied", "applied": {"model": "claude-haiku-4-5-20251001", "skills_listed": ["fixture-skill"], "tools_listed": ["Bash", "Read", "Write", "Task"], "mcp_tools": ["mcp__fixture__ping"]}}]},
+  {"line": 4, "facts": [{"fact": "RequestStarted"}]},
+  {"line": 5, "facts": [{"fact": "GenerationStarted"}]},
+  {"line": 6, "facts": [{"fact": "FirstOutputSeen"}]},
+  {"line": 8, "facts": [{"fact": "ModelTurnStarted", "turn_id": "msg_main1", "model": "claude-haiku-4-5-20251001"}, {"fact": "ToolStarted", "call_id": "toolu_436969077964916", "canonical": "Bash", "native": "Bash", "args": {"command": "echo hi", "description": "x"}, "generation_completed": true}]},
+  {"line": 10, "facts": [{"fact": "GenerationEnded", "message_id": "msg_main1", "blocks": [{"block": {"kind": "tool_use", "sequence": 0, "tool_use_id": "toolu_436969077964916"}}], "usage_delta": {"uncached_input": 10, "output": 5, "cache_creation": 0, "cache_read": 0}, "model": "claude-haiku-4-5-20251001"}]},
+  {"line": 12, "facts": [{"fact": "ToolEnded", "call_id": "toolu_436969077964916", "status": "success", "output": "hi"}]},
+  {"line": 13, "facts": [{"fact": "RequestStarted"}]},
+  {"line": 14, "facts": [{"fact": "GenerationStarted"}]},
+  {"line": 15, "facts": [{"fact": "FirstOutputSeen"}]},
+  {"line": 17, "facts": [{"fact": "ModelTurnStarted", "turn_id": "msg_main2", "model": "claude-haiku-4-5-20251001"}, {"fact": "ToolStarted", "call_id": "toolu_436973136528416", "canonical": "Bash", "native": "Bash", "args": {"command": "echo hi", "description": "x"}, "generation_completed": true}]},
+  {"line": 19, "facts": [{"fact": "GenerationEnded", "message_id": "msg_main2", "blocks": [{"block": {"kind": "tool_use", "sequence": 0, "tool_use_id": "toolu_436973136528416"}}], "usage_delta": {"uncached_input": 95000, "output": 5, "cache_creation": 0, "cache_read": 0}, "model": "claude-haiku-4-5-20251001"}]},
+  {"line": 21, "facts": [{"fact": "ToolEnded", "call_id": "toolu_436973136528416", "status": "success", "output": "hi"}]},
+  {"line": 22, "facts": [{"fact": "RequestStarted"}]},
+  {"line": 24, "facts": [{"fact": "RequestStarted"}]},
+  {"line": 25, "facts": [{"fact": "ContextCompacted", "trigger": "auto", "pre_tokens": 95028, "post_tokens": 2774}]},
+  {"line": 27, "facts": [{"fact": "GenerationStarted"}]},
+  {"line": 28, "facts": [{"fact": "FirstOutputSeen"}]},
+  {"line": 30, "facts": [{"fact": "ModelTurnStarted", "turn_id": "msg_main3", "model": "claude-haiku-4-5-20251001"}, {"fact": "TextDelta", "text": "done"}]},
+  {"line": 32, "facts": [{"fact": "GenerationEnded", "message_id": "msg_main3", "blocks": [{"block": {"kind": "text", "sequence": 0}, "text": "done"}], "usage_delta": {"uncached_input": 10, "output": 5, "cache_creation": 0, "cache_read": 0}, "model": "claude-haiku-4-5-20251001"}]},
+  {"line": 34, "facts": [{"fact": "UsageTotal", "usage": {"uncached_input": 95040, "output": 25, "cache_creation": 0, "cache_read": 0, "reasoning": 0}, "by_model": {"claude-haiku-4-5-20251001": {"uncached_input": 95040, "output": 25, "cache_creation": 0, "cache_read": 0, "reasoning": 0}}}, {"fact": "CostReported", "usd": 0.09516499999999997, "by_model": {"claude-haiku-4-5-20251001": 0.09516499999999997}}, {"fact": "TurnEnded", "stop_reason": "end_turn", "harness_reported_turns": 4, "assistant_turns": 3, "result_subtype": "success", "is_error": false}]},
+  {"finish": "COMPLETED", "facts": []}
+ ],
+ "trajectory": {
+ "schema_version": "ATIF-v1.8",
+ "session_id": "00000000-0000-4000-8000-000000000000",
+ "trajectory_id": null,
+ "agent": {
+  "name": "claude-code",
+  "version": "2.1.358",
+  "model_name": null,
+  "tool_definitions": null,
+  "extra": null
+ },
+ "steps": [
+  {
+   "step_id": 1,
+   "timestamp": "2026-01-15T09:00:00.100000Z",
+   "source": "user",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": "go",
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": null,
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1
+    }
+   }
+  },
+  {
+   "step_id": 2,
+   "timestamp": "2026-01-15T09:00:00.400000Z",
+   "source": "agent",
+   "model_name": "claude-haiku-4-5-20251001",
+   "reasoning_effort": null,
+   "message": [],
+   "reasoning_content": null,
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_436969077964916",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "echo hi",
+      "description": "x"
+     },
+     "extra": {
+      "coder_eval": {
+       "canonical_name": "Bash",
+       "assistant_turn_index": 0,
+       "native_name": "Bash",
+       "sequence": 0,
+       "issued_at": "2026-01-15T09:00:00.700000Z",
+       "generation_completed_at": "2026-01-15T09:00:00.700000Z"
+      }
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_436969077964916",
+      "content": "hi",
+      "subagent_trajectory_ref": null,
+      "extra": {
+       "coder_eval": {
+        "status": "success",
+        "execution_started_at": "2026-01-15T09:00:00.700000Z",
+        "execution_completed_at": "2026-01-15T09:00:01.100000Z",
+        "duration_ms": 400.0
+       }
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 10,
+    "completion_tokens": 5,
+    "cached_tokens": 0,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 0,
+     "started_at": "2026-01-15T09:00:00.400000Z",
+     "completed_at": "2026-01-15T09:00:00.900000Z",
+     "generation_ms": 300.0,
+     "first_output_latency_ms": 200.0,
+     "usage": {
+      "uncached_input": 10,
+      "output": 5,
+      "cache_creation": 0,
+      "cache_read": 0
+     },
+     "message_id": "msg_main1",
+     "blocks": [
+      {
+       "kind": "tool_use",
+       "sequence": 0,
+       "tool_use_id": "toolu_436969077964916"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "step_id": 3,
+   "timestamp": "2026-01-15T09:00:00.900000Z",
+   "source": "agent",
+   "model_name": "claude-haiku-4-5-20251001",
+   "reasoning_effort": null,
+   "message": [],
+   "reasoning_content": null,
+   "tool_calls": [
+    {
+     "tool_call_id": "toolu_436973136528416",
+     "function_name": "Bash",
+     "arguments": {
+      "command": "echo hi",
+      "description": "x"
+     },
+     "extra": {
+      "coder_eval": {
+       "canonical_name": "Bash",
+       "assistant_turn_index": 1,
+       "native_name": "Bash",
+       "sequence": 1,
+       "issued_at": "2026-01-15T09:00:01.600000Z",
+       "generation_completed_at": "2026-01-15T09:00:01.600000Z"
+      }
+     }
+    }
+   ],
+   "observation": {
+    "results": [
+     {
+      "source_call_id": "toolu_436973136528416",
+      "content": "hi",
+      "subagent_trajectory_ref": null,
+      "extra": {
+       "coder_eval": {
+        "status": "success",
+        "execution_started_at": "2026-01-15T09:00:01.600000Z",
+        "execution_completed_at": "2026-01-15T09:00:02Z",
+        "duration_ms": 400.0
+       }
+      }
+     }
+    ]
+   },
+   "metrics": {
+    "prompt_tokens": 95000,
+    "completion_tokens": 5,
+    "cached_tokens": 0,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 1,
+     "started_at": "2026-01-15T09:00:00.900000Z",
+     "completed_at": "2026-01-15T09:00:01.800000Z",
+     "generation_ms": 500.0,
+     "first_output_latency_ms": 200.0,
+     "usage": {
+      "uncached_input": 95000,
+      "output": 5,
+      "cache_creation": 0,
+      "cache_read": 0
+     },
+     "message_id": "msg_main2",
+     "blocks": [
+      {
+       "kind": "tool_use",
+       "sequence": 0,
+       "tool_use_id": "toolu_436973136528416"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "step_id": 4,
+   "timestamp": "2026-01-15T09:00:02.400000Z",
+   "source": "system",
+   "model_name": null,
+   "reasoning_effort": null,
+   "message": "Context compaction performed",
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": null,
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "context_management": {
+     "type": "compaction",
+     "boundary": "replace"
+    },
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "trigger": "auto",
+     "pre_tokens": 95028,
+     "post_tokens": 2774
+    }
+   }
+  },
+  {
+   "step_id": 5,
+   "timestamp": "2026-01-15T09:00:01.800000Z",
+   "source": "agent",
+   "model_name": "claude-haiku-4-5-20251001",
+   "reasoning_effort": null,
+   "message": [
+    {
+     "type": "text",
+     "text": "done",
+     "source": null
+    }
+   ],
+   "reasoning_content": null,
+   "tool_calls": null,
+   "observation": null,
+   "metrics": {
+    "prompt_tokens": 10,
+    "completion_tokens": 5,
+    "cached_tokens": 0,
+    "cost_usd": null,
+    "prompt_token_ids": null,
+    "completion_token_ids": null,
+    "logprobs": null,
+    "extra": null
+   },
+   "is_copied_context": null,
+   "llm_call_count": null,
+   "extra": {
+    "coder_eval": {
+     "turn": 1,
+     "attempt": 1,
+     "inner_turn": 2,
+     "started_at": "2026-01-15T09:00:01.800000Z",
+     "completed_at": "2026-01-15T09:00:03.100000Z",
+     "generation_ms": 1100.0,
+     "first_output_latency_ms": 400.0,
+     "usage": {
+      "uncached_input": 10,
+      "output": 5,
+      "cache_creation": 0,
+      "cache_read": 0
+     },
+     "message_id": "msg_main3",
+     "blocks": [
+      {
+       "kind": "text",
+       "sequence": 0
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "notes": null,
+ "final_metrics": {
+  "total_prompt_tokens": 95040,
+  "total_completion_tokens": 25,
+  "total_cached_tokens": 0,
+  "total_cost_usd": 0.09516499999999997,
+  "total_steps": 5,
+  "extra": null
+ },
+ "continued_trajectory_ref": null,
+ "extra": {
+  "coder_eval": {
+   "schema_version": "1",
+   "timing_basis": "turn_clock",
+   "harness": {
+    "kind": "claude-code",
+    "version": "2.1.358"
+   },
+   "requested": {},
+   "applied": {
+    "model": "claude-haiku-4-5-20251001",
+    "skills_listed": [
+     "fixture-skill"
+    ],
+    "tools_listed": [
+     "Bash",
+     "Read",
+     "Write",
+     "Task"
+    ],
+    "mcp_tools": [
+     "mcp__fixture__ping"
+    ]
+   },
+   "usage": {
+    "uncached_input": 95040,
+    "output": 25,
+    "cache_creation": 0,
+    "cache_read": 0,
+    "reasoning": 0
+   },
+   "reconciliation": {
+    "uncached_input": 20,
+    "output": 10,
+    "cache_creation": 0,
+    "cache_read": 0,
+    "note": "Tokens the agent billed but never surfaced as a generation (fixed prompt overhead + sub-agent input/cache the stream doesn't bubble up). Booked here so the transcript reconciles to the turn total."
+   },
+   "cost": {
+    "usd": 0.09516499999999997,
+    "source": "native",
+    "complete": true
+   },
+   "turns": [
+    {
+     "turn": 1,
+     "attempt": 1,
+     "started_at": "2026-01-15T09:00:00.100000Z",
+     "ended_at": "2026-01-15T09:00:03.400000Z",
+     "outcome": "COMPLETED",
+     "stop_reason": "end_turn",
+     "hit_tool_call_cap": false,
+     "usage": {
+      "uncached_input": 95040,
+      "output": 25,
+      "cache_creation": 0,
+      "cache_read": 0,
+      "reasoning": 0
+     },
+     "reconciliation": {
+      "uncached_input": 20,
+      "output": 10,
+      "cache_creation": 0,
+      "cache_read": 0,
+      "note": "Tokens the agent billed but never surfaced as a generation (fixed prompt overhead + sub-agent input/cache the stream doesn't bubble up). Booked here so the transcript reconciles to the turn total."
+     },
+     "cost": {
+      "usd": 0.09516499999999997,
+      "source": "native",
+      "complete": true
+     },
+     "provider_calls": [],
+     "provider_retries": [],
+     "harness_reported_turns": 4,
+     "assistant_turns": 3,
+     "final_reply": "done",
+     "timing": {
+      "head_ms": 300.0,
+      "generation_ms": 1900.0,
+      "tool_ms": 800.0,
+      "tail_ms": 300.0
+     },
+     "model": "claude-haiku-4-5-20251001",
+     "duration_ms": 3300.0,
+     "result_subtype": "success",
+     "is_error": false,
+     "agent_output": "done"
+    }
+   ]
+  }
+ },
+ "subagent_trajectories": null
+}
+}

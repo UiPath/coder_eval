@@ -162,8 +162,9 @@ class HarnessContract(Input):
     reports_first_output_latency: bool = Field(
         default=False,
         description=(
-            "Whether the harness marks the start of a model request and its first output item, so that a "
-            "main-thread agent step can record first_output_latency_ms."
+            "Whether the decoder reports the start of a model request and its first output item, so that a "
+            "main-thread agent step can record first_output_latency_ms. A step can still have None: an older "
+            "CLI in the version range can leave the two moments out."
         ),
     )
     honours_route: bool = Field(

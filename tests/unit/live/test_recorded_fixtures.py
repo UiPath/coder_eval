@@ -58,7 +58,10 @@ def _init_lines(path: Path) -> list[dict[str, object]]:
 def test_there_are_recordings_to_check() -> None:
     assert [f"{path.parent.name}/{path.stem}" for path in RECORDINGS] == [
         "antigravity/live_smoke",
+        "claude-code/live_auto_compaction",
         "claude-code/live_billing_error",
+        "claude-code/live_broken_after_block",
+        "claude-code/live_broken_before_block",
         "claude-code/live_dialog",
         "claude-code/live_hello_date",
         "claude-code/live_subagent",

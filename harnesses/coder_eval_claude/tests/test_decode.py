@@ -3,7 +3,8 @@
 Every case that is lines in and facts out is a row of ``decode_cases.yaml``; what the recorded
 streams decode and replay to is ``tests/contract/harness/claude/*.expected.json``. What stays here
 is what a row cannot say: a ``finish`` that must reset the decoder before more lines (the
-refused-credential latch among them), two runs compared, and the pure ``lines`` helpers.
+refused-credential latch among them), two runs compared, the first-output waits that a replay of
+timed lines measures, and the pure ``lines`` helpers.
 """
 
 from __future__ import annotations
@@ -18,8 +19,6 @@ from coder_eval.spi import (
     CostReported,
     ErrorCategory,
     Fact,
-    GenerationEnded,
-    GenerationStarted,
     HarnessError,
     HarnessLine,
     Outcome,
@@ -509,37 +508,3 @@ class TestTheFirstOutputLatency:
     ) -> None:
         answer = [(490, announced("m1")), (500, BLOCK), (520, said("m1")), (530, DELTA), (540, result())]
         assert timed([(0, REQUESTING)], [*marker, *answer]) == [expected]
-
-    def test_a_compaction_keeps_the_output_count_of_the_message_before_it(
-        self, decoder: ClaudeDecoder, line: LineFactory
-    ) -> None:
-        facts = read(decoder, line, announced("m1"), said("m1"), COMPACTED, DELTA)
-        [ended] = only(facts, GenerationEnded)
-        assert ended.usage_delta.output == 500
-
-    def test_a_main_request_leaves_an_open_sub_agent_message_open(
-        self, decoder: ClaudeDecoder, line: LineFactory
-    ) -> None:
-        start = {**announced("s1"), "parent_tool_use_id": "toolu_1"}
-        delta = {**DELTA, "parent_tool_use_id": "toolu_1"}
-        facts = read(decoder, line, start, said("s1", thread="toolu_1"), REQUESTING, delta)
-        [ended] = only(facts, GenerationEnded)
-        assert (ended.thread, ended.usage_delta.output) == ("toolu_1", 500)
-
-    def test_a_broken_sub_agent_message_closes_at_the_next_message_of_its_thread(
-        self, decoder: ClaudeDecoder, line: LineFactory
-    ) -> None:
-        first, second = ({**announced(name), "parent_tool_use_id": "toolu_1"} for name in ("s1", "s2"))
-        read(decoder, line, first, said("s1", thread="toolu_1"))
-        facts = [fact for fact in read(decoder, line, second) if isinstance(fact, GenerationEnded | GenerationStarted)]
-        assert [(type(fact), fact.thread) for fact in facts] == [
-            (GenerationEnded, "toolu_1"),
-            (GenerationStarted, "toolu_1"),
-        ]
-
-    def test_a_repeated_message_start_does_not_close_its_own_message(
-        self, decoder: ClaudeDecoder, line: LineFactory
-    ) -> None:
-        facts = read(decoder, line, announced("m1"), said("m1"), announced("m1"), DELTA)
-        [ended] = only(facts, GenerationEnded)
-        assert ended.usage_delta.output == 500

@@ -64,7 +64,7 @@ def test_every_fixture_is_present() -> None:
     turn each; codex converts eight, writes two by hand (a usage notice re-sent before each reconnect,
     and a message that streamed no delta) and records three; antigravity converts six and records one
     real turn. Claude and pi each record a fourth and second one — the live dialog. Claude records a
-    fifth, a billing refusal.
+    fifth, a billing refusal, and three more against a local stub: two broken streams and a compaction.
     Delegate converts none and records one real turn. Grok Build converts six and records one real turn.
     Freehand builds ten from live spike captures, an eleventh from one of them with its journal lines
     after its result, and records one real turn."""
@@ -74,7 +74,7 @@ def test_every_fixture_is_present() -> None:
     assert _split("antigravity") == (6, 1)
     assert _split("opencode") == (6, 1)
     assert _split("none") == (1, 0)
-    assert _split("claude-code") == (9, 5)
+    assert _split("claude-code") == (9, 8)
     assert _split("delegate") == (0, 1)
     assert _split("grok-build") == (6, 1)
     assert _split("freehand") == (11, 1)

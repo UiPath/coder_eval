@@ -330,7 +330,8 @@ Some points to know:
   cost.
 - Set `reports_first_output_latency` when your decoder emits `RequestStarted` and
   `FirstOutputSeen`. The parity table shows it, so a reader can tell a value that the harness does
-  not support from one that a run did not measure.
+  not support from one that a run did not measure. The conformance kit does not
+  compare the flag with the recorded values, so compare them in a test of your own.
 - `timing_basis` says who stamps the turn. `TURN_CLOCK`: the runner's clock stamps every
   generation and tool from the line arrival times. `CLI_EPOCH_MS`: the harness reports its own
   stamps, and the decoder converts each one with `epoch_stamp(value)` (`at_epoch_ms` for a
@@ -413,12 +414,14 @@ refused. Emit `ProviderRetried` when the vendor's client retries a failed reques
 its `retry.at` unset: coder-eval stamps it. Emit `RequestStarted` when the main thread sends a model
 request, and `FirstOutputSeen` when an output item of its answer starts; you can emit it for every
 item, because the first one counts. Emit `FirstOutputSeen` after the `GenerationStarted` of its
-generation, because a new generation forgets it. Under `CLI_EPOCH_MS`, give each of the two its
-`mark`. Leave out what your stream does not show: the step's `first_output_latency_ms` is then
-`None`. Emit `ContextCompacted` once per compaction of the agent's context, with `None` for a token
-count the stream does not give. The `model` of a `HarnessApplied` is the main thread's model:
-coder-eval names and prices the main thread's turns with it, so never send a sub-agent's model
-there. coder-eval combines them into `trajectory.json`, the [trajectory](GLOSSARY.md#trajectory) in
+generation, because a new generation forgets it. A later `RequestStarted` replaces the open one and
+forgets its first output, so do not emit it again for a retry inside the same step: the wait would
+leave the earlier tries out. Under `CLI_EPOCH_MS`, give each of the two its `mark`. Leave out what
+your stream does not show: the step's `first_output_latency_ms` is then `None`. Emit
+`ContextCompacted` once per compaction of the agent's context, with `None` for a token count the
+stream does not give. The `model` of a `HarnessApplied` is the main thread's model: coder-eval names
+and prices the main thread's turns with it, so never send a sub-agent's model there. coder-eval
+combines them into `trajectory.json`, the [trajectory](GLOSSARY.md#trajectory) in
 [ATIF](GLOSSARY.md#atif). It checks that the token buckets and the time buckets add up, so a decoder
 does not count or cap anything itself. A count that the stream does not carry is `None`, never `0`
 ([Unmeasured](GLOSSARY.md#unmeasured)).

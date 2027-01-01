@@ -20,7 +20,7 @@ from pathlib import Path
 
 import pytest
 
-from coder_eval.testing import UserTurn, assert_buckets, replay
+from coder_eval.testing import UserTurn, agent_extension, assert_buckets, replay
 from coder_eval_claude.harness import ClaudeHarness
 
 
@@ -50,6 +50,22 @@ LIVE = ("live_hello_date", "live_subagent", "live_tool_call_cap", "live_dialog",
 
 def _utterances(name: str) -> list[UserTurn]:
     return [UserTurn(text) for text in DIALOG] if name == "live_dialog" else []
+
+
+FIRST_OUTPUT_WAITS = {
+    "live_broken_after_block": [200.0, 200.0],
+    "live_broken_before_block": [500.0],
+    "live_auto_compaction": [200.0, 200.0, 400.0],
+}
+"""Each main step's wait, at the 100 ms line spacing of a recording. A break after a finished block starts
+a new request, a break before one stays in its request, and a compaction restarts the request it delayed."""
+
+
+@pytest.mark.parametrize("name", FIRST_OUTPUT_WAITS)
+def test_a_recovered_request_keeps_its_own_first_output_wait(name: str) -> None:
+    steps = replay(STREAMS / f"{name}.jsonl", ClaudeHarness()).steps
+    waits = [ext.first_output_latency_ms for step in steps if (ext := agent_extension(step)) is not None]
+    assert waits == [pytest.approx(wait) for wait in FIRST_OUTPUT_WAITS[name]]
 
 
 @pytest.mark.parametrize("name", LIVE)

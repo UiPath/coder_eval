@@ -1046,6 +1046,22 @@ class TestTheStallWatchdog:
         assert ended.outcome is Outcome.COMPLETED
         assert runner_events(lines) == ["stream_opened", *RAN]
 
+    async def test_a_quiet_request_between_generations_runs_to_the_deadline(
+        self, env: LocalEnvironment, fake_dir: Path
+    ) -> None:
+        """An open request is no open generation, so the attempt is a timeout, which is not retried."""
+        _, lines, ended = await drive(
+            FakeHarness(), env, fake_dir, "quiet_request_between_generations", budgets=RunnerBudgets(2.5, 0.5, 0.5)
+        )
+        assert ended.outcome is Outcome.TIMEOUT
+        assert runner_events(lines) == [
+            "stream_opened",
+            "attempt_started",
+            "process_spawned",
+            "deadline_expired",
+            *KILLED[2:],
+        ]
+
     async def test_lines_arriving_keep_re_arming_it(self, env: LocalEnvironment, fake_dir: Path) -> None:
         _, lines, ended = await drive(FakeHarness(), env, fake_dir, "slow_lines")
         assert ended.outcome is Outcome.COMPLETED
