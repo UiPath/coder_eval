@@ -131,6 +131,12 @@ proxy as written. grok does not read `GROK_BASE_URL` or `GROK_API_KEY` on this r
 the URL in its `config.toml`, so `plan` refuses a `LITELLM_BASE_URL` that carries a user name, a
 password, a query or a fragment.
 
+To serve an Atlas Cloud model instead, put `ATLASCLOUD_API_KEY` in the proxy's environment
+(a key from [the Atlas Cloud console](https://console.atlascloud.ai/api-keys))
+and set `LITELLM_MODEL=atlascloud/qwen/qwen3.5-flash`. That route returns no per-call cost and the
+rate card has no entry for this model, so its cost is recorded as unmeasured and a task with
+`run_limits.max_usd` is refused (register a rate with `register_pricing` to price it).
+
 Each model call sends the `x-ce-cost` header, so the run joins the proxy's real bill of each call
 from `LITELLM_COST_LOG` (the same path as the proxy's). grok's two session-title requests ask the
 proxy for `grok-4.6`, and they do not send the header. The shipped proxy config

@@ -20,6 +20,9 @@
 #   AWS_BEARER_TOKEN_BEDROCK  — Bedrock bearer token (LiteLLM forwards it).
 #   AWS_REGION=eu-north-1      — EU residency (Stockholm).
 #   LITELLM_MASTER_KEY         — the virtual key clients present as LITELLM_AUTH_TOKEN.
+#   OPENROUTER_API_KEY         — only for the openrouter/* models below.
+#   ATLASCLOUD_API_KEY         — only for the atlascloud/* model below (key from
+#                                https://console.atlascloud.ai/api-keys).
 #
 # Run manually with the locked packages of tools/litellm_proxy/uv.lock (the venv stays
 # outside tools/, which the lint ladder reads):
@@ -97,6 +100,17 @@ model_list:
           sort: price
           allow_fallbacks: true
           only: ["fireworks", "together", "deepinfra"]
+  # Atlas Cloud (https://www.atlascloud.ai/) — an OpenAI-compatible gateway, so LiteLLM
+  # does the Anthropic<->OpenAI translation through its generic `openai/` route with a custom
+  # api_base. Unlike the OpenRouter models above it has no provider routing, and its responses
+  # carry no usage.cost: cost_logger.py writes the tag and the tokens with `cost: null`. The rate
+  # card has no entry for this model, so its cost stays unmeasured and a task with
+  # run_limits.max_usd is refused.
+  - model_name: atlascloud/qwen/qwen3.5-flash
+    litellm_params:
+      model: openai/qwen/qwen3.5-flash
+      api_base: https://api.atlascloud.ai/v1
+      api_key: os.environ/ATLASCLOUD_API_KEY
 
 litellm_settings:
   # Silently drop provider-unsupported OpenAI/Anthropic params rather than 400.
