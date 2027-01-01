@@ -56,6 +56,11 @@ def _json_ordered(compare: Callable[[Any, Any], bool]) -> Callable[[Any, Any], b
     )
 
 
+def _refuse_constant(token: str) -> Any:
+    """Refuse the tokens that `json.loads` reads and JSON does not have; ``NaN < minimum`` is false."""
+    raise ValueError(f"{token} is not a JSON value")
+
+
 _OPERATORS: dict[JsonOperator, Callable[[Any, Any], bool]] = {
     "equals": _json_equals,
     "not_equals": lambda actual, expected: not _json_equals(actual, expected),
@@ -85,7 +90,7 @@ class JsonCheck:
             return scored_zero(criterion, error=reason)
 
         try:
-            data = json.loads(content)
+            data = json.loads(content, parse_constant=_refuse_constant)
         except (ValueError, RecursionError) as exc:
             return scored_zero(criterion, error=f"Invalid JSON in '{criterion.path}': {exc}")
 
