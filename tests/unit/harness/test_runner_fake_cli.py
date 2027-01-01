@@ -1046,13 +1046,16 @@ class TestTheStallWatchdog:
         assert ended.outcome is Outcome.COMPLETED
         assert runner_events(lines) == ["stream_opened", *RAN]
 
+    @pytest.mark.parametrize(
+        "body", ["quiet_request_between_generations", "quiet_request_after_an_abandoned_generation"]
+    )
     async def test_a_quiet_request_between_generations_runs_to_the_deadline(
-        self, env: LocalEnvironment, fake_dir: Path
+        self, env: LocalEnvironment, fake_dir: Path, body: str
     ) -> None:
-        """An open request is no open generation, so the attempt is a timeout, which is not retried."""
-        _, lines, ended = await drive(
-            FakeHarness(), env, fake_dir, "quiet_request_between_generations", budgets=RunnerBudgets(2.5, 0.5, 0.5)
-        )
+        """An open request is no open generation, so the attempt is a timeout, which is not retried.
+
+        A generation that never ended is over when the next one of its thread starts."""
+        _, lines, ended = await drive(FakeHarness(), env, fake_dir, body, budgets=RunnerBudgets(2.5, 0.5, 0.5))
         assert ended.outcome is Outcome.TIMEOUT
         assert runner_events(lines) == [
             "stream_opened",

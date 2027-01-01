@@ -855,6 +855,15 @@ BODIES: Mapping[str, str] = {
         while True:
             time.sleep(0.05)
     """,
+    "quiet_request_after_an_abandoned_generation": """
+        write(json.dumps({"ev": "turn_started", "id": "t1"}))
+        write(json.dumps({"ev": "gen_start"}))
+        write(json.dumps({"ev": "gen_start"}))
+        write(json.dumps({"ev": "gen_end", "id": "m2"}))
+        write(json.dumps({"ev": "request"}))
+        while True:
+            time.sleep(0.05)
+    """,
     "stall_with_a_tool_running": """
         write(json.dumps({"ev": "turn_started", "id": "t1"}))
         write(json.dumps({"ev": "gen_start"}))

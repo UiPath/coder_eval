@@ -481,6 +481,22 @@ class TestTheFirstOutputLatency:
         answer = [(8070, announced("m1")), (8100, BLOCK), (8110, said("m1")), (8120, DELTA), (8130, result())]
         assert timed([(0, REQUESTING), (8000, COMPACTED), *answer]) == [100.0]
 
+    def test_a_compaction_while_a_message_is_open_leaves_its_wait(self) -> None:
+        assert timed(
+            [
+                *(
+                    (0, REQUESTING),
+                    (90, announced("m1")),
+                    (100, BLOCK),
+                    (150, said("m1")),
+                    (160, COMPACTED),
+                    (170, DELTA),
+                ),
+                *((200, REQUESTING), (240, announced("m2")), (250, BLOCK), (260, said("m2")), (270, DELTA)),
+                (280, result()),
+            ]
+        ) == [100.0, 50.0]
+
     def test_a_manual_compaction_does_not_start_the_next_request(self) -> None:
         answer = [(590, announced("m1")), (600, BLOCK), (610, said("m1")), (620, DELTA), (630, result())]
         assert timed([(0, COMPACTED), (10, COMPACT_BOUNDARY), (500, REQUESTING), *answer]) == [100.0]

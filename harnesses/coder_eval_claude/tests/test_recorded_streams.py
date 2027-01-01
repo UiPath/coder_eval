@@ -5,8 +5,8 @@ What each stream decodes and replays to is its golden,
 `tests/contract/harness/test_stream_goldens.py` checks: the outcomes, the steps and threads, the
 tool calls, the skills and MCP tools the run applied, and the error a billing refusal names. A
 golden pins values, so what stays here are the rules a regenerated golden could break unread:
-every bucket a live run still reports, and a dialog that opens each turn with one user step,
-replayed with the utterances the run really sent.
+every bucket a live run still reports, the first-output wait of each request that the CLI recovered,
+and a dialog that opens each turn with one user step, replayed with the utterances the run really sent.
 
 What the files may CARRY is checked in `tests/unit/live/test_recorded_fixtures.py`, through the
 recorder's own gate, because a second list of needles here would drift from the scrub.
@@ -45,7 +45,8 @@ Code is prompted over ``stdin``, which the runner tees, so the recording itself 
 sent."""
 
 LIVE = ("live_hello_date", "live_subagent", "live_tool_call_cap", "live_dialog", "live_billing_error")
-"""The live recordings: three single turns, a two-turn dialog and a billing refusal."""
+"""The recordings against the real API: three single turns, a two-turn dialog and a billing refusal.
+The recordings against a local stub are in ``FIRST_OUTPUT_WAITS``."""
 
 
 def _utterances(name: str) -> list[UserTurn]:

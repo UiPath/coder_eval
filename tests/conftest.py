@@ -143,9 +143,10 @@ REACH_TOTAL = 1200
 """The full parametrisation (200 seeds x 2 bases x 3 granularities), which
 ``test_reducer_property`` asserts against its own parameters. A filtered run floors nothing."""
 
-REACH_FLOORS: dict[str, int] = {"closed": 600, "closed-tokens": 560, "closed-measured": 80}
+REACH_FLOORS: dict[str, int] = {"closed": 600, "closed-tokens": 560, "closed-measured": 80, "closed-first-output": 120}
 """Measured over the 1200 cases: 750 close, 708 of those compare at least one token
-bucket, 102 close a fully measured turn. Each floor sits ~20% under its own measurement.
+bucket, 102 close a fully measured turn, 151 have a step with a first-output latency. Each floor sits ~20%
+under its own measurement.
 
 Nested, not disjoint: a floor on "closed but unmeasured" would go RED when a generator change made
 more cases fully measured, which is an improvement."""

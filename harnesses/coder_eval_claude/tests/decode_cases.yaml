@@ -91,7 +91,7 @@
   - {fact: ModelTurnStarted, line: 2, turn_id: m1, model: claude-haiku-4-5-20251001}
   - {fact: TextDelta, line: 2, text: hi}
   - {fact: GenerationEnded, line: 5, message_id: m1, blocks: [{block: {kind: text, sequence: 0}, text: hi}], usage_delta: {uncached_input: 10, output: 500}, model: claude-haiku-4-5-20251001}
-- id: a compaction keeps the output count of the message before it
+- id: a compaction keeps the output count and the request of the message before it
   lines:
   - {type: stream_event, event: {type: message_start, message: {id: m1, model: claude-haiku-4-5-20251001, usage: {input_tokens: 10, output_tokens: 3}}}}
   - {type: assistant, message: {id: m1, model: claude-haiku-4-5-20251001, content: [{type: text, text: hi}], usage: {input_tokens: 10, output_tokens: 3}}}
@@ -101,7 +101,6 @@
   - {fact: GenerationStarted}
   - {fact: ModelTurnStarted, line: 2, turn_id: m1, model: claude-haiku-4-5-20251001}
   - {fact: TextDelta, line: 2, text: hi}
-  - {fact: RequestStarted, line: 3}
   - {fact: GenerationEnded, line: 4, message_id: m1, blocks: [{block: {kind: text, sequence: 0}, text: hi}], usage_delta: {uncached_input: 10, output: 500}, model: claude-haiku-4-5-20251001}
 - id: a main request leaves an open sub-agent message open
   lines:

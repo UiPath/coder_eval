@@ -288,6 +288,9 @@ The record format is in [RECORD_FORMAT](../RECORD_FORMAT.md):
   the CLI, reaps its process group, and ends the turn as `timeout`.
 - **Crashes.** A CLI that dies during a turn ends the turn as `crashed`. The runner
   retries an attempt only when the failed one made no tool call.
+- **Silent requests.** The stall limit covers a message that has started. A request that stays silent
+  before its message starts, after a complete message or one that broke after a finished block, runs
+  to the turn deadline and ends as `timeout`, which is not retried.
 - **Retried requests.** A request that the CLI retries by itself (a rate limit, an overloaded
   API, a server error) does not end the turn. The turn record keeps each retry of the main
   agent's requests under `provider_retries`, and the log shows one WARNING for it. A sub-agent's

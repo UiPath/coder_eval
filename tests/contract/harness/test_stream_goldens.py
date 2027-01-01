@@ -15,7 +15,7 @@ import pytest
 
 from coder_eval.harness.registry import load_harnesses
 from coder_eval.schema.records.atif import Trajectory
-from coder_eval.schema.records.views import trajectory_extension
+from coder_eval.schema.records.views import tool_calls, trajectory_extension
 from coder_eval.testing.goldens import assert_stream_golden
 
 
@@ -27,6 +27,16 @@ GOLDENS = sorted(HERE.glob("*/*.expected.json"))
 @pytest.mark.parametrize("stream", STREAMS, ids=[f"{path.parent.name}/{path.stem}" for path in STREAMS])
 def test_a_recorded_stream_replays_to_its_golden(stream: Path) -> None:
     assert_stream_golden(stream, load_harnesses()[stream.parent.name]())
+
+
+@pytest.mark.parametrize("stream", STREAMS, ids=[f"{path.parent.name}/{path.stem}" for path in STREAMS])
+def test_an_attempts_recorded_tool_calls_are_the_ones_it_replays_to(stream: Path) -> None:
+    golden = json.loads(stream.with_suffix(".expected.json").read_text(encoding="utf-8"))
+    trajectory = Trajectory.model_validate(golden["trajectory"])
+    records = [json.loads(line) for line in stream.read_text(encoding="utf-8").splitlines()]
+    for ended in (record for record in records if record.get("event") == "attempt_ended"):
+        if ended.get("tool_calls") is not None:
+            assert ended["tool_calls"] == len(tool_calls(trajectory, ended["turn"], ended["attempt"]))
 
 
 def test_every_golden_has_its_stream() -> None:
