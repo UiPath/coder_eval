@@ -7,9 +7,15 @@ updates the pre-commit hook repositories, and the commit hook runs the ruff of `
 
 from __future__ import annotations
 
+import os
+import shutil
+import socket
+import subprocess
+import sys
 import tomllib
 from pathlib import Path
 
+import pytest
 import yaml
 from packaging.requirements import Requirement
 from packaging.specifiers import SpecifierSet
@@ -80,6 +86,55 @@ def test_the_atlascloud_model_routes_to_the_openai_compatible_gateway() -> None:
     assert "extra_body" not in params
 
 
-def test_the_start_script_exports_the_atlascloud_key() -> None:
-    script = (PROXY / "start-litellm.sh").read_text(encoding="utf-8")
-    assert 'export ATLASCLOUD_API_KEY="${ATLASCLOUD_API_KEY:-$(read_env ATLASCLOUD_API_KEY)}"' in script
+def _run_start_script(tmp_path: Path, env_file_lines: list[str], extra_env: dict[str, str]) -> tuple[str, str]:
+    """Run start-litellm.sh against a stub `uv`; return what the stub received and the script's stdout."""
+    stub_dir = tmp_path / "bin"
+    stub_dir.mkdir()
+    seen = tmp_path / "seen"
+    stub = stub_dir / "uv"
+    stub.write_text('#!/bin/sh\nprintf \'%s\' "$ATLASCLOUD_API_KEY" > "$SEEN_FILE"\n', encoding="utf-8")
+    stub.chmod(0o755)
+    env_file = tmp_path / "env"
+    env_file.write_text("\n".join(env_file_lines) + "\n", encoding="utf-8")
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    env = {
+        "PATH": f"{stub_dir}{os.pathsep}{os.environ['PATH']}",
+        "HOME": str(tmp_path),
+        "ENV_FILE": str(env_file),
+        "LITELLM_PORT": str(port),
+        "LITELLM_COST_LOG": str(tmp_path / "costs.jsonl"),
+        "LITELLM_MASTER_KEY": "test-master",
+        "SEEN_FILE": str(seen),
+        **extra_env,
+    }
+    bash = shutil.which("bash")
+    assert bash is not None
+    done = subprocess.run(
+        [bash, str(PROXY / "start-litellm.sh")], env=env, capture_output=True, text=True, timeout=60, check=True
+    )
+    return seen.read_text(encoding="utf-8"), done.stdout
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the start script is bash")
+def test_the_start_script_exports_the_atlascloud_key_from_env_file_and_environment(tmp_path: Path) -> None:
+    lines = ["AWS_BEARER_TOKEN_BEDROCK=fake-bedrock", "ATLASCLOUD_API_KEY=from-env-file"]
+    (tmp_path / "a").mkdir()
+    seen, _ = _run_start_script(tmp_path / "a", lines, {})
+    assert seen == "from-env-file"
+    (tmp_path / "b").mkdir()
+    seen, _ = _run_start_script(tmp_path / "b", lines, {"ATLASCLOUD_API_KEY": "from-environment"})
+    assert seen == "from-environment"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the start script is bash")
+def test_the_start_script_never_hands_an_empty_atlascloud_key_to_the_proxy(tmp_path: Path) -> None:
+    seen, out = _run_start_script(
+        tmp_path,
+        ["AWS_BEARER_TOKEN_BEDROCK=fake-bedrock"],
+        {"OPENAI_API_KEY": "unrelated-openai-key"},
+    )
+    assert seen
+    assert seen != "unrelated-openai-key"
+    assert "atlascloud/* model is not usable" in out
