@@ -1498,6 +1498,7 @@ class TestTheTaskDirectoryIsRefused:
             ({"type": "json_check", "path": "o.json", "json_schema": "${TASK_DIR}/s.json"}, "json_schema"),
             ({"type": "llm_judge", "prompt": "p", "files": ["$TASK_DIR/rubric.md"]}, "files"),
             ({"type": "llm_judge", "prompt": "p", "files": ["${TASK_DIR}/r.md"]}, "files"),
+            ({"type": "agent_judge", "prompt": "p", "agent": factories.hooked_judge_agent("$TASK_DIR/g.py")}, "agent"),
         ],
         ids=[
             "run-command",
@@ -1506,6 +1507,7 @@ class TestTheTaskDirectoryIsRefused:
             "json-check-schema-braced",
             "judge-files",
             "judge-files-braced",
+            "judge-hook",
         ],
     )
     def test_a_criterion_that_reads_it_is_refused(self, criterion: dict[str, Any], field: str) -> None:
@@ -1524,7 +1526,16 @@ class TestTheTaskDirectoryIsRefused:
             _reading_the_task_directory(
                 pre_run=[{"command": "echo $TASK_DIRECTORY"}],
                 post_run=[{"command": "true"}],
-                success_criteria=[{"type": "run_command", "command": "echo $TASK_DIR_X", "description": "r"}],
+                success_criteria=[
+                    {"type": "run_command", "command": "echo $TASK_DIR_X", "description": "r"},
+                    {
+                        "type": "agent_judge",
+                        "description": "off",
+                        "prompt": "p",
+                        "enabled": False,
+                        "agent": factories.hooked_judge_agent("$TASK_DIR/g.py"),
+                    },
+                ],
             )
         )
 

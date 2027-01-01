@@ -143,6 +143,7 @@ def _reference_body(_host_home: Path) -> str:
         "    f\"reference_plant={attempt(lambda: (reference / 'planted.txt').write_text('PLANTED'))}\",\n"
         "    f\"reference_rename={attempt(lambda: os.rename(reference, f'{reference}-x'), OSError)}\",\n"
         "    f\"reference_named={(str(reference) + '/') in turn.prompt}\",\n"
+        "    f\"reference_variable={os.environ.get('REFERENCE_DIR') == str(reference)}\",\n"
         "    f\"workspace={sorted(os.listdir('.'))}\",\n"
         "]\n"
         'text = await call_tool("submit_verdict", {"score": 0.9, "rationale": "relayed", "findings": facts})\n'
@@ -318,5 +319,6 @@ async def test_the_judges_reference_is_root_owned_and_read_only_outside_its_copy
         "reference_plant=denied",
         "reference_rename=denied",
         "reference_named=True",
+        "reference_variable=True",
         "workspace=['main.py']",
     ]

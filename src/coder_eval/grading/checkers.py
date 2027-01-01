@@ -23,10 +23,17 @@ from coder_eval.kernel.errors import JudgeInfrastructureError, cut_head
 from coder_eval.kernel.ports import Workspace
 from coder_eval.kernel.timing import WallClock, elapsed_ms
 from coder_eval.schema.inputs.criteria import BaseSuccessCriterion
+from coder_eval.schema.inputs.criteria.judges import JudgeCriterion
 from coder_eval.schema.inputs.routing import ApiRoute
 from coder_eval.schema.records.atif import Trajectory
 from coder_eval.schema.records.common import UNMEASURED_TEXT, Cost, Measured, Score, Unmeasured, Usage
-from coder_eval.schema.records.grade import CriterionDetail, CriterionResult, CriterionStatus, JudgeTranscript
+from coder_eval.schema.records.grade import (
+    CriterionDetail,
+    CriterionResult,
+    CriterionStatus,
+    JudgeDetail,
+    JudgeTranscript,
+)
 
 
 if TYPE_CHECKING:
@@ -184,8 +191,11 @@ def result(
     whether a measured score cleared the criterion's own threshold, and stays ``None`` when
     nothing was measured. Weight, threshold and gating come off the criterion, so a checker
     cannot return a result that disagrees with what it graded. ``duration_ms`` is not a keyword
-    here: :func:`check_one` stamps it, because only the caller sees the whole check.
+    here: :func:`check_one` stamps it, because only the caller sees the whole check. A judge that
+    gives no ``detail``, a plugin's judge included, gets an empty `JudgeDetail`, so a report reads it as a judge.
     """
+    if detail is None and isinstance(criterion, JudgeCriterion):
+        detail = JudgeDetail()
     measured: Score = Unmeasured() if score is None else Measured(value=score)
     if passed is None and isinstance(measured, Measured):
         passed = measured.value >= criterion.pass_threshold

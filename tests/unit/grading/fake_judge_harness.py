@@ -30,6 +30,7 @@ from coder_eval.spi import (
     AdapterTurn,
     AttemptOutcome,
     BaseAgentConfig,
+    CostReported,
     Environment,
     Fact,
     FactBlock,
@@ -82,7 +83,11 @@ class JudgeScript:
     calls: list[ScriptedCall] = field(default_factory=list)
     final_reply: str = "Verdict submitted."
     crash: str | None = None
+    crash_once: bool = False
+    """Whether only the first session crashes."""
     usage: Usage = field(default_factory=lambda: Usage(uncached_input=120, output=30))
+    cost_usd: float | None = None
+    """What the vendor says the turn cost; ``None`` when it says nothing."""
     hold: asyncio.Event | None = None
     started: asyncio.Event = field(default_factory=asyncio.Event)
     """Set once `during` is inside the turn, for a test that cancels the check mid-turn."""
@@ -158,9 +163,14 @@ class FakeJudgeHarness(AdapterHarness[_JudgeDecoder]):
         for arguments in self.script.verdicts:
             self.script.handler_replies.append(await self._submit(arguments))
         if self.script.crash is not None:
-            raise RuntimeError(self.script.crash)
+            reason = self.script.crash
+            if self.script.crash_once:
+                self.script.crash = None
+            raise RuntimeError(reason)
         reply = {"text": self.script.final_reply, **self.script.usage.model_dump()}
         turn.notify({"method": "gen_end", "params": reply})
+        if self.script.cost_usd is not None:
+            turn.notify({"method": "cost", "params": {"usd": self.script.cost_usd}})
         turn.notify({"method": "turn_end"})
         await turn.close()
 
@@ -209,6 +219,8 @@ def _decode(method: str, params: Mapping[str, Any]) -> Fact | None:
             usage = Usage(uncached_input=params.get("uncached_input"), output=params.get("output"))
             block = FactBlock(RecordBlock(kind="text", sequence=0), str(params.get("text", "")))
             return GenerationEnded(message_id="m-judge", blocks=(block,), usage_delta=usage)
+        case "cost":
+            return CostReported(usd=params["usd"])
         case "turn_end":
             return TurnEnded(stop_reason="end_turn")
     return None

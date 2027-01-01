@@ -56,6 +56,8 @@ environment and verdict path are a trust boundary. ADR 0013 holds the rules of e
   (`SECURITY.md` names the root exception). A container grade with no `judge_image` is a
   `CheckerMisuseError`, never a host judge. Under tempdir the agent already runs on the host as the
   user, so a host judge adds no exposure. arch#judges holds more limits.
+- <a id="judge-has-reference-variable"></a>**`$REFERENCE_DIR` names the staged reference in the agent
+  judge's environment.** A hook does not read the prompt.
 - <a id="one-rule-picks-judge"></a>**One rule picks the judge model.** The judge and the
   recorded-commands line of `evaluate` both call `judge_model`, so the model that a user consents to
   is the model that the judge calls.
@@ -68,9 +70,9 @@ environment and verdict path are a trust boundary. ADR 0013 holds the rules of e
   the evaluation calls run on a Claude backend, and a LiteLLM judge needs the model that only
   `checker_context.api_route` names. `plan.json` records the three routes of each task, so the
   record says where each call went.
-- <a id="judge-floor-wins"></a>**The judge's security floor wins over the task.** Over the task's
-  `agent:` block, `judge_agent_config` forces no setting sources, a replaced system prompt, the
-  ignore floor, the verdict tool and the criterion's `max_turns`.
+- <a id="judge-floor-wins"></a>**The judge's security floor wins over the task.** `judge_agent_config`
+  forces no setting sources, only its own MCP server, a replaced system prompt, the ignore floor,
+  the verdict tool and the criterion's `max_turns`.
 - <a id="judge-turn-crashed-provider"></a>**A judge turn that crashed on an infrastructure fault
   escalates.** On a fault of the judge's provider or its sandbox, `turn_reply` raises
   `JudgeInfrastructureError` and the row stays ungraded. The agent cannot forge the error kind,

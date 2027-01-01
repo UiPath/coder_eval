@@ -59,6 +59,12 @@ def task(**overrides: Any) -> TaskDefinition:
     return TaskDefinition(**(defaults | overrides))
 
 
+def hooked_judge_agent(script: str) -> dict[str, Any]:
+    """An agent judge's ``agent:`` block whose hook runs ``script`` before each tool call."""
+    hook = {"matcher": "*", "hooks": [{"type": "command", "command": f'python3 "{script}" || exit 2'}]}
+    return {"type": "claude-code", "claude_settings": {"hooks": {"PreToolUse": [hook]}}}
+
+
 def class_contract(task: TaskDefinition) -> HarnessContract | None:
     """The class constant of the task's registered kind; ``None`` for no kind or an unregistered one."""
     harness_cls = harness_class_of(task)

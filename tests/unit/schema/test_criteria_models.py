@@ -874,6 +874,10 @@ _TASK = "$TASK_DIR"
 _REFERENCE = "$REFERENCE_DIR"
 
 
+_RULED = {"type": "claude-code", "allowed_tools": ["Bash(python3 $REFERENCE_DIR/check.py)"]}
+_UNUSED_PROMPT = {"type": "claude-code", "system_prompt": "see $REFERENCE_DIR"}
+
+
 @pytest.mark.parametrize(
     ("payload", "token", "expected"),
     [
@@ -917,6 +921,49 @@ def test_a_criterion_names_its_fields_that_use_a_token(
     payload: dict[str, Any], token: str, expected: tuple[str, ...]
 ) -> None:
     assert ADAPTER.validate_python({"description": "d", **payload}).token_fields(token) == expected
+
+
+@pytest.mark.parametrize(
+    ("judge", "token", "expected"),
+    [
+        ({"agent": factories.hooked_judge_agent("$REFERENCE_DIR/g.py")}, _REFERENCE, True),
+        ({"agent": factories.hooked_judge_agent("${REFERENCE_DIR}/g.py")}, _REFERENCE, True),
+        ({"agent": factories.hooked_judge_agent("$TASK_DIR/g.py")}, _TASK, True),
+        ({"agent": factories.hooked_judge_agent("$TASK_DIR/g.py")}, _REFERENCE, False),
+        ({"agent": factories.hooked_judge_agent("$REFERENCE_DIRS/g.py")}, _REFERENCE, False),
+        ({"agent": _RULED}, _REFERENCE, True),
+        ({"prompt": "see $REFERENCE_DIR"}, _REFERENCE, False),
+        ({"agent": _UNUSED_PROMPT}, _REFERENCE, False),
+    ],
+    ids=["hook", "braced", "task-dir", "other-token", "longer-name", "tool-rule", "prompt", "system-prompt"],
+)
+def test_an_agent_judge_says_whether_its_agent_block_uses_a_token(
+    judge: dict[str, Any], token: str, expected: bool
+) -> None:
+    criterion = ADAPTER.validate_python({"type": "agent_judge", "description": "d", "prompt": "p", **judge})
+    assert isinstance(criterion, AgentJudgeCriterion)
+    assert criterion.agent_uses(token) is expected
+    assert criterion.token_fields(token) == ()
+
+
+@pytest.mark.parametrize("reference", [None, {"directory": "reference"}], ids=["no-reference", "declined"])
+def test_a_stored_task_whose_judge_needs_an_absent_reference_still_loads(reference: dict[str, str] | None) -> None:
+    judge = {
+        "type": "agent_judge",
+        "description": "j",
+        "prompt": "p",
+        "agent": factories.hooked_judge_agent("$REFERENCE_DIR/g.py"),
+    }
+    task = TaskDefinition.model_validate(
+        {
+            "task_id": "t",
+            "description": "d",
+            "agent": {"type": "none"},
+            "success_criteria": [judge | {"include_reference": False}],
+            "reference": reference,
+        }
+    )
+    assert TaskDefinition.model_validate_json(task.model_dump_json()) == task
 
 
 class TestABracedTokenInAPathFieldIsRefused:

@@ -64,8 +64,9 @@ def recorded_commands(
     """What grading this entry over ``workspace`` would make this host do that the operator did not write.
 
     One line per criterion whose entry is not ``read_only``, or whose type no installed entry
-    serves — a ``run_command`` by its command, a judge by what it spends, any other type by name —
-    one per ``env_packages`` install the grade will repeat because
+    serves — a ``run_command`` by its command, an agent judge by its prompt and its whole
+    ``agent:`` block (the tools, and a hook that runs a command), an LLM judge by
+    what it spends, any other type by name — one per ``env_packages`` install the grade will repeat because
     ``workspace`` lost its tree, one for a reference outside ``trusted_root`` that the grade would
     copy in, and, for a container grade, the container launch with its image, mounts and
     network. With ``mock_path_dirs`` declared, each registered workspace step is listed: it runs
@@ -110,7 +111,11 @@ def _criterion_line(criterion: BaseSuccessCriterion, route: ApiRoute | None) -> 
     if isinstance(criterion, RunCommandCriterion):
         return criterion.command
     if isinstance(criterion, AgentJudgeCriterion):
-        return f"<agent_judge: spawns a tool-using agent — {criterion.description}>"
+        agent = criterion.agent.model_dump(mode="json", exclude_none=True)
+        return (
+            f"<{criterion.type}: spawns a tool-using agent — {criterion.description!r}, "
+            + f"with prompt {criterion.prompt!r} and agent {agent!r}>"
+        )
     if isinstance(criterion, LLMJudgeCriterion):
         return f"<llm_judge: sends artifacts to {judge_model(criterion, route)} on your credentials{_overrides(route)}>"
     return f"<{criterion.type}: runs beyond the read-only checks — {criterion.description}>"

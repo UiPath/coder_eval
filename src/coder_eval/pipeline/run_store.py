@@ -16,10 +16,10 @@ Rationale: docs/adr/0009-credentials-and-redaction.md#one-chokepoint-runstore-re
 
 from __future__ import annotations
 
-import functools
 import logging
 import shutil
 import threading
+from collections import Counter
 from collections.abc import Callable, Generator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -428,25 +428,38 @@ class RunStore:
     def artifacts_dir(self, key: ReplicateKey) -> Path:
         return self.replicate_dir(key) / ARTIFACTS_DIR
 
-    def judge_transcript_path(self, key: ReplicateKey, grade_n: int, n: int) -> Path:
-        """``judge/<grade>-<n>.yaml``: the path is derived from the grade's position, never stored."""
-        return self.replicate_dir(key) / JUDGE_DIR / f"{grade_n}-{n}.yaml"
+    def judge_transcript_path(self, key: ReplicateKey, grade_n: int, n: int, k: int = 1) -> Path:
+        """``judge/<grade>-<n>.yaml``, and ``judge/<grade>-<n>-<k>.yaml`` for the k-th transcript of one
+        criterion, from the second: the path is derived from the grade's position, never stored."""
+        suffix = "" if k == 1 else f"-{k}"
+        return self.replicate_dir(key) / JUDGE_DIR / f"{grade_n}-{n}{suffix}.yaml"
 
-    def write_judge_transcript(self, key: ReplicateKey, grade_n: int, n: int, transcript: JudgeTranscript) -> str:
+    def write_judge_transcript(
+        self, key: ReplicateKey, grade_n: int, n: int, transcript: JudgeTranscript, *, k: int = 1
+    ) -> str:
         """Write one judge transcript beside the grade and answer with its replicate-relative name.
 
         YAML with block literals for the long fields, the seven keys in 0.12.7's order, so a
         reviewer reads it the way they read the old ``judge-<n>.yaml``. Atomic like every other
         write here. The name it answers with is what `JudgeDetail.transcript_file` carries.
         """
-        path = self.judge_transcript_path(key, grade_n, n)
+        path = self.judge_transcript_path(key, grade_n, n, k)
         path.parent.mkdir(parents=True, exist_ok=True)
         self._write_text(path, transcript_yaml(transcript))
         return path.relative_to(self.replicate_dir(key)).as_posix()
 
     def transcript_sink(self, key: ReplicateKey, grade_n: int) -> Callable[[int, JudgeTranscript], str]:
-        """`write_judge_transcript` bound to one replicate and one grade, for a judge to call."""
-        return functools.partial(self.write_judge_transcript, key, grade_n)
+        """`write_judge_transcript` bound to one replicate and one grade, for a judge to call.
+
+        A criterion that writes several transcripts gets a file for each, so none replaces another.
+        """
+        written: Counter[int] = Counter()
+
+        def write(n: int, transcript: JudgeTranscript) -> str:
+            written[n] += 1
+            return self.write_judge_transcript(key, grade_n, n, transcript, k=written[n])
+
+        return write
 
     def set_aside(self, key: ReplicateKey) -> Path | None:
         """Move what an unfinished execution of ``key`` left out of the way, and answer where to.

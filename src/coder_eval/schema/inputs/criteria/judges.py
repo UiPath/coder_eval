@@ -13,7 +13,12 @@ from typing import Literal, NamedTuple
 from pydantic import Field, field_validator
 
 from coder_eval.schema.inputs.agent_config import BaseAgentConfig, ResolvedAgentConfig
-from coder_eval.schema.inputs.container_paths import host_paths, path_uses_token, require_bare_tokens
+from coder_eval.schema.inputs.container_paths import (
+    command_uses_token,
+    host_paths,
+    path_uses_token,
+    require_bare_tokens,
+)
 from coder_eval.schema.inputs.criteria.base import BaseSuccessCriterion, default_judge_agent_config
 from coder_eval.schema.inputs.judge_defaults import DEFAULT_JUDGE_MODEL
 
@@ -144,7 +149,8 @@ class JudgeCriterion(BaseSuccessCriterion):
         description=(
             "When true, persist a ``JudgeTranscript`` (raw verdict + rendered prompts + token "
             "usage, plus the judge's own tool calls for agent_judge) to a sibling "
-            "``judge/<grade>-<idx>.yaml`` file beside the grade. Set to false to drop the "
+            "``judge/<grade>-<idx>.yaml`` file beside the grade, or ``judge/<grade>-<idx>-<k>.yaml`` "
+            "for a later session of a plugin's check. Set to false to drop the "
             "transcript when on-disk size matters (e.g. 1000-row datasets). The verbose "
             "``findings`` field on the result is persisted regardless."
         ),
@@ -252,7 +258,8 @@ class AgentJudgeCriterion(JudgeCriterion):
         description=(
             "When true (default) and task.reference is set, copy the reference tree to a "
             "read-only path outside the judge's working directory, which the prompt names, for "
-            "Read/Glob browsing. It is staged, not inlined into the prompt — use "
+            "Read/Glob browsing. The judge's shell and hooks have that path as ``$REFERENCE_DIR``. "
+            "It is staged, not inlined into the prompt — use "
             "``$REFERENCE_DIR/<path>`` entries in ``files`` to pre-attach specific assets as "
             "text. ``plan`` refuses a reference over max_reference_files or max_reference_bytes. "
             "Silently omitted if no reference is configured. Set to false if a reference "
@@ -314,8 +321,9 @@ class AgentJudgeCriterion(JudgeCriterion):
             "Judge agent configuration. Defaults to a sonnet, bypass-permissions judge that is "
             "offered Bash, Read, Glob and Grep; set allowed_tools to change the set. Override fields per task as "
             "needed, naming the kind in ``type``. For security, the judge always runs with "
-            "setting_sources=[] regardless of what this field declares, and a kind that cannot "
-            "host the verdict tool in-process is refused at plan."
+            "setting_sources=[] and strict_mcp_config, regardless of what this field declares, and a kind that cannot "
+            "host the verdict tool in-process is refused at plan. So is an enabled judge whose block names "
+            "``$REFERENCE_DIR`` with no staged reference, or a file that the reference does not hold."
         ),
     )
 
@@ -331,6 +339,19 @@ class AgentJudgeCriterion(JudgeCriterion):
         if agent.type is None:
             raise ValueError("a judge's `agent:` block must name its `type` (for example `type: claude-code`)")
         return agent
+
+    def agent_uses(self, token: str) -> bool:
+        """Whether a hook, a setting or a tool rule of the judge's ``agent:`` block names ``token``.
+
+        The judge replaces ``system_prompt``, so that field does not count. This is not a part of
+        `token_fields`, because a load also reads that, and a stored run must stay readable.
+        """
+        return command_uses_token(self.agent_text, token)
+
+    @property
+    def agent_text(self) -> str:
+        """The ``agent:`` block as JSON, without the ``system_prompt`` that the judge replaces."""
+        return self.agent.model_dump_json(exclude={"system_prompt"})
 
 
 type AnyJudgeCriterion = LLMJudgeCriterion | AgentJudgeCriterion

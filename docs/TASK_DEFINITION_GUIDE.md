@@ -1583,6 +1583,9 @@ command. Know these attack surfaces:
 4. **Hooks or MCP servers planted by the agent.** The judge always runs with
    `setting_sources=[]`, whatever its `agent` block says, and the copy excludes `.claude` and
    `.mcp.json`. So neither is loaded.
+5. **MCP servers of your account.** On a claude.ai login, Claude Code loads the connectors of the
+   account. The judge always runs with `strict_mcp_config`, so it gets no connector and no MCP
+   server of a plugin: its only MCP tool is the verdict tool.
 
 **Where it runs.** The judge's copy is a scratch directory on the host. The copy removes every
 symlink and every path in the ignore set and the security floor. Under `driver: docker` the
@@ -1605,6 +1608,36 @@ memory on the host for as long as the judge runs.
   max_reference_files: 600
   max_reference_bytes: 14000000
 ```
+
+**Limit the judge with a hook.** A `PreToolUse` hook decides on each tool call of the judge, and its
+script can be a file of the reference:
+
+```yaml
+  agent:
+    type: claude-code
+    claude_settings:
+      hooks:
+        PreToolUse:
+          - matcher: "*"
+            hooks:
+              - type: command
+                command: 'python3 "$REFERENCE_DIR/judge_guard.py" || exit 2'
+```
+
+- The script gets the call as JSON on stdin. Exit code 2 blocks the call, and the judge sees the text on
+  stderr. Any other code that is not 0 blocks nothing, so end the command with `|| exit 2`.
+- The script needs a `reference:` block and `include_reference: true` (the default). `plan` refuses
+  an enabled judge that names `$REFERENCE_DIR` in its `agent:` block without them. It also refuses one that
+  names a file, such as `$REFERENCE_DIR/judge_guard.py`, that the judge's copy does not hold. It does not
+  read a settings file that `claude_settings` names, or a path that has a space or another variable in it.
+- The environment of the judge must have the command, here `python3`. If it does not, `|| exit 2` blocks
+  each call, and the judge scores 0.0.
+- The hook limits the tool calls of the judge, not what a permitted command does. Under `driver: tempdir`,
+  code of the agent that such a command runs can change the script. When the limit must hold, use
+  `driver: docker`, or permit no command that runs code of the agent.
+- The hook sees each tool. It must permit `mcp__coder_eval_judge__submit_verdict`, or the judge scores 0.0.
+- Under `permission_mode: default`, a `Bash(...)` rule for a command with `$REFERENCE_DIR` must be the
+  full text of that command.
 
 **Operational notes:**
 
@@ -1835,8 +1868,12 @@ success_criteria:
 ```
 
 `run_command` criteria get the same directory as the `REFERENCE_DIR` environment variable, so
-`diff -r "$REFERENCE_DIR" out/` works. A criterion that uses
-`$REFERENCE_DIR` in a task without a `reference:` block fails at load.
+`diff -r "$REFERENCE_DIR" out/` works. In the shell and the hooks of an `agent_judge` with
+`include_reference`, the variable names a copy that holds only the text files that are not empty. A
+criterion that uses `$REFERENCE_DIR` in a task without a `reference:` block fails at load. For an
+`agent_judge`, that check reads `files`. `plan` checks the `agent:` block (its hooks and tool rules), and
+nothing checks `prompt`. These checks read `$REFERENCE_DIR` and `${REFERENCE_DIR}`, and no other shell form,
+such as `${REFERENCE_DIR:-ref}`.
 
 ## Pre-Run Commands
 

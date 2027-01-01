@@ -9,6 +9,7 @@ LiteLLM route asks for `CODEX_MODEL`, the cheapest vendor model here.
 
 from __future__ import annotations
 
+import sys
 import uuid
 from pathlib import Path
 
@@ -16,7 +17,7 @@ import pytest
 
 from coder_eval.grading.agent_judge import AgentExecutor
 from coder_eval.grading.checkers import Evidence, JudgeServices
-from coder_eval.grading.judge import LLMExecutor
+from coder_eval.grading.judge import SUBMIT_VERDICT_MCP_TOOL_NAME, LLMExecutor
 from coder_eval.pipeline.redact import Redactor
 from coder_eval.pipeline.run_store import RunStore
 from coder_eval.schema.inputs.agent_config import parse_agent_config
@@ -53,6 +54,13 @@ REFERENCE_PROMPT = (
     "reference path that this message names. Score 1.0 only when ``hello.txt`` in your working "
     "directory holds that token; otherwise score 0.0."
 )
+
+HOOK_SCRIPT = """\
+import json, sys
+with open(sys.argv[1], "a", encoding="utf-8") as seen:
+    seen.write(json.load(sys.stdin)["tool_name"] + "\\n")
+"""
+"""A `PreToolUse` hook that permits each call and writes the tool's name to its first argument."""
 
 
 def criterion_of(task: str, kind: str, type_name: str) -> LLMJudgeCriterion | AgentJudgeCriterion:
@@ -209,3 +217,33 @@ class TestTheBurnIn:
             and ("references/expected.txt" in call.detail or "references/expected.txt" in call.result_preview)
             for call in transcript.tool_calls
         ), [(call.tool_name, call.detail, call.status) for call in transcript.tool_calls]
+
+    async def test_a_hook_runs_a_script_of_the_staged_reference(self, graded: Graded, tmp_path: Path) -> None:
+        """`$REFERENCE_DIR` reaches the hook: without it the script is not found, and `exit 2` blocks the verdict."""
+        claude_login_or_skip()
+        self._hello(graded)
+        reference = tmp_path / "reference"
+        reference.mkdir()
+        (reference / "guard.py").write_text(HOOK_SCRIPT, "utf-8")
+        seen = tmp_path / "seen.txt"
+        command = f'"{Path(sys.executable).as_posix()}" "$REFERENCE_DIR/guard.py" "{seen.as_posix()}" || exit 2'
+        hook = {"matcher": "*", "hooks": [{"type": "command", "command": command}]}
+        store, key = self._store(tmp_path)
+        criterion = AgentJudgeCriterion(
+            description="burn-in / hook",
+            prompt=BURN_IN_PROMPT,
+            include_reference=True,
+            max_turns=6,
+            turn_timeout=120,
+            agent=parse_agent_config(
+                type="claude-code",
+                model=HAIKU,
+                allowed_tools=["Read"],
+                claude_settings={"hooks": {"PreToolUse": [hook]}},
+            ),
+        )
+        judge = services(graded, None, store, key, host_home=host_home_for(tmp_path, CLAUDE))
+        ev = Evidence(workspace=graded.workspace, judge=judge, criterion_index=1, reference_dir=reference)
+        result = await AgentExecutor().check(criterion, ev)
+        assert_a_verdict(result, 0.7, store, key)
+        assert SUBMIT_VERDICT_MCP_TOOL_NAME in seen.read_text("utf-8").split()

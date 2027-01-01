@@ -32,6 +32,7 @@ from coder_eval.resolve.contract import (
     validate_budget_priced,
     validate_harness_contract,
 )
+from coder_eval.resolve.judge_agent import validate_judge_agents
 from coder_eval.resolve.material import grading_paths, overlaps, validate_build_and_template_sources
 from coder_eval.resolve.plugins import PluginReads, validate_plugins
 from coder_eval.resolve.routes import route_for_task, validate_judge_temperature, validate_simulator_effort
@@ -102,8 +103,8 @@ def validate_resolved_task(
     judge kinds, judge route, `cli_called` recorders, the scripted user,
     early stop, task-level `agent.ignore_patterns`, harness contract, plugins, extra mounts, build context and
     template sources,
-    `$TASK_DIR` readers, host `json_check` schemas, `reference_comparison` files, between-turn checks, the
-    harness registration, the routes, the judge temperature, the
+    `$TASK_DIR` readers, host `json_check` schemas, `reference_comparison` files, the judges' `agent:` blocks,
+    between-turn checks, the harness registration, the routes, the judge temperature, the
     priced budget and the harness `preflight`. Every check runs and each reports its
     first problem. The registration is the one place an unset or unregistered kind is refused;
     without a class, the priced budget and `preflight` do not run, and without routes the judge
@@ -143,6 +144,7 @@ def validate_resolved_task(
     _collect(errors, validate_no_task_dir, task)
     _collect(errors, validate_host_json_schemas, task, task_dir=task_dir)
     _collect(errors, validate_reference_files, task, task_dir=task_dir, checked=checked_references)
+    _collect(errors, validate_judge_agents, task, task_dir=task_dir)
     _collect(errors, validate_between_turn_checks, task, task_dir=task_dir)
     registered = _collect(errors, registration_for, _kind(task) or None, requirement="The plan")
     routes = _collect(
@@ -299,10 +301,10 @@ def validate_judge_kinds(task: TaskDefinition) -> None:
     for index, criterion in enumerate(task.success_criteria):
         if not isinstance(criterion, AgentJudgeCriterion):
             continue
-        harness_cls = registration_for(criterion.agent.type, requirement="An agent_judge criterion")
+        harness_cls = registration_for(criterion.agent.type, requirement=f"The {criterion.type} criterion")
         if not harness_cls.hosts_in_process_tools:
             raise TaskResolutionError(
-                f"agent_judge on agent.type {harness_cls.kind!r}: this harness cannot host the submit_verdict "
+                f"{criterion.type} on agent.type {harness_cls.kind!r}: this harness cannot host the submit_verdict "
                 + "tool in-process; only a harness that hosts in-process tools can",
                 path=f"success_criteria[{index}].agent.type",
             )
@@ -532,7 +534,8 @@ def _levels_above(root: Path, rel: str) -> int:
 
 
 def validate_no_task_dir(task: TaskDefinition) -> None:
-    """Refuse a ``pre_run``/``post_run`` command or a criterion field that reads ``$TASK_DIR``.
+    """Refuse a ``pre_run``/``post_run`` command or a criterion field that reads ``$TASK_DIR``,
+    the ``agent:`` block of an enabled agent judge included.
 
     No environment sets it, so the shell would expand it to an empty string and the step would
     fail late, or act on the wrong path.
@@ -547,7 +550,10 @@ def validate_no_task_dir(task: TaskDefinition) -> None:
                 path = f"{phase}[{index}].command"
                 raise TaskResolutionError(f"{path}: {TASK_DIR_NOT_STAGED}", path=path)
     for index, criterion in enumerate(task.success_criteria):
-        if fields := criterion.token_fields(TASK_DIR_TOKEN):
+        fields = criterion.token_fields(TASK_DIR_TOKEN)
+        if isinstance(criterion, AgentJudgeCriterion) and criterion.enabled and criterion.agent_uses(TASK_DIR_TOKEN):
+            fields = (*fields, "agent")
+        if fields:
             path = f"success_criteria[{index}].{fields[0]}"
             raise TaskResolutionError(f"{path}: {TASK_DIR_NOT_STAGED}", path=path)
 
