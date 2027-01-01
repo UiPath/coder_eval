@@ -1,12 +1,14 @@
 """The rules every harness kind shares, as one matrix over the registered kinds (ADR 0029#kind-parity-matrix).
 
-Four rows: ``model-named`` (a main-thread agent step of a replayed live recording names its model,
-or the preflight refuses a config with no ``agent.model``), ``cost-measured`` (a replayed live
-recording has a measured cost), ``failed-call`` (a decode case ends a call ``error``) and
-``refused-call`` (a decode case ends a call ``permission_denied``). A cell that a kind cannot meet
-is a strict xfail in ``EXEMPT``, with its reason: a fix turns the cell red until its row leaves the
-table. A kind whose config is agentless has no cells. A status row checks that a reviewed decode case
-exists; the kind's own decode test checks that the decoder agrees with the case.
+Five rows: ``model-named`` (a main-thread agent step of a replayed live recording names its model, or
+the preflight refuses a config with no ``agent.model``), ``cost-measured`` (a replayed live recording
+has a measured cost), ``first-output`` (a replayed live recording has a first-output latency on a main-
+thread step if and only if the contract reports it, and never on a sub-agent step), ``failed-call`` (a
+decode case ends a call ``error``) and ``refused-call`` (a decode case ends a call
+``permission_denied``). A cell that a kind cannot meet is a strict xfail in ``EXEMPT``, with its reason:
+a fix turns the cell red until its row leaves the table. A kind whose config is agentless has no cells.
+A status row checks that a reviewed decode case exists; the kind's own decode test checks that the
+decoder agrees with the case.
 """
 
 from __future__ import annotations
@@ -22,7 +24,7 @@ from coder_eval.harness.replay import replay
 from coder_eval.kernel.attempt_state import thread_of
 from coder_eval.schema.records.atif import Trajectory
 from coder_eval.schema.records.extension import ObservationStatus, Requested
-from coder_eval.schema.records.views import trajectory_extension
+from coder_eval.schema.records.views import agent_extension, trajectory_extension
 from coder_eval.schema.settings import Settings
 from coder_eval.testing.goldens import DecodeCase
 from tools.workspace import extension_packages
@@ -115,6 +117,19 @@ def test_cost_measured(row: str, kind: str, cls: type[Harness]) -> None:
         extension = trajectory_extension(trajectory)
         assert extension is not None
         assert extension.cost.usd is not None, f"{kind}: a recording has no measured cost"
+
+
+@pytest.mark.parametrize(("row", "kind", "cls"), _cells("first-output"))
+def test_first_output(row: str, kind: str, cls: type[Harness]) -> None:
+    del row
+    measured = [
+        thread_of(step)
+        for trajectory in _replayed(kind, cls)
+        for step in trajectory.steps
+        if (extension := agent_extension(step)) is not None and extension.first_output_latency_ms is not None
+    ]
+    assert (None in measured) == cls.contract.reports_first_output_latency
+    assert set(measured) <= {None}, f"{kind}: a sub-agent step has a first-output latency"
 
 
 @pytest.mark.parametrize(("row", "kind", "cls"), _cells("failed-call", "refused-call"))

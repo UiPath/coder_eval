@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 from datetime import datetime
+from typing import Literal
 
 from coder_eval.kernel.attempt_state import (
     EMPTY_TURN_REASON,
@@ -171,7 +172,7 @@ def apply_first_output_latency(current: OpenAttempt, *, attempt_duration_ms: flo
     for position, latency in current.request_latencies.items():
         raw_ms = elapsed_ms(latency.started_at, latency.completed_at)
         value = raw_ms if 0.0 <= raw_ms <= attempt_duration_ms else None
-        current.steps[position] = _with_step_fields(current.steps[position], first_output_latency_ms=value)
+        current.steps[position] = _with_millis(current.steps[position], "first_output_latency_ms", value)
 
 
 def downgraded(outcome: AttemptOutcome, current: OpenAttempt, *, empty_turn_exempt: bool) -> AttemptOutcome:
@@ -222,13 +223,15 @@ def close_attempt(
         if closed.opened.thread is None
     )
     apply_net_generation(current, spans)
-    apply_first_output_latency(current, attempt_duration_ms=max(0.0, elapsed_ms(current.started_at, ended_at)))
+    duration_ms = max(0.0, elapsed_ms(current.started_at, ended_at))
+    apply_first_output_latency(current, attempt_duration_ms=duration_ms)
     entry = build_entry(
         current,
         outcome=outcome,
         failure=failure,
         hit_tool_call_cap=hit_tool_call_cap,
         ended_at=ended_at,
+        duration_ms=duration_ms,
         spans=spans,
         requested=requested,
         hidden_model_calls=hidden_model_calls,
@@ -243,6 +246,7 @@ def build_entry(
     failure: str | None,
     hit_tool_call_cap: bool,
     ended_at: datetime,
+    duration_ms: float,
     spans: list[tuple[datetime, datetime]],
     requested: Requested,
     hidden_model_calls: bool = False,
@@ -283,7 +287,7 @@ def build_entry(
         final_reply=final_reply(current.steps),
         timing=timing_of(head_ms, generation_ms, union_ms(spans) if spans else None, tail_ms),
         model=current.models.reported(requested.model),
-        duration_ms=max(0.0, elapsed_ms(current.started_at, ended_at)),
+        duration_ms=duration_ms,
         result_subtype=ended.result_subtype if ended is not None else None,
         is_error=_is_error(ended, refused=current.refused),
         agent_output="".join(current.text) or None,
@@ -371,7 +375,7 @@ def owner_index(steps: Sequence[Step], call_id: str) -> int | None:
 
 def with_generation_ms(step: Step, value: float | None) -> Step:
     """Write the net generation time onto a step's extension, keeping everything else."""
-    return _with_step_fields(step, generation_ms=value)
+    return _with_millis(step, "generation_ms", value)
 
 
 def _clipped_windows(windows: dict[int, Window], *, lo: datetime, hi: datetime) -> dict[int, Window]:
@@ -385,12 +389,12 @@ def _clipped_windows(windows: dict[int, Window], *, lo: datetime, hi: datetime) 
     }
 
 
-def _with_step_fields(step: Step, **fields: object) -> Step:
-    """Update fields on a step's ``AgentStepExtension``, keeping everything else."""
+def _with_millis(step: Step, name: Literal["generation_ms", "first_output_latency_ms"], value: float | None) -> Step:
+    """Write one duration onto a step's ``AgentStepExtension``, keeping everything else."""
     extension = agent_extension(step)
     if extension is None:
         return step
-    updated = extension.model_copy(update=fields)
+    updated = extension.model_copy(update={name: value})
     return step.model_copy(update={"extra": with_extension(step.extra, updated)})
 
 

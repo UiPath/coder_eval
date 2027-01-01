@@ -41,17 +41,17 @@ canonical tool names it has.
 
 ## How each harness reports
 
-| kind | transport | raw_kind | timing_basis | usage_granularity | cooperative_stop | reports_cost | hidden_model_calls | honours_route | empty_turn_exempt | session_resume | stall | version range |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| `antigravity` | adapter | sdk_message | turn_clock | generation | yes | no | no | no | no | yes | 120s | any |
-| `claude-code` | adapter | cli_line | turn_clock | generation | yes | yes | no | yes | no | yes | 120s | >= 2.0.0 |
-| `codex` | adapter | sdk_message | cli_epoch_ms | generation | yes | no | no | no | no | yes | 120s | [0.156.1, 0.157.0) |
-| `delegate` | cli | cli_line | turn_clock | generation | yes | no | no | no | no | yes | 120s | [1.202.0, 1.203.0) |
-| `freehand` | cli | cli_line | turn_clock | generation | yes | no | no | yes | no | yes | 300s | >= 0.1.5 |
-| `grok-build` | cli | cli_line | turn_clock | generation | yes | no | yes | yes | no | yes | 120s | >= 1.0.112 |
-| `none` | cli | cli_line | turn_clock | turn | no | yes | no | no | yes | no | none | any |
-| `opencode` | cli | cli_line | cli_epoch_ms | step | yes | no | no | no | no | yes | 120s | >= 1.18.0 |
-| `pi` | cli | cli_line | turn_clock | step | yes | no | no | no | no | yes | 120s | >= 0.85.0 |
+| kind | transport | raw_kind | timing_basis | usage_granularity | cooperative_stop | reports_cost | hidden_model_calls | reports_first_output_latency | honours_route | empty_turn_exempt | session_resume | stall | version range |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `antigravity` | adapter | sdk_message | turn_clock | generation | yes | no | no | no | no | no | yes | 120s | any |
+| `claude-code` | adapter | cli_line | turn_clock | generation | yes | yes | no | yes | yes | no | yes | 120s | >= 2.0.0 |
+| `codex` | adapter | sdk_message | cli_epoch_ms | generation | yes | no | no | yes | no | no | yes | 120s | [0.156.1, 0.157.0) |
+| `delegate` | cli | cli_line | turn_clock | generation | yes | no | no | no | no | no | yes | 120s | [1.202.0, 1.203.0) |
+| `freehand` | cli | cli_line | turn_clock | generation | yes | no | no | no | yes | no | yes | 300s | >= 0.1.5 |
+| `grok-build` | cli | cli_line | turn_clock | generation | yes | no | yes | no | yes | no | yes | 120s | >= 1.0.112 |
+| `none` | cli | cli_line | turn_clock | turn | no | yes | no | no | no | yes | no | none | any |
+| `opencode` | cli | cli_line | cli_epoch_ms | step | yes | no | no | no | no | no | yes | 120s | >= 1.18.0 |
+| `pi` | cli | cli_line | turn_clock | step | yes | no | no | yes | no | no | yes | 120s | >= 0.85.0 |
 
 ## The canonical tool vocabulary
 
@@ -125,16 +125,20 @@ numbers:
 
 ### Time to first token
 
-No record field holds the time to the first token on every harness. `head_ms` is the nearest
-turn-level value: it measures the time until the harness first saw model output, for the first
-window of a turn only. The head can also hold a process start and the request dispatch. Most
-streams carry no marker between them, so coder-eval does not split the head.
+A harness whose `reports_first_output_latency` column is `yes` can record `first_output_latency_ms`
+on a main-thread agent step, in [`AgentStepExtension`](../RECORD_FORMAT.md#agentstepextension): the
+time from the start of the step's model request to its first output item. Its page gives the marker
+and the caveats. A request that ends before any output gives no step, so a mean over the steps leaves
+out the longest waits. The value is in `trajectory.json` only, and it is not a part of the four time
+buckets.
 
-On Codex, each main-thread agent step can record `first_output_latency_ms` in
-[`AgentStepExtension`](../RECORD_FORMAT.md#agentstepextension); see
-[Codex Telemetry](CODEX.md#telemetry) for the exact definition, scope, and caveats. The other
-harnesses leave it `None`: OpenCode shares `cli_epoch_ms` timing but its decoder does not emit
-request-start or first-output stamps yet, and the remaining harnesses use `turn_clock`.
+On every other harness the field is `None`. The streams of Antigravity, Delegate and Grok Build do
+not mark a model request. OpenCode sends each message whole, so its first output has no mark.
+Freehand prints nothing for a reply that starts with a tool call until the reply ends.
+
+`head_ms` is the nearest turn-level value on every harness: the time until the harness first saw
+model output, for the first window of a turn only. It can also hold a process start and the request
+dispatch, and coder-eval does not split it.
 
 ### Known divergences
 

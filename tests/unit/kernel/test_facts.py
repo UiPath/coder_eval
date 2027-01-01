@@ -23,12 +23,14 @@ EXPECTED = sorted(
     [
         "ContextCompacted",
         "CostReported",
+        "FirstOutputSeen",
         "GenerationEnded",
         "GenerationStarted",
         "HarnessApplied",
         "HarnessError",
         "ProviderRetried",
         "Refusal",
+        "RequestStarted",
         "SessionId",
         "SubagentStarted",
         "TextDelta",
@@ -44,12 +46,6 @@ EXPECTED = sorted(
 
 def test_the_union_names_exactly_these_facts() -> None:
     assert _NAMES == EXPECTED
-
-
-def test_the_fact_union_has_sixteen_members() -> None:
-    """The closed ``Fact`` union of ``kernel/facts.py`` has sixteen members."""
-    assert len(EXPECTED) == 16
-    assert {"TextDelta", "ProviderRetried"} <= set(EXPECTED)
 
 
 @pytest.mark.parametrize("member", _MEMBERS, ids=lambda member: member.__name__)

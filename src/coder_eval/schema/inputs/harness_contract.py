@@ -159,6 +159,13 @@ class HarnessContract(Input):
             "so a rate-card cost of its turns is a floor."
         ),
     )
+    reports_first_output_latency: bool = Field(
+        default=False,
+        description=(
+            "Whether the harness marks the start of a model request and its first output item, so that a "
+            "main-thread agent step can record first_output_latency_ms."
+        ),
+    )
     honours_route: bool = Field(
         default=False,
         description=(

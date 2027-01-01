@@ -53,10 +53,32 @@
   lines:
   - {type: system, subtype: task_notification, usage: {total_tokens: 9}}
   facts: []
-- id: it ignores a content_block_start stream event, which the assistant line repeats
+- id: a main-thread content_block_start is an output item
   lines:
   - {type: stream_event, event: {type: content_block_start}}
+  facts:
+  - {fact: FirstOutputSeen}
+- id: a sub-agent content_block_start says nothing
+  lines:
+  - {type: stream_event, parent_tool_use_id: toolu_1, event: {type: content_block_start}}
   facts: []
+- id: a requesting status starts a request, and a retry does not start it again
+  lines:
+  - {type: system, subtype: status, status: requesting}
+  - {type: system, subtype: api_retry, attempt: 1, max_retries: 10, retry_delay_ms: 500, error_status: 529, error: overloaded}
+  - {type: system, subtype: status, status: null}
+  facts:
+  - {fact: RequestStarted}
+  - {fact: ProviderRetried, line: 2, retry: {kind: agent_crash, code: overloaded, message: retry 1, http_status: 529}}
+- id: the end of a compaction starts the request again, on success and on failure
+  lines:
+  - {type: system, subtype: status, status: requesting}
+  - {type: system, subtype: status, status: null, compact_result: success}
+  - {type: system, subtype: status, status: null, compact_result: failed}
+  facts:
+  - {fact: RequestStarted}
+  - {fact: RequestStarted, line: 2}
+  - {fact: RequestStarted, line: 3}
 - id: it ignores a content_block_delta stream event, which the assistant line repeats
   lines:
   - {type: stream_event, event: {type: content_block_delta}}

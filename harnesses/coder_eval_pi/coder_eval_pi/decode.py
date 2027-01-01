@@ -22,6 +22,7 @@ from coder_eval.spi import (
     CostReported,
     ErrorCategory,
     Fact,
+    FirstOutputSeen,
     GenerationEnded,
     GenerationStarted,
     HarnessApplied,
@@ -32,6 +33,7 @@ from coder_eval.spi import (
     Outcome,
     ProviderRetried,
     ProviderRetry,
+    RequestStarted,
     SessionId,
     TextDelta,
     ToolEnded,
@@ -50,6 +52,9 @@ from coder_eval_pi.contract import ARG_RENAMES, NATIVE_TOOL_NAMES
 
 ERROR_STOP_REASON = "error"
 """The ``stopReason`` Pi closes a step with when the provider failed it; Pi may still retry."""
+
+BLOCK_STARTS = frozenset({"text_start", "thinking_start", "toolcall_start"})
+"""The ``message_update`` types that open an output item."""
 
 REFUSAL_TEXT = re.compile(r"(?:Tool \S+ not found|Tool execution was blocked)\Z")
 """The whole text of Pi's own refusal (pi-agent-core 0.87.1 agent-loop.js): a tool that is not active, or a call
@@ -121,12 +126,19 @@ class PiDecoder(JsonLineDecoder):
     def _turn_start(self) -> list[Fact]:
         self._turns += 1
         self._text, self._tools = [], []
-        return [ModelTurnStarted(turn_id=f"turn_{self._turns}"), GenerationStarted()]
+        return [ModelTurnStarted(turn_id=f"turn_{self._turns}"), GenerationStarted(), RequestStarted()]
 
     def _message_update(self, event: dict[str, Any]) -> list[Fact]:
-        """Stream a ``text_delta``; a thinking or tool-call update says nothing here."""
+        """Stream a ``text_delta``; a block's start is an output item, and any other update says nothing.
+
+        The assistant ``message_start`` is no output: Pi writes it when the HTTP headers arrive.
+        """
         inner = event.get("assistantMessageEvent")
-        if not isinstance(inner, dict) or inner.get("type") != "text_delta":
+        if not isinstance(inner, dict):
+            return []
+        if inner.get("type") in BLOCK_STARTS:
+            return [FirstOutputSeen()]
+        if inner.get("type") != "text_delta":
             return []
         delta = inner.get("delta")
         if not isinstance(delta, str) or not delta:

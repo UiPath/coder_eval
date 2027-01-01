@@ -112,7 +112,10 @@ skill, offers the skills of each source: the host copies them into one folder fo
 (0.12.7 offered only the `skills` folder of the first plugin and warned about the others). A run
 starts its tasks in an order that its run id seeds, and `--resume` keeps it; the tasks of one skill
 or one dataset file no longer start together. A Codex main-thread agent step records
-`first_output_latency_ms` in `trajectory.json`, and it is null on the other harnesses.
+`first_output_latency_ms` in `trajectory.json`. The `reports_first_output_latency` column of
+`docs/agents/HARNESS_PARITY.md` says which harnesses record it. A decoder reports it with the SPI
+facts `RequestStarted` and `FirstOutputSeen`. On Claude Code, a message whose stream breaks off now closes
+when the next request starts, so `generation_ms` moves between those two steps.
 
 The simulated user is one model call with the dialog in the request, not a Claude Code agent. Each
 call asks it to think before it answers, as the 0.12 agent did: with a fixed thinking budget where the

@@ -29,6 +29,7 @@ from coder_eval.spi import (
     ErrorCategory,
     Fact,
     FactBlock,
+    FirstOutputSeen,
     GenerationEnded,
     GenerationStarted,
     HarnessApplied,
@@ -39,6 +40,7 @@ from coder_eval.spi import (
     ProviderRetried,
     ProviderRetry,
     Refusal,
+    RequestStarted,
     SessionId,
     SubagentStarted,
     ToolEnded,
@@ -146,7 +148,7 @@ class ClaudeDecoder(JsonLineDecoder):
         return self._flush_all()
 
     def _system(self, data: dict[str, Any]) -> list[Fact]:
-        """``init``, ``api_retry`` and ``compact_boundary`` say something; the hook, status, task and
+        """``init``, ``status``, ``api_retry`` and ``compact_boundary`` say something; the hook, task and
         thinking subtypes say nothing.
 
         Each ``api_retry`` before the end of the attempt is a `ProviderRetried`. The third
@@ -160,6 +162,8 @@ class ClaudeDecoder(JsonLineDecoder):
             return self._retried(data, retry)
         if data.get("subtype") == "compact_boundary":
             return self._compacted(data)
+        if data.get("subtype") == "status":
+            return self._status(data)
         if data.get("subtype") != "init":
             return []
         facts: list[Fact] = []
@@ -168,6 +172,16 @@ class ClaudeDecoder(JsonLineDecoder):
             facts.append(SessionId(session))
         facts.append(HarnessApplied(_applied(data)))
         return facts
+
+    def _status(self, data: dict[str, Any]) -> list[Fact]:
+        """``requesting`` starts a main-thread request; the end of a compaction restarts the one it delayed.
+
+        By ``requesting`` the last main message is over, so one that broke off with no
+        ``message_delta`` closes here. At ``compact_result`` an announced message still waits for its own.
+        """
+        if data.get("status") == "requesting":
+            return [*self._flush(None), RequestStarted()]
+        return [RequestStarted()] if "compact_result" in data else []
 
     def _retried(self, data: dict[str, Any], retry: ProviderRetry) -> list[Fact]:
         if self._ended_attempt:
@@ -201,8 +215,8 @@ class ClaudeDecoder(JsonLineDecoder):
         """``message_start`` opens a window; ``message_delta`` settles the message it belongs to.
 
         A ``message_delta`` names no message of its own, so the id is the last ``message_start``
-        on its thread. Every ``content_block_*`` and ``message_stop`` event says nothing the
-        completed `assistant` line does not repeat.
+        on its thread. A main-thread ``content_block_start`` is an output item. Every other event says
+        nothing the completed `assistant` line does not repeat.
         """
         event = data.get("event")
         if not isinstance(event, dict):
@@ -212,6 +226,8 @@ class ClaudeDecoder(JsonLineDecoder):
             return self._message_start(event, thread)
         if event.get("type") == "message_delta":
             return self._message_delta(event, thread)
+        if event.get("type") == "content_block_start" and thread is None:
+            return [FirstOutputSeen()]
         return []
 
     def _message_start(self, event: dict[str, Any], thread: str | None) -> list[Fact]:
@@ -221,12 +237,12 @@ class ClaudeDecoder(JsonLineDecoder):
         message_id = lines.text_value(message.get("id"))
         if message_id is None:
             return []
+        group = self._groups.get(thread)
+        facts = self._flush(thread) if group is not None and group.message_id != message_id else []
         self._stream_ids[thread] = message_id
         self._announced.add(message_id)
         self._unsettled[thread] = (lines.text_value(message.get("model")), lines.snapshot(message.get("usage")))
-        facts = self._register(thread)
-        facts.append(GenerationStarted(thread=thread))
-        return facts
+        return [*facts, *self._register(thread), GenerationStarted(thread=thread)]
 
     def _message_delta(self, event: dict[str, Any], thread: str | None) -> list[Fact]:
         message_id = self._stream_ids.get(thread)

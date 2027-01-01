@@ -32,7 +32,7 @@ from coder_eval.env.protocol import CommandResult, Environment, why_failed
 from coder_eval.grading.trajectory import all_engaged
 from coder_eval.harness.attempt import AttemptResult
 from coder_eval.schema.records.common import BucketExpectation, Outcome
-from coder_eval.testing import assert_buckets, assert_identities
+from coder_eval.testing import agent_extension, assert_buckets, assert_identities
 from tests.contract.env.conftest import is_docker
 from tests.live.harness.conftest import (
     LiveSession,
@@ -225,6 +225,14 @@ async def skills(kind: str, *, driver: str, tmp_path: Path) -> LiveSession:
     return session
 
 
+def assert_first_output(session: LiveSession) -> None:
+    """A main-thread step has a first-output latency above zero if and only if the contract reports it."""
+    extensions = [agent_extension(step, main_only=True) for step in session.trajectory.steps]
+    found = [ext.first_output_latency_ms for ext in extensions if ext and ext.first_output_latency_ms is not None]
+    assert bool(found) == session.harness.contract.reports_first_output_latency, found
+    assert all(value > 0 for value in found), found
+
+
 @rerun_after_provider_fault
 async def smoke(suite: CliSuite, *, driver: str, tmp_path: Path) -> LiveSession:
     """The turn completes, writes the file it was asked for, and its arithmetic closes. Returns the session."""
@@ -245,6 +253,7 @@ async def smoke(suite: CliSuite, *, driver: str, tmp_path: Path) -> LiveSession:
     assert session.version == found, "the header must carry this environment's own CLI version"
     assert_identities(session.trajectory)
     assert_buckets(session.trajectory, suite.reported)
+    assert_first_output(session)
     assert swept.count == 0
     assert recorded is None or recorded.exists()
     return session

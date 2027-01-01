@@ -8,7 +8,7 @@ refused-credential latch among them), two runs compared, and the pure ``lines`` 
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +18,7 @@ from coder_eval.spi import (
     CostReported,
     ErrorCategory,
     Fact,
+    GenerationEnded,
     HarnessError,
     HarnessLine,
     Outcome,
@@ -28,9 +29,11 @@ from coder_eval.spi import (
     Usage,
     UsageTotal,
 )
+from coder_eval.testing import agent_extension, replay, stored_stream
 from coder_eval.testing.goldens import DecodeCase, assert_decode_case, decode_cases
 from coder_eval_claude import lines
 from coder_eval_claude.decode import ClaudeDecoder
+from coder_eval_claude.harness import ClaudeHarness
 from coder_eval_claude.lines import REFUSED_CREDENTIAL, distribute_output, snapshot
 
 
@@ -421,3 +424,103 @@ class TestAResumedSession:
         assert cost is None
         _, later = self.booked(self.turn(decoder, line, result(modelUsage=third, total_cost_usd=third_cost)))
         assert later == pytest.approx(third_cost - first_cost)
+
+
+REQUESTING = {"type": "system", "subtype": "status", "status": "requesting"}
+COMPACTED = {"type": "system", "subtype": "status", "status": None, "compact_result": "success"}
+
+
+def event(kind: str, **fields: Any) -> dict[str, Any]:
+    return {"type": "stream_event", "event": {"type": kind, **fields}}
+
+
+def announced(message_id: str) -> dict[str, Any]:
+    return event("message_start", message={"id": message_id, "model": MODEL, "usage": usage()})
+
+
+COMPACT_BOUNDARY = {"type": "system", "subtype": "compact_boundary"}
+BLOCK = event("content_block_start")
+DELTA = event("message_delta", delta={"stop_reason": "end_turn"}, usage=usage(out=500))
+
+
+def replayed(*turns: Sequence[tuple[float, dict[str, Any]]]) -> list[Any]:
+    """The extension of each agent step that these turns replay to."""
+    steps = replay(stored_stream("claude-code", *turns), ClaudeHarness()).steps
+    return [ext for step in steps if (ext := agent_extension(step)) is not None]
+
+
+def timed(*turns: Sequence[tuple[float, dict[str, Any]]]) -> list[float | None]:
+    return [ext.first_output_latency_ms for ext in replayed(*turns)]
+
+
+def said(message_id: str, **fields: Any) -> dict[str, Any]:
+    return assistant(content=[text_block("hi")], message_id=message_id, **fields)
+
+
+class TestTheFirstOutputLatency:
+    """The wait from ``requesting`` to the first block, over the line orders the CLI writes."""
+
+    def test_each_message_has_its_own_wait(self) -> None:
+        assert timed(
+            [
+                *((0, REQUESTING), (90, announced("m1")), (100, BLOCK), (150, said("m1")), (160, BLOCK), (170, DELTA)),
+                *((200, REQUESTING), (240, announced("m2")), (250, BLOCK), (260, said("m2")), (270, DELTA)),
+                (280, result()),
+            ]
+        ) == [100.0, 50.0]
+
+    def test_only_the_first_step_of_a_message_has_the_wait(self) -> None:
+        first, second = said("m1"), said("m1")
+        lines = [(0, REQUESTING), (90, announced("m1")), (100, BLOCK), (150, first), (160, BLOCK), (170, second)]
+        assert timed([*lines, (180, DELTA), (190, result())]) == [100.0, None]
+
+    def test_a_cli_with_no_marker_measures_nothing(self) -> None:
+        assert timed([(90, announced("m1")), (100, BLOCK), (150, said("m1")), (170, DELTA), (180, result())]) == [None]
+
+    def test_a_compaction_is_not_part_of_the_wait(self) -> None:
+        answer = [(8070, announced("m1")), (8100, BLOCK), (8110, said("m1")), (8120, DELTA), (8130, result())]
+        assert timed([(0, REQUESTING), (8000, COMPACTED), *answer]) == [100.0]
+
+    def test_a_manual_compaction_does_not_start_the_next_request(self) -> None:
+        answer = [(590, announced("m1")), (600, BLOCK), (610, said("m1")), (620, DELTA), (630, result())]
+        assert timed([(0, COMPACTED), (10, COMPACT_BOUNDARY), (500, REQUESTING), *answer]) == [100.0]
+
+    def test_a_message_that_broke_off_closes_at_the_next_request(self) -> None:
+        broken = [(0, REQUESTING), (90, announced("m1")), (100, BLOCK), (150, said("m1"))]
+        answer = [(920, announced("m2")), (930, BLOCK), (940, said("m2")), (950, DELTA), (960, result())]
+        steps = replayed([*broken, (900, REQUESTING), *answer])
+        assert [step.first_output_latency_ms for step in steps] == [100.0, 30.0]
+        assert [step.generation_ms for step in steps] == [810.0, 50.0]
+
+    def test_a_message_that_broke_off_closes_at_the_next_message_of_its_request(self) -> None:
+        broken = [(0, REQUESTING), (90, announced("m1")), (100, BLOCK), (150, said("m1"))]
+        answer = [(500, announced("m2")), (600, BLOCK), (650, said("m2")), (660, DELTA), (670, result())]
+        assert timed([*broken, *answer]) == [100.0, None]
+
+    @pytest.mark.parametrize("model", [MODEL, "<synthetic>"])
+    def test_an_answer_after_a_partial_block_does_not_take_its_first_output(self, model: str) -> None:
+        partial = [(0, REQUESTING), (90, announced("m1")), (100, BLOCK)]
+        assert timed([*partial, (900, said("m2", model=model)), (950, result())]) == [None]
+
+    @pytest.mark.parametrize(("marker", "expected"), [([], None), ([(300, REQUESTING)], 200.0)])
+    def test_a_request_stopped_before_its_output_leaves_nothing_for_the_next_turn(
+        self, marker: list[tuple[float, dict[str, Any]]], expected: float | None
+    ) -> None:
+        answer = [(490, announced("m1")), (500, BLOCK), (520, said("m1")), (530, DELTA), (540, result())]
+        assert timed([(0, REQUESTING)], [*marker, *answer]) == [expected]
+
+    def test_a_compaction_keeps_the_output_count_of_the_message_before_it(
+        self, decoder: ClaudeDecoder, line: LineFactory
+    ) -> None:
+        facts = read(decoder, line, announced("m1"), said("m1"), COMPACTED, DELTA)
+        [ended] = only(facts, GenerationEnded)
+        assert ended.usage_delta.output == 500
+
+    def test_a_main_request_leaves_an_open_sub_agent_message_open(
+        self, decoder: ClaudeDecoder, line: LineFactory
+    ) -> None:
+        start = {**announced("s1"), "parent_tool_use_id": "toolu_1"}
+        delta = {**DELTA, "parent_tool_use_id": "toolu_1"}
+        facts = read(decoder, line, start, said("s1", thread="toolu_1"), REQUESTING, delta)
+        [ended] = only(facts, GenerationEnded)
+        assert (ended.thread, ended.usage_delta.output) == ("toolu_1", 500)

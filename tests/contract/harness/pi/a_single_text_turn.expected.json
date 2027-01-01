@@ -1,6 +1,6 @@
 {
  "facts": [
-  {"line": 4, "facts": [{"fact": "ModelTurnStarted", "turn_id": "turn_1"}, {"fact": "GenerationStarted"}]},
+  {"line": 4, "facts": [{"fact": "ModelTurnStarted", "turn_id": "turn_1"}, {"fact": "GenerationStarted"}, {"fact": "RequestStarted"}]},
   {"line": 5, "facts": [{"fact": "TextDelta", "text": "All done."}]},
   {"line": 6, "facts": [{"fact": "GenerationEnded", "blocks": [{"block": {"kind": "text", "sequence": 0}, "text": "All done."}], "usage_delta": {"uncached_input": 100, "output": 20, "cache_creation": 0, "cache_read": 64, "reasoning": 0}, "stop_reason": "stop"}, {"fact": "CostReported", "usd": 0.001}]},
   {"finish": "COMPLETED", "facts": [{"fact": "TurnEnded", "stop_reason": "stop", "harness_reported_turns": 1, "assistant_turns": 1, "result_subtype": "completed", "is_error": false}]}

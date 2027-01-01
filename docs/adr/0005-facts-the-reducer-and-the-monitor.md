@@ -27,6 +27,12 @@ give the same trajectory and the same stops.
 - <a id="window-opens-where-last"></a>**A window opens where the last one on its thread closed.**
   Only the first window of a thread opens at its own `GenerationStarted` stamp. Thus the windows
   tile the turn, and a harness stamp before the previous close cannot book an overlap twice.
+- <a id="request-is-two-facts"></a>**A model request is two facts, and the kernel holds the open one.**
+  `RequestStarted` says that the main thread sent a request, and `FirstOutputSeen` says that an
+  output item started. Under `TURN_CLOCK` the reducer stamps both; under `CLI_EPOCH_MS` the harness
+  does. The first output counts, a new generation forgets it, and the next main-thread
+  `GenerationEnded` takes the pair. The wait is a value beside the four time buckets, not a part of
+  them. It includes the retries that the harness makes inside the request.
 - <a id="usage-delta-names-buckets"></a>**A usage delta names its buckets under a `GENERATION` or
   `STEP` contract.** While the turn runs, a delta that names no bucket raises `ReducerError` and
   crashes the turn, and a task author cannot switch the rule off. The same delta folded from
@@ -63,6 +69,8 @@ give the same trajectory and the same stops.
 - **A clamp inside `elapsed_ms`.** Only the caller knows whether a negative interval is a measured
   zero or a defect.
 - **ATIF `subagent_trajectories` as the stored shape.** An embedded sub-trajectory can be a view.
+- **The request's stamps as fields of `GenerationEnded`.** Under `TURN_CLOCK` the kernel stamps a fact
+  when it arrives, so a stamp of an earlier moment cannot ride on the fact that ends the generation.
 - **A compaction as a count on the turn entry.** An ATIF reader would not see where the context was
   replaced; the RFC and Harbor's own producers write a system step.
 - **Book a measured zero for a delta that names no bucket.** It fabricates a measurement (R04).

@@ -55,7 +55,7 @@
             }
           ],
           "default": null,
-          "description": "Milliseconds from request dispatch (the userMessage item, or the previous generation close when no tool call remained open) until the first model output item of this step started; None when unmeasured, inverted, or longer than the attempt.",
+          "description": "Milliseconds from the start of this step's model request to its first output item, including the retries that the harness makes inside the request. None when not measured, inverted, or longer than the attempt.",
           "title": "First Output Latency Ms"
         },
         "generation_ms": {
@@ -709,6 +709,12 @@
           "default": false,
           "description": "Whether every finished turn with usage carries a cost the harness computed for any model it can run. When False, run_limits.max_usd requires that pricing.py prices the model the run launches with.",
           "title": "Reports Cost",
+          "type": "boolean"
+        },
+        "reports_first_output_latency": {
+          "default": false,
+          "description": "Whether the harness marks the start of a model request and its first output item, so that a main-thread agent step can record first_output_latency_ms.",
+          "title": "Reports First Output Latency",
           "type": "boolean"
         },
         "sdk_package": {

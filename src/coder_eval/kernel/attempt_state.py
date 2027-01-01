@@ -130,6 +130,8 @@ class OpenAttempt:
     marks: dict[str | None, datetime] = field(default_factory=dict)
     closes: dict[str | None, datetime] = field(default_factory=dict)
     windows: dict[int, Window] = field(default_factory=dict)
+    request_started_at: datetime | None = None
+    first_output_at: datetime | None = None
     request_latencies: dict[int, Window] = field(default_factory=dict)
     sequence: int = 0
     inner_turns: int = 0

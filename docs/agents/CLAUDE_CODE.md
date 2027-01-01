@@ -255,6 +255,14 @@ rebuilt (`coder-eval aggregate --rederive`).
 - **Tokens per generation.** The CLI writes several lines for one API message. The decoder
   waits until the message settles, books the input buckets once, and splits the message's real
   output count over its lines. The steps therefore add up to what the API billed.
+- **First-output latency.** `first_output_latency_ms` on a main-thread agent step is the time from the
+  CLI's `requesting` line to the first content block. It includes the retries that the CLI
+  makes before a block is finished, with their backoff, and leaves out an automatic compaction. A
+  stream that breaks after a finished block starts a new request, and the time between is in the
+  `generation_ms` of the step that broke off. It needs CLI 2.1.108 or later. When one message
+  gives several steps, only the first step has the value. It is also `None` on a
+  sub-agent step, and on a request that failed or that the CLI sent again without streaming, so a
+  mean leaves out some of the longest waits.
 - **The turn total.** The authoritative total comes from the CLI's cumulative `modelUsage`,
   which includes sub-agent use that the per-message lines under-report. The turn's cost is the
   sum of the `costUSD` values in it when each model that burned tokens has one; else it is the

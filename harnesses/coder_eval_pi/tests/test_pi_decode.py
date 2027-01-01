@@ -9,11 +9,12 @@ before its replay, and the pure ``result_text`` helper.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from coder_eval.spi import Outcome
-from coder_eval.testing import harness_line, replay
+from coder_eval.testing import agent_extension, harness_line, replay, stored_stream
 from coder_eval.testing.goldens import DecodeCase, assert_decode_case, decode_cases
 from coder_eval_pi.decode import PiDecoder, result_text
 from coder_eval_pi.harness import PiHarness
@@ -58,3 +59,42 @@ def test_result_text_flattens_a_content_list() -> None:
 
 def test_result_text_keeps_none_and_stringifies_another_shape() -> None:
     assert (result_text(None), result_text(42)) == (None, "42")
+
+
+def timed(*lines: tuple[float, dict[str, Any]]) -> list[float | None]:
+    """The first-output latency of each agent step that one turn of these lines replays to."""
+    steps = replay(stored_stream("pi", lines), PiHarness()).steps
+    return [ext.first_output_latency_ms for step in steps if (ext := agent_extension(step)) is not None]
+
+
+START = {"type": "turn_start"}
+HEADERS = {"type": "message_start", "message": {"role": "assistant", "content": []}}
+
+
+def update(kind: str) -> dict[str, Any]:
+    return {"type": "message_update", "assistantMessageEvent": {"type": kind}}
+
+
+def ended(stop: str = "stop") -> dict[str, Any]:
+    return {"type": "turn_end", "message": {"usage": {"input": 1, "output": 1}, "stopReason": stop}}
+
+
+def test_the_first_output_is_the_first_block_and_not_the_headers() -> None:
+    lines = [(0, START), (40, HEADERS), (100, update("thinking_start")), (300, update("text_start")), (400, ended())]
+    assert timed(*lines) == [100.0]
+
+
+def test_each_try_of_a_retried_request_is_a_step_with_its_own_wait() -> None:
+    assert timed(
+        (0, START), (50, ended("error")),
+        (60, START), (90, update("text_start")), (100, ended("error")),
+        (200, START), (270, update("toolcall_start")), (300, ended()),
+    ) == [None, 30.0, 70.0]  # fmt: skip
+
+
+def test_a_duplicate_turn_end_takes_no_second_wait() -> None:
+    assert timed((0, START), (100, update("text_start")), (200, ended()), (210, ended())) == [100.0, None]
+
+
+def test_a_request_stopped_before_its_output_is_no_step() -> None:
+    assert timed((0, START), (40, HEADERS)) == []

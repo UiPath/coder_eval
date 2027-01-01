@@ -28,6 +28,7 @@ KIT = [
     "parse_stream_line",
     "read_fake_requests",
     "replay",
+    "stored_stream",
     "write_fake_adapter",
 ]
 """What ``coder_eval.testing`` exports. Adding a name is a deliberate act."""

@@ -230,7 +230,8 @@
   facts:
   - {fact: ModelTurnStarted, turn_id: codex-1-msg-0}
   - {fact: GenerationStarted, line: 3, mark: '2027-01-15T08:00:00'}
-  - {fact: GenerationEnded, line: 3, message_id: codex-1-msg-0, usage_delta: {uncached_input: 10, output: 2, cache_creation: 0, cache_read: 0, reasoning: 0}, completed_at: '2027-01-15T08:00:00.400000', first_output_at: '2027-01-15T08:00:00'}
+  - {fact: FirstOutputSeen, line: 3, mark: '2027-01-15T08:00:00'}
+  - {fact: GenerationEnded, line: 3, message_id: codex-1-msg-0, usage_delta: {uncached_input: 10, output: 2, cache_creation: 0, cache_read: 0, reasoning: 0}, completed_at: '2027-01-15T08:00:00.400000'}
   - {fact: UsageTotal, line: 3, usage: {uncached_input: 10, output: 2, cache_creation: 0, cache_read: 0, reasoning: 0}}
 - id: an unbilled cut drops an empty agent message's stamps before the next generation
   note: The stamps the empty message set are reset by the cut that books nothing, so they never widen a later window.
@@ -526,7 +527,8 @@
   - {fact: ToolStarted, call_id: cmd_1, canonical: Bash, native: commandExecution, args: {command: echo hi}, started_at: '2027-01-15T08:00:00'}
   finished:
   - {fact: GenerationStarted, mark: '2027-01-15T08:00:00'}
-  - {fact: GenerationEnded, message_id: codex-1-msg-0, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: cmd_1}}], completed_at: '2027-01-15T08:00:00', first_output_at: '2027-01-15T08:00:00'}
+  - {fact: FirstOutputSeen, mark: '2027-01-15T08:00:00'}
+  - {fact: GenerationEnded, message_id: codex-1-msg-0, blocks: [{block: {kind: tool_use, sequence: 0, tool_use_id: cmd_1}}], completed_at: '2027-01-15T08:00:00'}
 - id: a delta opens the generation and is the turn's own text
   lines:
   - {method: item/agentMessage/delta, params: {delta: hello}}

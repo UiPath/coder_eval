@@ -497,10 +497,10 @@ records the outcome that `finish` was told.
 and an `attempt_ended` line.
 
 <a id="turnreducer-one-reducer-one"></a>**`TurnReducer`** (`kernel/reducer.py`) is the one
-reducer (ADR 0005#decoder-turns-line-facts). It owns the open tools, the token deltas, the
-timing windows (ADR 0005#one-module-computes-durations), both identities, the price
-(ADR 0008#one-price-rule-serves) and the ATIF steps. `snapshot()` gives the trajectory at any
-time.
+reducer (ADR 0005#decoder-turns-line-facts). It owns the open tools, the open model request (ADR
+0005#request-is-two-facts), the token deltas, the timing windows (ADR
+0005#one-module-computes-durations), both identities, the price (ADR 0008#one-price-rule-serves)
+and the ATIF steps. `snapshot()` gives the trajectory at any time.
 
 <a id="turnmonitor"></a>**`TurnMonitor`** (`kernel/monitor.py`) owns the caps and budgets
 (ADR 0005#monitor-built-reducer). It latches them as facts arrive and evaluates armed live

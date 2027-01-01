@@ -24,8 +24,10 @@ import yaml
 from coder_eval.spi import (
     AttemptOutcome,
     Fact,
+    FirstOutputSeen,
     GenerationEnded,
     Outcome,
+    RequestStarted,
     TextDelta,
     ToolEnded,
     UsageTotal,
@@ -417,6 +419,24 @@ class TestTheReset:
         assert [fact.text for fact in second if isinstance(fact, TextDelta)] == ["turn two"]
 
 
+def _requests(facts: Sequence[Fact]) -> list[tuple[Any, Any]]:
+    """Each main-thread generation's request start and first output, as the facts before it said them."""
+    found: list[tuple[Any, Any]] = []
+    started = first = None
+    for fact in facts:
+        match fact:
+            case RequestStarted():
+                started = fact.mark
+            case FirstOutputSeen():
+                first = fact.mark
+            case GenerationEnded(thread=None):
+                found.append((started, first))
+                started = first = None
+            case _:
+                pass
+    return found
+
+
 class TestFirstOutputLatency:
     """Per-generation request-to-first-output latency on Codex streams."""
 
@@ -580,10 +600,10 @@ class TestFirstOutputLatency:
             ],
             turn=2,
         )
-        [gen1] = [fact for fact in turn1 if isinstance(fact, GenerationEnded)]
-        [gen2] = [fact for fact in turn2 if isinstance(fact, GenerationEnded)]
-        assert (gen1.request_started_at, gen1.first_output_at) == (_at(T0_MS + 10), _at(T0_MS + 110))
-        assert (gen2.request_started_at, gen2.first_output_at) == (None, None)
+        [gen1] = _requests(turn1)
+        [gen2] = _requests(turn2)
+        assert gen1 == (_at(T0_MS + 10), _at(T0_MS + 110))
+        assert gen2 == (None, None)
 
     def test_unstamped_first_item_does_not_inherit_later_item_timestamp(self) -> None:
         notes: list[Note] = [
@@ -599,8 +619,8 @@ class TestFirstOutputLatency:
             _cut(20, 0, 5),
             _end(),
         ]
-        [gen] = [fact for fact in _decoded(CodexDecoder(), notes) if isinstance(fact, GenerationEnded)]
-        assert (gen.request_started_at, gen.first_output_at) == (_at(T0_MS + 10), None)
+        [gen] = _requests(_decoded(CodexDecoder(), notes))
+        assert gen == (_at(T0_MS + 10), None)
         extensions = [ext for step in _replayed(notes).steps if (ext := agent_extension(step)) is not None]
         assert [ext.first_output_latency_ms for ext in extensions] == [None]
 
@@ -717,8 +737,8 @@ class TestFirstOutputLatency:
             _cut(20, 0, 5, total=_usage(40, 0, 10)),
             _end(),
         ]
-        _, gen2 = [fact for fact in _decoded(CodexDecoder(), notes) if isinstance(fact, GenerationEnded)]
-        assert (gen2.request_started_at, gen2.first_output_at) == (None, _at(T0_MS + 500))
+        _, gen2 = _requests(_decoded(CodexDecoder(), notes))
+        assert gen2 == (None, _at(T0_MS + 500))
         extensions = [ext for step in _replayed(notes).steps if (ext := agent_extension(step)) is not None]
         assert [ext.first_output_latency_ms for ext in extensions] == [pytest.approx(100.0), None]
 
@@ -751,12 +771,10 @@ class TestFirstOutputLatency:
             _cut(20, 0, 5, total=_usage(40, 0, 10)),
             _end(),
         ]
-        _, gen_before = [
-            fact for fact in _decoded(CodexDecoder(), before_complete) if isinstance(fact, GenerationEnded)
-        ]
-        _, gen_after = [fact for fact in _decoded(CodexDecoder(), after_complete) if isinstance(fact, GenerationEnded)]
-        assert (gen_before.request_started_at, gen_before.first_output_at) == (_at(T0_MS + 210), _at(T0_MS + 500))
-        assert (gen_after.request_started_at, gen_after.first_output_at) == (_at(T0_MS + 430), _at(T0_MS + 500))
+        _, gen_before = _requests(_decoded(CodexDecoder(), before_complete))
+        _, gen_after = _requests(_decoded(CodexDecoder(), after_complete))
+        assert gen_before == (_at(T0_MS + 210), _at(T0_MS + 500))
+        assert gen_after == (_at(T0_MS + 430), _at(T0_MS + 500))
 
     def test_open_web_search_at_cut_does_not_leak_into_next_generation(self) -> None:
         ws_item = {"type": "webSearch", "id": "ws1", "action": {"type": "search", "query": "codex"}}
@@ -777,8 +795,8 @@ class TestFirstOutputLatency:
             _cut(20, 0, 5, total=_usage(40, 0, 10, reasoning=2)),
             _end(),
         ]
-        _, gen2 = [fact for fact in _decoded(CodexDecoder(), notes) if isinstance(fact, GenerationEnded)]
-        assert (gen2.request_started_at, gen2.first_output_at) == (None, _at(T0_MS + 500))
+        _, gen2 = _requests(_decoded(CodexDecoder(), notes))
+        assert gen2 == (None, _at(T0_MS + 500))
 
     def test_metadata_item_does_not_hijack_first_output_at(self) -> None:
         notes: list[Note] = [
@@ -794,8 +812,8 @@ class TestFirstOutputLatency:
             _cut(20, 0, 5),
             _end(),
         ]
-        [gen] = [fact for fact in _decoded(CodexDecoder(), notes) if isinstance(fact, GenerationEnded)]
-        assert (gen.request_started_at, gen.first_output_at) == (_at(T0_MS + 10), _at(T0_MS + 300))
+        [gen] = _requests(_decoded(CodexDecoder(), notes))
+        assert gen == (_at(T0_MS + 10), _at(T0_MS + 300))
 
     def test_user_message_edge_cases_clear_prior_close_and_ignore_second_message(self) -> None:
         unstamped_after_cut: list[Note] = [
@@ -826,10 +844,10 @@ class TestFirstOutputLatency:
             _cut(20, 0, 5),
             _end(),
         ]
-        _, gen2 = [fact for fact in _decoded(CodexDecoder(), unstamped_after_cut) if isinstance(fact, GenerationEnded)]
-        [gen_two] = [fact for fact in _decoded(CodexDecoder(), two_messages) if isinstance(fact, GenerationEnded)]
-        assert (gen2.request_started_at, gen2.first_output_at) == (None, _at(T0_MS + 500))
-        assert (gen_two.request_started_at, gen_two.first_output_at) == (_at(T0_MS + 10), _at(T0_MS + 110))
+        _, gen2 = _requests(_decoded(CodexDecoder(), unstamped_after_cut))
+        [gen_two] = _requests(_decoded(CodexDecoder(), two_messages))
+        assert gen2 == (None, _at(T0_MS + 500))
+        assert gen_two == (_at(T0_MS + 10), _at(T0_MS + 110))
 
     def test_delta_before_started_captures_item_start_without_stealing_later_tool(self) -> None:
         with_started: list[Note] = [
@@ -849,10 +867,10 @@ class TestFirstOutputLatency:
             _cut(20, 0, 5),
             _end(),
         ]
-        [gen_started] = [fact for fact in _decoded(CodexDecoder(), with_started) if isinstance(fact, GenerationEnded)]
-        [gen_tool] = [fact for fact in _decoded(CodexDecoder(), with_tool_instead) if isinstance(fact, GenerationEnded)]
-        assert gen_started.first_output_at == _at(T0_MS + 50)
-        assert gen_tool.first_output_at is None
+        [gen_started] = _requests(_decoded(CodexDecoder(), with_started))
+        [gen_tool] = _requests(_decoded(CodexDecoder(), with_tool_instead))
+        assert gen_started[1] == _at(T0_MS + 50)
+        assert gen_tool[1] is None
 
     def test_dangling_delta_before_cut_does_not_poison_next_generation(self) -> None:
         billed_cut: list[Note] = [
@@ -871,14 +889,43 @@ class TestFirstOutputLatency:
             _cut(20, 0, 5),
             _end(),
         ]
-        _, gen_after_billed = [
-            fact for fact in _decoded(CodexDecoder(), billed_cut) if isinstance(fact, GenerationEnded)
+        _, gen_after_billed = _requests(_decoded(CodexDecoder(), billed_cut))
+        [gen_after_unbilled] = _requests(_decoded(CodexDecoder(), unbilled_cut))
+        assert gen_after_billed[1] == _at(T0_MS + 300)
+        assert gen_after_unbilled[1] == _at(T0_MS + 300)
+
+    @pytest.mark.parametrize(
+        ("before", "expected_ms"),
+        [
+            pytest.param([("item/agentMessage/delta", {"delta": "hi"})], None, id="after a delta"),
+            pytest.param(
+                [("item/completed", {"item": {"type": "userMessage", "id": "u1"}, "completed_at_ms": T0_MS + 10})],
+                T0_MS + 10,
+                id="after a prompt that only completed",
+            ),
+            pytest.param(
+                [
+                    ("item/started", {"item": {"type": "userMessage", "id": "u1"}, "started_at_ms": T0_MS + 10}),
+                    ("item/agentMessage/delta", {"delta": "dropped"}),
+                    ("thread/tokenUsage/updated", {"token_usage": {"last": _usage(0, 0, 0), "total": _usage(0, 0, 0)}}),
+                ],
+                T0_MS + 10,
+                id="after an empty unbilled cut",
+            ),
+        ],
+    )
+    def test_a_later_user_message_does_not_move_the_request(self, before: list[Note], expected_ms: int | None) -> None:
+        later: list[Note] = [
+            ("item/completed", {"item": {"type": "userMessage", "id": "u1"}, "completed_at_ms": T0_MS + 90}),
+            ("item/started", {"item": {"type": "agentMessage", "id": "m1"}, "started_at_ms": T0_MS + 300}),
+            (
+                "item/completed",
+                {"item": {"type": "agentMessage", "id": "m1", "text": "hi"}, "completed_at_ms": T0_MS + 400},
+            ),
+            _cut(20, 0, 5),
         ]
-        [gen_after_unbilled] = [
-            fact for fact in _decoded(CodexDecoder(), unbilled_cut) if isinstance(fact, GenerationEnded)
-        ]
-        assert gen_after_billed.first_output_at == _at(T0_MS + 300)
-        assert gen_after_unbilled.first_output_at == _at(T0_MS + 300)
+        [(started, _)] = _requests(_decoded(CodexDecoder(), [*before, *later]))
+        assert started == (None if expected_ms is None else _at(expected_ms))
 
     def test_two_idless_user_messages_keep_first_start(self) -> None:
         notes: list[Note] = [
@@ -893,8 +940,8 @@ class TestFirstOutputLatency:
             _cut(20, 0, 5),
             _end(),
         ]
-        [gen] = [fact for fact in _decoded(CodexDecoder(), notes) if isinstance(fact, GenerationEnded)]
-        assert (gen.request_started_at, gen.first_output_at) == (_at(T0_MS + 10), _at(T0_MS + 110))
+        [gen] = _requests(_decoded(CodexDecoder(), notes))
+        assert gen == (_at(T0_MS + 10), _at(T0_MS + 110))
 
     def test_duplicate_tool_completed_in_next_generation_does_not_leak_start(self) -> None:
         notes: list[Note] = [
@@ -910,8 +957,8 @@ class TestFirstOutputLatency:
             _cut(20, 0, 5, total=_usage(40, 0, 10)),
             _end(),
         ]
-        _, gen2 = [fact for fact in _decoded(CodexDecoder(), notes) if isinstance(fact, GenerationEnded)]
-        assert (gen2.request_started_at, gen2.first_output_at) == (_at(T0_MS + 200), _at(T0_MS + 500))
+        _, gen2 = _requests(_decoded(CodexDecoder(), notes))
+        assert gen2 == (_at(T0_MS + 200), _at(T0_MS + 500))
 
 
 def _spawn() -> dict[str, Any]:

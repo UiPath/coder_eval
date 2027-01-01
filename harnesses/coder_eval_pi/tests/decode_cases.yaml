@@ -66,9 +66,11 @@
   facts:
   - {fact: ModelTurnStarted, line: 2, turn_id: turn_1}
   - {fact: GenerationStarted, line: 2}
+  - {fact: RequestStarted, line: 2}
   - {fact: GenerationEnded, line: 3, usage_delta: {uncached_input: 100, output: 10}, stop_reason: stop}
   - {fact: ModelTurnStarted, line: 6, turn_id: turn_2}
   - {fact: GenerationStarted, line: 6}
+  - {fact: RequestStarted, line: 6}
   - {fact: GenerationEnded, line: 7, usage_delta: {uncached_input: 200, output: 20}, stop_reason: stop}
   finished:
   - {fact: TurnEnded, stop_reason: stop, harness_reported_turns: 2, assistant_turns: 2, result_subtype: completed, is_error: false}
@@ -114,9 +116,11 @@
   facts:
   - {fact: ModelTurnStarted, turn_id: turn_1}
   - {fact: GenerationStarted}
+  - {fact: RequestStarted}
   - {fact: GenerationEnded, line: 2, usage_delta: {uncached_input: 0, output: 0, cache_creation: 0, cache_read: 0}, stop_reason: error}
   - {fact: ModelTurnStarted, line: 4, turn_id: turn_2}
   - {fact: GenerationStarted, line: 4}
+  - {fact: RequestStarted, line: 4}
   - {fact: GenerationEnded, line: 5, usage_delta: {uncached_input: 1, output: 1}, stop_reason: stop}
   - {fact: ProviderRetried, line: 5, retry: {kind: agent_crash, message: pi reported stopReason=error}}
   finished:
@@ -159,6 +163,7 @@
   facts:
   - {fact: ModelTurnStarted, turn_id: turn_1}
   - {fact: GenerationStarted}
+  - {fact: RequestStarted}
   - {fact: GenerationEnded, line: 2, usage_delta: {uncached_input: 0, output: 0, cache_creation: 0, cache_read: 0}, stop_reason: error}
   - {fact: GenerationEnded, line: 3, usage_delta: {uncached_input: 1, output: 1}, stop_reason: stop}
   - {fact: ProviderRetried, line: 3, retry: {kind: agent_crash, message: flaky}}
@@ -254,7 +259,16 @@
   - {type: tool_execution_start, toolCallId: c1, toolName: bash, args: {}}
   facts:
   - {fact: ToolStarted, call_id: c1, canonical: Bash, native: bash}
-- id: a text delta is the only message_update that speaks
+- id: the start of each kind of block is an output item
+  lines:
+  - {type: message_update, assistantMessageEvent: {type: thinking_start}}
+  - {type: message_update, assistantMessageEvent: {type: text_start}}
+  - {type: message_update, assistantMessageEvent: {type: toolcall_start}}
+  facts:
+  - {fact: FirstOutputSeen}
+  - {fact: FirstOutputSeen, line: 2}
+  - {fact: FirstOutputSeen, line: 3}
+- id: a text delta is the only delta that speaks
   lines:
   - {type: message_update, assistantMessageEvent: {type: thinking_delta, delta: hmm}}
   - {type: message_update, assistantMessageEvent: {type: text_delta, delta: hi}}
@@ -282,6 +296,7 @@
   facts:
   - {fact: ModelTurnStarted, turn_id: turn_1}
   - {fact: GenerationStarted}
+  - {fact: RequestStarted}
   finished: []
 - id: a crashed turn is never labelled completed
   lines:
@@ -291,6 +306,7 @@
   facts:
   - {fact: ModelTurnStarted, turn_id: turn_1}
   - {fact: GenerationStarted}
+  - {fact: RequestStarted}
   - {fact: GenerationEnded, line: 2, usage_delta: {uncached_input: 1, output: 1}, stop_reason: stop}
   finished:
   - {fact: TurnEnded, stop_reason: stop, harness_reported_turns: 1, assistant_turns: 1}
