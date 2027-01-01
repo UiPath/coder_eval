@@ -82,7 +82,7 @@ Every turn is divided into four wall-clock buckets. The record keeps them in
 
 | Bucket | What it measures |
 |---|---|
-| `head_ms` | From the turn start to the first model output. |
+| `head_ms` | From the turn start to the opening of the first generation window. |
 | `generation_ms` | Model generation, with tool time removed. |
 | `tool_ms` | The union of the main-thread tool spans. |
 | `tail_ms` | From the close of the last generation window to the turn end. |
@@ -128,17 +128,19 @@ numbers:
 A harness whose `reports_first_output_latency` column is `yes` can record `first_output_latency_ms`
 on a main-thread agent step, in [`AgentStepExtension`](../RECORD_FORMAT.md#agentstepextension): the
 time from the start of the step's model request to its first output item. Its page gives the marker
-and the caveats. A request that ends before any output gives no step, so a mean over the steps leaves
-out the longest waits. The value is in `trajectory.json` only, and it is not a part of the four time
+and the caveats. A request that ends before any output gives no step, or a step whose value is
+`None` (a failed Pi try, a Claude Code API error), so a mean over the steps leaves out some of the
+longest waits. The value is in `trajectory.json` only, and it is not a part of the four time
 buckets.
 
 On every other harness the field is `None`. The streams of Antigravity, Delegate and Grok Build do
 not mark a model request. OpenCode sends each message whole, so its first output has no mark.
 Freehand prints nothing for a reply that starts with a tool call until the reply ends.
 
-`head_ms` is the nearest turn-level value on every harness: the time until the harness first saw
-model output, for the first window of a turn only. It can also hold a process start and the request
-dispatch, and coder-eval does not split it.
+`head_ms` is the nearest turn-level value: the time until the first generation window of the turn
+opens. On Claude Code the window opens at the first model output. On a harness that opens the window
+when the step starts (Pi), the wait for the output is in `generation_ms` and not in `head_ms`. It can
+also hold a process start and the request dispatch, and coder-eval does not split it.
 
 ### Known divergences
 

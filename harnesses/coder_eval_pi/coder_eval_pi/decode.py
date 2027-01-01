@@ -136,9 +136,10 @@ class PiDecoder(JsonLineDecoder):
         inner = event.get("assistantMessageEvent")
         if not isinstance(inner, dict):
             return []
-        if inner.get("type") in BLOCK_STARTS:
+        kind = inner.get("type")
+        if isinstance(kind, str) and kind in BLOCK_STARTS:
             return [FirstOutputSeen()]
-        if inner.get("type") != "text_delta":
+        if kind != "text_delta":
             return []
         delta = inner.get("delta")
         if not isinstance(delta, str) or not delta:

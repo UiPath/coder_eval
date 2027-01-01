@@ -624,6 +624,20 @@ class TestFirstOutputLatency:
         extensions = [ext for step in _replayed(notes).steps if (ext := agent_extension(step)) is not None]
         assert [ext.first_output_latency_ms for ext in extensions] == [None]
 
+    def test_a_billed_cut_does_not_take_the_stamp_of_a_dropped_output(self) -> None:
+        notes: list[Note] = [
+            ("item/completed", {"item": {"type": "userMessage", "id": "u1"}, "completed_at_ms": T0_MS + 10}),
+            ("item/started", {"item": {"type": "agentMessage", "id": "m1"}, "started_at_ms": T0_MS + 100}),
+            (
+                "item/completed",
+                {"item": {"type": "agentMessage", "id": "m1", "text": ""}, "completed_at_ms": T0_MS + 150},
+            ),
+            ("thread/tokenUsage/updated", {"token_usage": {"last": _usage(0, 0, 0), "total": _usage(0, 0, 0)}}),
+            _cut(20, 0, 5),
+            _end(),
+        ]
+        assert _requests(_decoded(CodexDecoder(), notes)) == [(_at(T0_MS + 10), None)]
+
     def test_unbilled_cut_dropping_empty_output_clears_first_output(self) -> None:
         with_user: list[Note] = [
             ("item/started", {"item": {"type": "userMessage", "id": "u1"}, "started_at_ms": T0_MS}),
@@ -902,6 +916,14 @@ class TestFirstOutputLatency:
                 [("item/completed", {"item": {"type": "userMessage", "id": "u1"}, "completed_at_ms": T0_MS + 10})],
                 T0_MS + 10,
                 id="after a prompt that only completed",
+            ),
+            pytest.param(
+                [
+                    ("item/started", {"item": {"type": "userMessage", "id": "u1"}, "started_at_ms": T0_MS}),
+                    ("item/completed", {"item": {"type": "userMessage", "id": "u1"}, "completed_at_ms": T0_MS + 10}),
+                ],
+                T0_MS + 10,
+                id="after the same prompt completed",
             ),
             pytest.param(
                 [

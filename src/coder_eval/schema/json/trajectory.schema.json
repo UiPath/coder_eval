@@ -1848,7 +1848,7 @@
             }
           ],
           "default": null,
-          "description": "Turn start until the first model output.",
+          "description": "Turn start until the first generation window opens.",
           "title": "Head Ms"
         },
         "tail_ms": {

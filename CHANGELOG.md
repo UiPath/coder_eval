@@ -115,7 +115,8 @@ or one dataset file no longer start together. A Codex main-thread agent step rec
 `first_output_latency_ms` in `trajectory.json`. The `reports_first_output_latency` column of
 `docs/agents/HARNESS_PARITY.md` says which harnesses record it. A decoder reports it with the SPI
 facts `RequestStarted` and `FirstOutputSeen`. On Claude Code, a message whose stream breaks off now closes
-when the next request starts, so `generation_ms` moves between those two steps.
+when the next request, or the next message on its thread, starts. So `generation_ms` moves between
+those two steps, and the stall watchdog does not cover the wait for the second message.
 
 The simulated user is one model call with the dialog in the request, not a Claude Code agent. Each
 call asks it to think before it answers, as the 0.12 agent did: with a fixed thinking budget where the

@@ -1185,7 +1185,7 @@ The four wall-clock buckets of a turn, in milliseconds. ``None`` is unmeasured.
 
 | field | type | description |
 |---|---|---|
-| `head_ms` | `float \| None` | Turn start until the first model output. |
+| `head_ms` | `float \| None` | Turn start until the first generation window opens. |
 | `generation_ms` | `float \| None` | Model generation, tool time removed. |
 | `tool_ms` | `float \| None` | Union of the main-thread tool spans. |
 | `tail_ms` | `float \| None` | Last generation window closing until the turn ends. |

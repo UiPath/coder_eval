@@ -29,10 +29,10 @@ give the same trajectory and the same stops.
   tile the turn, and a harness stamp before the previous close cannot book an overlap twice.
 - <a id="request-is-two-facts"></a>**A model request is two facts, and the kernel holds the open one.**
   `RequestStarted` says that the main thread sent a request, and `FirstOutputSeen` says that an
-  output item started. Under `TURN_CLOCK` the reducer stamps both; under `CLI_EPOCH_MS` the harness
-  does. The first output counts, a new generation forgets it, and the next main-thread
-  `GenerationEnded` takes the pair. The wait is a value beside the four time buckets, not a part of
-  them. It includes the retries that the harness makes inside the request.
+  output item started. Under `TURN_CLOCK` only the reducer has a clock, so a decoder can name the two
+  moments but cannot stamp them; under `CLI_EPOCH_MS` the harness stamps them. The wait
+  is a value beside the four time buckets, not a part of them. It includes the retries that the
+  harness makes inside the request.
 - <a id="usage-delta-names-buckets"></a>**A usage delta names its buckets under a `GENERATION` or
   `STEP` contract.** While the turn runs, a delta that names no bucket raises `ReducerError` and
   crashes the turn, and a task author cannot switch the rule off. The same delta folded from

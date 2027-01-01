@@ -5,9 +5,10 @@ One `assistant` line is one *emission* of one API message, and several emissions
 the real output count arrives on that message's ``message_delta``. An emission is therefore
 buffered until its message settles, and only then becomes a `GenerationEnded` — the input
 buckets booked on the first emission of an id and a measured zero after, the delta's output
-split over the emissions by content weight. A message settles on its own delta, on a `user`
-line that no ``message_start`` announced, when another id opens on its thread, on the `result`
-line, or at `finish`.
+split over the emissions by content weight. A message settles on its own delta, when
+another id opens on its thread, on the main thread's next ``requesting`` status, on the `result`
+line, or at `finish`. One that no ``message_start`` announced also settles on a `user` line and at
+a ``compact_boundary``.
 
 Pure: one line in, facts out, no clock and no I/O (R10). `lines.py` reads one payload's values.
 

@@ -500,6 +500,7 @@ class TestFirstOutputLatency:
         ("facts", "expected"),
         [
             pytest.param([RequestStarted(), 100, FirstOutputSeen(), 40], [100.0], id="the clock stamps both"),
+            pytest.param([RequestStarted(), FirstOutputSeen(), 40], [0.0], id="a measured zero"),
             pytest.param([FirstOutputSeen(), 40], [None], id="no request"),
             pytest.param([RequestStarted(), 100], [None], id="no output"),
             pytest.param([RequestStarted(), 70, RequestStarted(), 30, FirstOutputSeen()], [30.0], id="a later request"),
@@ -555,6 +556,17 @@ class TestFirstOutputLatency:
         with pytest.raises(TypeError, match="mark= is not accepted"):
             fold.apply(fact)
         fold.apply(FirstOutputSeen())
+        fold.apply(generation(text_block("one")))
+        assert [ext.first_output_latency_ms for ext in _agent_exts(fold.end_turn(Outcome.COMPLETED))] == [10.0]
+
+    def test_a_refused_generation_start_keeps_the_open_first_output(self) -> None:
+        fold, clock = reducer(basis=TimingBasis.TURN_CLOCK)
+        fold.begin_turn(1, 1, "go")
+        fold.apply(RequestStarted())
+        clock.advance_ms(10)
+        fold.apply(FirstOutputSeen())
+        with pytest.raises(TypeError, match="mark= is not accepted"):
+            fold.apply(GenerationStarted(mark=BASE))
         fold.apply(generation(text_block("one")))
         assert [ext.first_output_latency_ms for ext in _agent_exts(fold.end_turn(Outcome.COMPLETED))] == [10.0]
 

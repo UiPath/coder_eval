@@ -19,6 +19,7 @@ from coder_eval.spi import (
     ErrorCategory,
     Fact,
     GenerationEnded,
+    GenerationStarted,
     HarnessError,
     HarnessLine,
     Outcome,
@@ -524,3 +525,21 @@ class TestTheFirstOutputLatency:
         facts = read(decoder, line, start, said("s1", thread="toolu_1"), REQUESTING, delta)
         [ended] = only(facts, GenerationEnded)
         assert (ended.thread, ended.usage_delta.output) == ("toolu_1", 500)
+
+    def test_a_broken_sub_agent_message_closes_at_the_next_message_of_its_thread(
+        self, decoder: ClaudeDecoder, line: LineFactory
+    ) -> None:
+        first, second = ({**announced(name), "parent_tool_use_id": "toolu_1"} for name in ("s1", "s2"))
+        read(decoder, line, first, said("s1", thread="toolu_1"))
+        facts = [fact for fact in read(decoder, line, second) if isinstance(fact, GenerationEnded | GenerationStarted)]
+        assert [(type(fact), fact.thread) for fact in facts] == [
+            (GenerationEnded, "toolu_1"),
+            (GenerationStarted, "toolu_1"),
+        ]
+
+    def test_a_repeated_message_start_does_not_close_its_own_message(
+        self, decoder: ClaudeDecoder, line: LineFactory
+    ) -> None:
+        facts = read(decoder, line, announced("m1"), said("m1"), announced("m1"), DELTA)
+        [ended] = only(facts, GenerationEnded)
+        assert ended.usage_delta.output == 500

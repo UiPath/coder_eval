@@ -216,6 +216,7 @@ class TestSmoke:
         assert [getattr(line, "owner", None) for line in runner_lines(session, "process_spawned")] == ["runner"]
         assert_identities(session.trajectory)
         assert_buckets(session.trajectory, REPORTED_BUCKETS)
+        cli_live.assert_first_output(session)
         assert left == set(), f"an app-server outlived the turn: {left}"
         assert recorded is None or recorded.exists()
 
