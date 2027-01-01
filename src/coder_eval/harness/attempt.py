@@ -597,11 +597,11 @@ class TurnAttempt:
         """What the runner itself reads off a fact: the stall arming, whether a generation opened, and the
         WARNING for a request the harness retries. The turn end, the session and the error are the reducer's."""
         match fact:
-            case GenerationStarted(thread=thread):
-                self._open_generations.add(thread)
+            case GenerationStarted():
+                self._open_generations.add(fact.thread)
                 self._opened_a_generation = True
-            case GenerationEnded(thread=thread):
-                self._open_generations.discard(thread)
+            case GenerationEnded():
+                self._open_generations.discard(fact.thread)
             case ToolStarted():
                 self._tools_running += 1
             case ToolEnded():
