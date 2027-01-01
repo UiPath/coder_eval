@@ -717,7 +717,7 @@ export function MessageTimelineSection({
                             )}
                         </div>
                         {firstOutputs.length > 0 && (
-                            <StripCell label="First-output latency" valueClass="text-gray-900 font-medium whitespace-normal" title="median and maximum of the First output column, over the main-thread messages that have a value. A request that failed before any output has none, so the longest waits can be missing. Do not compare harnesses with it: each one starts the clock at a different point. See docs/agents/HARNESS_PARITY.md.">
+                            <StripCell label="First-output latency" valueClass="text-gray-900 font-medium whitespace-normal" title="median and maximum of the First output column, over the main-thread messages that have a value. These are the recorded values: a message that the cost simulator removes still counts. A request that failed before any output has none, so the longest waits can be missing. Do not compare harnesses with it: each one starts the clock at a different point. See docs/agents/HARNESS_PARITY.md.">
                                 median {fmtMs(percentile(firstOutputs, 0.5))} · max{" "}
                                 {fmtMs(percentile(firstOutputs, 1))} · {firstOutputs.length} of{" "}
                                 {generations.length} messages

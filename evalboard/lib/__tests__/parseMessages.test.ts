@@ -1368,6 +1368,7 @@ describe("parseMessages — first-output latency", () => {
         expect(latencies([entry(1800, "m1"), entry(null, "m1")])).toEqual([1800]);
         expect(latencies([entry(1800, "m1"), entry(700, "m1")])).toEqual([1800]);
         expect(latencies([entry(0, "m1"), entry(null, "m1")])).toEqual([0]);
+        expect(latencies([entry(null, "m1"), entry(700, "m1")])).toEqual([null]);
     });
 
     test("each iteration keeps its own values, and a reconciliation row has none", () => {

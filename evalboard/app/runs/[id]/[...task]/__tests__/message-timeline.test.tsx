@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { MessageEvent } from "@/lib/runs";
+import type { PerMessageImpact } from "@/lib/thinkingSim";
 import { MessageTimelineSection } from "../_sections";
 
 function makeMessage(overrides: Partial<MessageEvent> = {}): MessageEvent {
@@ -1178,6 +1179,17 @@ describe("MessageTimelineSection — first-output latency", () => {
     const reconciliation = () =>
         makeMessage({ index: 99, role: "reconciliation", blockTypes: [], text: null });
 
+    const removed = (messageIndex: number): PerMessageImpact => ({
+        messageIndex,
+        toolNames: ["Bash"],
+        eliminated: true,
+        dInput: 0,
+        dOutput: 0,
+        dCacheWrite: 0,
+        dCacheRead: 0,
+        magnitude: 0,
+    });
+
     test("each row shows its own value, a dash when unmeasured, 0ms when zero", () => {
         const { container } = render(
             <MessageTimelineSection
@@ -1219,6 +1231,20 @@ describe("MessageTimelineSection — first-output latency", () => {
             />,
         );
         expect(strip()).toBe("median 500ms · max 500ms · 1 of 1 messages");
+    });
+
+    test("the summary keeps the recorded value of a message that the simulator removes", () => {
+        render(
+            <MessageTimelineSection
+                messages={[
+                    makeMessage({ index: 1, firstOutputMs: 500 }),
+                    makeMessage({ index: 2, firstOutputMs: 9000 }),
+                ]}
+                impactByIndex={new Map([[2, removed(2)]])}
+            />,
+        );
+        expect(screen.getByText("removed")).toBeInTheDocument();
+        expect(strip()).toBe("median 4.8s · max 9.0s · 2 of 2 messages");
     });
 
     test("the value moves no time bucket and no bar segment", () => {
@@ -1267,18 +1293,24 @@ describe("MessageTimelineSection — first-output latency", () => {
                     reconciliation(),
                 ]}
                 subAgentUsageByToolId={{
-                    tu_agent: { input: 1, output: 1, cacheCreation: 0, cacheRead: 0, total: 2 } as never,
+                    tu_agent: { input: 1, output: 1, cacheCreation: 0, cacheRead: 0, total: 2 },
                 }}
-                impactByIndex={
-                    new Map([[3, { messageIndex: 3, eliminated: true, toolNames: ["Bash"] } as never]])
-                }
+                impactByIndex={new Map([[3, removed(3)]])}
             />,
         );
         const rows = [...container.querySelectorAll("div, summary")].filter((e) =>
             e.className.includes("grid-cols-[1.5rem"),
         );
         const columns = rows[0].className.match(/grid-cols-\[([^\]]+)\]/)![1].split("_").length;
-        expect(rows.length).toBeGreaterThanOrEqual(7);
+        const kind = (row: Element) =>
+            row.matches("li > details > summary")
+                ? "message"
+                : (["Content", "call tokens", "RECONCILE", "removed", "result"].find((label) =>
+                      row.children[5].textContent!.startsWith(label),
+                  ) ?? "block");
+        expect(new Set(rows.map(kind))).toEqual(
+            new Set(["Content", "message", "block", "call tokens", "result", "RECONCILE", "removed"]),
+        );
         expect(rows.map((row) => row.children.length)).toEqual(rows.map(() => columns));
     });
 });
