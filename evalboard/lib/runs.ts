@@ -237,6 +237,7 @@ export interface MessageEvent {
     startedAt: string | null;
     completedAt: string | null;
     generationMs: number | null;  // LLM generation time for this message
+    firstOutputMs: number | null; // model request start to first output; overlaps generationMs, never add them
     thinkingMs: number | null;    // portion of generationMs attributable to thinking blocks
     textMs: number | null;        // portion of generationMs attributable to text blocks
     toolGenMs: number | null;     // portion of generationMs attributable to tool_use blocks
@@ -1591,6 +1592,7 @@ interface MessageEntry {
     started_at?: string | null;
     completed_at?: string | null;
     generation_duration_ms?: number | null;
+    first_output_latency_ms?: number | null;
     content_blocks?: ContentBlockEntry[];
     // API message id. The CLI splits one API response into per-block-kind
     // events that share this id, and parseMessages collapses by it.
@@ -1857,6 +1859,7 @@ export function parseMessages(turns: TurnEntry[]): MessageEvent[] {
             startedAt: string | null;
             completedAt: string | null;
             generationMs: number | null;
+            firstOutputMs: number | null;
             messageId: string | null;
             // null = main thread, string = sub-agent branch.
             parentToolUseId: string | null;
@@ -1887,6 +1890,7 @@ export function parseMessages(turns: TurnEntry[]): MessageEvent[] {
                     typeof msg.generation_duration_ms === "number"
                         ? msg.generation_duration_ms
                         : null,
+                firstOutputMs: finiteOrNull(msg.first_output_latency_ms),
                 messageId: typeof msg.message_id === "string" ? msg.message_id : null,
                 parentToolUseId:
                     typeof msg.parent_tool_use_id === "string"
@@ -2207,6 +2211,8 @@ export function parseMessages(turns: TurnEntry[]): MessageEvent[] {
                 startedAt: head.startedAt,
                 completedAt: tail.completedAt,
                 generationMs: haveGen ? genSum : null,
+                // One request, one wait: the record puts it on the first step of a message.
+                firstOutputMs: head.firstOutputMs,
                 thinkingMs: haveThink ? thinkSum : null,
                 textMs: haveText ? textSum : null,
                 toolGenMs: haveToolGen ? toolGenSum : null,
@@ -2271,6 +2277,7 @@ export function parseMessages(turns: TurnEntry[]): MessageEvent[] {
                 startedAt: null,
                 completedAt: null,
                 generationMs: null,
+                firstOutputMs: null,
                 thinkingMs: null,
                 textMs: null,
                 toolGenMs: null,

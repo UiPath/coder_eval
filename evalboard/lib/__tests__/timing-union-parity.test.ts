@@ -94,6 +94,7 @@ function message(toolUses: MessageToolUse[]): MessageEvent {
         startedAt: null,
         completedAt: null,
         generationMs: null,
+        firstOutputMs: null,
         thinkingMs: null,
         textMs: null,
         toolGenMs: null,

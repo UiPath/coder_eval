@@ -1341,3 +1341,38 @@ describe("parseMessages — tool execution bounds", () => {
         expect(e.toolUses[0].execEndMs).toBeNull();
     });
 });
+
+describe("parseMessages — first-output latency", () => {
+    const entry = (latency: unknown, messageId: string | null = null, role = "assistant") =>
+        ({
+            role,
+            message_id: messageId,
+            generation_duration_ms: 100,
+            first_output_latency_ms: latency,
+            content_blocks: [{ block_type: "text", text: "hi" }],
+        }) as NonNullable<TurnEntry["messages"]>[number];
+    const latencies = (...turns: ReturnType<typeof entry>[][]) =>
+        parseMessages(turns.map((messages) => ({ messages }))).map((e) => e.firstOutputMs);
+
+    test.each([
+        ["measured", 1800.5, 1800.5],
+        ["a measured zero", 0, 0],
+        ["null", null, null],
+        ["no key", undefined, null],
+        ["a string", "1800", null],
+    ])("one message: %s", (_name, raw, expected) => {
+        expect(latencies([entry(raw)])).toEqual([expected]);
+    });
+
+    test("a grouped message takes the value of its first step and does not sum", () => {
+        expect(latencies([entry(1800, "m1"), entry(null, "m1")])).toEqual([1800]);
+        expect(latencies([entry(1800, "m1"), entry(700, "m1")])).toEqual([1800]);
+        expect(latencies([entry(0, "m1"), entry(null, "m1")])).toEqual([0]);
+    });
+
+    test("each iteration keeps its own values, and a reconciliation row has none", () => {
+        expect(
+            latencies([entry(1000, "m1"), entry(5, null, "reconciliation")], [entry(2000, "m1")]),
+        ).toEqual([1000, null, 2000]);
+    });
+});

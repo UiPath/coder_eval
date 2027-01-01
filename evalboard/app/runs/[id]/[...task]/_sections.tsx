@@ -20,6 +20,7 @@ import {
     projectPerMessage,
 } from "@/lib/thinkingSim";
 import { fmtCompact, fmtUsd } from "@/lib/format";
+import { percentile } from "@/lib/stats";
 import { tokenBucketUsd, type TokenKind } from "@/lib/pricing";
 import { TOKEN_COLUMN_HELP } from "@/app/_components/col-help";
 import { type Unit, UnitToggle } from "@/app/_components/unit-toggle";
@@ -388,13 +389,16 @@ function fmtTokens(n: number | null): string {
 // these exact columns, and every message summary row aligns to them.
 const MSG_GRID =
     "grid items-center gap-2 px-2 py-1 " +
-    "grid-cols-[1.5rem_2.5rem_3.5rem_3.5rem_minmax(0,1fr)_3.5rem_3.5rem_3.5rem_3.5rem_4.5rem]";
+    "grid-cols-[1.5rem_2.5rem_3.5rem_3.5rem_3.5rem_minmax(0,1fr)_3.5rem_3.5rem_3.5rem_3.5rem_4.5rem]";
 
 // Per-message Cost tooltip (grid-specific: this is a rate-derived per-call
 // figure, not the SDK's cumulative per-turn cost). Token-column copy is shared
 // via TOKEN_COLUMN_HELP so the timeline and the run grid stay consistent.
 const MESSAGE_COST_HELP =
     "Per-message cost: this message's recorded tokens priced at list rates — the cost of this single API call. The SDK reports only a cumulative per-turn figure, so these need not sum exactly to the task's total cost (the authoritative SDK number) shown above. For a harness that reports a real per-turn cost on an unpriced model (e.g. Pi on an open-weight model), the turn's real cost is instead apportioned across its rows by token share, so those rows DO sum to the turn total. Blank only when neither a list price nor a real turn cost is available, or no per-message tokens were recorded.";
+
+const FIRST_OUTPUT_HELP =
+    "Time from the start of this message's model request to its first output item, with the retries inside that request. Gen normally includes this wait (on the first message of a turn it can be in Startup instead), so do not add the two. — means not measured. See docs/agents/HARNESS_PARITY.md.";
 
 function messageKind(blockTypes: MessageEvent["blockTypes"]): string {
     const set = new Set(blockTypes);
@@ -511,6 +515,10 @@ export function MessageTimelineSection({
     // task with a 120s Agent call containing 90s of sub-agent generation, the
     // Unaccounted residual came out at -57%.
     const mainThread = messages.filter((m) => m.parentToolUseId == null);
+    const generations = mainThread.filter((m) => m.role === "assistant");
+    const firstOutputs = generations
+        .map((m) => m.firstOutputMs)
+        .filter((ms): ms is number => ms != null);
     const totalGenMs = mainThread.reduce((s, m) => s + (m.generationMs ?? 0), 0);
     const thinkingMs = mainThread.reduce((s, m) => s + (m.thinkingMs ?? 0), 0);
     const textMs = mainThread.reduce((s, m) => s + (m.textMs ?? 0), 0);
@@ -646,7 +654,7 @@ export function MessageTimelineSection({
                             <ShareOf share={shareOfTask(agentMs)} />
                         </StripCell>
                         <div className="flex flex-wrap gap-x-4 gap-y-1">
-                            <StripCell label="Startup" swatch={SWATCH.startup} title="wall clock from the turn starting until the harness first observed model output — a latency that INCLUDES time-to-first-token, and the same instant its first generation window opens. Named for the interval it measures, not for what it contains. Deliberately NOT decomposed further: a harness with a CLI to boot fuses CLI boot, provider resolution, dispatch and TTFT here, and no stream carries a marker between them. See docs/agents/HARNESS_PARITY.md.">
+                            <StripCell label="Startup" swatch={SWATCH.startup} title="wall clock from the turn starting until its first generation window opens. Named for the interval it measures, not for what it contains: CLI boot, provider resolution, request dispatch and, on a harness that opens the window at the first output, the time-to-first-token. Not split further; the First output column shows the wait of each message that has a value. See docs/agents/HARNESS_PARITY.md.">
                                 {fmtMs(harnessStartupMs ?? null)}
                             </StripCell>
                             <StripCell label="Generation" swatch={SWATCH.generation} title="model-generation time, split per block kind on the line below">
@@ -708,6 +716,13 @@ export function MessageTimelineSection({
                                 <SplitCell label="unsplit" ms={mixedMs} totalMs={totalGenMs} />
                             )}
                         </div>
+                        {firstOutputs.length > 0 && (
+                            <StripCell label="First-output latency" title="median and maximum of the First output column, over the main-thread messages that have a value. A request that failed before any output has none, so the longest waits can be missing. Do not compare harnesses with it: each one starts the clock at a different point. See docs/agents/HARNESS_PARITY.md.">
+                                median {fmtMs(percentile(firstOutputs, 0.5))} · max{" "}
+                                {fmtMs(percentile(firstOutputs, 1))} · {firstOutputs.length} of{" "}
+                                {generations.length} messages
+                            </StripCell>
+                        )}
                     </div>
                     <div className="space-y-1">
                         <StripCell
@@ -745,7 +760,7 @@ export function MessageTimelineSection({
                 {/* min-width keeps the fixed grid from crushing on a phone — it
                     scrolls horizontally as a unit instead, with the content
                     column staying readable. */}
-                <div className="min-w-[46rem] text-xs font-mono">
+                <div className="min-w-[50rem] text-xs font-mono">
                 <div
                     className={
                         MSG_GRID +
@@ -754,6 +769,9 @@ export function MessageTimelineSection({
                 >
                     <span aria-hidden="true" />
                     <span className="text-right">#</span>
+                    <span className="text-right" title={FIRST_OUTPUT_HELP}>
+                        First output
+                    </span>
                     <span className="text-right">Gen</span>
                     <span className="text-right">Exec</span>
                     <span>Content</span>
@@ -1073,6 +1091,7 @@ function SubAgentResultRow({
             <span aria-hidden="true" />
             <span aria-hidden="true" />
             <span aria-hidden="true" />
+            <span aria-hidden="true" />
             <div className="min-w-0">
                 <div
                     className={
@@ -1119,6 +1138,7 @@ function CallTokensRow({
             : fmtTokens(tokens);
     return (
         <div className={MSG_GRID + " items-start py-0.5 bg-studio-blue/[0.04]"}>
+            <span aria-hidden="true" />
             <span aria-hidden="true" />
             <span aria-hidden="true" />
             <span aria-hidden="true" />
@@ -1224,6 +1244,7 @@ function SubRow({
             ) : (
                 <span aria-hidden="true" />
             )}
+            <span aria-hidden="true" />
             <span aria-hidden="true" />
             <span className="tabular-nums text-right text-gray-500">
                 {fmtMs(genMs)}
@@ -1483,6 +1504,7 @@ function ReconciliationRow({ m, unit }: { m: MessageEvent; unit: Unit }) {
                 <span className="text-amber-700 tabular-nums text-right">{m.index}</span>
                 <span className="text-right text-gray-400">—</span>
                 <span className="text-right text-gray-400">—</span>
+                <span className="text-right text-gray-400">—</span>
                 <span className="flex items-center gap-2 min-w-0">
                     <span className="inline-flex items-center rounded border border-amber-300 bg-amber-100 text-amber-800 px-1.5 py-0.5 text-[10px] font-medium shrink-0">
                         RECONCILE
@@ -1528,6 +1550,7 @@ function RemovedRow({ m, impact }: { m: MessageEvent; impact: PerMessageImpact }
                 <span className="tabular-nums text-right line-through">
                     {m.index}
                 </span>
+                <span className="text-right">—</span>
                 <span className="text-right">—</span>
                 <span className="text-right">—</span>
                 <span className="flex items-center gap-2 min-w-0">
@@ -1662,6 +1685,9 @@ function MessageRow({
                     </span>
                     <span className="text-gray-500 tabular-nums text-right">
                         {m.index}
+                    </span>
+                    <span className="tabular-nums text-right text-gray-600">
+                        {fmtMs(m.firstOutputMs)}
                     </span>
                     <span
                         className={

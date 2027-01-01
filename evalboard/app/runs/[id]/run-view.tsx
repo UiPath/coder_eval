@@ -12,6 +12,7 @@ import {
     taskVariantKey,
     variantsOf,
 } from "@/lib/variants";
+import { percentile } from "@/lib/stats";
 import { taskCarriesRepoTag } from "@/lib/tags";
 import { ChipLegend } from "@/app/_overview/tag-rail";
 import { CollapsibleRail } from "@/app/_components/collapsible-rail";
@@ -21,17 +22,6 @@ import { TaskGrid } from "./task-grid";
 
 const TOP_N_TAGS = 10;
 const TOP_N_SKILLS = 20;
-
-function percentile(values: number[], p: number): number | null {
-    if (values.length === 0) return null;
-    const sorted = [...values].sort((a, b) => a - b);
-    // Linear interpolation between closest ranks.
-    const idx = (sorted.length - 1) * p;
-    const lo = Math.floor(idx);
-    const hi = Math.ceil(idx);
-    if (lo === hi) return sorted[lo];
-    return sorted[lo] + (sorted[hi] - sorted[lo]) * (idx - lo);
-}
 
 export interface RunMetrics {
     total: number;

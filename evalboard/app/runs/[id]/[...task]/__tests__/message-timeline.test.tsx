@@ -10,6 +10,7 @@ function makeMessage(overrides: Partial<MessageEvent> = {}): MessageEvent {
         startedAt: null,
         completedAt: null,
         generationMs: 1000,
+        firstOutputMs: null,
         thinkingMs: null,
         textMs: 1000,
         toolGenMs: null,
@@ -39,10 +40,11 @@ describe("MessageTimelineSection — table layout", () => {
         expect(container.firstChild).toBeNull();
     });
 
-    test("renders a single header row with the nine columns", () => {
+    test("renders a single header row with the ten columns", () => {
         render(<MessageTimelineSection messages={[makeMessage()]} />);
         // Column labels are case-sensitive matches against the rendered header.
         expect(screen.getByText("#")).toBeInTheDocument();
+        expect(screen.getByText("First output")).toBeInTheDocument();
         expect(screen.getByText("Gen")).toBeInTheDocument();
         expect(screen.getByText("Exec")).toBeInTheDocument();
         expect(screen.getByText("Content")).toBeInTheDocument();
@@ -812,15 +814,13 @@ describe("MessageTimelineSection — a row's EXEC cell", () => {
         };
     }
 
-    // The message row lays out GEN then EXEC as the first two numeric spans of
-    // its own grid; `:scope >` keeps expanded tool sub-rows out of the match.
     function execOf(container: HTMLElement): string {
         // The message row is `ol > li > details > summary`, laying out
-        // #, GEN, EXEC as its first three numeric spans. `:scope >` keeps the
+        // #, FIRST OUTPUT, GEN, EXEC as its first four numeric spans. `:scope >` keeps the
         // expanded tool sub-rows inside the <details> body out of the match.
         const row = container.querySelector("ol > li > details > summary") as HTMLElement;
         const nums = row.querySelectorAll(":scope > span.tabular-nums");
-        return nums[2]?.textContent ?? "";
+        return nums[3]?.textContent ?? "";
     }
 
     function execCell(toolUses: ReturnType<typeof span>[]): string {
@@ -1160,5 +1160,124 @@ describe("MessageTimelineSection — mixed generation sub-cell", () => {
             "title",
             expect.stringContaining("apportioned by content size"),
         );
+    });
+});
+
+describe("MessageTimelineSection — first-output latency", () => {
+    function rowCells(container: HTMLElement): (string | null)[] {
+        return [
+            ...container.querySelectorAll("ol > li > details > summary"),
+        ].map((row) => row.children[2].textContent);
+    }
+
+    function strip(): string | null {
+        const label = screen.queryByText("First-output latency");
+        return label && label.parentElement!.children[1].textContent;
+    }
+
+    const reconciliation = () =>
+        makeMessage({ index: 99, role: "reconciliation", blockTypes: [], text: null });
+
+    test("each row shows its own value, a dash when unmeasured, 0ms when zero", () => {
+        const { container } = render(
+            <MessageTimelineSection
+                messages={[
+                    makeMessage({ index: 1, firstOutputMs: 1800 }),
+                    makeMessage({ index: 2 }),
+                    makeMessage({ index: 3, firstOutputMs: 0 }),
+                ]}
+            />,
+        );
+        expect(rowCells(container)).toEqual(["1.8s", "—", "0ms"]);
+    });
+
+    test.each([
+        ["every value", [1000, 9400, 2000], "median 2.0s · max 9.4s · 3 of 3 messages"],
+        ["partial", [1800, null, 9400, null], "median 5.6s · max 9.4s · 2 of 4 messages"],
+        ["a measured zero", [0, null], "median 0ms · max 0ms · 1 of 2 messages"],
+        ["none", [null, null], null],
+    ])("strip: %s", (_name, values, expected) => {
+        render(
+            <MessageTimelineSection
+                messages={values.map((firstOutputMs, i) =>
+                    makeMessage({ index: i + 1, firstOutputMs }),
+                )}
+            />,
+        );
+        expect(strip()).toBe(expected);
+    });
+
+    test("the coverage leaves out sub-agent messages and the reconciliation row", () => {
+        render(
+            <MessageTimelineSection
+                messages={[
+                    makeMessage({ index: 1, firstOutputMs: 500 }),
+                    makeMessage({ index: 2, parentToolUseId: "tu_agent" }),
+                    reconciliation(),
+                ]}
+            />,
+        );
+        expect(strip()).toBe("median 500ms · max 500ms · 1 of 1 messages");
+    });
+
+    test("the value moves no time bucket and no bar segment", () => {
+        const agentTime = (firstOutputMs: number | null) => {
+            const { container, unmount } = render(
+                <MessageTimelineSection
+                    messages={[makeMessage({ generationMs: 4000, textMs: 4000, firstOutputMs })]}
+                    taskDurationSeconds={10}
+                    agentSeconds={6}
+                    harnessStartupMs={1000}
+                    harnessTeardownMs={500}
+                />,
+            );
+            const bar = container.querySelector("div.h-2\\.5")!.outerHTML;
+            const cells = ["Startup", "Generation", "Tool exec", "Teardown", "Unaccounted"].map(
+                (l) => screen.getByText(l).parentElement!.children[1].textContent,
+            );
+            unmount();
+            return { bar, cells };
+        };
+        expect(agentTime(3000)).toEqual(agentTime(null));
+    });
+
+    test("every grid row has one cell for each column", () => {
+        const agentCall = {
+            toolName: "Agent",
+            toolUseId: "tu_agent",
+            summary: "spawn",
+            argText: "go",
+            description: null,
+            genMs: null,
+            durationMs: 10,
+            isError: false,
+            resultPreview: "done",
+            outputTokens: null,
+            resultTokens: null,
+            execStartMs: null,
+            execEndMs: null,
+        };
+        const { container } = render(
+            <MessageTimelineSection
+                messages={[
+                    makeMessage({ index: 1, blockTypes: ["tool_use"], toolUses: [agentCall] }),
+                    makeMessage({ index: 2, parentToolUseId: "tu_agent" }),
+                    makeMessage({ index: 3 }),
+                    reconciliation(),
+                ]}
+                subAgentUsageByToolId={{
+                    tu_agent: { input: 1, output: 1, cacheCreation: 0, cacheRead: 0, total: 2 } as never,
+                }}
+                impactByIndex={
+                    new Map([[3, { messageIndex: 3, eliminated: true, toolNames: ["Bash"] } as never]])
+                }
+            />,
+        );
+        const rows = [...container.querySelectorAll("div, summary")].filter((e) =>
+            e.className.includes("grid-cols-[1.5rem"),
+        );
+        const columns = rows[0].className.match(/grid-cols-\[([^\]]+)\]/)![1].split("_").length;
+        expect(rows.length).toBeGreaterThanOrEqual(7);
+        expect(rows.map((row) => row.children.length)).toEqual(rows.map(() => columns));
     });
 });
