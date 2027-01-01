@@ -243,6 +243,14 @@ class AgentStepExtension(Part):
     started_at: Stamp | None = Field(default=None, description="When generation started.")
     completed_at: Stamp | None = Field(default=None, description="When the message arrived.")
     generation_ms: Millis | None = Field(default=None, description="Generation time, tool time removed.")
+    first_output_latency_ms: Millis | None = Field(
+        default=None,
+        description=(
+            "Milliseconds from request dispatch (the userMessage item, or the previous generation close "
+            "when no tool call remained open) until the first model output item of this step started; "
+            "None when unmeasured, inverted, or longer than the attempt."
+        ),
+    )
     usage: Usage = Field(default_factory=Usage, description="This step's token delta.")
     cost: Cost | None = Field(default=None, description="What this step cost.")
     message_id: str | None = Field(default=None, description="Identity of the generation this emission belongs to.")

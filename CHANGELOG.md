@@ -111,7 +111,8 @@ nothing. A Delegate task on tempdir with two or more plugin sources, or with one
 skill, offers the skills of each source: the host copies them into one folder for each replicate
 (0.12.7 offered only the `skills` folder of the first plugin and warned about the others). A run
 starts its tasks in an order that its run id seeds, and `--resume` keeps it; the tasks of one skill
-or one dataset file no longer start together.
+or one dataset file no longer start together. A Codex main-thread agent step records
+`first_output_latency_ms` in `trajectory.json`, and it is null on the other harnesses.
 
 The simulated user is one model call with the dialog in the request, not a Claude Code agent. Each
 call asks it to think before it answers, as the 0.12 agent did: with a fixed thinking budget where the
@@ -134,7 +135,8 @@ simulated task, and the run report notes each dialog that the budget ended.
 Three 0.12.7 options are refused, and the message names the replacement: `report --rebuild` (use
 `coder-eval aggregate <run dir>`), and `--logging-dir` (use `--run-dir` for the records or
 `--log-file` for the log) and `--artifacts-dir` (use `--workspace-dir`) of `run` and `execute`. The
-internal `_run-task-internal` command is gone. `plan` takes `-T`, `-m`, `-D`, `--driver`, `-b` and
+internal `_run-task-internal` command is gone. `coder-eval init [task|experiment] [-o PATH]`
+creates a task or experiment YAML file from prompts and refuses to overwrite a file. `plan` takes `-T`, `-m`, `-D`, `--driver`, `-b` and
 `--repeats`, as `run` does. A bad setting in the environment stops a command with exit 2 and one line
 that names the variable. `LOG_LEVEL` must be the name of a logging level: an unknown name stops every
 command with exit 2 (0.12.7 used `INFO`). `[uipath]` reads `CODER_EVAL_REMEDIATE_HOME_PLUGINS` as a
@@ -163,8 +165,7 @@ rows and no other row with a grade has no pass rate and no mean, as in the bridg
 a task that it shares. `tasks_measured` counts the tasks with a grade on a row that is not
 ungraded; 0.12.7 also counted a task whose only such rows had no grade, for example a crash or a
 build failure, so the count can be lower in a graded run too. A task that two or more variants ran,
-with no such grade in any, is a tie. A migrated row with a `null` score is not measured in these
-files and in the bridge keys, as in the `run.json` of 0.12. In `error_details`, `is_retryable`
+with no such grade in any, is a tie. In `error_details`, `is_retryable`
 (`ExecutionError.retryable`) is true when the error's kind has a retry in the retry table, also when
 the retry option or the tool-call guard stopped the retry. For an error of the same kind on the
 first dialog iteration, this is the value that 0.12 wrote; 0.12 read the kind's retries at the
@@ -175,10 +176,22 @@ also after the retries of the turn ran, and 0.0 when `is_retryable` was false. `
 migrate <old run dir>` converts a run that 0.11.5 to
 0.12.20 wrote (`docs/USER_GUIDE.md`): it drops a 0.12 key that holds its default, so a Delegate
 run migrates when its `session_id` is unset and its `sdk_options` (0.12.12 and later) is empty, and it
-keeps a dataset row's suite. A header value of the old `run.json` or `experiment.json` that the plan
-refuses (a `max_parallel` that is not a JSON integer of 1 or more, `true` included, a
-`start_time` that is not a time, a `run_id` that is not a string) takes its fallback with a
-warning, and the migration goes on. `reference_comparison` scores without difflib's autojunk up to
+keeps a dataset row's suite. A replicate with a `null` score that no criterion checked (a crash, a
+timeout or a budget stop of a 0.12 `execute` run, or a replicate that 0.12 could not start or whose
+container left no record) migrates with no grade, so it is not measured, as in the `run.json` of
+0.12. An interrupted `execute` replicate, which 0.12 wrote as `FAILURE`, migrates as `NOT_GRADED`:
+it leaves the pass rate, so the rate of a run that also has graded rows can go up, and the JUnit
+report shows it as skipped, not as a failure. A suite with a threshold that has an ungraded row and
+no other row with a grade has no mean, and its gate is `not evaluated`, not `failed`; a suite in
+which every replicate failed keeps its 0.0 mean and its `failed` gate. A replicate with a `null`
+score and a criterion that ran keeps its grade and is measured, though 0.12 did not count it in
+`tasks_measured`. A run that an earlier 0.20 build migrated can hold a grade for a replicate that
+0.12 did not grade: migrate the old run again, with `--out` and a new directory. A `task.json` that
+holds a value of the wrong type gives a quarantined row, and the migration goes on. A header value
+of the old `run.json` or `experiment.json` that the plan refuses (a `max_parallel` that is not a
+JSON integer of 1 or more, `true` included, a `start_time` that is not a time, a `run_id` that is
+not a string) takes its fallback with a warning, and the migration goes on. `reference_comparison`
+scores without difflib's autojunk up to
 5000 AST nodes or tokens (0.12.7 applied it from 200), so a file of more than a few dozen lines
 scores differently from 0.12.7; and a replicate that ends in an execution fact (crash, timeout,
 token or cost budget) has no reference similarity (0.12.7 also had none for a crash or a timeout,

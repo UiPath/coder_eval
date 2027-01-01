@@ -535,12 +535,12 @@ def test_a_fixture_dialog_replicate_renders(migrated: Callable[[str, str], tuple
 
 
 def test_a_fixture_docker_replicate_renders(migrated: Callable[[str, str], tuple[Replicate, RowSummary, Page]]) -> None:
-    """The container never started, so there is no trajectory, no score and no environment facts."""
+    """The container never started, so there is no trajectory, no grade and no environment facts."""
     records, row, rendered = migrated("2026-02-27_20-16-41", "byod_smoke_test")
 
-    for heading in ("Success Criteria", "Error", "Conversation Trace", "Generation Metrics", "Environment", "Grader"):
+    for heading in ("Error", "Conversation Trace", "Generation Metrics", "Environment"):
         assert rendered.heading(heading) is not None, heading
-    for absent in ("Simulation", "Command Telemetry", "Token Usage", "Agent Settings"):
+    for absent in ("Success Criteria", "Grader", "Simulation", "Command Telemetry", "Token Usage", "Agent Settings"):
         assert rendered.heading(absent) is None, absent
     assert row.status is FinalStatus.ERROR
     assert "ERROR" in rendered.section("")

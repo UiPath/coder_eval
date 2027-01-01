@@ -14,6 +14,7 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
+from coder_eval.pipeline.legacy.compat import task_json_view
 from coder_eval.pipeline.legacy.reader import records_from_legacy
 from coder_eval.schema.records.common import Measured, Outcome, ReplicateKey, Unmeasured
 
@@ -97,6 +98,16 @@ def test_an_ungraded_replicate_gets_no_grade() -> None:
     assert _records(GRADED, final_status="NOT_GRADED").grades == ()
 
 
+@pytest.mark.parametrize("results", ["success_criteria_results", "post_failure_criteria_results"])
+def test_a_null_score_beside_an_evaluated_result_keeps_its_grade(results: str) -> None:
+    """A criterion ran, so the result is a fact of the old run that the grade holds."""
+    evaluated = json.loads((GRADED / "task.json").read_text(encoding="utf-8"))["success_criteria_results"]
+    none = {"success_criteria_results": [], "post_failure_criteria_results": []}
+    (grade,) = _records(GRADED, final_status="ERROR", weighted_score=None, **(none | {results: evaluated})).grades
+    assert len(grade.criteria) + len(grade.diagnostics) == len(evaluated)
+    assert grade.weighted_score == Unmeasured()
+
+
 def test_an_unmeasured_weighted_score_stays_unmeasured() -> None:
     assert isinstance(_records(GRADED, weighted_score=None).grades[0].weighted_score, Unmeasured)
     assert isinstance(_records(GRADED).grades[0].weighted_score, Measured)
@@ -116,9 +127,15 @@ def test_the_replicate_that_failed_before_resolution_crashed_and_ran_nothing() -
     assert records.execution.workspace is None
 
 
-def test_the_replicate_that_failed_before_resolution_still_has_a_grade_stamp() -> None:
-    """It has no ``completed_at``; the grade is stamped with the start rather than refusing."""
+def test_the_replicate_that_failed_before_resolution_has_no_grade() -> None:
+    """Its old score is ``null`` and no criterion ran, so a FAIL would claim a grading that did not occur."""
     records = _records(UNKNOWN)
+    assert records.grades == ()
+    assert task_json_view(records)["weighted_score"] is None
+
+
+def test_a_grade_with_no_completed_at_is_stamped_with_the_start() -> None:
+    records = _records(GRADED, completed_at=None)
     assert records.execution.ended_at is None
     assert records.grades[0].graded_at == records.execution.started_at
 

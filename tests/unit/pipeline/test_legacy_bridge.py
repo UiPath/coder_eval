@@ -89,7 +89,8 @@ _UNMEASURED_FAIL = grade(weighted_score=Unmeasured(), verdict="FAIL")
 )
 def test_a_row_with_no_measured_score_is_the_baseline_s_zero(status: FinalStatus, last_grade: Grade | None) -> None:
     """0.12.7 wrote 0.0 for such a row in a graded run; the typed row keeps Unmeasured."""
-    row = _row(status=status, category=report_bucket(status, boundary=None), weighted_score=Unmeasured())
+    category = report_bucket(status, boundary=None)
+    row = _row(status=status, category=category, weighted_score=Unmeasured(), error_boundary=FailureBoundary.AGENT)
     assert legacy_row(row, last_grade)["weighted_score"] == 0.0
     assert row.weighted_score == Unmeasured()
 
@@ -101,10 +102,16 @@ def test_a_row_with_no_measured_score_is_the_baseline_s_zero(status: FinalStatus
             FinalStatus.TIMEOUT,
             _UNMEASURED_FAIL.model_copy(update={"grader": Grader(where="host", trigger="migrate", workspace="path")}),
         ),
+        (FinalStatus.ERROR, None),
         (FinalStatus.NOT_GRADED, _UNMEASURED_FAIL),
         (FinalStatus.NOT_GRADED, None),
     ],
-    ids=["a migrated grade keeps its old null", "an ungraded row with its empty grade", "an ungraded row"],
+    ids=[
+        "a migrated grade keeps its old null",
+        "a migrated crash with no grade",
+        "an ungraded row with its empty grade",
+        "an ungraded row",
+    ],
 )
 def test_a_row_the_baseline_did_not_score_keeps_a_null_weighted_score(
     status: FinalStatus, last_grade: Grade | None
@@ -208,9 +215,6 @@ def test_an_all_infra_execute_run_reads_as_0_12_7_did() -> None:
     assert fields["tasks_measured"] == 0
 
 
-_MIGRATED_NULL = grade(
-    weighted_score=Unmeasured(), verdict="FAIL", grader=Grader(where="host", trigger="migrate", workspace="path")
-)
 _NOT_GRADED = {"status": FinalStatus.NOT_GRADED, "category": "ungraded", "weighted_score": Unmeasured()}
 
 
@@ -220,15 +224,11 @@ _NOT_GRADED = {"status": FinalStatus.NOT_GRADED, "category": "ungraded", "weight
         ({}, grade(), None, 1, 0.5),
         (_NOT_GRADED, None, None, 0, None),
         (_NOT_GRADED, None, grade(weighted_score=Unmeasured(), verdict="FAIL"), 1, 0.0),
-        ({}, grade(), _MIGRATED_NULL, 1, 0.5),
-        (_NOT_GRADED, None, _MIGRATED_NULL, 0, None),
     ],
     ids=[
         "a success and a crash",
         "an ungraded row and a crash",
         "an ungraded row and a graded crash",
-        "a success and a migrated null",
-        "an ungraded row and a migrated null",
     ],
 )
 def test_the_run_header_and_the_variant_rollup_agree(

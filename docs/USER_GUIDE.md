@@ -22,6 +22,31 @@ introduction, start with the [tutorials](tutorials/README.md). For the task file
 
 ## CLI Commands
 
+### `coder-eval init` — create a task or experiment
+
+```bash
+coder-eval init                  # prompt for task or experiment
+coder-eval init task             # write tasks/<task_id>.yaml
+coder-eval init experiment       # write experiments/<experiment_id>.yaml
+coder-eval init task -o out.yaml # write to an explicit path
+```
+
+`init` prompts for the fields of a task or experiment YAML file, checks the result against
+the schema and the run-store ID rules, and writes the file with an exclusive create. It refuses
+to overwrite an existing file or follow a symlink at the target path. The task flow offers
+three starter criteria: `file_exists`, `file_contains` (one substring per prompt, blank line
+to finish), and `run_command`. A blank agent type, blank initial prompt (when the agent type
+is blank), or blank sandbox driver omits that field so the task inherits it from the
+experiment.
+
+| Argument / Flag | Description |
+| --- | --- |
+| `[task\|experiment]` | What to create. Prompts when omitted. |
+| `--output, -o` | Output YAML path. Defaults to `tasks/<task_id>.yaml` or `experiments/<experiment_id>.yaml`. |
+
+The Claude Code plugin skill `/coder-eval:init` is separate: it scans a repository inside
+Claude Code and scaffolds a task directory with a starter task.
+
 ### `coder-eval run` — execute evaluations
 
 ```bash
@@ -354,12 +379,15 @@ coder-eval migrate runs/<run-id>            # writes runs/<run-id>-vnext
 
 Older releases, such as coder-eval 0.12, wrote one `task.json` per replicate as its only
 per-replicate record, beside the run-level files. `migrate` converts such a run directory into the current records: each `task.json` becomes an `execution.json`, a `trajectory.json`
-and a `grades.jsonl` line, and the run gets one `plan.json` and one `run.json`. A replicate
+and, when the old run graded it, a `grades.jsonl` line, and the run gets one `plan.json` and one `run.json`. A replicate
 that cannot be read is kept as a quarantined row, and the command exits 1. A replicate whose
 task holds a setting that the current task model cannot hold is quarantined too; the reason names the key when
 `migrate` knows it. A 0.12 key that the current task model does not have is dropped when it holds its default value,
 and a retired key that no current field holds, such as `working_directory_prefix`, is dropped
 whatever its value.
+A run that an earlier 0.20 build migrated can hold a grade for a replicate that the old run did not grade, and then
+its pass rate can read 0.0: migrate the old run again, with `--out` and a new directory, because `migrate` refuses a
+destination that is not empty.
 A migrated dataset row keeps its row id and its suite id, so its suite gets a verdict. A script that
 still reads the old `task.json` shape can use `coder_eval.pipeline.legacy.compat.task_json_view`,
 which projects it from the new records (see [the report schema](REPORT_SCHEMA.md) for the two calls
