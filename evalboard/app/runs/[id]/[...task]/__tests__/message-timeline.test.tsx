@@ -1189,6 +1189,7 @@ describe("MessageTimelineSection — first-output latency", () => {
             />,
         );
         expect(rowCells(container)).toEqual(["1.8s", "—", "0ms"]);
+        expect(screen.getByText("#").parentElement!.children[2].textContent).toBe("First output");
     });
 
     test.each([
@@ -1212,7 +1213,7 @@ describe("MessageTimelineSection — first-output latency", () => {
             <MessageTimelineSection
                 messages={[
                     makeMessage({ index: 1, firstOutputMs: 500 }),
-                    makeMessage({ index: 2, parentToolUseId: "tu_agent" }),
+                    makeMessage({ index: 2, parentToolUseId: "tu_agent", firstOutputMs: 9000 }),
                     reconciliation(),
                 ]}
             />,
