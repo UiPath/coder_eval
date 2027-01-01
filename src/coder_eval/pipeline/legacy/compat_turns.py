@@ -144,6 +144,7 @@ def _agent_message(step: Step, extension: AgentStepExtension) -> dict[str, Any]:
         "started_at": stamp(extension.started_at),
         "completed_at": stamp(extension.completed_at),
         "generation_duration_ms": extension.generation_ms,
+        "first_output_latency_ms": extension.first_output_latency_ms,
         "content_blocks": _blocks(extension.blocks, step),
         "tool_use_ids": [block.tool_use_id for block in extension.blocks if block.kind == "tool_use"],
         "input_tokens": usage.uncached_input or 0,

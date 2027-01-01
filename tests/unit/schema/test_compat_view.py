@@ -16,7 +16,7 @@ from coder_eval.pipeline.legacy.compat import LOG_TAIL_STATUSES, legacy_versions
 from coder_eval.pipeline.legacy.compat_values import PACKAGE_KEYS, VERSION_KEYS, usage_view
 from coder_eval.schema.inputs.harness_contract import Enforcement, HarnessContract, TimingBasis, UsageGranularity
 from coder_eval.schema.inputs.task import TaskDefinition
-from coder_eval.schema.records.common import ErrorCategory, Measured, Outcome, Unmeasured, Usage
+from coder_eval.schema.records.common import ErrorCategory, Measured, Outcome, Reconciliation, Unmeasured, Usage
 from coder_eval.schema.records.execution import DialogInfo, DialogStopReason, EnvironmentInfo, ExecutionError, Versions
 from coder_eval.schema.records.extension import Applied, HarnessInfo, Requested, SimulatorInfo, UserStepExtension
 from coder_eval.schema.records.grade import CriterionResult, Grader, GraderTrigger
@@ -25,7 +25,7 @@ from coder_eval.schema.records.replicate import Replicate
 from coder_eval.schema.records.steps import opening_user_step
 from coder_eval.schema.status import FinalStatus
 from coder_eval_claude.launch import system_prompt
-from tests.factories import T0, agent_step, execution, grade, task, task_plan, trajectory, turn_entry
+from tests.factories import T0, agent_step, execution, grade, task, task_plan, trajectory, turn_entry, user_step
 
 
 LOG = "07:00:00 [INFO] executing default/smoke/00\n"
@@ -422,3 +422,27 @@ def test_a_simulated_user_message_projects_simulator_failed_false() -> None:
     users = [m for iteration in view["iterations"] for m in iteration["messages"] if m["role"] == "user"]
     assert users
     assert {m["simulator_failed"] for m in users} == {False}
+
+
+@pytest.mark.parametrize("latency", [1800.5, 0.0, None])
+def test_an_agent_message_projects_its_first_output_latency(latency: float | None) -> None:
+    """The key is always there, so a reader can tell an unmeasured value from an older file."""
+    steps = [agent_step(1, 1, started_at=T0, first_output_latency_ms=latency)]
+    view = task_json_view(Replicate(task_plan(), execution(), trajectory(steps), (grade(),)))
+    assert view["iterations"][0]["messages"][0]["first_output_latency_ms"] == latency
+
+
+def test_only_an_agent_message_has_the_first_output_latency_key() -> None:
+    steps = [user_step(1, 1, simulator=SimulatorInfo(model="sim")), agent_step(2, 1, started_at=T0)]
+    turns = [
+        turn_entry(
+            reconciliation=Reconciliation(uncached_input=1, output=1, cache_creation=0, cache_read=0, note="billed")
+        )
+    ]
+    view = task_json_view(Replicate(task_plan(), execution(), trajectory(steps, turns=turns), (grade(),)))
+    messages = view["iterations"][0]["messages"]
+    assert [(m["role"], "first_output_latency_ms" in m) for m in messages] == [
+        ("user", False),
+        ("assistant", True),
+        ("reconciliation", False),
+    ]

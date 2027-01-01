@@ -39,6 +39,7 @@ NEW_KEYS: frozenset[str] = frozenset(
         ".iterations[].harness_startup_ms",
         ".iterations[].harness_teardown_ms",
         ".iterations[].max_turns_exhausted",
+        ".iterations[].messages[].first_output_latency_ms",
         ".iterations[].tool_calls_exhausted",
         ".iterations[].tool_union_ms",
         ".max_turns_exhausted",
