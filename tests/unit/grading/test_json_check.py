@@ -54,6 +54,20 @@ class TestJsonCheckScoring:
         assert score_of(result) == 0.0
         assert "Invalid JSON" in (result.error or "")
 
+    @pytest.mark.parametrize("token", ["NaN", "Infinity", "-Infinity"])
+    async def test_a_number_json_does_not_have_is_invalid(
+        self, token: str, workspace: EnvWorkspace, plant: Plant
+    ) -> None:
+        plant(**{"x.json": f'{{"runs": [{{"accuracy": {token}}}]}}'})
+        result = await check(JsonCheck(), JsonCheckCriterion(description="d", path="x.json"), workspace)
+        assert score_of(result) == 0.0
+        assert result.error == f"Invalid JSON in 'x.json': {token} is not a JSON value"
+
+    async def test_those_tokens_inside_a_string_are_text(self, workspace: EnvWorkspace, plant: Plant) -> None:
+        plant(**{"x.json": '{"note": "NaN, Infinity and -Infinity"}'})
+        result = await check(JsonCheck(), JsonCheckCriterion(description="d", path="x.json"), workspace)
+        assert score_of(result) == 1.0
+
     async def test_valid_json_no_checks(self, workspace: EnvWorkspace, plant: Plant) -> None:
         plant(**{"x.json": '{"key": "value"}'})
         result = await check(JsonCheck(), JsonCheckCriterion(description="d", path="x.json"), workspace)
@@ -362,6 +376,14 @@ class TestJsonCheckSchema:
         assert asked == []
         assert score_of(result) == 0.0
         assert "$ref that does not resolve" in (result.details or "")
+
+    async def test_nan_does_not_meet_a_schema_minimum(self, workspace: EnvWorkspace, plant: Plant) -> None:
+        schema = {"properties": {"accuracy": {"type": "number", "minimum": 0.9}}, "required": ["accuracy"]}
+        plant(**{"x.json": json.dumps({"accuracy": float("nan")}), "schema.json": json.dumps(schema)})
+        criterion = JsonCheckCriterion(description="d", path="x.json", json_schema="schema.json")
+        result = await check(JsonCheck(), criterion, workspace)
+        assert score_of(result) == 0.0
+        assert result.passed is False
 
     async def test_schema_file_missing(self, workspace: EnvWorkspace, plant: Plant) -> None:
         plant(**{"x.json": json.dumps({"key": "value"})})

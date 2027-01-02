@@ -923,7 +923,8 @@ Validates a JSON file: existence, parsing, JSON Schema conformance and JMESPath 
 **Fractional scoring.**
 
 Existence and valid JSON are implicit: if the file is missing or cannot be parsed, the score
-is 0.0. With no sub-checks, it is a pure "is valid JSON" check. The fields are in the
+is 0.0. `NaN`, `Infinity` and `-Infinity` are not JSON, so a file that holds one cannot be
+parsed. With no sub-checks, it is a pure "is valid JSON" check. The fields are in the
 [`json_check` reference](CRITERIA.md#json_check), and an assertion's fields (with the
 operators) in the [`JMESPathAssertion` reference](TASK_REFERENCE.md#jmespathassertion).
 
