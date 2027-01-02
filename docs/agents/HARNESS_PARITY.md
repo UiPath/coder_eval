@@ -131,7 +131,11 @@ time from the start of the step's model request to its first output item. Its pa
 and the caveats. A request that ends before any output gives no step, or a step whose value is
 `None` (a failed Pi try, a Claude Code API error), so a mean over the steps leaves out some of the
 longest waits. Claude Code reports it from CLI 2.1.108 on; with an older CLI every step is `None`.
-The value is in `trajectory.json` only, and it is not a part of the four time buckets.
+The value is in `trajectory.json` and, for evalboard, on each assistant message of `task.json`. It is
+not a fifth time bucket: `generation_ms` normally includes the same wait, because
+[the windows tile the turn](#timing-capture). On the first message of a turn the wait can be in
+`head_ms` instead. So do not add the two. Each harness starts the clock at a different point, so do
+not compare the value between harnesses.
 
 On every other harness the field is `None`. The streams of Antigravity, Delegate and Grok Build do
 not mark a model request. OpenCode sends each message whole, so its first output has no mark.

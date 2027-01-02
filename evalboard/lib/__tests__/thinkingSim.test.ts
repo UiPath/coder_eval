@@ -63,6 +63,7 @@ function call(opts: {
         startedAt: null,
         completedAt: null,
         generationMs: opts.generationMs,
+        firstOutputMs: null,
         thinkingMs: opts.thinkingMs,
         textMs: null,
         toolGenMs: null,

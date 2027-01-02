@@ -113,7 +113,9 @@ skill, offers the skills of each source: the host copies them into one folder fo
 starts its tasks in an order that its run id seeds, and `--resume` keeps it; the tasks of one skill
 or one dataset file no longer start together. A Codex main-thread agent step records
 `first_output_latency_ms` in `trajectory.json`. The `reports_first_output_latency` column of
-`docs/agents/HARNESS_PARITY.md` says which harnesses record it. A decoder reports it with the SPI
+`docs/agents/HARNESS_PARITY.md` says which harnesses record it. Each assistant message of `task.json`
+carries the same key, `null` when it is not measured, and the evalboard task page shows it for each
+message, with the median and the maximum of the task. A decoder reports it with the SPI
 facts `RequestStarted` and `FirstOutputSeen`. On Claude Code, a message whose stream breaks off now
 closes when the next request, or the next message on its thread, starts. So `generation_ms` moves
 between those two steps, and a token or USD budget counts the broken message before the second one

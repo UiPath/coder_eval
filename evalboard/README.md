@@ -57,7 +57,7 @@ show up in the index — empty shells and the `latest` symlink are filtered out.
   A "Download run (.zip)" button bundles the whole run folder.
 - `/runs/<run-id>/<task-id>` — per-task detail: success-criteria cards,
   artifact downloads, flow debug table, tool timeline, message timeline
-  (per-message generation / exec time and output / cache-write / cache-read
+  (per-message first-output latency, generation / exec time and output / cache-write / cache-read
   tokens, with each row expandable into thinking / tool / text sub-rows),
   tail of `task.log`. A "Download folder (.zip)" button bundles this task's
   folder.
