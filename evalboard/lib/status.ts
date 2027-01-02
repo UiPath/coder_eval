@@ -24,7 +24,7 @@
 // (e.g. StatusPill) also handles flow execution statuses like "Completed"
 // and "Faulted" and uses its own logic.
 
-import { taskVariantKey } from "./variants";
+import { DEFAULT_VARIANT_ID, taskVariantKey, variantsOf } from "./variants";
 
 export type StatusCategory = "passed" | "failed" | "error" | "ungraded" | "unknown";
 
@@ -36,9 +36,12 @@ export function statusCategory(status: string | null): StatusCategory {
     return "failed";
 }
 
-// Whether a row was measured at all. An ungraded row must leave BOTH sides of
-// every rate — it is not a pass and not a failure, so counting it either way
-// (or keeping it in a denominator) misreports a run that was never scored.
+// False only for a NOT_GRADED row. It must leave BOTH sides of every rate — it is
+// not a pass and not a failure, so counting it either way (or keeping it in a
+// denominator) misreports a run that was never scored. True does NOT mean that the
+// row has a grade: a crash that nobody graded keeps its ERROR status. Each `graded`
+// count in this app (RunMetrics.graded, RunListingRow.tasksGraded) counts the rows
+// for which this is true, and `hasMeasuredRow` says if a rate over them is measured.
 export function isGraded(status: string | null): boolean {
     return statusCategory(status) !== "ungraded";
 }
@@ -47,6 +50,41 @@ export function isGraded(status: string | null): boolean {
 // "a task passes if any replicate passed" rule.
 export function isPassStatus(status: string | null): boolean {
     return statusCategory(status) === "passed";
+}
+
+export interface EvidenceRow {
+    variantId?: string | null;
+    status: string | null;
+    hasGrade: boolean;
+}
+
+// True when a set has an ungraded row and no other row with a grade. Mirrors
+// coder_eval `tally.py::unmeasured_set`; fixtures/unmeasured_cases.json holds the
+// two to the same answers. Pass every row of the run or of the variant: a filtered
+// subset can drop the ungraded row that decides it.
+export function nothingMeasured(rows: readonly EvidenceRow[]): boolean {
+    return (
+        rows.some((r) => !isGraded(r.status)) &&
+        !rows.some((r) => isGraded(r.status) && r.hasGrade)
+    );
+}
+
+// The variants that nothing measured, as the experiment.json roll-up decides them.
+export function unmeasuredVariants(rows: readonly EvidenceRow[]): Set<string> {
+    return new Set(
+        variantsOf(rows).filter((v) =>
+            nothingMeasured(
+                rows.filter((r) => (r.variantId ?? DEFAULT_VARIANT_ID) === v),
+            ),
+        ),
+    );
+}
+
+// Whether a rate over these rows is measured. Without such a row it is null, not 0%.
+export function hasMeasuredRow(
+    rows: readonly { status: string | null; unmeasured: boolean }[],
+): boolean {
+    return rows.some((r) => isGraded(r.status) && !r.unmeasured);
 }
 
 // Roll per-replicate rows up per (variant, task): key -> number of replicates

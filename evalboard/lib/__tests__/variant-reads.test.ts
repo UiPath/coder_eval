@@ -112,8 +112,8 @@ describe("backward compatibility", () => {
     });
 
     test("a legacy row carries a null variantId, not a fabricated one", async () => {
-        const { toTaskRow } = await loadRuns();
-        expect(toTaskRow({ task_id: TASK }).variantId).toBeNull();
+        const { toTaskRows } = await loadRuns();
+        expect(toTaskRows([{ task_id: TASK }])[0].variantId).toBeNull();
     });
 });
 
@@ -166,6 +166,69 @@ describe("multi-variant reads", () => {
         expect(
             await readTaskDetail(AB_RUN, TASK, 0, undefined, "no-such-arm"),
         ).toBeNull();
+    });
+});
+
+describe("an arm that nothing measured", () => {
+    // `coder-eval execute`: the bridge writes 0.0 for the crash.
+    const EXECUTE_RUN = "2026-01-03_00-00-00";
+    const UNGRADED = { status: "NOT_GRADED", weighted_score: null, has_grade: false };
+    const CRASH = { status: "ERROR", weighted_score: 0, has_grade: false };
+
+    beforeEach(() =>
+        write(
+            `${EXECUTE_RUN}/run.json`,
+            JSON.stringify({
+                task_results: [
+                    { task_id: TASK, variant_id: "a", ...CRASH },
+                    { task_id: "other", variant_id: "a", ...UNGRADED },
+                    { task_id: TASK, variant_id: "b", ...CRASH, has_grade: true },
+                    { task_id: "other", variant_id: "b", ...UNGRADED },
+                ],
+            }),
+        ),
+    );
+
+    test("the run page and the task page give its crash no score", async () => {
+        const { readRunTasks, readTaskDetail } = await loadRuns();
+        const rows = await readRunTasks(EXECUTE_RUN);
+        expect(rows?.map((r) => r.weightedScore)).toEqual([null, null, 0, null]);
+        const score = async (arm: string) =>
+            (await readTaskDetail(EXECUTE_RUN, TASK, 0, undefined, arm))
+                ?.weightedScore;
+        expect(await score("a")).toBeNull();
+        expect(await score("b")).toBe(0);
+    });
+
+    test("the overview of the same run.json says the same of each row", async () => {
+        const { readRunOverview, readRunTasks } = await loadRuns();
+        const pick = (r: { weightedScore: number | null; unmeasured: boolean }) => [
+            r.weightedScore,
+            r.unmeasured,
+        ];
+        const overview = await readRunOverview(EXECUTE_RUN);
+        expect(overview?.tasks.map(pick)).toEqual(
+            (await readRunTasks(EXECUTE_RUN))?.map(pick),
+        );
+    });
+
+    test("the overview pools the arms, so a blind run has no measured row", async () => {
+        // Arm `a` only crashed. It has no ungraded row, so its own rate is 0%, but
+        // run.json has a null `pass_rate`.
+        await write(
+            `${EXECUTE_RUN}/run.json`,
+            JSON.stringify({
+                task_results: [
+                    { task_id: TASK, variant_id: "a", ...CRASH },
+                    { task_id: TASK, variant_id: "b", ...UNGRADED },
+                ],
+            }),
+        );
+        const { readRunOverview, readRunTasks } = await loadRuns();
+        const flags = (rows?: { unmeasured: boolean }[] | null) =>
+            rows?.map((r) => r.unmeasured);
+        expect(flags((await readRunOverview(EXECUTE_RUN))?.tasks)).toEqual([true, true]);
+        expect(flags(await readRunTasks(EXECUTE_RUN))).toEqual([false, true]);
     });
 });
 

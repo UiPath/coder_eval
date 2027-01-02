@@ -590,8 +590,12 @@ export function TaskGrid({
     // replicate: an ungraded replicate (`coder-eval execute`) was never scored,
     // so counting it there rendered a red "0/2 ✓" with the tooltip "0 of 2
     // replicates passed" for a run nothing was wrong with. Zero (every
-    // replicate ungraded) suppresses the badge entirely.
-    const replicateGradedCounts = useMemo(() => perTaskGradedCounts(tasks), [tasks]);
+    // replicate ungraded) suppresses the badge entirely. A variant that nothing
+    // measured has no pass ratio, so its replicates leave too.
+    const replicateGradedCounts = useMemo(
+        () => perTaskGradedCounts(tasks.filter((t) => !t.unmeasured)),
+        [tasks],
+    );
 
     // Collapse replicates to one row per (variant, task): repeated runs share a
     // taskId, so the grid shows a single entry with a k/N ✓ badge; the per-run

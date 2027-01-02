@@ -33,6 +33,7 @@ function task(o: Partial<RunOverviewTask>): RunOverviewTask {
         totalCostUsd: null,
         durationSeconds: null,
         weightedScore: null,
+        unmeasured: false,
         actualCommands: null,
         totalTurns: null,
         expectedTurns: null,

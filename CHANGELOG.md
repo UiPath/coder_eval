@@ -165,8 +165,18 @@ rows and no other row with a grade has no pass rate and no mean, as in the bridg
 a task that it shares. `tasks_measured` counts the tasks with a grade on a row that is not
 ungraded; 0.12.7 also counted a task whose only such rows had no grade, for example a crash or a
 build failure, so the count can be lower in a graded run too. A task that two or more variants ran,
-with no such grade in any, is a tie. In `error_details`, `is_retryable`
-(`ExecutionError.retryable`) is true when the error's kind has a retry in the retry table, also when
+with no such grade in any, is a tie. The Evalboard uses the same evidence. On the run page and the
+task page, a variant that nothing measured shows a dash, not 0% and 0.00, as its pass rate and as
+the score of each crash. It has no `k/N` badge, and the page shows no spread between the arms. A
+fully ungraded run shows a dash too. The replicate counts of the page leave out the ungraded rows,
+and an ungraded row does not make a run look repeated. Trends and `/path-to-ga` show a dash as the
+score of the same crashes. A run that nothing measured shows a dash as its pass rate in the run
+tables and in Scheduled, where it also has no error share. It has no point in the pass-rate and
+turn-budget charts, and it is not in the average pass rate of `/path-to-ga`. These pages decide over
+the whole run, as the `pass_rate` of `run.json` does, but for a series with more than one arm
+Scheduled reads the rate of each arm from `experiment.json`. So a run table can show a dash for a
+run in which one variant only crashed, and that variant shows 0% on the run page.
+In `error_details`, `is_retryable` (`ExecutionError.retryable`) is true when the error's kind has a retry in the retry table, also when
 the retry option or the tool-call guard stopped the retry. For an error of the same kind on the
 first dialog iteration, this is the value that 0.12 wrote; 0.12 read the kind's retries at the
 dialog iteration of the error, so on a later iteration it could write false.

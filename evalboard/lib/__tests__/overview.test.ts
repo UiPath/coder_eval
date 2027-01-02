@@ -29,6 +29,7 @@ function task(overrides: Partial<RunOverviewTask>): RunOverviewTask {
         totalCostUsd: null,
         durationSeconds: null,
         weightedScore: null,
+        unmeasured: false,
         actualCommands: null,
         totalTurns: null,
         expectedTurns: null,
@@ -46,6 +47,7 @@ describe("summarizeListing", () => {
             tasksSucceeded: 0,
             tasksRun: 0,
             tasksGraded: 0,
+            passRate: null,
             tasksExecuted: 0,
             totalCostUsd: null,
             taskDurationSeconds: null,
@@ -1499,5 +1501,59 @@ describe("ungraded rows leave both sides of every rate", () => {
                 task({ status: "NOT_GRADED", expectedTurns: 10, visibleTurns: 4 }),
             ]),
         ).toBeNull();
+    });
+
+    describe("a run that nothing measured", () => {
+        const crash = task({
+            taskId: "crash",
+            tags: ["slow"],
+            status: "ERROR",
+            expectedTurns: 10,
+            unmeasured: true,
+        });
+        const ran = task({ taskId: "ran", status: "NOT_GRADED", unmeasured: true });
+        const run = ungradedPerRun("2026-01-03_00-00-00", [crash, ran]);
+
+        test("its table row keeps the counts and has no rate", () => {
+            expect(projectRunRow(run, null, null)).toMatchObject({
+                tasksSucceeded: 0,
+                tasksGraded: 1,
+                passRate: null,
+            });
+        });
+
+        test("a tag filter that leaves only the crash has no rate either", () => {
+            expect(projectRunRow(run, "slow", null)).toMatchObject({
+                tasksGraded: 1,
+                passRate: null,
+            });
+        });
+
+        test("its ad-hoc row has no rate", () => {
+            expect(buildAdhocRows([run], null).rows[0]).toMatchObject({
+                tasksGraded: 1,
+                passRate: null,
+            });
+        });
+
+        test("it has no turn-budget rate", () => {
+            expect(turnBudgetRateForTasks([crash, ran])).toBeNull();
+        });
+
+        test("beside a measured arm its crash counts in both rates", () => {
+            const pass = task({ taskId: "pass", expectedTurns: 10, visibleTurns: 5 });
+            const mixed = ungradedPerRun(run.id, [crash, ran, pass]);
+            expect(projectRunRow(mixed, null, null)?.passRate).toBe(50);
+            expect(turnBudgetRateForTasks([crash, ran, pass])).toBe(50);
+        });
+
+        test("the same crash with a grade is a measured 0%", () => {
+            const graded = ungradedPerRun(run.id, [
+                { ...crash, unmeasured: false },
+                { ...ran, unmeasured: false },
+            ]);
+            expect(projectRunRow(graded, null, null)?.passRate).toBe(0);
+            expect(buildAdhocRows([graded], null).rows[0].passRate).toBe(0);
+        });
     });
 });

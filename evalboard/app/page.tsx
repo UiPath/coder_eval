@@ -417,9 +417,7 @@ export default async function Page({
                             // sides: the rate divides by tasksGraded, while the
                             // Tasks column still reports everything that ran.
                             const graded = r.tasksGraded;
-                            const pct = graded
-                                ? (r.tasksSucceeded / graded) * 100
-                                : null;
+                            const pct = r.passRate;
                             return (
                                 <tr
                                     key={r.id}
@@ -570,9 +568,7 @@ export default async function Page({
                                 {adhoc.rows.map((r) => {
                                     const total = r.tasksRun;
                                     const graded = r.tasksGraded;
-                                    const pct = graded
-                                        ? (r.tasksSucceeded / graded) * 100
-                                        : null;
+                                    const pct = r.passRate;
                                     return (
                                         <tr
                                             key={r.id}

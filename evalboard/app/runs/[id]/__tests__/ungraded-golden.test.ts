@@ -1,5 +1,9 @@
 import { describe, expect, test } from "vitest";
-import type { TaskResultSummary } from "@/lib/runs";
+import {
+    toTaskRows,
+    type RawTaskResult,
+    type TaskResultSummary,
+} from "@/lib/runs";
 import { perTaskGradedCounts, perTaskPassCounts } from "@/lib/status";
 import { taskVariantKey } from "@/lib/variants";
 import { computeRunMetrics, computeVariantMetrics } from "../run-view";
@@ -24,6 +28,7 @@ function row(
         replicateIndex: null,
         status: "SUCCESS",
         weightedScore: 1.0,
+        unmeasured: false,
         durationSeconds: 1.0,
         totalCostUsd: 0.1,
         actualCommands: null,
@@ -59,9 +64,10 @@ describe("a fully ungraded run reports 0 of 0, never 0%", () => {
     });
 
     test("the denominator the tile renders is zero, so the tile reads neutral", () => {
-        // `graded`, not `total`. The tile's tone is null when this is 0, which is
-        // what stops a clean execute run rendering as a red measured 0%.
+        // `graded`, not `total`. The rate is null when this is 0, which is what
+        // stops a clean execute run rendering as a red measured 0%.
         expect(m.graded).toBe(0);
+        expect(m.taskPct).toBeNull();
     });
 
     test("the per-task rollup does not score them as failures", () => {
@@ -87,10 +93,11 @@ describe("a mixed run divides by the graded rows on both halves of the tile", ()
         expect(m.total).toBe(12);
         expect(m.graded).toBe(10);
         expect(m.passed).toBe(8);
-        expect(m.pct).toBeCloseTo(80);
+        expect(m.taskPct).toBeCloseTo(80);
         // The pair the tile renders: "80%  8 / 10". Dividing by `total` here is
         // the bug this asserts against — it produced "80%  8 / 12".
-        expect(m.passed / m.graded).toBeCloseTo(m.pct / 100);
+        expect(m.taskPassed / m.taskTotal).toBeCloseTo(m.taskPct! / 100);
+        expect([m.taskPassed, m.taskTotal]).toEqual([8, 10]);
     });
 
     test("ungraded rows are not counted as failures", () => {
@@ -144,5 +151,79 @@ describe("variants: each arm's rate excludes its own ungraded rows", () => {
         expect(b.graded).toBe(1);
         expect(b.taskTotal).toBe(1);
         expect(b.taskPassed).toBe(0);
+    });
+});
+
+// The second half of the invariant: a crash that nobody graded is not evidence.
+// Its ERROR status and the 0.0 that the bridge writes look like a graded miss, and
+// only `has_grade` tells them apart.
+describe("a crash that nobody graded does not measure its variant", () => {
+    const raw = (
+        task_id: string,
+        status: string,
+        extra: Partial<RawTaskResult> = {},
+    ): RawTaskResult => ({
+        task_id,
+        variant_id: "default",
+        replicate_index: 0,
+        status,
+        weighted_score: status === "NOT_GRADED" ? null : 0,
+        has_grade: false,
+        ...extra,
+    });
+    const metrics = (...rows: RawTaskResult[]) =>
+        computeRunMetrics(toTaskRows(rows));
+
+    test("beside an ungraded row there is no rate, and the counts stay", () => {
+        const m = metrics(raw("crash", "ERROR"), raw("ran", "NOT_GRADED"));
+        expect(m.taskPct).toBeNull();
+        expect([m.passed, m.graded, m.errored]).toEqual([0, 1, 1]);
+    });
+
+    test("the same crash with a grade is a measured 0%", () => {
+        const m = metrics(
+            raw("crash", "ERROR", { has_grade: true }),
+            raw("ran", "NOT_GRADED"),
+        );
+        expect(m.taskPct).toBe(0);
+    });
+
+    test("beside a graded pass it still counts as a failure", () => {
+        const m = metrics(
+            raw("crash", "ERROR"),
+            raw("ran", "NOT_GRADED"),
+            raw("pass", "SUCCESS", { weighted_score: 1, has_grade: true }),
+        );
+        expect(m.taskPct).toBe(50);
+    });
+
+    test("with no ungraded row the 0% stands, as in the roll-ups", () => {
+        expect(metrics(raw("a", "ERROR"), raw("b", "TIMEOUT")).taskPct).toBe(0);
+    });
+
+    test("a filter that hides the ungraded row does not bring the 0% back", () => {
+        const rows = toTaskRows([raw("crash", "ERROR"), raw("ran", "NOT_GRADED")]);
+        const m = computeRunMetrics(rows.filter((r) => r.taskId === "crash"));
+        expect(m.graded).toBe(1);
+        expect(m.taskPct).toBeNull();
+    });
+
+    test("only the arm that nothing measured loses its rate", () => {
+        const rows = computeVariantMetrics(
+            toTaskRows([
+                raw("crash", "ERROR", { variant_id: "blind" }),
+                raw("ran", "NOT_GRADED", { variant_id: "blind" }),
+                raw("crash", "ERROR", { variant_id: "graded", has_grade: true }),
+                raw("ran", "SUCCESS", {
+                    variant_id: "graded",
+                    weighted_score: 1,
+                    has_grade: true,
+                }),
+            ]),
+        );
+        expect(rows.map((r) => [r.variantId, r.metrics.taskPct])).toEqual([
+            ["blind", null],
+            ["graded", 50],
+        ]);
     });
 });

@@ -287,6 +287,28 @@ describe("loadSeriesDetail", () => {
     });
 });
 
+describe("a run that nothing measured", () => {
+    test("has no pass rate and no error share, and keeps its counts", async () => {
+        const id = "adhoc-2026-11-09_08-00-00";
+        await write(localDir, `${id}/meta.json`, { adhoc: true, series: "brand-new" });
+        await write(localDir, `${id}/run.json`, {
+            task_results: [
+                { task_id: "crash", status: "ERROR", weighted_score: 0, has_grade: false },
+                { task_id: "ran", status: "NOT_GRADED", weighted_score: null, has_grade: false },
+            ],
+        });
+        const { data, series } = await load();
+        const def = series.unknownSeries("brand-new");
+        expect((await data.loadRunStats(def, id))?.arms.all).toEqual({
+            passRate: null,
+            passed: 0,
+            graded: 1,
+            errors: 1,
+        });
+        expect((await data.loadRunLevel(def, id))?.errorShare).toBeNull();
+    });
+});
+
 describe("runLevel", () => {
     test("cost per task, error share and agent time per passed task", async () => {
         const { data } = await load();
@@ -301,6 +323,7 @@ describe("runLevel", () => {
                 durationSeconds: 100,
                 agentSeconds: 60,
                 weightedScore: null,
+                unmeasured: false,
                 actualCommands: null,
                 totalTurns: null,
                 expectedTurns: null,

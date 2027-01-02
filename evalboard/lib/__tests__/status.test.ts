@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import {
+    hasMeasuredRow,
     isGraded,
     isPassStatus,
     statusCategory,
     statusSortRank,
+    unmeasuredVariants,
     type StatusCategory,
 } from "../status";
 
@@ -55,6 +57,28 @@ describe("isGraded", () => {
         }
         // A null status is "no row here", not "ran but unscored".
         expect(isGraded(null)).toBe(true);
+    });
+});
+
+describe("unmeasuredVariants", () => {
+    // The rule itself is in unmeasured-parity.test.ts.
+    it("reads a row with no variant as the default one", () => {
+        expect([
+            ...unmeasuredVariants([
+                { status: "ERROR", hasGrade: false },
+                { status: "NOT_GRADED", hasGrade: false, variantId: null },
+            ]),
+        ]).toEqual(["default"]);
+    });
+});
+
+describe("hasMeasuredRow", () => {
+    it("needs a graded row of a measured variant", () => {
+        const row = (status: string, unmeasured = false) => ({ status, unmeasured });
+        expect(hasMeasuredRow([])).toBe(false);
+        expect(hasMeasuredRow([row("NOT_GRADED")])).toBe(false);
+        expect(hasMeasuredRow([row("ERROR", true), row("NOT_GRADED", true)])).toBe(false);
+        expect(hasMeasuredRow([row("ERROR", true), row("FAILURE")])).toBe(true);
     });
 });
 

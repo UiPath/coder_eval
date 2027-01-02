@@ -302,6 +302,13 @@ def test_a_grade_list_of_the_wrong_length_is_refused() -> None:
         bridge_fields(_index(_row(), _row()), plan(), [None], None)
 
 
+def test_a_task_result_says_if_its_zero_has_a_grade() -> None:
+    """The Evalboard reads ``has_grade``: the 0.0 of a crash that nobody graded is no evidence."""
+    crashes = [_infra(has_grade=has_grade, weighted_score=Unmeasured()) for has_grade in (True, False)]
+    results = _fields(*crashes)["task_results"]
+    assert [(result["weighted_score"], result["has_grade"]) for result in results] == [(0.0, True), (0.0, False)]
+
+
 def test_the_task_results_follow_the_rows_and_their_grades() -> None:
     rows = [_row(duration=1.0), not_started_row(task_plan())]
     fields = bridge_fields(_index(*rows), plan(), [grade(duration_ms=250.0), None], None)

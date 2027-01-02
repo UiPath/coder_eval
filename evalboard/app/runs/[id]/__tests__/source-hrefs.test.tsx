@@ -14,6 +14,7 @@ function row(
         replicateIndex: null,
         status: "SUCCESS",
         weightedScore: 1.0,
+        unmeasured: false,
         durationSeconds: 1.0,
         totalCostUsd: 0.1,
         actualCommands: null,

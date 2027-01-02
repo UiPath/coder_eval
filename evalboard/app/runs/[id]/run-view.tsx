@@ -6,7 +6,12 @@ import type { ActivationScore, TaskResultSummary } from "@/lib/runs";
 import type { ReviewIndexEntry } from "@/lib/reviews-types";
 import { fmtDuration, humanizeTaskId } from "@/lib/format";
 import { passBarClass, passClass } from "@/lib/pass-rate";
-import { assertNever, perTaskPassCounts, statusCategory } from "@/lib/status";
+import {
+    assertNever,
+    hasMeasuredRow,
+    perTaskPassCounts,
+    statusCategory,
+} from "@/lib/status";
 import {
     DEFAULT_VARIANT_ID,
     taskVariantKey,
@@ -39,21 +44,20 @@ export interface RunMetrics {
     failed: number;
     errored: number;
     // Rows that ran but were never scored (`coder-eval execute`). Excluded from
-    // both sides of `pct`, so a fully ungraded run reports 0 of 0, not 0%.
+    // both sides of `taskPct`, so a fully ungraded run reports 0 of 0 and no rate.
     ungraded: number;
-    // `total - ungraded`: the pass-rate denominator. Carried on the metrics
-    // rather than re-derived at each tile — the tile used to divide by `graded`
-    // while LABELLING the result `passed / total`, so 8 of 10 graded beside 2
-    // ungraded rendered "80%  8 / 12".
+    // `total - ungraded`: the rows that are not NOT_GRADED (status.ts::isGraded).
     graded: number;
     failedTotal: number;
-    pct: number;
-    // Per-task view of pass rate for repeated runs: distinct task_ids, and how
-    // many had AT LEAST ONE passing replicate. `taskTotal < total` iff the run
-    // has repeats; when equal (single-shot run) these mirror total/passed and
-    // the UI shows the plain per-replicate rate unchanged.
+    // The pass rate per task: distinct (variant, task) pairs with a graded row, and
+    // how many had AT LEAST ONE passing replicate. With one replicate per task these
+    // equal `graded` and `passed`.
     taskTotal: number;
     taskPassed: number;
+    // `taskPassed / taskTotal` as a percent. null when nothing was measured: no
+    // graded row, or only rows of unmeasured variants. The counts stay, as
+    // `tasks_graded` does in the roll-ups.
+    taskPct: number | null;
     // Tasks with NO passing replicate. `taskTotal - taskPassed`; used by the
     // Failed tile so it stays in the same per-task units as the pass rate on
     // repeated runs.
@@ -129,7 +133,6 @@ export function computeRunMetrics(tasks: TaskResultSummary[]): RunMetrics {
         ungraded,
         graded,
         failedTotal: failed + errored,
-        pct: graded ? (passed / graded) * 100 : 0,
         ...(() => {
             // Per-task rollup (any replicate passed → task passed) via the shared
             // helper, so the run tile and the grid badge apply the same rule.
@@ -141,6 +144,9 @@ export function computeRunMetrics(tasks: TaskResultSummary[]): RunMetrics {
             return {
                 taskTotal: perTask.size,
                 taskPassed,
+                taskPct: hasMeasuredRow(tasks)
+                    ? (taskPassed / perTask.size) * 100
+                    : null,
                 taskFailed: perTask.size - taskPassed,
             };
         })(),
@@ -259,10 +265,8 @@ function VariantFilter({
 // No significance test on purpose — that lives in experiment.md. "spread" states
 // the observed gap and claims nothing about it.
 
-// Per-TASK rate, matching the single-arm tile's rule (a task passes if any
-// replicate passed). Equals the per-row rate on a run without repeats.
-const variantRate = (m: RunMetrics) =>
-    m.taskTotal ? (m.taskPassed / m.taskTotal) * 100 : 0;
+const fmtRate = (pct: number | null) =>
+    pct == null ? "—" : `${pct.toFixed(0)}%`;
 
 function PassRateByVariant({
     rows,
@@ -272,9 +276,10 @@ function PassRateByVariant({
     return (
         <div className="mt-1 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3">
             {rows.map(({ variantId, metrics: m }) => {
-                const pct = variantRate(m);
-                // null when the arm ran nothing → neutral, not a measured 0%.
-                const tone = m.taskTotal > 0 ? pct : null;
+                // Per-TASK rate, matching the single-arm tile's rule (a task
+                // passes if any replicate passed). Equals the per-row rate on a
+                // run without repeats.
+                const pct = m.taskPct;
                 return (
                     <div key={variantId}>
                         <div className="flex items-baseline gap-2">
@@ -282,9 +287,9 @@ function PassRateByVariant({
                                 {variantId}
                             </span>
                             <span
-                                className={`text-2xl font-semibold tabular-nums ${passClass(tone)}`}
+                                className={`text-2xl font-semibold tabular-nums ${passClass(pct)}`}
                             >
-                                {pct.toFixed(0)}%
+                                {fmtRate(pct)}
                             </span>
                             <span className="text-xs text-gray-500 tabular-nums">
                                 {m.taskPassed} / {m.taskTotal}
@@ -292,8 +297,8 @@ function PassRateByVariant({
                         </div>
                         <div className="mt-2 h-2 bg-gray-100 rounded-full overflow-hidden">
                             <div
-                                className={`h-full ${passBarClass(tone)}`}
-                                style={{ width: `${pct}%` }}
+                                className={`h-full ${passBarClass(pct)}`}
+                                style={{ width: `${pct ?? 0}%` }}
                             />
                         </div>
                     </div>
@@ -549,12 +554,10 @@ export function RunView({
         () => computeVariantMetrics(filtered),
         [filtered],
     );
-    // The run has repeated tasks iff the per-task and per-replicate totals
-    // differ. When true, the Pass-rate and Failed tiles switch to per-task units
-    // (with the per-replicate figures shown as a sub-line) so they never mix.
-    const hasRepeats = metrics.taskTotal !== metrics.total;
     const hasVariants = variantMetrics.length > 0;
-    const variantRates = variantMetrics.map((r) => variantRate(r.metrics));
+    const variantRates = variantMetrics
+        .map((r) => r.metrics.taskPct)
+        .filter((pct) => pct != null);
 
     // The grid collapses replicates to one row per (task, arm), so the count
     // beside the "Tasks" header must count the same thing to match it; when a run
@@ -573,6 +576,9 @@ export function RunView({
         [filtered],
     );
     const hasReplicates = taskCount !== tasks.length;
+    // The Pass-rate and Failed tiles are in per-task units. With repeats they name
+    // the unit and show the per-replicate figures as a sub-line.
+    const hasRepeats = filteredTaskCount !== filtered.length;
 
     // Top-N visible tags + sticky-selected tags not in top-N.
     const visibleTags = useMemo(() => {
@@ -626,50 +632,35 @@ export function RunView({
                         )}
                         {hasVariants && (
                             <span className="ml-2 text-gray-400 normal-case tracking-normal">
-                                {variantMetrics.length} arms · spread{" "}
-                                {(
-                                    Math.max(...variantRates) -
-                                    Math.min(...variantRates)
-                                ).toFixed(0)}{" "}
-                                pts
+                                {variantMetrics.length} arms
+                                {/* An arm with no rate has no gap to the others. */}
+                                {variantRates.length === variantMetrics.length &&
+                                    ` · spread ${(
+                                        Math.max(...variantRates) -
+                                        Math.min(...variantRates)
+                                    ).toFixed(0)} pts`}
                             </span>
                         )}
                     </div>
                     {hasVariants ? (
                         <PassRateByVariant rows={variantMetrics} />
                     ) : (() => {
-                        // With repeats, the headline is the per-TASK rate — a
-                        // task counts as passed if any replicate passed — and the
-                        // raw per-replicate rate moves to a sub-line. Single-shot
-                        // runs (taskTotal === total) render exactly as before.
-                        const pct = hasRepeats
-                            ? metrics.taskTotal
-                                ? (metrics.taskPassed / metrics.taskTotal) * 100
-                                : 0
-                            : metrics.pct;
-                        const passed = hasRepeats
-                            ? metrics.taskPassed
-                            : metrics.passed;
-                        // metrics.graded, NOT metrics.total: `pct` divides by
-                        // the graded count, so labelling it with every row that
-                        // ran renders a mismatched pair (and a red 0% next to
-                        // "0 / 12" for a clean `coder-eval execute` run).
-                        const totalN = hasRepeats
-                            ? metrics.taskTotal
-                            : metrics.graded;
-                        // null when nothing was MEASURED, so an empty or fully
-                        // ungraded run reads neutral rather than as a 0%.
-                        const tone = totalN > 0 ? pct : null;
+                        // The headline is the per-TASK rate: a task counts as
+                        // passed if any replicate passed. With repeats the raw
+                        // per-replicate counts go to a sub-line. null when nothing
+                        // was MEASURED, so an empty or ungraded run reads neutral
+                        // rather than as a 0%.
+                        const pct = metrics.taskPct;
                         return (
                             <>
                                 <div className="flex items-baseline gap-2 mt-1">
                                     <span
-                                        className={`text-2xl font-semibold tabular-nums ${passClass(tone)}`}
+                                        className={`text-2xl font-semibold tabular-nums ${passClass(pct)}`}
                                     >
-                                        {pct.toFixed(0)}%
+                                        {fmtRate(pct)}
                                     </span>
                                     <span className="text-sm text-gray-500 tabular-nums">
-                                        {passed} / {totalN}
+                                        {metrics.taskPassed} / {metrics.taskTotal}
                                         {hasRepeats && " tasks"}
                                     </span>
                                 </div>
@@ -678,7 +669,7 @@ export function RunView({
                                         className="text-xs text-gray-500 tabular-nums mt-0.5"
                                         title="A task counts as passed if any of its replicates passed. This is the underlying per-replicate rate across all runs."
                                     >
-                                        {metrics.passed} / {metrics.total}{" "}
+                                        {metrics.passed} / {metrics.graded}{" "}
                                         replicate runs
                                     </div>
                                 )}
@@ -688,8 +679,8 @@ export function RunView({
                                     number beside it. */}
                                 <div className="mt-3 h-2 bg-gray-100 rounded-full overflow-hidden">
                                     <div
-                                        className={`h-full ${passBarClass(tone)}`}
-                                        style={{ width: `${pct}%` }}
+                                        className={`h-full ${passBarClass(pct)}`}
+                                        style={{ width: `${pct ?? 0}%` }}
                                     />
                                 </div>
                             </>
@@ -698,24 +689,19 @@ export function RunView({
                 </div>
                 <Metric
                     label="Failed"
-                    value={String(
-                        hasRepeats ? metrics.taskFailed : metrics.failedTotal,
-                    )}
+                    value={String(metrics.taskFailed)}
                     sub={
                         // On repeated runs show the per-task count (tasks with no
                         // passing replicate) to match the per-task Pass rate, with
                         // the per-replicate breakdown as the sub-line.
                         hasRepeats
-                            ? `${metrics.failedTotal} of ${metrics.total} replicate runs`
+                            ? `${metrics.failedTotal} of ${metrics.graded} replicate runs`
                             : metrics.errored
                               ? `${metrics.failed} fail · ${metrics.errored} error`
                               : undefined
                     }
                     valueClass={
-                        (hasRepeats ? metrics.taskFailed : metrics.failedTotal) >
-                        0
-                            ? "text-red-700"
-                            : "text-gray-900"
+                        metrics.taskFailed > 0 ? "text-red-700" : "text-gray-900"
                     }
                 />
                 {activation && (
