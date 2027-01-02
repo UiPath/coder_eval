@@ -37,6 +37,7 @@ _REPORTED = (
     "cooperative_stop",
     "reports_cost",
     "hidden_model_calls",
+    "reports_first_output_latency",
     "honours_route",
     "empty_turn_exempt",
     "session_resume",

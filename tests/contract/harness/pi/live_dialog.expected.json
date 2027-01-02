@@ -1,8 +1,9 @@
 {
  "facts": [
   {"line": 5, "facts": [{"fact": "SessionId", "id": "coder-eval-38a908a1cdac"}]},
-  {"line": 7, "facts": [{"fact": "ModelTurnStarted", "turn_id": "turn_1"}, {"fact": "GenerationStarted"}]},
+  {"line": 7, "facts": [{"fact": "ModelTurnStarted", "turn_id": "turn_1"}, {"fact": "GenerationStarted"}, {"fact": "RequestStarted"}]},
   {"line": 10, "facts": [{"fact": "HarnessApplied", "applied": {"model": "azure/gpt-5.6-luna"}}]},
+  {"line": 11, "facts": [{"fact": "FirstOutputSeen"}]},
   {"line": 12, "facts": [{"fact": "TextDelta", "text": "What"}]},
   {"line": 13, "facts": [{"fact": "TextDelta", "text": " would"}]},
   {"line": 14, "facts": [{"fact": "TextDelta", "text": " you"}]},
@@ -13,8 +14,10 @@
   {"line": 21, "facts": [{"fact": "GenerationEnded", "message_id": "resp_scrubbed000000000000", "blocks": [{"block": {"kind": "text", "sequence": 0}, "text": "What would you like to do?"}], "usage_delta": {"uncached_input": 3, "output": 11, "cache_creation": 1184, "cache_read": 0, "reasoning": 0}, "stop_reason": "stop"}, {"fact": "CostReported", "usd": 0.0}]},
   {"finish": "COMPLETED", "facts": [{"fact": "TurnEnded", "stop_reason": "stop", "harness_reported_turns": 1, "assistant_turns": 1, "result_subtype": "completed", "is_error": false}]},
   {"line": 28, "facts": [{"fact": "SessionId", "id": "coder-eval-38a908a1cdac"}]},
-  {"line": 30, "facts": [{"fact": "ModelTurnStarted", "turn_id": "turn_1"}, {"fact": "GenerationStarted"}]},
+  {"line": 30, "facts": [{"fact": "ModelTurnStarted", "turn_id": "turn_1"}, {"fact": "GenerationStarted"}, {"fact": "RequestStarted"}]},
   {"line": 33, "facts": [{"fact": "HarnessApplied", "applied": {"model": "azure/gpt-5.6-luna"}}]},
+  {"line": 34, "facts": [{"fact": "FirstOutputSeen"}]},
+  {"line": 36, "facts": [{"fact": "FirstOutputSeen"}]},
   {"line": 37, "facts": [{"fact": "TextDelta", "text": "hello"}]},
   {"line": 38, "facts": [{"fact": "TextDelta", "text": ","}]},
   {"line": 39, "facts": [{"fact": "TextDelta", "text": " world"}]},
@@ -101,6 +104,7 @@
      "started_at": "2026-01-15T09:00:00.600000Z",
      "completed_at": "2026-01-15T09:00:02Z",
      "generation_ms": 1400.0,
+     "first_output_latency_ms": 400.0,
      "usage": {
       "uncached_input": 3,
       "output": 11,
@@ -175,6 +179,7 @@
      "started_at": "2026-01-15T09:00:02.900000Z",
      "completed_at": "2026-01-15T09:00:05.300000Z",
      "generation_ms": 2400.0,
+     "first_output_latency_ms": 400.0,
      "usage": {
       "uncached_input": 3,
       "output": 132,

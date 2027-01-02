@@ -1,9 +1,9 @@
 {
  "facts": [
-  {"line": 4, "facts": [{"fact": "ModelTurnStarted", "turn_id": "turn_1"}, {"fact": "GenerationStarted"}]},
+  {"line": 4, "facts": [{"fact": "ModelTurnStarted", "turn_id": "turn_1"}, {"fact": "GenerationStarted"}, {"fact": "RequestStarted"}]},
   {"line": 5, "facts": [{"fact": "TextDelta", "text": "Starting."}]},
   {"line": 6, "facts": [{"fact": "GenerationEnded", "blocks": [{"block": {"kind": "text", "sequence": 0}, "text": "Starting."}], "usage_delta": {"uncached_input": 100, "output": 20, "cache_creation": 0, "cache_read": 0, "reasoning": 0}, "stop_reason": "stop"}, {"fact": "CostReported", "usd": 0.001}]},
-  {"line": 7, "facts": [{"fact": "ModelTurnStarted", "turn_id": "turn_2"}, {"fact": "GenerationStarted"}]},
+  {"line": 7, "facts": [{"fact": "ModelTurnStarted", "turn_id": "turn_2"}, {"fact": "GenerationStarted"}, {"fact": "RequestStarted"}]},
   {"line": 8, "facts": [{"fact": "GenerationEnded", "usage_delta": {"uncached_input": 0, "output": 0}, "stop_reason": "error"}, {"fact": "CostReported", "usd": 0.001}]},
   {"finish": "CRASHED", "facts": [{"fact": "HarnessError", "kind": "agent_crash", "message": "provider returned 529 after 5 retries"}, {"fact": "TurnEnded", "stop_reason": "error", "harness_reported_turns": 2, "assistant_turns": 2}]}
  ],

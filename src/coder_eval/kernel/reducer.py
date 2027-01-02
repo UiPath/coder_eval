@@ -35,6 +35,7 @@ from coder_eval.kernel.facts import (
     ContextCompacted,
     CostReported,
     Fact,
+    FirstOutputSeen,
     GenerationEnded,
     GenerationStarted,
     HarnessApplied,
@@ -42,6 +43,7 @@ from coder_eval.kernel.facts import (
     ModelTurnStarted,
     ProviderRetried,
     Refusal,
+    RequestStarted,
     SessionId,
     SubagentStarted,
     TextDelta,
@@ -258,6 +260,10 @@ class TurnReducer:
                 self._turn_started(current, fact)
             case GenerationStarted():
                 self._generation_started(current, fact)
+            case RequestStarted():
+                self._request_started(current, fact)
+            case FirstOutputSeen():
+                self._first_output_seen(current, fact)
             case GenerationEnded():
                 self._generation_ended(current, fact)
             case ToolStarted():
@@ -445,27 +451,32 @@ class TurnReducer:
         if fact.thread is not None:
             _require_thread(current, fact.thread)
         mark = self._stamp("mark", fact.mark, fact.thread)
+        if fact.thread is None:
+            current.first_output_at = None
         if mark is None:
             # The CLI gave no stamp, so nothing opened a window; a stale mark would invent one.
             current.marks.pop(fact.thread, None)
         else:
             current.marks[fact.thread] = mark
 
+    def _request_started(self, current: OpenAttempt, fact: RequestStarted) -> None:
+        current.request_started_at = self._stamp("mark", fact.mark, None)
+        current.first_output_at = None
+
+    def _first_output_seen(self, current: OpenAttempt, fact: FirstOutputSeen) -> None:
+        mark = self._stamp("mark", fact.mark, None)
+        if current.first_output_at is not None:
+            return
+        if mark is None:
+            # The first output came with no stamp, so a later one must not measure this request.
+            current.request_started_at = None
+        current.first_output_at = mark
+
     def _generation_ended(self, current: OpenAttempt, fact: GenerationEnded) -> None:
         if fact.thread is not None:
             _require_thread(current, fact.thread)
         _check_granularity(fact, self._granularity, closing=current.closing)
         completed_at = self._stamp("completed_at", fact.completed_at, fact.thread)
-        request_started_at = (
-            self._stamp("request_started_at", fact.request_started_at, fact.thread)
-            if fact.request_started_at is not None
-            else None
-        )
-        first_output_at = (
-            self._stamp("first_output_at", fact.first_output_at, fact.thread)
-            if fact.first_output_at is not None
-            else None
-        )
         # Every refusal above this line, every mutation below it: a fact the basis rejects must
         # leave the attempt exactly as it found it, or a rejected generation stays priced forever.
         if current.usage_total is not None:
@@ -478,8 +489,8 @@ class TurnReducer:
         if window is not None:
             current.windows[position] = window
             current.closes[fact.thread] = window.completed_at
-        if request_started_at is not None and first_output_at is not None:
-            current.request_latencies[position] = Window(started_at=request_started_at, completed_at=first_output_at)
+        if fact.thread is None:
+            _book_request(current, position)
         model = generation_model(fact.model, fact.thread, current.models, self._requested.model)
         self._append(
             build.agent_step(
@@ -595,6 +606,14 @@ class TurnReducer:
                 sink.on_projection(projection)
             except Exception:
                 logger.exception("a projection sink raised; the turn is unaffected")
+
+
+def _book_request(current: OpenAttempt, position: int) -> None:
+    """Give the open request to the step at ``position``. A request with a stamp missing is unmeasured."""
+    started_at, first_output_at = current.request_started_at, current.first_output_at
+    current.request_started_at = current.first_output_at = None
+    if started_at is not None and first_output_at is not None:
+        current.request_latencies[position] = Window(started_at=started_at, completed_at=first_output_at)
 
 
 def _trusted(fact: CostReported, *, trust: bool) -> tuple[float | None, Mapping[str, float] | None]:

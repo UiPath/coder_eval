@@ -186,6 +186,7 @@ class TestATinyTurn:
         assert session.totals.requested.model == live_model(LIVE_KINDS[LIVE_KIND])
         assert_identities(session.trajectory)
         assert_buckets(session.trajectory, REPORTED)
+        cli_live.assert_first_output(session)
         assert swept.count == 0
         assert recorded is None or recorded.exists()
 

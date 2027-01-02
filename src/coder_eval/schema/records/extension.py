@@ -246,9 +246,9 @@ class AgentStepExtension(Part):
     first_output_latency_ms: Millis | None = Field(
         default=None,
         description=(
-            "Milliseconds from request dispatch (the userMessage item, or the previous generation close "
-            "when no tool call remained open) until the first model output item of this step started; "
-            "None when unmeasured, inverted, or longer than the attempt."
+            "Milliseconds from the start of this step's model request to its first output item, including the "
+            "retries that the harness makes inside the request. None when not measured, inverted, or longer "
+            "than the attempt."
         ),
     )
     usage: Usage = Field(default_factory=Usage, description="This step's token delta.")

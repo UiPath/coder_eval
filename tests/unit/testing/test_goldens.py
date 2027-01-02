@@ -43,6 +43,8 @@ EVERY_FACT = [
     facts.TextDelta("hi", thread="child"),
     facts.TurnEnded(stop_reason="stop", harness_reported_turns=1, is_error=False),
     facts.ContextCompacted(trigger="auto", pre_tokens=900, post_tokens=40, thread="child"),
+    facts.RequestStarted(mark=datetime(2026, 1, 15, 9, 0, tzinfo=UTC)),
+    facts.FirstOutputSeen(mark=datetime(2026, 1, 15, 9, 0, tzinfo=UTC)),
 ]
 
 

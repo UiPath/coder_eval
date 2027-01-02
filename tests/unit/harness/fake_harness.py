@@ -40,6 +40,7 @@ from coder_eval.spi import (
     PermissionMode,
     ProviderRetried,
     ProviderRetry,
+    RequestStarted,
     SessionId,
     Settings,
     SubagentStarted,
@@ -499,6 +500,7 @@ def _agent_category(event: Mapping[str, object]) -> AgentErrorCategory:
 _FACT_OF: Mapping[str, Callable[[Mapping[str, object]], Fact]] = {
     "turn_started": lambda event: ModelTurnStarted(turn_id=str(event.get("id", "t1"))),
     "gen_start": lambda event: GenerationStarted(),
+    "request": lambda event: RequestStarted(),
     "gen_end": lambda event: GenerationEnded(message_id=str(event.get("id", "m1")), usage_delta=_usage(event)),
     "tool_start": lambda event: ToolStarted(
         call_id=str(event["id"]), canonical="Bash", native="Bash", thread=_thread(event)
@@ -842,6 +844,23 @@ BODIES: Mapping[str, str] = {
     "stall_in_generation": """
         write(json.dumps({"ev": "turn_started", "id": "t1"}))
         write(json.dumps({"ev": "gen_start"}))
+        while True:
+            time.sleep(0.05)
+    """,
+    "quiet_request_between_generations": """
+        write(json.dumps({"ev": "turn_started", "id": "t1"}))
+        write(json.dumps({"ev": "gen_start"}))
+        write(json.dumps({"ev": "gen_end", "id": "m1"}))
+        write(json.dumps({"ev": "request"}))
+        while True:
+            time.sleep(0.05)
+    """,
+    "quiet_request_after_an_abandoned_generation": """
+        write(json.dumps({"ev": "turn_started", "id": "t1"}))
+        write(json.dumps({"ev": "gen_start"}))
+        write(json.dumps({"ev": "gen_start"}))
+        write(json.dumps({"ev": "gen_end", "id": "m2"}))
+        write(json.dumps({"ev": "request"}))
         while True:
             time.sleep(0.05)
     """,

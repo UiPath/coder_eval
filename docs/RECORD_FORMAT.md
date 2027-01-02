@@ -547,6 +547,7 @@ The per-agent declaration of which uniform fields reach the harness.
 | `timing_basis` | `TimingBasis` | Where recorded stamps come from: turn_clock (the runner stamps the turn bracket, every tool and every window from the attempt's one TurnClock) or cli_epoch_ms (the adapter passes the CLI's own stamps for windows and main-thread tools). |
 | `reports_cost` | `bool` | Whether every finished turn with usage carries a cost the harness computed for any model it can run. When False, run_limits.max_usd requires that pricing.py prices the model the run launches with. |
 | `hidden_model_calls` | `bool` | Whether the harness makes model calls that its stream does not show (for example session titles), so a rate-card cost of its turns is a floor. |
+| `reports_first_output_latency` | `bool` | Whether the decoder reports the start of a model request and its first output item, so that a main-thread agent step can record first_output_latency_ms. A step can still have None: an older CLI in the version range can leave the two moments out. |
 | `honours_route` | `bool` | Whether the launch reads LaunchSpec.route: the backend (--backend / API_BACKEND) reaches the agent's model calls. When False, the plan gives the agent no route; the judge and simulator routes are still resolved as for any task. |
 | `permission_modes` | `frozenset[PermissionMode] \| None` | The permission_mode values honored, each with its Claude Code meaning. None iff permission_mode is unsupported. |
 | `sdk_package` | `str \| None` | The vendor SDK distribution whose notifications stream.jsonl stores, or None when it stores the CLI's own lines. A stream of SDK notifications replays only with that SDK installed at the recorded version. |
@@ -842,7 +843,7 @@ Agent Trajectory in ATIF (Agent Trajectory Interchange Format).
 | `started_at` | `datetime \| None` | When generation started. |
 | `completed_at` | `datetime \| None` | When the message arrived. |
 | `generation_ms` | `float \| None` | Generation time, tool time removed. |
-| `first_output_latency_ms` | `float \| None` | Milliseconds from request dispatch (the userMessage item, or the previous generation close when no tool call remained open) until the first model output item of this step started; None when unmeasured, inverted, or longer than the attempt. |
+| `first_output_latency_ms` | `float \| None` | Milliseconds from the start of this step's model request to its first output item, including the retries that the harness makes inside the request. None when not measured, inverted, or longer than the attempt. |
 | `usage` | `Usage` | This step's token delta. |
 | `cost` | `Cost \| None` | What this step cost. |
 | `message_id` | `str \| None` | Identity of the generation this emission belongs to. |
@@ -1134,6 +1135,7 @@ The per-agent declaration of which uniform fields reach the harness.
 | `timing_basis` | `TimingBasis` | Where recorded stamps come from: turn_clock (the runner stamps the turn bracket, every tool and every window from the attempt's one TurnClock) or cli_epoch_ms (the adapter passes the CLI's own stamps for windows and main-thread tools). |
 | `reports_cost` | `bool` | Whether every finished turn with usage carries a cost the harness computed for any model it can run. When False, run_limits.max_usd requires that pricing.py prices the model the run launches with. |
 | `hidden_model_calls` | `bool` | Whether the harness makes model calls that its stream does not show (for example session titles), so a rate-card cost of its turns is a floor. |
+| `reports_first_output_latency` | `bool` | Whether the decoder reports the start of a model request and its first output item, so that a main-thread agent step can record first_output_latency_ms. A step can still have None: an older CLI in the version range can leave the two moments out. |
 | `honours_route` | `bool` | Whether the launch reads LaunchSpec.route: the backend (--backend / API_BACKEND) reaches the agent's model calls. When False, the plan gives the agent no route; the judge and simulator routes are still resolved as for any task. |
 | `permission_modes` | `frozenset[PermissionMode] \| None` | The permission_mode values honored, each with its Claude Code meaning. None iff permission_mode is unsupported. |
 | `sdk_package` | `str \| None` | The vendor SDK distribution whose notifications stream.jsonl stores, or None when it stores the CLI's own lines. A stream of SDK notifications replays only with that SDK installed at the recorded version. |
@@ -1183,7 +1185,7 @@ The four wall-clock buckets of a turn, in milliseconds. ``None`` is unmeasured.
 
 | field | type | description |
 |---|---|---|
-| `head_ms` | `float \| None` | Turn start until the first model output. |
+| `head_ms` | `float \| None` | Turn start until the first generation window opens. |
 | `generation_ms` | `float \| None` | Model generation, tool time removed. |
 | `tool_ms` | `float \| None` | Union of the main-thread tool spans. |
 | `tail_ms` | `float \| None` | Last generation window closing until the turn ends. |
@@ -1458,6 +1460,7 @@ The per-agent declaration of which uniform fields reach the harness.
 | `timing_basis` | `TimingBasis` | Where recorded stamps come from: turn_clock (the runner stamps the turn bracket, every tool and every window from the attempt's one TurnClock) or cli_epoch_ms (the adapter passes the CLI's own stamps for windows and main-thread tools). |
 | `reports_cost` | `bool` | Whether every finished turn with usage carries a cost the harness computed for any model it can run. When False, run_limits.max_usd requires that pricing.py prices the model the run launches with. |
 | `hidden_model_calls` | `bool` | Whether the harness makes model calls that its stream does not show (for example session titles), so a rate-card cost of its turns is a floor. |
+| `reports_first_output_latency` | `bool` | Whether the decoder reports the start of a model request and its first output item, so that a main-thread agent step can record first_output_latency_ms. A step can still have None: an older CLI in the version range can leave the two moments out. |
 | `honours_route` | `bool` | Whether the launch reads LaunchSpec.route: the backend (--backend / API_BACKEND) reaches the agent's model calls. When False, the plan gives the agent no route; the judge and simulator routes are still resolved as for any task. |
 | `permission_modes` | `frozenset[PermissionMode] \| None` | The permission_mode values honored, each with its Claude Code meaning. None iff permission_mode is unsupported. |
 | `sdk_package` | `str \| None` | The vendor SDK distribution whose notifications stream.jsonl stores, or None when it stores the CLI's own lines. A stream of SDK notifications replays only with that SDK installed at the recorded version. |

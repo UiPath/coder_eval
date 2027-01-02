@@ -6,9 +6,10 @@ that promised one — or it closes, and the closed turn's numbers are then re-de
 other ``ReducerError`` is a defect in the fold and fails. ``tests/conftest.py`` floors how many
 of the 1200 cases must reach each outcome.
 
-The generator draws from a small vocabulary — two threads, three tool ids, measured and
-unmeasured generations, deltas with ``None`` and ``int`` buckets, an optional total, a
-compaction — under every basis and granularity. ``random.Random(seed)`` makes a failure name one integer to replay.
+The generator draws from a small vocabulary — two threads, three tool ids, measured and unmeasured
+generations, deltas with ``None`` and ``int`` buckets, an optional total, a compaction, a model
+request and its first output — under every basis and granularity. ``random.Random(seed)`` makes a
+failure name one integer to replay.
 """
 
 from __future__ import annotations
@@ -24,11 +25,13 @@ from coder_eval.kernel.facts import (
     CostReported,
     Fact,
     FactBlock,
+    FirstOutputSeen,
     GenerationEnded,
     GenerationStarted,
     ModelTurnStarted,
     ProviderRetried,
     Refusal,
+    RequestStarted,
     SubagentStarted,
     TextDelta,
     ToolEnded,
@@ -116,6 +119,15 @@ def _advance(clock: ScriptedClock, draw: random.Random) -> float:
     return step
 
 
+def _with_requests(facts: list[Fact], draw: random.Random) -> list[Fact]:
+    """``facts`` with the two request facts put between them, from a draw of their own."""
+    mixed: list[Fact] = []
+    for fact in facts:
+        mixed += [kind() for kind in (RequestStarted, FirstOutputSeen) if draw.random() < 0.3]
+        mixed.append(fact)
+    return mixed
+
+
 def _script(draw: random.Random, *, stamped: bool) -> list[Fact]:
     facts: list[Fact] = [SubagentStarted(thread="t1", parent_call_id="c1")]
     facts += [_fact(draw, stamped=stamped) for _ in range(draw.randrange(1, 40))]
@@ -149,6 +161,19 @@ def _assert_tokens_hold(trajectory: Trajectory, entry: TurnEntry, seed: int) -> 
         )
         compared = True
     return compared
+
+
+def _assert_first_outputs_hold(trajectory: Trajectory, entry: TurnEntry, seed: int) -> bool:
+    """Returns whether any step had a latency. Only ``TURN_CLOCK`` cases can: a fact here carries no mark."""
+    measured = False
+    for step in views.agent_steps(trajectory, entry.turn, entry.attempt):
+        extension = extension_of(step.extra, AgentStepExtension)
+        if extension is None or extension.first_output_latency_ms is None:
+            continue
+        assert extension.thread_id is None, f"seed {seed}: a sub-agent step has a first-output latency"
+        assert 0 <= extension.first_output_latency_ms <= entry.duration_ms + TOLERANCE_MS, f"seed {seed}"
+        measured = True
+    return measured
 
 
 def _assert_clock_holds(entry: TurnEntry, elapsed_ms: float, seed: int) -> bool:
@@ -197,7 +222,8 @@ def test_a_random_script_either_refuses_or_closes(
     fold.begin_turn(1, 1, "go")
     elapsed_ms = 0.0
     try:
-        for fact in _script(draw, stamped=basis is TimingBasis.CLI_EPOCH_MS):
+        script = _script(draw, stamped=basis is TimingBasis.CLI_EPOCH_MS)
+        for fact in _with_requests(script, random.Random(-seed - 1)):  # noqa: S311 — a test corpus
             elapsed_ms += _advance(clock, draw)
             fold.apply(fact)
         elapsed_ms += _advance(clock, draw)
@@ -219,4 +245,6 @@ def test_a_random_script_either_refuses_or_closes(
         record_property(REACH_PROPERTY, "closed-tokens")
     if _assert_clock_holds(entry, elapsed_ms, seed):
         record_property(REACH_PROPERTY, "closed-measured")
+    if _assert_first_outputs_hold(trajectory, entry, seed):
+        record_property(REACH_PROPERTY, "closed-first-output")
     assert Trajectory.model_validate_json(trajectory.model_dump_json()) == trajectory

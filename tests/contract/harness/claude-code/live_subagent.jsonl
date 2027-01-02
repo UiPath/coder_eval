@@ -138,4 +138,4 @@
 {"t": "2026-01-15T09:00:13.700000", "turn": 1, "attempt": 1, "src": "runner", "event": "interrupt_sent", "signal": "SIGINT"}
 {"t": "2026-01-15T09:00:13.800000", "turn": 1, "attempt": 1, "src": "runner", "event": "reap_done", "signal": "SIGINT", "exit_code": 0, "swept_pids": 0}
 {"t": "2026-01-15T09:00:13.900000", "turn": 1, "attempt": 1, "src": "runner", "event": "process_exited", "exit_code": 0, "deliberate": true}
-{"t": "2026-01-15T09:00:14", "turn": 1, "attempt": 1, "src": "runner", "event": "attempt_ended", "outcome": "COMPLETED", "tool_calls": 2, "error": null}
+{"t": "2026-01-15T09:00:14", "turn": 1, "attempt": 1, "src": "runner", "event": "attempt_ended", "outcome": "COMPLETED", "tool_calls": 3, "error": null}

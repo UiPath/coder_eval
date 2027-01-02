@@ -188,7 +188,7 @@ class TurnAttempt:
         self._runner_error: str | None = None
         self._runner_boundary: FailureBoundary | None = None
         self._decoding = True
-        self._generations_open = 0
+        self._open_generations: set[str | None] = set()
         self._opened_a_generation = False
         self._followed: Counter[str] = Counter()
         self._tools_running = 0
@@ -498,7 +498,7 @@ class TurnAttempt:
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(self._activity.wait(), stall_seconds)
                 continue
-            if self._generations_open > 0 and self._tools_running == 0:
+            if self._open_generations and self._tools_running == 0:
                 self.stalled = True
                 self._writer.emit(StallDetected, stall_seconds=stall_seconds)
                 await self._kill()
@@ -598,10 +598,10 @@ class TurnAttempt:
         WARNING for a request the harness retries. The turn end, the session and the error are the reducer's."""
         match fact:
             case GenerationStarted():
-                self._generations_open += 1
+                self._open_generations.add(fact.thread)
                 self._opened_a_generation = True
             case GenerationEnded():
-                self._generations_open = max(self._generations_open - 1, 0)
+                self._open_generations.discard(fact.thread)
             case ToolStarted():
                 self._tools_running += 1
             case ToolEnded():

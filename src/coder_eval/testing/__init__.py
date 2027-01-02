@@ -15,17 +15,27 @@ and `assert_followed` reads back what the runner stored of it.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping, Sequence
 from datetime import datetime
 
 from coder_eval.harness.replay import UserTurn, replay
 from coder_eval.kernel.identities import check_identities
 from coder_eval.kernel.reducer import ARITHMETIC_REFUSAL, GRANULARITY_REFUSAL, ReducerError
+from coder_eval.kernel.timing import at_ms
 from coder_eval.schema.records import views
 from coder_eval.schema.records.atif import Trajectory
-from coder_eval.schema.records.common import USAGE_BUCKETS, AttemptOutcome, BucketExpectation
+from coder_eval.schema.records.common import USAGE_BUCKETS, AttemptOutcome, BucketExpectation, Outcome
 from coder_eval.schema.records.extension import agent_extension
-from coder_eval.schema.records.stream import HarnessLine, HarnessSource, RunnerLine, parse_stream_line
+from coder_eval.schema.records.stream import (
+    AttemptEnded,
+    AttemptStarted,
+    HarnessLine,
+    HarnessSource,
+    RunnerLine,
+    StreamOpened,
+    parse_stream_line,
+)
 from coder_eval.testing.fake_adapter import (
     FAKE_ADAPTER_NAME,
     FAKE_REQUESTS_NAME,
@@ -51,6 +61,7 @@ __all__ = [
     "parse_stream_line",
     "read_fake_requests",
     "replay",
+    "stored_stream",
     "write_fake_adapter",
 ]
 
@@ -72,6 +83,21 @@ def harness_line(
     A ``follow`` line names its ``stream``, and a line of any other ``src`` names none.
     """
     return HarnessLine(t=t, turn=turn, attempt=attempt, src=src, line=text, stream=stream)
+
+
+def stored_stream(kind: str, *turns: Sequence[tuple[float, Mapping[str, object]]]) -> list[str]:
+    """The stream of a CLI of ``kind`` for `replay`: each turn is its JSON stdout lines, each with its millisecond.
+
+    The milliseconds count from the start of the stream. A turn opens where the last one ended, and ends
+    ``COMPLETED`` at its last line.
+    """
+    opened = StreamOpened(t=STAMP, turn=0, attempt=0, raw_kind="cli_line", harness_kind=kind, harness_version="1")
+    lines: list[HarnessLine | RunnerLine] = [opened]
+    for turn, payloads in enumerate(turns, start=1):
+        lines.append(AttemptStarted(t=lines[-1].t, turn=turn, attempt=1))
+        lines += [harness_line(json.dumps(line), turn=turn, t=at_ms(STAMP, ms)) for ms, line in payloads]
+        lines.append(AttemptEnded(t=lines[-1].t, turn=turn, attempt=1, outcome=Outcome.COMPLETED))
+    return [line.model_dump_json() for line in lines]
 
 
 FOLLOW_WRITER = """\

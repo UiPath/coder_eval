@@ -256,7 +256,7 @@ class ReplicateKey(Part):
 class Timing(Part):
     """The four wall-clock buckets of a turn, in milliseconds. ``None`` is unmeasured."""
 
-    head_ms: Millis | None = Field(default=None, description="Turn start until the first model output.")
+    head_ms: Millis | None = Field(default=None, description="Turn start until the first generation window opens.")
     generation_ms: Millis | None = Field(default=None, description="Model generation, tool time removed.")
     tool_ms: Millis | None = Field(default=None, description="Union of the main-thread tool spans.")
     tail_ms: Millis | None = Field(default=None, description="Last generation window closing until the turn ends.")

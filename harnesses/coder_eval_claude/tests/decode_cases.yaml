@@ -53,10 +53,92 @@
   lines:
   - {type: system, subtype: task_notification, usage: {total_tokens: 9}}
   facts: []
-- id: it ignores a content_block_start stream event, which the assistant line repeats
+- id: a main-thread content_block_start is an output item
   lines:
   - {type: stream_event, event: {type: content_block_start}}
+  facts:
+  - {fact: FirstOutputSeen}
+- id: a sub-agent content_block_start says nothing
+  lines:
+  - {type: stream_event, parent_tool_use_id: toolu_1, event: {type: content_block_start}}
   facts: []
+- id: a requesting status starts a request, and a retry does not start it again
+  lines:
+  - {type: system, subtype: status, status: requesting}
+  - {type: system, subtype: api_retry, attempt: 1, max_retries: 10, retry_delay_ms: 500, error_status: 529, error: overloaded}
+  - {type: system, subtype: status, status: null}
+  facts:
+  - {fact: RequestStarted}
+  - {fact: ProviderRetried, line: 2, retry: {kind: agent_crash, code: overloaded, message: retry 1, http_status: 529}}
+- id: the end of a compaction starts the request again, on success and on failure
+  lines:
+  - {type: system, subtype: status, status: requesting}
+  - {type: system, subtype: status, status: null, compact_result: success}
+  - {type: system, subtype: status, status: null, compact_result: failed}
+  facts:
+  - {fact: RequestStarted}
+  - {fact: RequestStarted, line: 2}
+  - {fact: RequestStarted, line: 3}
+- id: a sub-agent status neither closes the main message nor restarts its request
+  lines:
+  - {type: stream_event, event: {type: message_start, message: {id: m1, model: claude-haiku-4-5-20251001, usage: {input_tokens: 10, output_tokens: 3}}}}
+  - {type: assistant, message: {id: m1, model: claude-haiku-4-5-20251001, content: [{type: text, text: hi}], usage: {input_tokens: 10, output_tokens: 3}}}
+  - {type: system, subtype: status, status: requesting, parent_tool_use_id: toolu_1}
+  - {type: system, subtype: status, status: null, compact_result: success, parent_tool_use_id: toolu_1}
+  - {type: stream_event, event: {type: message_delta, usage: {output_tokens: 500}}}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, line: 2, turn_id: m1, model: claude-haiku-4-5-20251001}
+  - {fact: TextDelta, line: 2, text: hi}
+  - {fact: GenerationEnded, line: 5, message_id: m1, blocks: [{block: {kind: text, sequence: 0}, text: hi}], usage_delta: {uncached_input: 10, output: 500}, model: claude-haiku-4-5-20251001}
+- id: a compaction keeps the output count and the request of the message before it
+  lines:
+  - {type: stream_event, event: {type: message_start, message: {id: m1, model: claude-haiku-4-5-20251001, usage: {input_tokens: 10, output_tokens: 3}}}}
+  - {type: assistant, message: {id: m1, model: claude-haiku-4-5-20251001, content: [{type: text, text: hi}], usage: {input_tokens: 10, output_tokens: 3}}}
+  - {type: system, subtype: status, status: null, compact_result: success}
+  - {type: stream_event, event: {type: message_delta, usage: {output_tokens: 500}}}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, line: 2, turn_id: m1, model: claude-haiku-4-5-20251001}
+  - {fact: TextDelta, line: 2, text: hi}
+  - {fact: GenerationEnded, line: 4, message_id: m1, blocks: [{block: {kind: text, sequence: 0}, text: hi}], usage_delta: {uncached_input: 10, output: 500}, model: claude-haiku-4-5-20251001}
+- id: a main request leaves an open sub-agent message open
+  lines:
+  - {type: stream_event, event: {type: message_start, message: {id: s1, model: claude-haiku-4-5-20251001, usage: {input_tokens: 10, output_tokens: 3}}}, parent_tool_use_id: toolu_1}
+  - {type: assistant, message: {id: s1, model: claude-haiku-4-5-20251001, content: [{type: text, text: hi}], usage: {input_tokens: 10, output_tokens: 3}}, parent_tool_use_id: toolu_1}
+  - {type: system, subtype: status, status: requesting}
+  - {type: stream_event, event: {type: message_delta, usage: {output_tokens: 500}}, parent_tool_use_id: toolu_1}
+  facts:
+  - {fact: SubagentStarted, thread: toolu_1, parent_call_id: toolu_1}
+  - {fact: GenerationStarted, thread: toolu_1}
+  - {fact: ModelTurnStarted, line: 2, turn_id: s1, model: claude-haiku-4-5-20251001, thread: toolu_1}
+  - {fact: TextDelta, line: 2, text: hi, thread: toolu_1}
+  - {fact: RequestStarted, line: 3}
+  - {fact: GenerationEnded, line: 4, message_id: s1, blocks: [{block: {kind: text, sequence: 0}, text: hi}], usage_delta: {uncached_input: 10, output: 500}, model: claude-haiku-4-5-20251001, thread: toolu_1}
+- id: a broken sub-agent message closes at the next message of its thread
+  lines:
+  - {type: stream_event, event: {type: message_start, message: {id: s1, model: claude-haiku-4-5-20251001, usage: {input_tokens: 10, output_tokens: 3}}}, parent_tool_use_id: toolu_1}
+  - {type: assistant, message: {id: s1, model: claude-haiku-4-5-20251001, content: [{type: text, text: hi}], usage: {input_tokens: 10, output_tokens: 3}}, parent_tool_use_id: toolu_1}
+  - {type: stream_event, event: {type: message_start, message: {id: s2, model: claude-haiku-4-5-20251001, usage: {input_tokens: 10, output_tokens: 3}}}, parent_tool_use_id: toolu_1}
+  facts:
+  - {fact: SubagentStarted, thread: toolu_1, parent_call_id: toolu_1}
+  - {fact: GenerationStarted, thread: toolu_1}
+  - {fact: ModelTurnStarted, line: 2, turn_id: s1, model: claude-haiku-4-5-20251001, thread: toolu_1}
+  - {fact: TextDelta, line: 2, text: hi, thread: toolu_1}
+  - {fact: GenerationEnded, line: 3, message_id: s1, blocks: [{block: {kind: text, sequence: 0}, text: hi}], usage_delta: {uncached_input: 10, output: 3}, model: claude-haiku-4-5-20251001, thread: toolu_1}
+  - {fact: GenerationStarted, line: 3, thread: toolu_1}
+- id: a repeated message_start does not close its own message
+  lines:
+  - {type: stream_event, event: {type: message_start, message: {id: m1, model: claude-haiku-4-5-20251001, usage: {input_tokens: 10, output_tokens: 3}}}}
+  - {type: assistant, message: {id: m1, model: claude-haiku-4-5-20251001, content: [{type: text, text: hi}], usage: {input_tokens: 10, output_tokens: 3}}}
+  - {type: stream_event, event: {type: message_start, message: {id: m1, model: claude-haiku-4-5-20251001, usage: {input_tokens: 10, output_tokens: 3}}}}
+  - {type: stream_event, event: {type: message_delta, usage: {output_tokens: 500}}}
+  facts:
+  - {fact: GenerationStarted}
+  - {fact: ModelTurnStarted, line: 2, turn_id: m1, model: claude-haiku-4-5-20251001}
+  - {fact: TextDelta, line: 2, text: hi}
+  - {fact: GenerationStarted, line: 3}
+  - {fact: GenerationEnded, line: 4, message_id: m1, blocks: [{block: {kind: text, sequence: 0}, text: hi}], usage_delta: {uncached_input: 10, output: 500}, model: claude-haiku-4-5-20251001}
 - id: it ignores a content_block_delta stream event, which the assistant line repeats
   lines:
   - {type: stream_event, event: {type: content_block_delta}}

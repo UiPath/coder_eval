@@ -1,6 +1,6 @@
 {
  "facts": [
-  {"line": 4, "facts": [{"fact": "ModelTurnStarted", "turn_id": "turn_1"}, {"fact": "GenerationStarted"}]},
+  {"line": 4, "facts": [{"fact": "ModelTurnStarted", "turn_id": "turn_1"}, {"fact": "GenerationStarted"}, {"fact": "RequestStarted"}]},
   {"line": 5, "facts": [{"fact": "ToolStarted", "call_id": "call_1", "canonical": "Bash", "native": "bash", "args": {"command": "sleep 600"}}]},
   {"line": 6, "facts": [{"fact": "TextDelta", "text": "Waiting."}]},
   {"line": 7, "facts": [{"fact": "GenerationEnded", "blocks": [{"block": {"kind": "text", "sequence": 0}, "text": "Waiting."}, {"block": {"kind": "tool_use", "sequence": 1, "tool_use_id": "call_1"}}], "usage_delta": {"uncached_input": 100, "output": 20, "cache_creation": 0, "cache_read": 0, "reasoning": 0}, "stop_reason": "stop"}, {"fact": "CostReported", "usd": 0.001}]},

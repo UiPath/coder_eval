@@ -247,6 +247,7 @@ class TestSmoke:
         assert sessions, "the harness saved no conversation under the agent HOME"
         assert_identities(session.trajectory)
         assert_buckets(session.trajectory, REPORTED_BUCKETS)
+        cli_live.assert_first_output(session)
         assert left == set(), f"a localharness outlived the turn: {left}"
         assert recorded is None or recorded.exists()
         readings = _readings(session)

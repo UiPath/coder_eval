@@ -31,11 +31,11 @@ DECODER_MODULES = sorted((PLUGIN / "coder_eval_claude").glob("*.py"))
 CONVERTED_STREAMS = 9
 """The 0.12.7 turns that the conversion holds."""
 
-RECORDED_STREAMS = 5
+RECORDED_STREAMS = 8
 """The live runs recorded against Claude Code, named ``live_*``.
 
 Three single turns and one two-turn dialog on 2.1.278, and one billing
-refusal on 2.1.286."""
+refusal on 2.1.286; and two broken streams and one compaction on 2.1.358 against a local stub."""
 
 _REPLAY = """
 import sys

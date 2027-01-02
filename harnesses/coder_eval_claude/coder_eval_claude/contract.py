@@ -103,6 +103,7 @@ CONTRACT = HarnessContract(
     honours_route=True,
     usage_granularity=UsageGranularity.GENERATION,
     timing_basis=TimingBasis.TURN_CLOCK,
+    reports_first_output_latency=True,
     permission_modes=frozenset(PermissionMode),
     stall_seconds=STALL_SECONDS,
     version_range=VersionRange(minimum=MINIMUM_CLI_VERSION),

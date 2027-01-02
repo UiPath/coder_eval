@@ -5,8 +5,8 @@ What each stream decodes and replays to is its golden,
 `tests/contract/harness/test_stream_goldens.py` checks: the outcomes, the steps and threads, the
 tool calls, the skills and MCP tools the run applied, and the error a billing refusal names. A
 golden pins values, so what stays here are the rules a regenerated golden could break unread:
-every bucket a live run still reports, and a dialog that opens each turn with one user step,
-replayed with the utterances the run really sent.
+every bucket a live run still reports, the first-output wait of each request that the CLI recovered,
+and a dialog that opens each turn with one user step, replayed with the utterances the run really sent.
 
 What the files may CARRY is checked in `tests/unit/live/test_recorded_fixtures.py`, through the
 recorder's own gate, because a second list of needles here would drift from the scrub.
@@ -20,7 +20,7 @@ from pathlib import Path
 
 import pytest
 
-from coder_eval.testing import UserTurn, assert_buckets, replay
+from coder_eval.testing import UserTurn, agent_extension, assert_buckets, replay
 from coder_eval_claude.harness import ClaudeHarness
 
 
@@ -45,11 +45,28 @@ Code is prompted over ``stdin``, which the runner tees, so the recording itself 
 sent."""
 
 LIVE = ("live_hello_date", "live_subagent", "live_tool_call_cap", "live_dialog", "live_billing_error")
-"""The live recordings: three single turns, a two-turn dialog and a billing refusal."""
+"""The recordings against the real API: three single turns, a two-turn dialog and a billing refusal.
+The recordings against a local stub are in ``FIRST_OUTPUT_WAITS``."""
 
 
 def _utterances(name: str) -> list[UserTurn]:
     return [UserTurn(text) for text in DIALOG] if name == "live_dialog" else []
+
+
+FIRST_OUTPUT_WAITS = {
+    "live_broken_after_block": [200.0, 200.0],
+    "live_broken_before_block": [500.0],
+    "live_auto_compaction": [200.0, 200.0, 400.0],
+}
+"""Each main step's wait, at the 100 ms line spacing of a recording. A break after a finished block starts
+a new request, a break before one stays in its request, and a compaction restarts the request it delayed."""
+
+
+@pytest.mark.parametrize("name", FIRST_OUTPUT_WAITS)
+def test_a_recovered_request_keeps_its_own_first_output_wait(name: str) -> None:
+    steps = replay(STREAMS / f"{name}.jsonl", ClaudeHarness()).steps
+    waits = [ext.first_output_latency_ms for step in steps if (ext := agent_extension(step)) is not None]
+    assert waits == [pytest.approx(wait) for wait in FIRST_OUTPUT_WAITS[name]]
 
 
 @pytest.mark.parametrize("name", LIVE)

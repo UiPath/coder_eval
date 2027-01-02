@@ -19,6 +19,8 @@ from coder_eval.kernel.errors import CRASH_REASON_MAX_CHARS, truncate_crash_mess
 from coder_eval.kernel.facts import (
     ContextCompacted,
     CostReported,
+    Fact,
+    FirstOutputSeen,
     GenerationEnded,
     GenerationStarted,
     HarnessApplied,
@@ -26,6 +28,7 @@ from coder_eval.kernel.facts import (
     ModelTurnStarted,
     ProviderRetried,
     Refusal,
+    RequestStarted,
     SessionId,
     SubagentStarted,
     TextDelta,
@@ -189,8 +192,8 @@ class TestToolBasis:
         [
             GenerationStarted(mark=BASE),
             GenerationEnded(completed_at=BASE, usage_delta=Usage(uncached_input=1, output=1)),
-            GenerationEnded(request_started_at=BASE, usage_delta=Usage(uncached_input=1, output=1)),
-            GenerationEnded(first_output_at=BASE, usage_delta=Usage(uncached_input=1, output=1)),
+            RequestStarted(mark=BASE),
+            FirstOutputSeen(mark=BASE),
             ToolStarted("c1", "Bash", "Bash", started_at=BASE),
             ToolEnded("c1", "success", completed_at=BASE),
             ToolEnded("c1", "success", started_at=BASE),
@@ -299,26 +302,26 @@ class TestToolBasis:
 
 
 class TestFirstOutputLatency:
-    """Per-generation request-to-first-output latency: raw same-clock diff, or None."""
+    """The wait from `RequestStarted` to `FirstOutputSeen` that a main-thread step records, or None."""
 
     def test_measures_latency_across_generations_under_cli_epoch_ms(self) -> None:
         fold, clock = reducer(basis=TimingBasis.CLI_EPOCH_MS)
         fold.begin_turn(1, 1, "go")
         fold.apply(GenerationStarted(mark=_epoch(200)))
+        fold.apply(RequestStarted(mark=_epoch(50)))
+        fold.apply(FirstOutputSeen(mark=_epoch(200)))
         fold.apply(
             generation(
                 text_block("one"),
-                request_started_at=_epoch(50),
-                first_output_at=_epoch(200),
                 completed_at=_epoch(500),
             )
         )
         fold.apply(GenerationStarted(mark=_epoch(650)))
+        fold.apply(RequestStarted(mark=_epoch(500)))
+        fold.apply(FirstOutputSeen(mark=_epoch(650)))
         fold.apply(
             generation(
                 text_block("two"),
-                request_started_at=_epoch(500),
-                first_output_at=_epoch(650),
                 completed_at=_epoch(900),
             )
         )
@@ -330,11 +333,12 @@ class TestFirstOutputLatency:
         latencies = [ext.first_output_latency_ms for step in closed.steps if (ext := agent_extension(step)) is not None]
         assert latencies == [pytest.approx(150.0), pytest.approx(150.0), None]
 
-    def test_unmeasured_without_request_start_or_under_turn_clock(self) -> None:
+    def test_a_step_with_no_request_is_unmeasured_under_either_basis(self) -> None:
         fold, clock = reducer(basis=TimingBasis.CLI_EPOCH_MS)
         fold.begin_turn(1, 1, "go")
         fold.apply(GenerationStarted(mark=_epoch(100)))
-        fold.apply(generation(text_block("one"), first_output_at=_epoch(100), completed_at=_epoch(200)))
+        fold.apply(FirstOutputSeen(mark=_epoch(100)))
+        fold.apply(generation(text_block("one"), completed_at=_epoch(200)))
         clock.set_ms(300)
         closed = fold.end_turn(Outcome.COMPLETED)
         assert [ext.first_output_latency_ms for ext in _agent_exts(closed)] == [None]
@@ -352,11 +356,11 @@ class TestFirstOutputLatency:
         ahead_fold, ahead_clock = reducer(basis=TimingBasis.CLI_EPOCH_MS)
         ahead_fold.begin_turn(1, 1, "go")
         ahead_fold.apply(GenerationStarted(mark=_epoch(5200)))
+        ahead_fold.apply(RequestStarted(mark=_epoch(5050)))
+        ahead_fold.apply(FirstOutputSeen(mark=_epoch(5200)))
         ahead_fold.apply(
             generation(
                 text_block("ahead"),
-                request_started_at=_epoch(5050),
-                first_output_at=_epoch(5200),
                 completed_at=_epoch(5300),
             )
         )
@@ -367,29 +371,29 @@ class TestFirstOutputLatency:
         fold, clock = reducer(basis=TimingBasis.CLI_EPOCH_MS)
         fold.begin_turn(1, 1, "go")
         fold.apply(GenerationStarted(mark=_epoch(50)))
+        fold.apply(RequestStarted(mark=_epoch(-500)))
+        fold.apply(FirstOutputSeen(mark=_epoch(-350)))
         fold.apply(
             generation(
                 text_block("behind"),
-                request_started_at=_epoch(-500),
-                first_output_at=_epoch(-350),
                 completed_at=_epoch(150),
             )
         )
         fold.apply(GenerationStarted(mark=_epoch(150)))
+        fold.apply(RequestStarted(mark=_epoch(-500)))
+        fold.apply(FirstOutputSeen(mark=_epoch(2000)))
         fold.apply(
             generation(
                 text_block("overlong"),
-                request_started_at=_epoch(-500),
-                first_output_at=_epoch(2000),
                 completed_at=_epoch(300),
             )
         )
         fold.apply(GenerationStarted(mark=_epoch(300)))
+        fold.apply(RequestStarted(mark=_epoch(400)))
+        fold.apply(FirstOutputSeen(mark=_epoch(350)))
         fold.apply(
             generation(
                 text_block("inverted"),
-                request_started_at=_epoch(400),
-                first_output_at=_epoch(350),
                 completed_at=_epoch(450),
             )
         )
@@ -401,42 +405,7 @@ class TestFirstOutputLatency:
             None,
         ]
 
-    @pytest.mark.parametrize("stamp_field", ["request_started_at", "first_output_at"])
-    def test_refused_basis_leaves_attempt_unmutated(self, stamp_field: str) -> None:
-        fold, clock = reducer(basis=TimingBasis.TURN_CLOCK)
-        fold.begin_turn(1, 1, "go")
-        fold.apply(UsageTotal(Usage(uncached_input=100, output=50)))
-        fold.apply(GenerationStarted())
-        clock.advance_ms(50)
-        with pytest.raises(TypeError, match=f"{stamp_field}="):
-            fold.apply(
-                generation(
-                    text_block("bad"),
-                    uncached_input=9,
-                    output=7,
-                    **{stamp_field: BASE},  # type: ignore[arg-type]
-                )
-            )
-        assert [step.source for step in fold.snapshot().steps] == ["user"]
-        fold.apply(generation(text_block("ok"), uncached_input=0, output=0))
-        closed = fold.end_turn(Outcome.COMPLETED)
-        assert (closed.entry.usage.uncached_input, closed.entry.usage.output) == (100, 50)
-        assert [ext.generation_ms for ext in _agent_exts(closed)] == [pytest.approx(50.0)]
-
-        unwritten, _ = reducer(basis=TimingBasis.TURN_CLOCK)
-        unwritten.begin_turn(1, 1, "go")
-        with pytest.raises(TypeError, match=f"{stamp_field}="):
-            unwritten.apply(
-                generation(
-                    text_block("bad"),
-                    **{stamp_field: BASE},  # type: ignore[arg-type]
-                )
-            )
-        empty = unwritten.end_turn(Outcome.COMPLETED)
-        assert empty.entry.outcome is Outcome.CRASHED
-        assert empty.error == EMPTY_TURN_REASON
-
-    def test_absent_request_started_at_leaves_latency_none(self) -> None:
+    def test_an_absent_request_leaves_latency_none(self) -> None:
         fold, clock = reducer(basis=TimingBasis.CLI_EPOCH_MS)
         fold.begin_turn(1, 1, "go")
         fold.apply(GenerationStarted(mark=_epoch(100)))
@@ -444,10 +413,10 @@ class TestFirstOutputLatency:
         fold.apply(GenerationStarted(mark=_epoch(300)))
         fold.apply(generation(text_block("two"), completed_at=None))
         fold.apply(GenerationStarted(mark=_epoch(400)))
+        fold.apply(FirstOutputSeen(mark=_epoch(400)))
         fold.apply(
             generation(
                 text_block("three"),
-                first_output_at=_epoch(400),
                 completed_at=_epoch(500),
             )
         )
@@ -459,12 +428,12 @@ class TestFirstOutputLatency:
         fold, clock = reducer(basis=TimingBasis.CLI_EPOCH_MS)
         fold.begin_turn(1, 1, "go")
         fold.apply(GenerationStarted(mark=_epoch(200)))
+        fold.apply(RequestStarted(mark=_epoch(50)))
+        fold.apply(FirstOutputSeen(mark=_epoch(200)))
         fold.apply(
             generation(
                 text_block("main-1"),
                 tool_block("a1", 1),
-                request_started_at=_epoch(50),
-                first_output_at=_epoch(200),
                 completed_at=_epoch(300),
             )
         )
@@ -474,7 +443,6 @@ class TestFirstOutputLatency:
         fold.apply(
             generation(
                 text_block("child-1"),
-                first_output_at=_epoch(400),
                 completed_at=_epoch(500),
                 thread="t1",
             )
@@ -483,19 +451,17 @@ class TestFirstOutputLatency:
         fold.apply(
             generation(
                 text_block("child-2"),
-                request_started_at=_epoch(500),
-                first_output_at=_epoch(550),
                 completed_at=_epoch(700),
                 thread="t1",
             )
         )
         fold.apply(ToolEnded("a1", "success", completed_at=_epoch(720)))
         fold.apply(GenerationStarted(mark=_epoch(750)))
+        fold.apply(RequestStarted(mark=_epoch(300)))
+        fold.apply(FirstOutputSeen(mark=_epoch(750)))
         fold.apply(
             generation(
                 text_block("main-2"),
-                request_started_at=_epoch(300),
-                first_output_at=_epoch(750),
                 completed_at=_epoch(900),
             )
         )
@@ -504,9 +470,105 @@ class TestFirstOutputLatency:
         assert [ext.first_output_latency_ms for ext in _agent_exts(closed)] == [
             pytest.approx(150.0),
             None,
-            pytest.approx(50.0),
+            None,
             pytest.approx(450.0),
         ]
+
+    def test_a_first_output_with_no_stamp_is_not_measured_by_a_later_one(self) -> None:
+        fold, clock = reducer(basis=TimingBasis.CLI_EPOCH_MS)
+        fold.begin_turn(1, 1, "go")
+        fold.apply(GenerationStarted(mark=_epoch(100)))
+        fold.apply(RequestStarted(mark=_epoch(0)))
+        fold.apply(FirstOutputSeen())
+        fold.apply(FirstOutputSeen(mark=_epoch(900)))
+        fold.apply(generation(text_block("one"), completed_at=_epoch(950)))
+        clock.set_ms(1000)
+        assert [ext.first_output_latency_ms for ext in _agent_exts(fold.end_turn(Outcome.COMPLETED))] == [None]
+
+    def _waited(self, *facts: Fact | float) -> list[float | None]:
+        """Fold ``facts`` under ``TURN_CLOCK``, a number moving the clock, and read each step's latency."""
+        fold, clock = reducer(basis=TimingBasis.TURN_CLOCK)
+        fold.begin_turn(1, 1, "go")
+        for fact in facts:
+            if isinstance(fact, int | float):
+                clock.advance_ms(fact)
+            else:
+                fold.apply(fact)
+        return [ext.first_output_latency_ms for ext in _agent_exts(fold.end_turn(Outcome.COMPLETED))]
+
+    @pytest.mark.parametrize(
+        ("facts", "expected"),
+        [
+            pytest.param([RequestStarted(), 100, FirstOutputSeen(), 40], [100.0], id="the clock stamps both"),
+            pytest.param([RequestStarted(), FirstOutputSeen(), 40], [0.0], id="a measured zero"),
+            pytest.param([FirstOutputSeen(), 40], [None], id="no request"),
+            pytest.param([RequestStarted(), 100], [None], id="no output"),
+            pytest.param([RequestStarted(), 70, RequestStarted(), 30, FirstOutputSeen()], [30.0], id="a later request"),
+            pytest.param([RequestStarted(), 10, FirstOutputSeen(), RequestStarted(), 5], [None], id="output forgotten"),
+            pytest.param([RequestStarted(), 10, FirstOutputSeen(), 90, FirstOutputSeen()], [10.0], id="first output"),
+            pytest.param(
+                [RequestStarted(), 10, FirstOutputSeen(), 90, GenerationStarted(), 5, FirstOutputSeen()],
+                [105.0],
+                id="a broken try and its retry",
+            ),
+            pytest.param(
+                [RequestStarted(), 10, FirstOutputSeen(), 90, GenerationStarted(), 5],
+                [None],
+                id="a broken try and an answer with no output item",
+            ),
+        ],
+    )
+    def test_the_kernel_stamps_the_wait_under_turn_clock(
+        self, facts: list[Fact | float], expected: list[float | None]
+    ) -> None:
+        assert self._waited(*facts, generation(text_block("one"))) == expected
+
+    def test_a_step_takes_its_request_so_the_next_one_has_none(self) -> None:
+        one, two = generation(text_block("one")), generation(text_block("two"))
+        assert self._waited(RequestStarted(), 10, FirstOutputSeen(), one, 10, two) == [10.0, None]
+
+    def test_a_sub_agent_neither_takes_nor_clears_the_main_request(self) -> None:
+        child = [
+            GenerationStarted(thread="t1"),
+            generation(text_block("child"), thread="t1"),
+        ]
+        spawn = [ToolStarted("a1", "Agent", "Agent"), SubagentStarted(thread="t1", parent_call_id="a1")]
+        main = generation(text_block("main"))
+        assert self._waited(*spawn, RequestStarted(), 10, FirstOutputSeen(), *child, main) == [None, 10.0]
+
+    def test_a_request_with_no_generation_does_not_reach_the_next_turn(self) -> None:
+        fold, clock = reducer(basis=TimingBasis.TURN_CLOCK)
+        fold.begin_turn(1, 1, "go")
+        fold.apply(RequestStarted())
+        fold.end_turn(Outcome.TIMEOUT)
+        fold.begin_turn(1, 2, "go")
+        clock.advance_ms(10)
+        fold.apply(FirstOutputSeen())
+        fold.apply(generation(text_block("two")))
+        assert [ext.first_output_latency_ms for ext in _agent_exts(fold.end_turn(Outcome.COMPLETED))] == [None]
+
+    @pytest.mark.parametrize("fact", [RequestStarted(mark=BASE), FirstOutputSeen(mark=BASE)])
+    def test_a_harness_stamp_is_refused_under_turn_clock_and_changes_nothing(self, fact: Fact) -> None:
+        fold, clock = reducer(basis=TimingBasis.TURN_CLOCK)
+        fold.begin_turn(1, 1, "go")
+        fold.apply(RequestStarted())
+        clock.advance_ms(10)
+        with pytest.raises(TypeError, match="mark= is not accepted"):
+            fold.apply(fact)
+        fold.apply(FirstOutputSeen())
+        fold.apply(generation(text_block("one")))
+        assert [ext.first_output_latency_ms for ext in _agent_exts(fold.end_turn(Outcome.COMPLETED))] == [10.0]
+
+    def test_a_refused_generation_start_keeps_the_open_first_output(self) -> None:
+        fold, clock = reducer(basis=TimingBasis.TURN_CLOCK)
+        fold.begin_turn(1, 1, "go")
+        fold.apply(RequestStarted())
+        clock.advance_ms(10)
+        fold.apply(FirstOutputSeen())
+        with pytest.raises(TypeError, match="mark= is not accepted"):
+            fold.apply(GenerationStarted(mark=BASE))
+        fold.apply(generation(text_block("one")))
+        assert [ext.first_output_latency_ms for ext in _agent_exts(fold.end_turn(Outcome.COMPLETED))] == [10.0]
 
 
 def _agent_exts(closed: ClosedAttempt) -> list[Any]:

@@ -66,17 +66,34 @@ class GenerationStarted:
 
 
 @dataclass(frozen=True, slots=True)
+class RequestStarted:
+    """The main thread sent a model request; a later one replaces it.
+
+    ``mark`` is the harness's own stamp under ``CLI_EPOCH_MS``. The next main-thread `GenerationEnded`
+    takes the request, and its step records the wait until `FirstOutputSeen`.
+    """
+
+    mark: datetime | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class FirstOutputSeen:
+    """An output item of the main thread's open generation started.
+
+    The first one counts, so a decoder can say it for every item. A main-thread `GenerationStarted`
+    forgets it, so it comes after that fact. ``mark`` is the harness's own stamp under
+    ``CLI_EPOCH_MS``; a first output with no stamp leaves the request unmeasured.
+    """
+
+    mark: datetime | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class GenerationEnded:
     """One model generation arrived, with this emission's own token delta.
 
     A generation with no open window on its thread is unmeasured: equal bounds at the stamp and
     no duration, never a zero.
-
-    ``request_started_at`` is the harness's own stamp for when the request that produced this
-    generation was dispatched, and ``first_output_at`` is when the generation's first output item
-    started. The kernel applies no fallback when either stamp is absent (the step's
-    ``first_output_latency_ms`` stays ``None``). Under ``TURN_CLOCK`` both stamps are refused on
-    the main thread.
     """
 
     message_id: str | None = None
@@ -85,8 +102,6 @@ class GenerationEnded:
     stop_reason: str | None = None
     model: str | None = None
     completed_at: datetime | None = None
-    request_started_at: datetime | None = None
-    first_output_at: datetime | None = None
     thread: str | None = None
 
 
@@ -266,6 +281,8 @@ def counted_turn_end(stop_reason: str | None, turns: int, *, completed: bool) ->
 type Fact = (
     ModelTurnStarted
     | GenerationStarted
+    | RequestStarted
+    | FirstOutputSeen
     | GenerationEnded
     | ToolStarted
     | ToolEnded

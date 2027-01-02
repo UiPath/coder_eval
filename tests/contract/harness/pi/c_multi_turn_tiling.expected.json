@@ -1,10 +1,10 @@
 {
  "facts": [
-  {"line": 4, "facts": [{"fact": "ModelTurnStarted", "turn_id": "turn_1"}, {"fact": "GenerationStarted"}]},
+  {"line": 4, "facts": [{"fact": "ModelTurnStarted", "turn_id": "turn_1"}, {"fact": "GenerationStarted"}, {"fact": "RequestStarted"}]},
   {"line": 5, "facts": [{"fact": "ToolStarted", "call_id": "call_1", "canonical": "Bash", "native": "bash", "args": {"command": "ls"}}]},
   {"line": 6, "facts": [{"fact": "ToolEnded", "call_id": "call_1", "status": "success", "output": "main.py"}]},
   {"line": 7, "facts": [{"fact": "GenerationEnded", "blocks": [{"block": {"kind": "tool_use", "sequence": 0, "tool_use_id": "call_1"}}], "usage_delta": {"uncached_input": 100, "output": 20, "cache_creation": 0, "cache_read": 0, "reasoning": 0}, "stop_reason": "stop"}, {"fact": "CostReported", "usd": 0.001}]},
-  {"line": 8, "facts": [{"fact": "ModelTurnStarted", "turn_id": "turn_2"}, {"fact": "GenerationStarted"}]},
+  {"line": 8, "facts": [{"fact": "ModelTurnStarted", "turn_id": "turn_2"}, {"fact": "GenerationStarted"}, {"fact": "RequestStarted"}]},
   {"line": 9, "facts": [{"fact": "TextDelta", "text": "Listed it."}]},
   {"line": 10, "facts": [{"fact": "GenerationEnded", "blocks": [{"block": {"kind": "text", "sequence": 0}, "text": "Listed it."}], "usage_delta": {"uncached_input": 50, "output": 30, "cache_creation": 0, "cache_read": 0, "reasoning": 0}, "stop_reason": "stop"}, {"fact": "CostReported", "usd": 0.003}]},
   {"finish": "COMPLETED", "facts": [{"fact": "TurnEnded", "stop_reason": "stop", "harness_reported_turns": 2, "assistant_turns": 2, "result_subtype": "completed", "is_error": false}]}

@@ -328,6 +328,10 @@ Some points to know:
   a title request at session start. Then the recorded cost of a priced attempt is a floor
   (`complete: false`). No check can see a hidden call, so the default `False` records a complete
   cost.
+- Set `reports_first_output_latency` when your decoder emits `RequestStarted` and
+  `FirstOutputSeen`. The parity table shows it, so a reader can tell a value that the harness does
+  not support from one that a run did not measure. The conformance kit does not
+  compare the flag with the recorded values, so compare them in a test of your own.
 - `timing_basis` says who stamps the turn. `TURN_CLOCK`: the runner's clock stamps every
   generation and tool from the line arrival times. `CLI_EPOCH_MS`: the harness reports its own
   stamps, and the decoder converts each one with `epoch_stamp(value)` (`at_epoch_ms` for a
@@ -401,19 +405,26 @@ Some points to know:
 
 ### The facts a decoder emits
 
-`decode` returns facts from `coder_eval.spi`: `ModelTurnStarted`, `GenerationStarted`,
-`GenerationEnded`, `TextDelta`, `ToolStarted`, `ToolEnded`, `SubagentStarted`, `ContextCompacted`,
-`UsageTotal`, `CostReported`, `SessionId`, `HarnessApplied`, `Refusal`, `HarnessError`,
-`ProviderRetried` and `TurnEnded`. A `HarnessError` names one of the members of
-`ErrorCategory` that `coder_eval.spi.AgentErrorCategory` lists; any other category is refused.
-Emit `ProviderRetried` when the vendor's client retries a failed request itself, and
-leave its `retry.at` unset: coder-eval stamps it. Emit `ContextCompacted` once per compaction of
-the agent's context, with `None` for a token count the stream does not give. The `model` of a
-`HarnessApplied` is the main thread's model: coder-eval names and prices the main thread's turns
-with it, so never send a sub-agent's model there. coder-eval
+`decode` returns facts from `coder_eval.spi`: `ModelTurnStarted`, `RequestStarted`,
+`GenerationStarted`, `FirstOutputSeen`, `GenerationEnded`, `TextDelta`, `ToolStarted`, `ToolEnded`,
+`SubagentStarted`, `ContextCompacted`, `UsageTotal`, `CostReported`, `SessionId`, `HarnessApplied`,
+`Refusal`, `HarnessError`, `ProviderRetried` and `TurnEnded`. A `HarnessError` names one of the
+members of `ErrorCategory` that `coder_eval.spi.AgentErrorCategory` lists; any other category is
+refused. Emit `ProviderRetried` when the vendor's client retries a failed request itself, and leave
+its `retry.at` unset: coder-eval stamps it. Emit `RequestStarted` when the main thread sends a model
+request, and `FirstOutputSeen` when an output item of its answer starts; you can emit it for every
+item, because the first one counts. Emit `FirstOutputSeen` after the `GenerationStarted` of its
+generation, because a new generation forgets it. A later `RequestStarted` replaces the open one and
+forgets its first output, so do not emit it again for a retry inside the same step: the wait would
+leave the earlier tries out. Under `CLI_EPOCH_MS`, give each of the two its `mark`. Leave out what
+your stream does not show: the step's `first_output_latency_ms` is then `None`. Emit
+`ContextCompacted` once per compaction of the agent's context, with `None` for a token count the
+stream does not give. The `model` of a `HarnessApplied` is the main thread's model: coder-eval names
+and prices the main thread's turns with it, so never send a sub-agent's model there. coder-eval
 combines them into `trajectory.json`, the [trajectory](GLOSSARY.md#trajectory) in
-[ATIF](GLOSSARY.md#atif). It checks that the token buckets and the time buckets add up, so a decoder does not count or cap anything itself. A count that
-the stream does not carry is `None`, never `0` ([Unmeasured](GLOSSARY.md#unmeasured)).
+[ATIF](GLOSSARY.md#atif). It checks that the token buckets and the time buckets add up, so a decoder
+does not count or cap anything itself. A count that the stream does not carry is `None`, never `0`
+([Unmeasured](GLOSSARY.md#unmeasured)).
 
 A turn must end with a `TurnEnded`, from `decode` or from `finish`. A process that exits 0 after
 it wrote output but before a `TurnEnded` is a `CRASHED` attempt, with the reason "the harness
@@ -782,6 +793,7 @@ each check raises `AssertionError`, and your suite parametrises it as it likes.
 | Name | What it checks |
 | --- | --- |
 | `replay(stream, harness, *, contract=None, requested=None, prompt="go", user_turns=(), ...)` | Replays a recorded `stream.jsonl` through the decoder of the `harness` instance that you give (a `TurnDecoder` with the class attributes `kind` and `contract`, which your harness class has), and returns the `Trajectory`. Give a fresh instance, because the decoder keeps its buffers. The harness version comes from the stream header, and the empty-turn rule from `contract`, the contract the run recorded; with none, from your class's `contract`. The clock follows each line's own time, so a replay measures the intervals that the run measured. It refuses a stream whose header names another kind than `harness.kind`, and an `sdk_message` stream whose SDK is not installed at the recorded version. |
+| `stored_stream(kind, *turns)` | The stored stream of a CLI for `replay`. Each turn is its JSON stdout lines, each with its millisecond. |
 | `harness_line(text, *, src="stdout", stream=None, turn=1, attempt=1)` | One stored line for a decoder test, stamped at `STAMP`. A `follow` line names its `stream`. |
 | `FOLLOW_WRITER` | Python source that defines `append(path, text, *, torn=False, pause=0.0)` for the body of a fake CLI: it appends one line to a followed file, and with `torn` it writes the line in two parts. |
 | `assert_followed(lines, stream, expected)` | The stored `follow` lines of `stream` are `expected`: each text once, in order. |

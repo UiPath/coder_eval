@@ -6,7 +6,7 @@
   {"line": 7, "facts": [{"fact": "ToolEnded", "call_id": "call_wait", "status": "success", "output": "collab wait: 5050", "completed_at": "2027-01-15T08:00:00.900000", "started_at": "2027-01-15T08:00:00.130000", "args": {"operation": "wait"}}]},
   {"line": 8, "facts": [{"fact": "TextDelta", "text": "done"}]},
   {"line": 9, "facts": [{"fact": "SessionId", "id": "th_1"}, {"fact": "TurnEnded", "result_subtype": "completed", "is_error": false}]},
-  {"finish": "COMPLETED", "facts": [{"fact": "GenerationStarted", "mark": "2027-01-15T08:00:00"}, {"fact": "GenerationEnded", "message_id": "codex-1-msg-0", "blocks": [{"block": {"kind": "tool_use", "sequence": 0, "tool_use_id": "call_spawn"}}, {"block": {"kind": "tool_use", "sequence": 1, "tool_use_id": "call_wait"}}], "completed_at": "2027-01-15T08:00:00.900000", "first_output_at": "2027-01-15T08:00:00"}, {"fact": "GenerationEnded", "message_id": "codex-1-subagent-0", "blocks": [{"block": {"kind": "text", "sequence": 0}, "text": "5050"}], "model": "gpt-5.5", "thread": "thread_child"}]}
+  {"finish": "COMPLETED", "facts": [{"fact": "GenerationStarted", "mark": "2027-01-15T08:00:00"}, {"fact": "FirstOutputSeen", "mark": "2027-01-15T08:00:00"}, {"fact": "GenerationEnded", "message_id": "codex-1-msg-0", "blocks": [{"block": {"kind": "tool_use", "sequence": 0, "tool_use_id": "call_spawn"}}, {"block": {"kind": "tool_use", "sequence": 1, "tool_use_id": "call_wait"}}], "completed_at": "2027-01-15T08:00:00.900000"}, {"fact": "GenerationEnded", "message_id": "codex-1-subagent-0", "blocks": [{"block": {"kind": "text", "sequence": 0}, "text": "5050"}], "model": "gpt-5.5", "thread": "thread_child"}]}
  ],
  "trajectory": {
  "schema_version": "ATIF-v1.8",

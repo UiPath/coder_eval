@@ -203,6 +203,7 @@ CONTRACT = HarnessContract(
     honours_route=False,
     usage_granularity=UsageGranularity.GENERATION,
     timing_basis=TimingBasis.CLI_EPOCH_MS,
+    reports_first_output_latency=True,
     sdk_package=SDK_PACKAGE,
     stall_seconds=STALL_SECONDS,
     version_range=VersionRange(minimum=MINIMUM_CLI_VERSION, below=BELOW_CLI_VERSION),

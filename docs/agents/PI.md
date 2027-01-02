@@ -163,7 +163,8 @@ the environment, so the session goes with the replicate and never lands in the w
 | Pi event | Becomes |
 | --- | --- |
 | `session` | the session id that the record keeps |
-| `turn_start` | the start of one generation |
+| `turn_start` | the start of one generation, and of its model request |
+| `message_update` (`text_start`, `thinking_start`, `toolcall_start`) | an output item starts |
 | `message_update` (`text_delta`) | reply text |
 | `tool_execution_start` | a tool call starts |
 | `tool_execution_end` | the tool call ends |
@@ -176,6 +177,11 @@ usage object omits is unmeasured: `reasoning` is unmeasured on a provider that g
 breakdown. A `turn_end` with no usage object, or one that omits `input` or `output`, measured
 nothing. The reducer refuses such a step, so a turn that reported no token telemetry is a crashed
 turn, not a clean empty success.
+
+**First-output latency.** `first_output_latency_ms` on an agent step is the time from `turn_start` to
+the first output item. Each retry that Pi makes is a step of its own, so the value starts again
+there. A try that failed before any output is `None`, and the backoff is in no step's value. After a
+retry Pi can wait for about 2 s more before it sends the request, and the value includes that wait.
 
 **Cost.** Pi reports a cost (`usage.cost.total`) for some providers, and the record keeps it.
 The contract does not promise a cost (`reports_cost: no`), so a `run_limits.max_usd` task needs
