@@ -66,7 +66,7 @@ export function HarnessBadge({
             title={logo.label}
             width={size}
             height={size}
-            className="rounded-sm"
+            className="rounded-xs"
         />
     );
 }

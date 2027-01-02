@@ -83,7 +83,7 @@ export function HarnessTooltip({
     );
     const ms = typeof label === "number" ? label : Number(label);
     return (
-        <div className="bg-white border border-gray-200 rounded-md shadow-sm px-3 py-2 text-xs">
+        <div className="bg-white border border-gray-200 rounded-md shadow-xs px-3 py-2 text-xs">
             {Number.isFinite(ms) && (
                 <div className="font-medium text-gray-900 tabular-nums">
                     {fullLabel(ms)}

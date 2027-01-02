@@ -354,15 +354,15 @@ export function WatchlistView({
                 )}
                 <div className="mt-3.5 flex gap-4 text-[11px] text-gray-600">
                     <span>
-                        <i className="inline-block w-2.5 h-2.5 rounded-sm bg-red-500 mr-1.5 align-middle" />
+                        <i className="inline-block w-2.5 h-2.5 rounded-xs bg-red-500 mr-1.5 align-middle" />
                         fail-rate
                     </span>
                     <span>
-                        <i className="inline-block w-2.5 h-2.5 rounded-sm bg-studio-blue mr-1.5 align-middle" />
+                        <i className="inline-block w-2.5 h-2.5 rounded-xs bg-studio-blue mr-1.5 align-middle" />
                         regression
                     </span>
                     <span>
-                        <i className="inline-block w-2.5 h-2.5 rounded-sm bg-amber-400 mr-1.5 align-middle" />
+                        <i className="inline-block w-2.5 h-2.5 rounded-xs bg-amber-400 mr-1.5 align-middle" />
                         turn-overage
                     </span>
                     <span className="ml-auto text-gray-400">

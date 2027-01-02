@@ -1,11 +1,42 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+/* Explicit sources: Tailwind's own detection obeys .gitignore, and the parent
+   .gitignore names "lib/" and "runs/". */
+@import "tailwindcss" source(none);
+@source "./**/*.{ts,tsx}";
+@source "../lib/**/*.{ts,tsx}";
+@plugin "@tailwindcss/typography";
 
-html,
-body {
-    background: #ffffff;
-    color: #1f2937;
+@theme {
+    --color-studio-blue: #1976d2;
+    --color-studio-blue-hover: #1565c0;
+    --color-uipath-orange: #fa4616;
+    /* Fixed, not Tailwind's ratios: nested text-[11px] and text-[10px] inherit these. */
+    --text-xs--line-height: 1rem;
+    --text-sm--line-height: 1.25rem;
+    --text-base--line-height: 1.5rem;
+    --font-sans:
+        -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue",
+        Arial, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+@layer base {
+    html,
+    body {
+        background: #ffffff;
+        color: #1f2937;
+    }
+}
+
+/* Tailwind's reset gives buttons the default cursor and placeholders the text
+   color at half strength. */
+@layer base {
+    button:not(:disabled),
+    [role="button"]:not(:disabled) {
+        cursor: pointer;
+    }
+    ::placeholder {
+        color: var(--color-gray-400);
+    }
 }
 
 /* Inline-code styling for the AI analysis panel.
@@ -104,6 +135,6 @@ details[open] > summary .group-chevron {
     /* One bar of a /trends sparkline; 9.9k renders. The status color stays a
        utility on the element, so only the geometry is shared. */
     .spark-bar {
-        @apply w-[6px] h-full rounded-sm;
+        @apply w-[6px] h-full rounded-xs;
     }
 }

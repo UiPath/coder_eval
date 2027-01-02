@@ -719,7 +719,7 @@ function LayerBar({ counts, n }: { counts: [string, number][]; n: number }) {
                 Failures by layer
             </div>
             <div
-                className="flex h-3.5 overflow-hidden rounded-sm bg-gray-100"
+                className="flex h-3.5 overflow-hidden rounded-xs bg-gray-100"
                 role="img"
                 aria-label="Failures by layer"
             >
@@ -736,7 +736,7 @@ function LayerBar({ counts, n }: { counts: [string, number][]; n: number }) {
                 {counts.map(([k, c]) => (
                     <span key={k}>
                         <span
-                            className="mr-1.5 inline-block h-2.5 w-2.5 rounded-sm align-[-1px]"
+                            className="mr-1.5 inline-block h-2.5 w-2.5 rounded-xs align-[-1px]"
                             style={{ background: layerOf(k).color }}
                         />
                         {layerOf(k).label} {c}

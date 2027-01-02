@@ -42,7 +42,7 @@ export async function POST(req: Request) {
     // Evicting the on-disk copy is only half the job: the front page reads a
     // memoized projection of it (lib/overview.ts::cachedLoadPerRunFor), held for
     // a day on a settled run. Without this the refresh would no-op for those.
-    revalidateTag(runCacheTag(source.id, runId));
+    revalidateTag(runCacheTag(source.id, runId), { expire: 0 });
     // Re-download is lazy on next render. The run page is force-dynamic and
     // reads the sidecars straight from disk, so it is fresh immediately.
     return new Response(null, { status: 204 });

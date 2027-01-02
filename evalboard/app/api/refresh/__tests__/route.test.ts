@@ -18,7 +18,7 @@ import { SCRIBE_SOURCE, runsDirFor } from "@/lib/sources";
 // is stubbed here and asserted on instead.
 const revalidateTag = vi.fn();
 vi.mock("next/cache", () => ({
-    revalidateTag: (tag: string) => revalidateTag(tag),
+    revalidateTag: (...args: unknown[]) => revalidateTag(...args),
 }));
 
 // RUNS_DIR and LOCAL_RUNS_DIR are module-level consts read from env at import
@@ -136,6 +136,7 @@ describe("POST /api/refresh", () => {
 
             expect(revalidateTag).toHaveBeenCalledWith(
                 runCacheTag("skills", "2026-06-01_04-04-22"),
+                { expire: 0 },
             );
         });
 
