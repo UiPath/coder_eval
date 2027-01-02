@@ -20,7 +20,8 @@
         "react-dom": "^19.0.0",
         "react-markdown": "^10.1.0",
         "recharts": "^3.11.3",
-        "remark-gfm": "^4.0.1"
+        "remark-gfm": "^4.0.1",
+        "tslib": "^2.8.1"
     },
     "optionalDependencies": {
         "@azure/identity": "^4.13.1",
