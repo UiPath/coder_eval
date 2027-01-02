@@ -8,6 +8,7 @@ import {
     perRunRevalidate,
     runCacheTag,
     adhocRunDate,
+    passStats,
     timePerPassedTaskForTasks,
 } from "./overview";
 import { parseRunIdDate } from "./reviews";
@@ -20,7 +21,7 @@ import {
 } from "./runs";
 import { createLimiter, mapWithConcurrency } from "./concurrency";
 import { DEFAULT_SOURCE, type Source } from "./sources";
-import { isGraded, isPassStatus, statusCategory } from "./status";
+import { statusCategory } from "./status";
 import {
     SINGLE_ARM,
     listSeries,
@@ -167,8 +168,7 @@ export function statsFromOverview(
     overview: RunOverview | null,
 ): RunStats | null {
     if (!overview || overview.tasks.length === 0) return null;
-    const passed = overview.tasks.filter((t) => isPassStatus(t.status)).length;
-    const graded = overview.tasks.filter((t) => isGraded(t.status)).length;
+    const { passed, graded, passRate } = passStats(overview.tasks);
     const errors = overview.tasks.filter(
         (t) => statusCategory(t.status) === "error",
     ).length;
@@ -176,7 +176,7 @@ export function statsFromOverview(
         id,
         arms: {
             [SINGLE_ARM.id]: {
-                passRate: graded ? (passed / graded) * 100 : null,
+                passRate,
                 passed,
                 graded,
                 errors,
@@ -216,7 +216,7 @@ export interface RunLevel {
 
 export function runLevel(overview: RunOverview | null): RunLevel | null {
     if (!overview || overview.tasks.length === 0) return null;
-    const graded = overview.tasks.filter((t) => isGraded(t.status)).length;
+    const { graded, passRate } = passStats(overview.tasks);
     const errors = overview.tasks.filter(
         (t) => statusCategory(t.status) === "error",
     ).length;
@@ -227,7 +227,8 @@ export function runLevel(overview: RunOverview | null): RunLevel | null {
                 ? overview.totalCostUsd / executed
                 : null,
         totalCostUsd: overview.totalCostUsd,
-        errorShare: graded ? (errors / graded) * 100 : null,
+        // Unmeasured with the pass rate, as in run.json.
+        errorShare: passRate != null ? (errors / graded) * 100 : null,
         timePerPassedTask: timePerPassedTaskForTasks(overview.tasks),
     };
 }

@@ -24,7 +24,7 @@
 // (e.g. StatusPill) also handles flow execution statuses like "Completed"
 // and "Faulted" and uses its own logic.
 
-import { DEFAULT_VARIANT_ID, taskVariantKey } from "./variants";
+import { DEFAULT_VARIANT_ID, taskVariantKey, variantsOf } from "./variants";
 
 export type StatusCategory = "passed" | "failed" | "error" | "ungraded" | "unknown";
 
@@ -36,9 +36,12 @@ export function statusCategory(status: string | null): StatusCategory {
     return "failed";
 }
 
-// Whether a row was measured at all. An ungraded row must leave BOTH sides of
-// every rate — it is not a pass and not a failure, so counting it either way
-// (or keeping it in a denominator) misreports a run that was never scored.
+// False only for a NOT_GRADED row. It must leave BOTH sides of every rate — it is
+// not a pass and not a failure, so counting it either way (or keeping it in a
+// denominator) misreports a run that was never scored. True does NOT mean that the
+// row has a grade: a crash that nobody graded keeps its ERROR status. Each `graded`
+// count in this app (RunMetrics.graded, RunListingRow.tasksGraded) counts the rows
+// for which this is true, and `hasMeasuredRow` says if a rate over them is measured.
 export function isGraded(status: string | null): boolean {
     return statusCategory(status) !== "ungraded";
 }
@@ -49,27 +52,39 @@ export function isPassStatus(status: string | null): boolean {
     return statusCategory(status) === "passed";
 }
 
-// The variants that nothing measured: they have an ungraded row, and no other row
-// has a grade. Mirrors coder_eval `tally.py::unmeasured_set`, applied per variant
-// as the experiment.json roll-up applies it. A crash that nobody graded keeps its
-// ERROR status, so the status alone cannot tell it from a graded one. Pass every
-// row of the run: a filtered subset can drop the ungraded row that decides it.
-export function unmeasuredVariants(
-    rows: readonly {
-        variantId?: string | null;
-        status: string | null;
-        hasGrade: boolean;
-    }[],
-): Set<string> {
-    const ungraded = new Set<string>();
-    const measured = new Set<string>();
-    for (const r of rows) {
-        const v = r.variantId ?? DEFAULT_VARIANT_ID;
-        if (!isGraded(r.status)) ungraded.add(v);
-        // A pass is a verdict, also on a mature carry-forward row with no grade.
-        else if (r.hasGrade || isPassStatus(r.status)) measured.add(v);
-    }
-    return new Set([...ungraded].filter((v) => !measured.has(v)));
+export interface EvidenceRow {
+    variantId?: string | null;
+    status: string | null;
+    hasGrade: boolean;
+}
+
+// True when a set has an ungraded row and no other row with a grade. Mirrors
+// coder_eval `tally.py::unmeasured_set`; fixtures/unmeasured_cases.json holds the
+// two to the same answers. Pass every row of the run or of the variant: a filtered
+// subset can drop the ungraded row that decides it.
+export function nothingMeasured(rows: readonly EvidenceRow[]): boolean {
+    return (
+        rows.some((r) => !isGraded(r.status)) &&
+        !rows.some((r) => isGraded(r.status) && r.hasGrade)
+    );
+}
+
+// The variants that nothing measured, as the experiment.json roll-up decides them.
+export function unmeasuredVariants(rows: readonly EvidenceRow[]): Set<string> {
+    return new Set(
+        variantsOf(rows).filter((v) =>
+            nothingMeasured(
+                rows.filter((r) => (r.variantId ?? DEFAULT_VARIANT_ID) === v),
+            ),
+        ),
+    );
+}
+
+// Whether a rate over these rows is measured. Without such a row it is null, not 0%.
+export function hasMeasuredRow(
+    rows: readonly { status: string | null; unmeasured: boolean }[],
+): boolean {
+    return rows.some((r) => isGraded(r.status) && !r.unmeasured);
 }
 
 // Roll per-replicate rows up per (variant, task): key -> number of replicates
@@ -96,19 +111,13 @@ export function perTaskPassCounts<
 
 // Per (variant, task): how many replicates were GRADED. The denominator paired
 // with perTaskPassCounts, so a badge reading "k/N ✓" never divides a graded
-// numerator by an all-rows N. A row of an unmeasured variant has no pass ratio, so
-// it leaves too.
+// numerator by an all-rows N.
 export function perTaskGradedCounts<
-    T extends {
-        taskId: string;
-        variantId?: string | null;
-        status: string | null;
-        unmeasured?: boolean;
-    },
+    T extends { taskId: string; variantId?: string | null; status: string | null },
 >(rows: readonly T[]): Map<string, number> {
     const m = new Map<string, number>();
     for (const r of rows) {
-        if (!isGraded(r.status) || r.unmeasured) continue;
+        if (!isGraded(r.status)) continue;
         const k = taskVariantKey(r);
         m.set(k, (m.get(k) ?? 0) + 1);
     }

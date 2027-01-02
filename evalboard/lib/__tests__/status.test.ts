@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+    hasMeasuredRow,
     isGraded,
     isPassStatus,
     statusCategory,
@@ -60,43 +61,24 @@ describe("isGraded", () => {
 });
 
 describe("unmeasuredVariants", () => {
-    const row = (
-        status: string,
-        hasGrade = false,
-        variantId: string | null = null,
-    ) => ({ status, hasGrade, variantId });
-
-    it.each(["ERROR", "BUILD_FAILED", "TIMEOUT", "TOKEN_BUDGET_EXCEEDED"])(
-        "a %s with no grade is no evidence beside an ungraded row",
-        (status) => {
-            const ungraded = row("NOT_GRADED");
-            expect([...unmeasuredVariants([row(status), ungraded])]).toEqual([
-                "default",
-            ]);
-            expect(unmeasuredVariants([row(status, true), ungraded]).size).toBe(0);
-        },
-    );
-
-    it("needs an ungraded row", () => {
-        expect(unmeasuredVariants([row("ERROR"), row("TIMEOUT")]).size).toBe(0);
-        expect(unmeasuredVariants([]).size).toBe(0);
-    });
-
-    it("reads a pass as evidence, also on a mature row with no grade", () => {
-        expect(
-            unmeasuredVariants([row("SUCCESS"), row("NOT_GRADED")]).size,
-        ).toBe(0);
-    });
-
-    it("decides per variant", () => {
+    // The rule itself is in unmeasured-parity.test.ts.
+    it("reads a row with no variant as the default one", () => {
         expect([
             ...unmeasuredVariants([
-                row("ERROR", false, "a"),
-                row("NOT_GRADED", false, "a"),
-                row("FAILURE", true, "b"),
-                row("NOT_GRADED", false, "b"),
+                { status: "ERROR", hasGrade: false },
+                { status: "NOT_GRADED", hasGrade: false, variantId: null },
             ]),
-        ]).toEqual(["a"]);
+        ]).toEqual(["default"]);
+    });
+});
+
+describe("hasMeasuredRow", () => {
+    it("needs a graded row of a measured variant", () => {
+        const row = (status: string, unmeasured = false) => ({ status, unmeasured });
+        expect(hasMeasuredRow([])).toBe(false);
+        expect(hasMeasuredRow([row("NOT_GRADED")])).toBe(false);
+        expect(hasMeasuredRow([row("ERROR", true), row("NOT_GRADED", true)])).toBe(false);
+        expect(hasMeasuredRow([row("ERROR", true), row("FAILURE")])).toBe(true);
     });
 });
 

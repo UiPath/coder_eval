@@ -32,7 +32,7 @@ import {
     type RunDoctor,
 } from "./doctor";
 import { isInternal } from "./edition";
-import { unmeasuredVariants } from "./status";
+import { nothingMeasured, unmeasuredVariants, type EvidenceRow } from "./status";
 
 // Resolution order:
 //   1. EVALBOARD_LOCAL_RUNS_DIR — local mode, points at a coder_eval runs dir
@@ -118,9 +118,8 @@ export interface TaskResultSummary {
     status: string | null;
     weightedScore: number | null;
     // True when nothing measured this row's variant (status.ts::unmeasuredVariants):
-    // the row has no score and its variant has no pass rate. Set by toTaskRows,
-    // which sees the whole run.
-    unmeasured?: boolean;
+    // the row has no score and its variant has no pass rate.
+    unmeasured: boolean;
     durationSeconds: number | null;
     // The agent's turns alone, without setup and grading. Optional so test
     // factories that predate it stay valid.
@@ -897,7 +896,29 @@ function deriveSkill(
     return null;
 }
 
-export function toTaskRow(t: RawTaskResult): TaskResultSummary {
+type TaskResultWithEvidence = RawTaskResult & { unmeasured: boolean };
+
+function evidenceOf(t: RawTaskResult): EvidenceRow {
+    return {
+        variantId: t.variant_id,
+        status: t.status ?? null,
+        hasGrade: t.has_grade ?? t.weighted_score != null,
+    };
+}
+
+// The `task_results` of one run.json, where a row of a variant that nothing measured
+// has no score. Each reader of a row's score or rate takes its rows from here. Pass
+// the whole run, not a subset: all its rows decide whether a variant was measured.
+function withEvidence(raw: readonly RawTaskResult[]): TaskResultWithEvidence[] {
+    const variants = unmeasuredVariants(raw.map(evidenceOf));
+    return raw.map((t) =>
+        variants.has(t.variant_id ?? DEFAULT_VARIANT_ID)
+            ? { ...t, weighted_score: null, unmeasured: true }
+            : { ...t, unmeasured: false },
+    );
+}
+
+function toTaskRow(t: TaskResultWithEvidence): TaskResultSummary {
     const tags = t.tags ?? [];
     return {
         taskId: t.task_id ?? "",
@@ -905,6 +926,7 @@ export function toTaskRow(t: RawTaskResult): TaskResultSummary {
         replicateIndex: t.replicate_index ?? null,
         status: t.status ?? null,
         weightedScore: t.weighted_score ?? null,
+        unmeasured: t.unmeasured,
         durationSeconds: t.duration ?? null,
         agentSeconds: agentSecondsFromRaw(t),
         gradingSeconds:
@@ -926,22 +948,9 @@ export function toTaskRow(t: RawTaskResult): TaskResultSummary {
     };
 }
 
-// Every row of one run.json. Pass the whole run, not a subset: whether a variant
-// was measured depends on all its rows.
+// Pass the whole run, as for withEvidence.
 export function toTaskRows(raw: readonly RawTaskResult[]): TaskResultSummary[] {
-    const unmeasured = unmeasuredVariants(
-        raw.map((t) => ({
-            variantId: t.variant_id,
-            status: t.status ?? null,
-            hasGrade: t.has_grade ?? t.weighted_score != null,
-        })),
-    );
-    return raw.map((t) => {
-        const row = toTaskRow(t);
-        return unmeasured.has(row.variantId ?? DEFAULT_VARIANT_ID)
-            ? { ...row, weightedScore: null, unmeasured: true }
-            : row;
-    });
+    return withEvidence(raw).map(toTaskRow);
 }
 
 export interface RunDurationTotals {
@@ -1072,7 +1081,7 @@ export async function readRunTasks(
 ): Promise<TaskResultSummary[] | null> {
     const data = await readRunJson(id, source);
     if (!data) return null;
-    return toTaskRows((data.task_results ?? []).filter((t) => t.task_id));
+    return toTaskRows(data.task_results ?? []).filter((t) => t.taskId);
 }
 
 // How many earlier runs to scan when resolving where a mature-skipped task last
@@ -1186,6 +1195,10 @@ export interface RunOverviewTask {
     // grading and cleanup. Optional so test factories that predate it stay valid.
     agentSeconds?: number | null;
     weightedScore: number | null;
+    // True when nothing measured this row's variant, or the whole run: a reader of
+    // these rows pools the arms, as the `pass_rate` of run.json does. Only the
+    // rows of a variant that nothing measured lose their score.
+    unmeasured: boolean;
     actualCommands: number | null;
     totalTurns: number | null;
     expectedTurns: number | null;
@@ -1330,7 +1343,8 @@ export async function readRunOverview(
     const data = await readRunJson(id, source);
     if (!data) return null;
     const taskResults = data.task_results ?? [];
-    const tasks: RunOverviewTask[] = taskResults
+    const runUnmeasured = nothingMeasured(taskResults.map(evidenceOf));
+    const tasks: RunOverviewTask[] = withEvidence(taskResults)
         .filter((t) => t.task_id)
         .map((t) => {
             const tags = t.tags ?? [];
@@ -1345,6 +1359,7 @@ export async function readRunOverview(
                 durationSeconds: t.duration ?? null,
                 agentSeconds: agentSecondsFromRaw(t),
                 weightedScore: t.weighted_score ?? null,
+                unmeasured: runUnmeasured || t.unmeasured,
                 actualCommands: t.actual_commands ?? null,
                 totalTurns: t.total_turns ?? null,
                 expectedTurns: t.expected_turns ?? null,

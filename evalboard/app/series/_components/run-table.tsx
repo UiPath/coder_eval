@@ -9,13 +9,6 @@ import { TableScroll } from "@/app/_components/scroll-table";
 // renders both — the columns are identical and only the run label differs.
 type SourceRow = RunListingRow & { title?: string | null };
 
-function passPct(row: SourceRow): number | null {
-    // tasksGraded, not tasksRun: an ungraded row (`coder-eval execute`) was
-    // never scored, so it leaves both sides of the rate.
-    if (row.tasksGraded === 0) return null;
-    return (row.tasksSucceeded / row.tasksGraded) * 100;
-}
-
 export function SourceRunTable({
     rows,
     totalCandidates,
@@ -90,7 +83,7 @@ export function SourceRunTable({
                     </thead>
                     <tbody>
                         {rows.map((row) => {
-                            const pct = passPct(row);
+                            const pct = row.passRate;
                             return (
                                 <tr
                                     key={row.id}

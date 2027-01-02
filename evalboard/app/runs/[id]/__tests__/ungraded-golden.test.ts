@@ -28,6 +28,7 @@ function row(
         replicateIndex: null,
         status: "SUCCESS",
         weightedScore: 1.0,
+        unmeasured: false,
         durationSeconds: 1.0,
         totalCostUsd: 0.1,
         actualCommands: null,
@@ -63,10 +64,9 @@ describe("a fully ungraded run reports 0 of 0, never 0%", () => {
     });
 
     test("the denominator the tile renders is zero, so the tile reads neutral", () => {
-        // `graded`, not `total`. The rates are null when this is 0, which is what
+        // `graded`, not `total`. The rate is null when this is 0, which is what
         // stops a clean execute run rendering as a red measured 0%.
         expect(m.graded).toBe(0);
-        expect(m.pct).toBeNull();
         expect(m.taskPct).toBeNull();
     });
 
@@ -93,10 +93,11 @@ describe("a mixed run divides by the graded rows on both halves of the tile", ()
         expect(m.total).toBe(12);
         expect(m.graded).toBe(10);
         expect(m.passed).toBe(8);
-        expect(m.pct).toBeCloseTo(80);
+        expect(m.taskPct).toBeCloseTo(80);
         // The pair the tile renders: "80%  8 / 10". Dividing by `total` here is
         // the bug this asserts against — it produced "80%  8 / 12".
-        expect(m.passed / m.graded).toBeCloseTo(m.pct! / 100);
+        expect(m.taskPassed / m.taskTotal).toBeCloseTo(m.taskPct! / 100);
+        expect([m.taskPassed, m.taskTotal]).toEqual([8, 10]);
     });
 
     test("ungraded rows are not counted as failures", () => {
@@ -175,7 +176,6 @@ describe("a crash that nobody graded does not measure its variant", () => {
 
     test("beside an ungraded row there is no rate, and the counts stay", () => {
         const m = metrics(raw("crash", "ERROR"), raw("ran", "NOT_GRADED"));
-        expect(m.pct).toBeNull();
         expect(m.taskPct).toBeNull();
         expect([m.passed, m.graded, m.errored]).toEqual([0, 1, 1]);
     });
@@ -185,7 +185,6 @@ describe("a crash that nobody graded does not measure its variant", () => {
             raw("crash", "ERROR", { has_grade: true }),
             raw("ran", "NOT_GRADED"),
         );
-        expect(m.pct).toBe(0);
         expect(m.taskPct).toBe(0);
     });
 
@@ -195,18 +194,18 @@ describe("a crash that nobody graded does not measure its variant", () => {
             raw("ran", "NOT_GRADED"),
             raw("pass", "SUCCESS", { weighted_score: 1, has_grade: true }),
         );
-        expect(m.pct).toBe(50);
+        expect(m.taskPct).toBe(50);
     });
 
     test("with no ungraded row the 0% stands, as in the roll-ups", () => {
-        expect(metrics(raw("a", "ERROR"), raw("b", "TIMEOUT")).pct).toBe(0);
+        expect(metrics(raw("a", "ERROR"), raw("b", "TIMEOUT")).taskPct).toBe(0);
     });
 
     test("a filter that hides the ungraded row does not bring the 0% back", () => {
         const rows = toTaskRows([raw("crash", "ERROR"), raw("ran", "NOT_GRADED")]);
         const m = computeRunMetrics(rows.filter((r) => r.taskId === "crash"));
         expect(m.graded).toBe(1);
-        expect(m.pct).toBeNull();
+        expect(m.taskPct).toBeNull();
     });
 
     test("only the arm that nothing measured loses its rate", () => {
@@ -226,14 +225,5 @@ describe("a crash that nobody graded does not measure its variant", () => {
             ["blind", null],
             ["graded", 50],
         ]);
-    });
-
-    test("no k/N badge on its replicates", () => {
-        const rows = toTaskRows([
-            raw("crash", "ERROR"),
-            raw("crash", "ERROR", { replicate_index: 1 }),
-            raw("ran", "NOT_GRADED"),
-        ]);
-        expect(perTaskGradedCounts(rows).size).toBe(0);
     });
 });

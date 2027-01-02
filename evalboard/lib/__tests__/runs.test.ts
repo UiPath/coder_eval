@@ -27,7 +27,6 @@ import {
     type RawTaskResult,
     sortArtifacts,
     sumTurnBuckets,
-    toTaskRow,
     toTaskRows,
     visibleTurnsFromRaw,
     walkArtifacts,
@@ -69,6 +68,8 @@ describe("parseCriterionResults", () => {
         expect(result.gating).toBe(true);
     });
 });
+
+const toTaskRow = (raw: RawTaskResult) => toTaskRows([raw])[0];
 
 describe("toTaskRow", () => {
     test("propagates total_turns and expected_turns", () => {
@@ -119,12 +120,25 @@ describe("toTaskRows", () => {
     test("a 0.20 crash with a grade keeps its 0.0", () => {
         const row = scoreOfCrash({ weighted_score: 0, has_grade: true });
         expect(row.weightedScore).toBe(0);
-        expect(row.unmeasured).toBeUndefined();
+        expect(row.unmeasured).toBe(false);
     });
 
     test("a 0.12 run.json has no has_grade: its null score says the same", () => {
         expect(scoreOfCrash({ weighted_score: null }).unmeasured).toBe(true);
-        expect(scoreOfCrash({ weighted_score: 0 }).unmeasured).toBeUndefined();
+        expect(scoreOfCrash({ weighted_score: 0 }).unmeasured).toBe(false);
+    });
+
+    test("a mature carry-forward row has no has_grade: its score is evidence", () => {
+        const mature = {
+            task_id: "mature",
+            status: "SUCCESS",
+            weighted_score: 1,
+            mature_skipped: true,
+        };
+        const crash = { task_id: "crash", status: "ERROR", has_grade: false };
+        expect(
+            toTaskRows([mature, crash, ran]).map((r) => r.unmeasured),
+        ).toEqual([false, false, false]);
     });
 });
 

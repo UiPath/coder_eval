@@ -18,7 +18,7 @@ import { withinTurnBudget } from "./turns";
 import { humanizeTaskId } from "./format";
 import { mapWithConcurrency } from "./concurrency";
 import { DEFAULT_HARNESS, normalizeHarness, orderHarnesses } from "./harness";
-import { isGraded, isPassStatus } from "./status";
+import { hasMeasuredRow, isGraded, isPassStatus } from "./status";
 import { taskCarriesRepoTag } from "./tags";
 import type { Window } from "./reviews-types";
 
@@ -37,8 +37,9 @@ export interface RunPoint {
     // budget"); a budgeted SUCCESS task is over budget only if its visible
     // turns exceed the tolerance. Tasks with no budget are excluded regardless
     // of outcome, so the rate is stable under tag/q filtering. null when no
-    // task in scope carries a budget at all (the chart shows a gap rather than
-    // a failure-driven 0%). Same tag/q scoping as successRate.
+    // task in scope carries a budget at all, or when nothing measured them (the
+    // chart shows a gap rather than a failure-driven 0%). Same tag/q scoping as
+    // successRate.
     //
     // Superseded by the two wall-clock metrics below and kept only while both
     // signals run side by side; the chart behind the "Turns" tab is the only
@@ -63,7 +64,8 @@ export interface RunPoint {
 }
 
 // The % of budgeted tasks whose visible turns stayed within 1.5× their
-// expected_turns budget; null when no task in scope carries a budget.
+// expected_turns budget; null when no task in scope carries a budget, or when
+// nothing measured them.
 //
 // Eligibility is symmetric: a task counts iff it carries a positive
 // expected_turns budget, whether or not it succeeded. A budgeted non-SUCCESS
@@ -83,6 +85,8 @@ export interface RunPoint {
 // pass/fail. See turnRatio's comment. The wall-clock rate below does not make
 // that trade: it scores passes only.
 export function turnBudgetRateForTasks(tasks: RunOverviewTask[]): number | null {
+    // No rate without a measured row, as for the pass rate (passStats).
+    if (!hasMeasuredRow(tasks)) return null;
     let eligible = 0;
     let withinBudget = 0;
     for (const t of tasks) {
@@ -187,6 +191,22 @@ export function costPerPassedTaskForTasks(
     };
 }
 
+// The pass counts of one run's rows, and their rate in percent: null when nothing
+// measured them, as the `pass_rate` of run.json is.
+export function passStats(tasks: readonly RunOverviewTask[]): {
+    passed: number;
+    graded: number;
+    passRate: number | null;
+} {
+    const passed = tasks.filter((t) => isPassStatus(t.status)).length;
+    const graded = tasks.filter((t) => isGraded(t.status)).length;
+    return {
+        passed,
+        graded,
+        passRate: hasMeasuredRow(tasks) ? (passed / graded) * 100 : null,
+    };
+}
+
 export interface TagCount {
     tag: string;
     count: number;
@@ -217,10 +237,13 @@ export interface RunListingRow {
     // Unfiltered, they are whole-run totals.
     tasksSucceeded: number;
     tasksRun: number;
-    // Rows that were actually scored. An ungraded row (`coder-eval execute`)
+    // Rows that are not NOT_GRADED. An ungraded row (`coder-eval execute`)
     // leaves BOTH sides of every rate, so this — not tasksRun — is the pass-rate
     // denominator. Equals tasksRun on any graded run.
     tasksGraded: number;
+    // passStats(...).passRate. Render this, not tasksSucceeded / tasksGraded: a
+    // crash that nobody graded is in the count, and it is no measured 0%.
+    passRate: number | null;
     // Rows that actually ran: tasksRun minus the ones the nightly carried
     // forward as mature passes. taskDurationSeconds is compute time over
     // exactly these, so the Duration cell can say what it is describing.
@@ -467,7 +490,7 @@ export function cachedLoadPerRunFor(source: Source): PerRunLoader {
         if (!loader) {
             loader = unstable_cache(
                 () => loadPerRunForId(id, source),
-                ["evalboard-per-run-v2", source.id, id],
+                ["evalboard-per-run-v3", source.id, id],
                 {
                     revalidate: perRunRevalidate(id),
                     tags: [runCacheTag(source.id, id)],
@@ -851,11 +874,9 @@ export async function getOverview(
             runId: id,
             timestamp: date.getTime(),
             harness: runHarness,
-            // Ungraded rows leave both sides; a fully ungraded run contributes
-            // no point rather than a fabricated 0%.
-            successRate: row.tasksGraded
-                ? (row.tasksSucceeded / row.tasksGraded) * 100
-                : null,
+            // A run that nothing measured contributes no point rather than a
+            // fabricated 0%.
+            successRate: row.passRate,
             turnBudgetRate: turnBudgetRateForTasks(scoped.tasks),
             withinExpectedTimeRate: withinExpectedTimeRateForTasks(
                 scoped.tasks,
@@ -1205,12 +1226,13 @@ function rowFromScoped(
     scoped: ScopedRun,
     harness: string | null | undefined,
 ): RunListingRow {
+    const { passed, graded, passRate } = passStats(scoped.tasks);
     return {
         id,
-        tasksSucceeded: scoped.tasks.filter((t) => isPassStatus(t.status))
-            .length,
+        tasksSucceeded: passed,
         tasksRun: scoped.tasks.length,
-        tasksGraded: scoped.tasks.filter((t) => isGraded(t.status)).length,
+        tasksGraded: graded,
+        passRate,
         tasksExecuted: scoped.tasksExecuted,
         totalCostUsd: scoped.totalCostUsd,
         taskDurationSeconds: scoped.taskDurationSeconds,
@@ -1319,15 +1341,15 @@ export function buildAdhocRows(
     const rows: AdhocRunRow[] = [];
     for (const { id, overview, title, series } of perRun) {
         if (!overview || series) continue;
+        const { passed, graded, passRate } = passStats(overview.tasks);
         rows.push({
             id,
             title: title ?? null,
             startedAt: overview.startedAt ?? null,
-            tasksSucceeded: overview.tasks.filter((t) =>
-                isPassStatus(t.status),
-            ).length,
+            tasksSucceeded: passed,
             tasksRun: overview.tasks.length,
-            tasksGraded: overview.tasks.filter((t) => isGraded(t.status)).length,
+            tasksGraded: graded,
+            passRate,
             tasksExecuted: overview.tasksExecuted ?? overview.tasks.length,
             totalCostUsd: overview.totalCostUsd,
             taskDurationSeconds: overview.taskDurationSeconds,

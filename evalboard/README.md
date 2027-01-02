@@ -54,6 +54,11 @@ show up in the index — empty shells and the `latest` symlink are filtered out.
   and also lists that container's ad-hoc runs. `/scribe` redirects here.
 - `/runs/latest` — shortcut that redirects to the newest run id.
 - `/runs/<run-id>` — run summary (pass rate, cost, duration) + one row per task.
+  A run without variants, or an arm of a run with variants, that nothing measured
+  (it has ungraded rows, and no other row has a grade) shows a dash as its pass
+  rate and as its scores. The run tables decide over the whole run, as the
+  `pass_rate` of `run.json` does. So does `/series` for a series with one arm; for
+  the others it reads the rate of each arm from `experiment.json`.
   A "Download run (.zip)" button bundles the whole run folder.
 - `/runs/<run-id>/<task-id>` — per-task detail: success-criteria cards,
   artifact downloads, flow debug table, tool timeline, message timeline
@@ -81,8 +86,8 @@ Evalboard reads that directly:
   not stretched), and reports no pooled rate at all. A blended rate would average configurations that were
   deliberately made to differ (and would move when the arms are merely
   reordered), so on a variant run it is not a number anyone wants. The tile
-  states the observed `spread` between arms and nothing more. An arm that nothing
-  measured shows a dash, and then there is no spread.
+  states the observed `spread` between arms and nothing more. When an arm has no
+  pass rate, there is no spread.
 - **Total cost and Time keep their pooled totals** and carry the per-arm split on
   their sub-line, in place of p50/p90. A run's spend is a real operational
   number however many arms produced it, in a way a run's pass rate is not.

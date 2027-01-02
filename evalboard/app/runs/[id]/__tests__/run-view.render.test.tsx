@@ -27,6 +27,7 @@ function row(
         replicateIndex: null,
         status: "SUCCESS",
         weightedScore: 1.0,
+        unmeasured: false,
         durationSeconds: 1.0,
         agentSeconds: 1.0,
         totalCostUsd: 0.1,
@@ -191,6 +192,28 @@ describe("RunView — a variant that nothing measured", () => {
         expect(within(tile).getByText("0 / 1 tasks")).toBeInTheDocument();
         expect(within(tile).getByText("0 / 2 replicate runs")).toBeInTheDocument();
         expect(screen.getByText("2 of 2 replicate runs")).toBeInTheDocument();
+    });
+
+    test("a measured run keeps its repeats when one replicate of each task has no grade", () => {
+        const ungraded = { status: "NOT_GRADED", weightedScore: null };
+        render(
+            <RunView
+                sourceId="skills"
+                runId="r1"
+                tasks={[
+                    row("a", { replicateIndex: 0 }),
+                    row("a", { replicateIndex: 1, ...ungraded }),
+                    row("b", { replicateIndex: 0, status: "FAILURE", weightedScore: 0 }),
+                    row("b", { replicateIndex: 1, ...ungraded }),
+                ]}
+            />,
+        );
+
+        const tile = screen.getByText("Pass rate").parentElement!;
+        expect(within(tile).getByText("50%")).toBeInTheDocument();
+        expect(within(tile).getByText("1 / 2 tasks")).toBeInTheDocument();
+        expect(within(tile).getByText("1 / 2 replicate runs")).toBeInTheDocument();
+        expect(screen.getByText("1 of 2 replicate runs")).toBeInTheDocument();
     });
 
     test("its arm shows a dash, and there is no spread to the other arm", () => {

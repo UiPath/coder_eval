@@ -15,6 +15,7 @@ function row(
         replicateIndex: null,
         status: "SUCCESS",
         weightedScore: 1.0,
+        unmeasured: false,
         durationSeconds: 100,
         totalCostUsd: 0.1,
         actualCommands,
@@ -202,6 +203,29 @@ describe("TaskGrid — vs Expected column", () => {
 
         fireEvent.click(screen.getByRole("button", { name: /^vs Expected$/ }));
         expect(order()[0]).toMatch(/short/i);
+    });
+});
+
+describe("TaskGrid — Score column", () => {
+    test("a crash with no score sorts with the ungraded rows, below a graded 0.00", () => {
+        const none = { weightedScore: null, unmeasured: true };
+        render(
+            <TaskGrid
+                sourceId="skills"
+                runId="r1"
+                tasks={[
+                    row("crash", 1, 5, { variantId: "a", status: "ERROR", ...none }),
+                    row("ran", 1, 5, { variantId: "a", status: "NOT_GRADED", ...none }),
+                    row("miss", 1, 5, { variantId: "b", status: "FAILURE", weightedScore: 0 }),
+                    row("pass", 1, 5, { variantId: "b" }),
+                ]}
+            />,
+        );
+        fireEvent.click(screen.getByRole("button", { name: /^Score$/ }));
+        const order = within(screen.getByRole("table"))
+            .getAllByRole("link")
+            .map((a) => a.textContent?.toLowerCase());
+        expect(order).toEqual(["pass", "miss", "crash", "ran"]);
     });
 });
 
@@ -459,6 +483,20 @@ describe("TaskGrid — replicates", () => {
         const badge = within(table).getByTitle(/0 of 2 graded replicates passed/i);
         expect(badge.textContent?.replace(/\s/g, "")).toBe("0/2✓");
         expect(badge.className).toContain("text-red-700");
+    });
+
+    test("no k/N ✓ badge on the replicates of a variant that nothing measured", () => {
+        const crash = { status: "ERROR", weightedScore: null, unmeasured: true };
+        render(
+            <TaskGrid sourceId="skills"
+                runId="r1"
+                tasks={[
+                    row("crash", 1, 5, { replicateIndex: 0, ...crash }),
+                    row("crash", 1, 5, { replicateIndex: 1, ...crash }),
+                ]}
+            />,
+        );
+        expect(screen.queryByTitle(/graded replicates passed/i)).toBeNull();
     });
 
     test("collapsed row picks a PASSING replicate: Passed pill and link to that run", () => {

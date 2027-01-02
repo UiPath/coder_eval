@@ -16,6 +16,7 @@ function row(
         replicateIndex: null,
         status: "SUCCESS",
         weightedScore: 1.0,
+        unmeasured: false,
         durationSeconds: 1.0,
         agentSeconds: 1.0,
         totalCostUsd: 0.1,
@@ -53,7 +54,7 @@ describe("computeRunMetrics — mature-skipped exclusion", () => {
         expect(m.total).toBe(3);
         expect(m.passed).toBe(3);
         expect(m.failedTotal).toBe(0);
-        expect(m.pct).toBe(100);
+        expect(m.taskPct).toBe(100);
 
         // Totals reflect only the two tasks that actually ran (0.1 + 0.3, 1 + 3).
         expect(m.cost).toBeCloseTo(0.4, 10);
@@ -74,7 +75,7 @@ describe("computeRunMetrics — mature-skipped exclusion", () => {
 
         expect(m.total).toBe(2);
         expect(m.passed).toBe(2);
-        expect(m.pct).toBe(100);
+        expect(m.taskPct).toBe(100);
         expect(m.cost).toBeNull();
         expect(m.costP50).toBeNull();
         expect(m.costP90).toBeNull();
@@ -114,7 +115,6 @@ describe("computeRunMetrics — per-task pass rate across replicates", () => {
         ]);
         expect(m.total).toBe(2);
         expect(m.passed).toBe(1);
-        // taskTotal === graded signals "no repeats" → UI shows the plain rate.
         expect(m.taskTotal).toBe(m.graded);
         expect(m.taskPassed).toBe(m.passed);
         expect(m.taskFailed).toBe(m.failedTotal);
@@ -144,8 +144,8 @@ describe("computeVariantMetrics", () => {
             row("B", { variantId: "preview-v2", status: "FAILURE" }),
         ]);
         expect(rows.map((r) => r.variantId)).toEqual(["live-v1", "preview-v2"]);
-        expect(rows[0].metrics.pct).toBe(100);
-        expect(rows[1].metrics.pct).toBe(0);
+        expect(rows[0].metrics.taskPct).toBe(100);
+        expect(rows[1].metrics.taskPct).toBe(0);
         expect(rows[0].metrics.taskTotal).toBe(2);
         expect(rows[1].metrics.taskTotal).toBe(2);
     });

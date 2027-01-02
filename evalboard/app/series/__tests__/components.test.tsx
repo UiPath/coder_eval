@@ -16,6 +16,7 @@ const { Sparkline } = await import("../_components/sparkline");
 const { LatestCell } = await import("../_components/series-row");
 const { TrendChart } = await import("../[key]/trend-chart");
 const { RunList } = await import("../[key]/run-list");
+const { SourceRunTable } = await import("../_components/run-table");
 
 const V1V2 = [
     { id: "v1", label: "v1" },
@@ -32,6 +33,43 @@ function indexRow(over: Partial<SeriesIndexRow>): SeriesIndexRow {
         ...over,
     };
 }
+
+describe("SourceRunTable", () => {
+    const run = (id: string, passRate: number | null) => ({
+        id,
+        tasksSucceeded: 0,
+        tasksRun: 2,
+        tasksGraded: 1,
+        passRate,
+        tasksExecuted: 2,
+        totalCostUsd: 1,
+        taskDurationSeconds: 60,
+    });
+
+    test("a run that nothing measured shows a dash beside its counts, not 0%", () => {
+        render(
+            <SourceRunTable
+                rows={[run("2026-11-09_03-00-00", null), run("2026-11-08_03-00-00", 0)]}
+                totalCandidates={2}
+                showMoreHref={null}
+                sourceId="scribe"
+            />,
+        );
+        const cells = screen
+            .getAllByRole("row")
+            .slice(1)
+            .map((tr) =>
+                within(tr)
+                    .getAllByRole("cell")
+                    .slice(1, 3)
+                    .map((td) => td.textContent),
+            );
+        expect(cells).toEqual([
+            ["—", "0/1"],
+            ["0%", "0/1"],
+        ]);
+    });
+});
 
 describe("ReasonText", () => {
     test("links a run id in the reason to its run page", () => {

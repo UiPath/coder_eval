@@ -1,0 +1,140 @@
+{
+  "_comment": [
+    "Shared cases for the rule that nothing measured a set of rows. Two implementations must agree:",
+    "  * Python     - coder_eval.schema.records.tally.unmeasured_set over pipeline.legacy.bridge.legacy_tally,",
+    "                 which decides the null rates of run.json and experiment.json.",
+    "  * TypeScript - evalboard/lib/status.ts::nothingMeasured and unmeasuredVariants.",
+    "tests/unit/pipeline/test_unmeasured_parity.py and evalboard/lib/__tests__/unmeasured-parity.test.ts",
+    "replay this file; neither owns the answers. `unmeasured_variants` is the answer per variant, and",
+    "`unmeasured_run` is the answer over every row."
+  ],
+  "cases": [
+    {
+      "name": "no rows",
+      "rows": [],
+      "unmeasured_variants": [],
+      "unmeasured_run": false
+    },
+    {
+      "name": "a crash that nobody graded beside an ungraded row",
+      "rows": [
+        {"variant_id": "default", "status": "ERROR", "has_grade": false},
+        {"variant_id": "default", "status": "NOT_GRADED", "has_grade": false}
+      ],
+      "unmeasured_variants": ["default"],
+      "unmeasured_run": true
+    },
+    {
+      "name": "every other status with no grade beside an ungraded row",
+      "rows": [
+        {"variant_id": "default", "status": "SUCCESS", "has_grade": false},
+        {"variant_id": "default", "status": "FAILURE", "has_grade": false},
+        {"variant_id": "default", "status": "ERROR", "has_grade": false},
+        {"variant_id": "default", "status": "BUILD_FAILED", "has_grade": false},
+        {"variant_id": "default", "status": "TIMEOUT", "has_grade": false},
+        {"variant_id": "default", "status": "TOOL_CALLS_EXHAUSTED", "has_grade": false},
+        {"variant_id": "default", "status": "MODEL_TURNS_EXHAUSTED", "has_grade": false},
+        {"variant_id": "default", "status": "TOKEN_BUDGET_EXCEEDED", "has_grade": false},
+        {"variant_id": "default", "status": "COST_BUDGET_EXCEEDED", "has_grade": false},
+        {"variant_id": "default", "status": "NOT_GRADED", "has_grade": false}
+      ],
+      "unmeasured_variants": ["default"],
+      "unmeasured_run": true
+    },
+    {
+      "name": "a pass with no grade is no evidence",
+      "rows": [
+        {"variant_id": "default", "status": "SUCCESS", "has_grade": false},
+        {"variant_id": "default", "status": "NOT_GRADED", "has_grade": false}
+      ],
+      "unmeasured_variants": ["default"],
+      "unmeasured_run": true
+    },
+    {
+      "name": "a graded crash is evidence",
+      "rows": [
+        {"variant_id": "default", "status": "ERROR", "has_grade": true},
+        {"variant_id": "default", "status": "NOT_GRADED", "has_grade": false}
+      ],
+      "unmeasured_variants": [],
+      "unmeasured_run": false
+    },
+    {
+      "name": "a graded timeout is evidence",
+      "rows": [
+        {"variant_id": "default", "status": "TIMEOUT", "has_grade": true},
+        {"variant_id": "default", "status": "NOT_GRADED", "has_grade": false}
+      ],
+      "unmeasured_variants": [],
+      "unmeasured_run": false
+    },
+    {
+      "name": "a graded pass is evidence, also for the crash beside it",
+      "rows": [
+        {"variant_id": "default", "status": "SUCCESS", "has_grade": true},
+        {"variant_id": "default", "status": "ERROR", "has_grade": false},
+        {"variant_id": "default", "status": "NOT_GRADED", "has_grade": false}
+      ],
+      "unmeasured_variants": [],
+      "unmeasured_run": false
+    },
+    {
+      "name": "a grade on an ungraded row is no evidence",
+      "rows": [
+        {"variant_id": "default", "status": "ERROR", "has_grade": false},
+        {"variant_id": "default", "status": "NOT_GRADED", "has_grade": true}
+      ],
+      "unmeasured_variants": ["default"],
+      "unmeasured_run": true
+    },
+    {
+      "name": "with no ungraded row, crashes with no grade are a measured 0%",
+      "rows": [
+        {"variant_id": "default", "status": "ERROR", "has_grade": false},
+        {"variant_id": "default", "status": "TIMEOUT", "has_grade": false}
+      ],
+      "unmeasured_variants": [],
+      "unmeasured_run": false
+    },
+    {
+      "name": "only ungraded rows",
+      "rows": [
+        {"variant_id": "default", "status": "NOT_GRADED", "has_grade": false},
+        {"variant_id": "default", "status": "NOT_GRADED", "has_grade": false}
+      ],
+      "unmeasured_variants": ["default"],
+      "unmeasured_run": true
+    },
+    {
+      "name": "one blind variant beside a measured one",
+      "rows": [
+        {"variant_id": "a", "status": "ERROR", "has_grade": false},
+        {"variant_id": "a", "status": "NOT_GRADED", "has_grade": false},
+        {"variant_id": "b", "status": "FAILURE", "has_grade": true},
+        {"variant_id": "b", "status": "NOT_GRADED", "has_grade": false}
+      ],
+      "unmeasured_variants": ["a"],
+      "unmeasured_run": false
+    },
+    {
+      "name": "two blind variants",
+      "rows": [
+        {"variant_id": "a", "status": "ERROR", "has_grade": false},
+        {"variant_id": "a", "status": "NOT_GRADED", "has_grade": false},
+        {"variant_id": "b", "status": "TIMEOUT", "has_grade": false},
+        {"variant_id": "b", "status": "NOT_GRADED", "has_grade": false}
+      ],
+      "unmeasured_variants": ["a", "b"],
+      "unmeasured_run": true
+    },
+    {
+      "name": "a variant that only crashed is not blind, but its run is",
+      "rows": [
+        {"variant_id": "a", "status": "ERROR", "has_grade": false},
+        {"variant_id": "b", "status": "NOT_GRADED", "has_grade": false}
+      ],
+      "unmeasured_variants": ["b"],
+      "unmeasured_run": true
+    }
+  ]
+}
