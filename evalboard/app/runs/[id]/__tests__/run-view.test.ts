@@ -114,8 +114,8 @@ describe("computeRunMetrics — per-task pass rate across replicates", () => {
         ]);
         expect(m.total).toBe(2);
         expect(m.passed).toBe(1);
-        // taskTotal === total signals "no repeats" → UI shows the plain rate.
-        expect(m.taskTotal).toBe(m.total);
+        // taskTotal === graded signals "no repeats" → UI shows the plain rate.
+        expect(m.taskTotal).toBe(m.graded);
         expect(m.taskPassed).toBe(m.passed);
         expect(m.taskFailed).toBe(m.failedTotal);
     });

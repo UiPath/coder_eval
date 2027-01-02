@@ -24,7 +24,7 @@
 // (e.g. StatusPill) also handles flow execution statuses like "Completed"
 // and "Faulted" and uses its own logic.
 
-import { taskVariantKey } from "./variants";
+import { DEFAULT_VARIANT_ID, taskVariantKey } from "./variants";
 
 export type StatusCategory = "passed" | "failed" | "error" | "ungraded" | "unknown";
 
@@ -47,6 +47,29 @@ export function isGraded(status: string | null): boolean {
 // "a task passes if any replicate passed" rule.
 export function isPassStatus(status: string | null): boolean {
     return statusCategory(status) === "passed";
+}
+
+// The variants that nothing measured: they have an ungraded row, and no other row
+// has a grade. Mirrors coder_eval `tally.py::unmeasured_set`, applied per variant
+// as the experiment.json roll-up applies it. A crash that nobody graded keeps its
+// ERROR status, so the status alone cannot tell it from a graded one. Pass every
+// row of the run: a filtered subset can drop the ungraded row that decides it.
+export function unmeasuredVariants(
+    rows: readonly {
+        variantId?: string | null;
+        status: string | null;
+        hasGrade: boolean;
+    }[],
+): Set<string> {
+    const ungraded = new Set<string>();
+    const measured = new Set<string>();
+    for (const r of rows) {
+        const v = r.variantId ?? DEFAULT_VARIANT_ID;
+        if (!isGraded(r.status)) ungraded.add(v);
+        // A pass is a verdict, also on a mature carry-forward row with no grade.
+        else if (r.hasGrade || isPassStatus(r.status)) measured.add(v);
+    }
+    return new Set([...ungraded].filter((v) => !measured.has(v)));
 }
 
 // Roll per-replicate rows up per (variant, task): key -> number of replicates
@@ -73,13 +96,19 @@ export function perTaskPassCounts<
 
 // Per (variant, task): how many replicates were GRADED. The denominator paired
 // with perTaskPassCounts, so a badge reading "k/N ✓" never divides a graded
-// numerator by an all-rows N.
+// numerator by an all-rows N. A row of an unmeasured variant has no pass ratio, so
+// it leaves too.
 export function perTaskGradedCounts<
-    T extends { taskId: string; variantId?: string | null; status: string | null },
+    T extends {
+        taskId: string;
+        variantId?: string | null;
+        status: string | null;
+        unmeasured?: boolean;
+    },
 >(rows: readonly T[]): Map<string, number> {
     const m = new Map<string, number>();
     for (const r of rows) {
-        if (!isGraded(r.status)) continue;
+        if (!isGraded(r.status) || r.unmeasured) continue;
         const k = taskVariantKey(r);
         m.set(k, (m.get(k) ?? 0) + 1);
     }

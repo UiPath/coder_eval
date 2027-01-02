@@ -81,7 +81,8 @@ Evalboard reads that directly:
   not stretched), and reports no pooled rate at all. A blended rate would average configurations that were
   deliberately made to differ (and would move when the arms are merely
   reordered), so on a variant run it is not a number anyone wants. The tile
-  states the observed `spread` between arms and nothing more.
+  states the observed `spread` between arms and nothing more. An arm that nothing
+  measured shows a dash, and then there is no spread.
 - **Total cost and Time keep their pooled totals** and carry the per-arm split on
   their sub-line, in place of p50/p90. A run's spend is a real operational
   number however many arms produced it, in a way a run's pass rate is not.

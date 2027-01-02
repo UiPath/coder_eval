@@ -32,6 +32,7 @@ import {
     type RunDoctor,
 } from "./doctor";
 import { isInternal } from "./edition";
+import { unmeasuredVariants } from "./status";
 
 // Resolution order:
 //   1. EVALBOARD_LOCAL_RUNS_DIR — local mode, points at a coder_eval runs dir
@@ -116,6 +117,10 @@ export interface TaskResultSummary {
     replicateIndex: number | null;
     status: string | null;
     weightedScore: number | null;
+    // True when nothing measured this row's variant (status.ts::unmeasuredVariants):
+    // the row has no score and its variant has no pass rate. Set by toTaskRows,
+    // which sees the whole run.
+    unmeasured?: boolean;
     durationSeconds: number | null;
     // The agent's turns alone, without setup and grading. Optional so test
     // factories that predate it stay valid.
@@ -516,7 +521,12 @@ export interface RawTaskResult {
     // when repeats are disabled.
     replicate_index?: number | null;
     status?: string;
-    weighted_score?: number;
+    // The bridge writes 0.0 for a crash, a timeout or a budget stop, also when
+    // nobody graded it.
+    weighted_score?: number | null;
+    // Whether the replicate has a grade. Absent on a run.json that 0.12 wrote,
+    // where a null weighted_score says that there is none.
+    has_grade?: boolean;
     // END-TO-END seconds: setup + the agent's turns + grading.
     duration?: number;
     iterations?: { duration_seconds?: number | null }[] | null;
@@ -916,6 +926,24 @@ export function toTaskRow(t: RawTaskResult): TaskResultSummary {
     };
 }
 
+// Every row of one run.json. Pass the whole run, not a subset: whether a variant
+// was measured depends on all its rows.
+export function toTaskRows(raw: readonly RawTaskResult[]): TaskResultSummary[] {
+    const unmeasured = unmeasuredVariants(
+        raw.map((t) => ({
+            variantId: t.variant_id,
+            status: t.status ?? null,
+            hasGrade: t.has_grade ?? t.weighted_score != null,
+        })),
+    );
+    return raw.map((t) => {
+        const row = toTaskRow(t);
+        return unmeasured.has(row.variantId ?? DEFAULT_VARIANT_ID)
+            ? { ...row, weightedScore: null, unmeasured: true }
+            : row;
+    });
+}
+
 export interface RunDurationTotals {
     // Σ duration over EXECUTED rows, or the wall-clock fallback.
     seconds: number | null;
@@ -1044,7 +1072,7 @@ export async function readRunTasks(
 ): Promise<TaskResultSummary[] | null> {
     const data = await readRunJson(id, source);
     if (!data) return null;
-    return (data.task_results ?? []).filter((t) => t.task_id).map(toTaskRow);
+    return toTaskRows((data.task_results ?? []).filter((t) => t.task_id));
 }
 
 // How many earlier runs to scan when resolving where a mature-skipped task last
@@ -2507,12 +2535,14 @@ export async function readTaskDetail(
     // repeats it once per replicate, so the row is only identified by all three
     // of (task_id, variant_id, replicate_index). A null replicate_index
     // (repeats disabled) reads as replicate 0.
-    const matches = (data?.task_results ?? []).filter((t) =>
-        rowMatches(t, taskId, variantId),
+    const rawRows = data?.task_results ?? [];
+    const index = rawRows.findIndex(
+        (t) =>
+            rowMatches(t, taskId, variantId) &&
+            (t.replicate_index ?? 0) === replicate,
     );
-    const rawTask = matches.find((t) => (t.replicate_index ?? 0) === replicate);
-    if (!rawTask) return null;
-    const row = toTaskRow(rawTask);
+    if (index === -1) return null;
+    const row = toTaskRows(rawRows)[index];
 
     const taskDir = taskContentBase(runId, taskId, variantId, source);
     const contentDir = replicateContentDir(taskDir, replicate);

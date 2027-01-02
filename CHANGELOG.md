@@ -165,7 +165,11 @@ rows and no other row with a grade has no pass rate and no mean, as in the bridg
 a task that it shares. `tasks_measured` counts the tasks with a grade on a row that is not
 ungraded; 0.12.7 also counted a task whose only such rows had no grade, for example a crash or a
 build failure, so the count can be lower in a graded run too. A task that two or more variants ran,
-with no such grade in any, is a tie. In `error_details`, `is_retryable`
+with no such grade in any, is a tie. The Evalboard run page and task page use the same evidence: a
+variant that nothing measured shows a dash, not 0% and 0.00, as its pass rate and as the score of
+each crash. It has no `k/N` badge, and the page shows no spread between the arms. A fully ungraded
+run shows a dash too. The replicate counts of the page leave out the ungraded rows, so an ungraded
+row does not make a run look repeated. In `error_details`, `is_retryable`
 (`ExecutionError.retryable`) is true when the error's kind has a retry in the retry table, also when
 the retry option or the tool-call guard stopped the retry. For an error of the same kind on the
 first dialog iteration, this is the value that 0.12 wrote; 0.12 read the kind's retries at the

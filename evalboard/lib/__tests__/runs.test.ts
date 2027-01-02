@@ -28,6 +28,7 @@ import {
     sortArtifacts,
     sumTurnBuckets,
     toTaskRow,
+    toTaskRows,
     visibleTurnsFromRaw,
     walkArtifacts,
 } from "../runs";
@@ -101,6 +102,29 @@ describe("toTaskRow", () => {
         expect(
             toTaskRow({ task_id: "x", expected_seconds: null }).expectedSeconds,
         ).toBeNull();
+    });
+});
+
+describe("toTaskRows", () => {
+    const ran = { task_id: "ran", status: "NOT_GRADED", weighted_score: null };
+    const scoreOfCrash = (crash: RawTaskResult) =>
+        toTaskRows([{ task_id: "crash", status: "ERROR", ...crash }, ran])[0];
+
+    test("a 0.20 crash with no grade has no score, though run.json says 0.0", () => {
+        expect(
+            scoreOfCrash({ weighted_score: 0, has_grade: false }),
+        ).toMatchObject({ weightedScore: null, unmeasured: true });
+    });
+
+    test("a 0.20 crash with a grade keeps its 0.0", () => {
+        const row = scoreOfCrash({ weighted_score: 0, has_grade: true });
+        expect(row.weightedScore).toBe(0);
+        expect(row.unmeasured).toBeUndefined();
+    });
+
+    test("a 0.12 run.json has no has_grade: its null score says the same", () => {
+        expect(scoreOfCrash({ weighted_score: null }).unmeasured).toBe(true);
+        expect(scoreOfCrash({ weighted_score: 0 }).unmeasured).toBeUndefined();
     });
 });
 

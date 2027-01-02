@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { TaskResultSummary } from "@/lib/runs";
 
 // RunView reads the URL via next/navigation hooks; stub them so it renders in
@@ -142,6 +142,71 @@ describe("RunView — multi-variant runs replace the pooled pass rate", () => {
         expect(screen.queryByText(/arms · spread/)).toBeNull();
         // Both the cost and time tiles carry one, hence getAll.
         expect(screen.getAllByText(/p50/).length).toBe(2);
+    });
+});
+
+describe("RunView — a variant that nothing measured", () => {
+    // As toTaskRows gives them: a crash that nobody graded, beside an ungraded row.
+    const blind = (variantId: string | null = null) => [
+        row("crash", {
+            variantId,
+            status: "ERROR",
+            weightedScore: null,
+            unmeasured: true,
+        }),
+        row("ran", {
+            variantId,
+            status: "NOT_GRADED",
+            weightedScore: null,
+            unmeasured: true,
+        }),
+    ];
+
+    test("the tile shows a neutral dash, not a red 0%", () => {
+        render(<RunView sourceId="skills" runId="r1" tasks={blind()} />);
+
+        const tile = screen.getByText("Pass rate").parentElement!;
+        expect(within(tile).getByText("—")).toHaveClass("text-gray-500");
+        expect(within(tile).queryByText("0%")).toBeNull();
+        // One replicate per task: an ungraded row is not a repeat.
+        expect(within(tile).getByText("0 / 1")).toBeInTheDocument();
+        expect(within(tile).queryByText(/replicate runs/)).toBeNull();
+        // The crash is a fact, so the Failed tile keeps it.
+        const failed = screen.getByText("Failed", { selector: "div" });
+        expect(within(failed.parentElement!).getByText("1")).toBeInTheDocument();
+    });
+
+    test("with repeats, both sub-lines count the graded replicates", () => {
+        const again = blind().map((r) => ({ ...r, replicateIndex: 1 }));
+        render(
+            <RunView
+                sourceId="skills"
+                runId="r1"
+                tasks={[...blind(), ...again]}
+            />,
+        );
+
+        const tile = screen.getByText("Pass rate").parentElement!;
+        expect(within(tile).getByText("—")).toBeInTheDocument();
+        expect(within(tile).getByText("0 / 1 tasks")).toBeInTheDocument();
+        expect(within(tile).getByText("0 / 2 replicate runs")).toBeInTheDocument();
+        expect(screen.getByText("2 of 2 replicate runs")).toBeInTheDocument();
+    });
+
+    test("its arm shows a dash, and there is no spread to the other arm", () => {
+        render(
+            <RunView
+                sourceId="skills"
+                runId="r1"
+                tasks={[...blind("A"), row("ran", { variantId: "B" })]}
+            />,
+        );
+
+        const tile = screen.getByText(/^Pass rate/).parentElement!;
+        expect(within(tile).getByText("—")).toBeInTheDocument();
+        expect(within(tile).getByText("100%")).toBeInTheDocument();
+        expect(within(tile).getByText("2 arms")).toBeInTheDocument();
+        expect(within(tile).queryByText(/spread/)).toBeNull();
     });
 });
 

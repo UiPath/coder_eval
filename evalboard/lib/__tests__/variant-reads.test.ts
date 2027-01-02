@@ -169,6 +169,38 @@ describe("multi-variant reads", () => {
     });
 });
 
+describe("an arm that nothing measured", () => {
+    // `coder-eval execute`: the bridge writes 0.0 for the crash.
+    const EXECUTE_RUN = "2026-01-03_00-00-00";
+    const UNGRADED = { status: "NOT_GRADED", weighted_score: null, has_grade: false };
+    const CRASH = { status: "ERROR", weighted_score: 0, has_grade: false };
+
+    beforeEach(() =>
+        write(
+            `${EXECUTE_RUN}/run.json`,
+            JSON.stringify({
+                task_results: [
+                    { task_id: TASK, variant_id: "a", ...CRASH },
+                    { task_id: "other", variant_id: "a", ...UNGRADED },
+                    { task_id: TASK, variant_id: "b", ...CRASH, has_grade: true },
+                    { task_id: "other", variant_id: "b", ...UNGRADED },
+                ],
+            }),
+        ),
+    );
+
+    test("the run page and the task page give its crash no score", async () => {
+        const { readRunTasks, readTaskDetail } = await loadRuns();
+        const rows = await readRunTasks(EXECUTE_RUN);
+        expect(rows?.map((r) => r.weightedScore)).toEqual([null, null, 0, null]);
+        const score = async (arm: string) =>
+            (await readTaskDetail(EXECUTE_RUN, TASK, 0, undefined, arm))
+                ?.weightedScore;
+        expect(await score("a")).toBeNull();
+        expect(await score("b")).toBe(0);
+    });
+});
+
 describe("resolving an unnamed arm", () => {
     // Every experiment but experiments/default.yaml names its own arms, so an
     // experiment run has no `default` row. Trends, the watchlist and every
