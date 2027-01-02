@@ -191,7 +191,7 @@ function StatusBar({
                         <span
                             key={runId}
                             title={`${runId} · not in run`}
-                            className="w-[6px] h-[5px] rounded-sm bg-gray-50 border border-gray-300"
+                            className="w-[6px] h-[5px] rounded-xs bg-gray-50 border border-gray-300"
                         />
                     );
                 }

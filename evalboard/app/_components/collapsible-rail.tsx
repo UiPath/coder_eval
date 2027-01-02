@@ -22,7 +22,7 @@ export function CollapsibleRail({
                 content with a negative margin; hidden once expanded or on md+. */}
             <div
                 aria-hidden
-                className="pointer-events-none relative -mt-8 h-8 bg-gradient-to-t from-white to-transparent peer-checked:hidden md:hidden"
+                className="pointer-events-none relative -mt-8 h-8 bg-linear-to-t from-white to-transparent peer-checked:hidden md:hidden"
             />
             {/* Two labels, each a direct sibling of the peer input so
                 peer-checked toggles which one shows (a nested span wouldn't be a
@@ -35,7 +35,7 @@ export function CollapsibleRail({
             </label>
             <label
                 htmlFor={id}
-                className="hidden peer-checked:inline-flex md:!hidden mt-1 cursor-pointer items-center gap-1 rounded border border-dashed border-gray-300 px-2 py-0.5 text-xs text-gray-500 hover:bg-gray-50 hover:text-gray-700 transition-colors"
+                className="hidden peer-checked:inline-flex md:hidden! mt-1 cursor-pointer items-center gap-1 rounded border border-dashed border-gray-300 px-2 py-0.5 text-xs text-gray-500 hover:bg-gray-50 hover:text-gray-700 transition-colors"
             >
                 Show less
             </label>

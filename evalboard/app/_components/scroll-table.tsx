@@ -73,13 +73,13 @@ export function TableScroll({
             {!atStart && (
                 <div
                     aria-hidden
-                    className="pointer-events-none absolute inset-y-0 left-0 w-8 bg-gradient-to-r from-gray-900/10 to-transparent"
+                    className="pointer-events-none absolute inset-y-0 left-0 w-8 bg-linear-to-r from-gray-900/10 to-transparent"
                 />
             )}
             {!atEnd && (
                 <div
                     aria-hidden
-                    className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-gray-900/10 to-transparent"
+                    className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-linear-to-l from-gray-900/10 to-transparent"
                 />
             )}
             {footer && <div className="relative">{footer}</div>}

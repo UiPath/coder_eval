@@ -27,6 +27,7 @@
         "@azure/storage-blob": ">=12.31.0 <12.35.0"
     },
     "devDependencies": {
+        "@tailwindcss/postcss": "^4.3.5",
         "@tailwindcss/typography": "^0.5.19",
         "@testing-library/jest-dom": "^8.0.0",
         "@testing-library/react": "^16.0.0",
@@ -35,11 +36,11 @@
         "@types/react-dom": "^19.0.0",
         "@vitejs/plugin-react": "^6.4.0",
         "@vitest/coverage-v8": "^5.1.2",
-        "autoprefixer": "^10.4.20",
         "jsdom": "^31.3.0",
         "postcss": "^8.5.23",
         "tailwindcss": "^4.3.5",
         "typescript": "^7.1.2",
+        "vite": "^8.4.6",
         "vitest": "^5.1.2"
     },
     "pnpm": {
@@ -50,8 +51,7 @@
             "uuid": "^11.1.1",
             "sharp": "^0.35.5",
             "nanoid": "^3.3.18",
-            "source-map-js": "^1.2.2",
-            "vite": "^6.4.6"
+            "source-map-js": "^1.2.2"
         }
     }
 }

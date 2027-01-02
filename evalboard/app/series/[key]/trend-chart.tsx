@@ -83,7 +83,7 @@ function ChartTooltip({
     const byKey = new Map(lines.map((l) => [l.key, l]));
     const ms = Number(label);
     return (
-        <div className="bg-white border border-gray-200 rounded-md shadow-sm px-3 py-2 text-xs tabular-nums">
+        <div className="bg-white border border-gray-200 rounded-md shadow-xs px-3 py-2 text-xs tabular-nums">
             {Number.isFinite(ms) && (
                 <div className="font-medium text-gray-900">
                     {fmtUtcMinute(ms)} UTC

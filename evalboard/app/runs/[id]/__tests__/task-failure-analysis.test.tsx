@@ -50,7 +50,7 @@ const block = () => screen.getByRole("region", { name: "Task failure analysis" }
 const header = () => within(block()).getAllByRole("button")[0];
 const openBlock = () => fireEvent.click(header());
 const skillButton = (skill: string) =>
-    screen.getByRole("button", { name: new RegExp(`^▸?▾? ?${skill} `) });
+    screen.getByRole("button", { name: new RegExp(`^${skill}\\s*\\d+ failed`) });
 const openSkill = (skill: string) => fireEvent.click(skillButton(skill));
 const card = (taskId: string) =>
     screen.getAllByTestId("task-card").find((c) => c.textContent!.includes(taskId))!;

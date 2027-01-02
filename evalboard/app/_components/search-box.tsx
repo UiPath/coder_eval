@@ -67,7 +67,7 @@ export function SearchBox({
                 onChange={(e) => setQ(e.target.value)}
                 placeholder={placeholder}
                 aria-label="Search"
-                className="w-full text-sm border border-gray-200 rounded-md pl-4 pr-9 py-2 focus:outline-none focus:border-studio-blue focus:ring-1 focus:ring-studio-blue"
+                className="w-full text-sm border border-gray-200 rounded-md pl-4 pr-9 py-2 focus:outline-hidden focus:border-studio-blue focus:ring-1 focus:ring-studio-blue"
             />
             {q && (
                 <button

@@ -299,7 +299,7 @@ function StripCell({
                 className={`flex items-center gap-1 ${strong ? "text-gray-700 font-semibold" : "text-gray-500"}`}
             >
                 {swatch && (
-                    <span aria-hidden="true" className={`inline-block h-2 w-2 rounded-sm ${swatch}`} />
+                    <span aria-hidden="true" className={`inline-block h-2 w-2 rounded-xs ${swatch}`} />
                 )}
                 {label}
             </div>
@@ -348,7 +348,7 @@ function TimeBar({
             {shown.map((g, i) => (
                 <div
                     key={i}
-                    className="flex overflow-hidden rounded-sm"
+                    className="flex overflow-hidden rounded-xs"
                     style={{ flex: `${g.reduce((a, s) => a + s.ms, 0)} 1 0` }}
                 >
                     {g.map((s) => (
